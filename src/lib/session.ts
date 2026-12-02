@@ -71,7 +71,23 @@ export function sessionHasContent(session: PersistedSession): boolean {
 }
 
 /** Writes the session snapshot immediately (used by the close guard before quit). */
+/** The session last written, to skip the writes that would not change it. */
+let lastWritten: string | null = null;
+
+/** Writes session.json now (before quitting or installing an update). */
 export async function persistSessionNow(state: AppState): Promise<void> {
+  const snapshot = buildSessionSnapshot(state);
   const dir = await getConfigDir();
-  await saveJsonFile(joinPath(dir, SESSION_FILE), buildSessionSnapshot(state));
+  await saveJsonFile(joinPath(dir, SESSION_FILE), snapshot);
+  lastWritten = JSON.stringify(snapshot);
+}
+
+/**
+ * Writes session.json unless it would not change. The panes change on every
+ * content sync while the user types, but the session (which files are open,
+ * and where) rarely does.
+ */
+export async function persistSessionIfChanged(state: AppState): Promise<void> {
+  if (JSON.stringify(buildSessionSnapshot(state)) === lastWritten) return;
+  await persistSessionNow(state);
 }

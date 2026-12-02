@@ -6,7 +6,7 @@ import {
   SESSION_FILE,
   isValidSession,
   sessionHasContent,
-  persistSessionNow,
+  persistSessionIfChanged,
 } from "@/lib/session";
 
 /**
@@ -112,7 +112,7 @@ export function useSession(configLoaded: boolean) {
       if (!readyToPersistRef.current) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        persistSessionNow(useAppStore.getState()).catch((err) =>
+        persistSessionIfChanged(useAppStore.getState()).catch((err) =>
           console.error("Failed to persist session:", err),
         );
       }, 1000);
