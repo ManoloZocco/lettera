@@ -337,6 +337,19 @@ turndown.addRule("imageWithMetadata", {
   },
 });
 
+/**
+ * Where a block extension could start in `src`, looked for only up to the first
+ * blank line. marked asks every block extension this once per block, passing
+ * the whole rest of the document: an unanchored search there read the rest of
+ * the document at every block, and opening a novel became quadratic (2,000
+ * paragraphs, 0.9 MB: 428 ms instead of 43). marked uses the index only to cut
+ * the paragraph it is reading, which ends at the first blank line anyway.
+ */
+export function startInParagraph(src: string, mark: RegExp): number | undefined {
+  const blank = src.search(/\n[ \t]*\n/);
+  return (blank === -1 ? src : src.slice(0, blank)).match(mark)?.index;
+}
+
 export function htmlToMarkdown(html: string): string {
   if (!html || html === "<p></p>") return "";
   return restoreTabs(turndown.turndown(protectTabs(prepareForTurndown(html))));
@@ -598,7 +611,7 @@ marked.use({
       name: "footnoteDef",
       level: "block",
       start(src: string) {
-        return src.match(/\[\^[\w-]+\]:/)?.index;
+        return startInParagraph(src, /\[\^[\w-]+\]:/);
       },
       tokenizer(this: TokenizerThis, src: string) {
         // Match [^label]: followed by text, consuming continuation lines
@@ -653,7 +666,7 @@ marked.use({
       name: "layoutRow",
       level: "block",
       start(src: string) {
-        return src.match(/:::/)?.index;
+        return startInParagraph(src, /:::/);
       },
       tokenizer(this: TokenizerThis, src: string) {
         const match = src.match(/^:::\s+layout-row[^\n]*\n/);
@@ -703,7 +716,7 @@ marked.use({
       name: "layoutColumn",
       level: "block",
       start(src: string) {
-        return src.match(/:::/)?.index;
+        return startInParagraph(src, /:::/);
       },
       tokenizer(this: TokenizerThis, src: string) {
         const match = src.match(/^:::\s+layout-column(?:\s+\{width="([^"]+)"\})?[^\n]*\n/);

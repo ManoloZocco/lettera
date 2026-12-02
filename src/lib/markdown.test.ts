@@ -1,5 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { markdownToHtml, htmlToMarkdown, sanitizeStoredHtml, resolveImagePaths, markdownToRichTab } from './markdown';
+import { markdownToHtml, htmlToMarkdown, sanitizeStoredHtml, resolveImagePaths, markdownToRichTab, startInParagraph } from './markdown';
+
+// marked asks each block extension where it could start in the rest of the
+// document, once per block: searching the whole rest made opening a novel
+// quadratic (2,000 paragraphs, 0.9 MB: 428 ms instead of 43). A start past the
+// first blank line cannot cut the paragraph being read, so the search stops there.
+describe('startInParagraph', () => {
+  it('finds the mark inside the current paragraph', () => {
+    expect(startInParagraph('Testo\n::: layout-row\n', /:::/)).toBe(6);
+  });
+
+  it('does not look past the first blank line', () => {
+    expect(startInParagraph('Testo\n\n::: layout-row\n', /:::/)).toBeUndefined();
+    expect(startInParagraph('Testo\n   \n[^1]: nota', /\[\^[\w-]+\]:/)).toBeUndefined();
+  });
+
+  it('searches the whole text when there is no blank line', () => {
+    expect(startInParagraph('a\nb\n[^1]: nota', /\[\^[\w-]+\]:/)).toBe(4);
+  });
+});
 
 describe('sanitizeStoredHtml', () => {
   it('strips script elements from stored HTML documents', () => {
