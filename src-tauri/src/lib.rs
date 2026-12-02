@@ -225,16 +225,10 @@ pub fn run() {
                 let _ = apply_mica(&window, None);
             }
 
-            #[cfg(target_os = "macos")]
-            {
-                use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
-                let _ = apply_vibrancy(
-                    &window,
-                    NSVisualEffectMaterial::Sidebar,
-                    None,
-                    None,
-                );
-            }
+            // No vibrancy on macOS: the page covers the whole window with opaque
+            // backgrounds, so it never showed, and a transparent window (see
+            // tauri.macos.conf.json) made WebKit redraw far more at every blink of
+            // the caret: about 4% of CPU at rest against 1%, on a MacBook Air M1.
 
             let args: Vec<String> = std::env::args().collect();
             let is_update = args.iter().any(|arg| arg == "update");

@@ -1,5 +1,6 @@
 import { useAppStore, type AppSettings } from "@/stores/app-store";
 import { isTauriDesktop } from "@/lib/tauri";
+import { browserPlatform } from "@/lib/platform";
 import type { WindowOptions } from "@tauri-apps/api/window";
 import {
   SETTINGS_TAB_IDS,
@@ -115,7 +116,9 @@ function getSettingsWindowOptions(
     titleBarStyle: "overlay" as const,
     trafficLightPosition,
     hiddenTitle: true,
-    transparent: true,
+    // Opaque on macOS, as the main window (tauri.macos.conf.json): a transparent
+    // window costs CPU at every blink of the caret and shows nothing more.
+    transparent: browserPlatform() !== "macos",
     shadow: true,
     preventOverflow: true,
   };
