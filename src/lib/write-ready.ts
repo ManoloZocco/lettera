@@ -12,6 +12,9 @@ import { takeEarlyKeys } from "@/lib/early-keys";
  */
 let ready = false;
 const waiters = new Set<() => void>();
+// Bumped by resetWriteReadyForTests, so that a mark still waiting for its frame
+// from a previous test does not land in the next one.
+let generation = 0;
 
 export function isWriteReady(): boolean {
   return ready;
@@ -35,7 +38,12 @@ export function markWriteReady(): void {
  */
 export function markWriteReadyAfterPaint(): void {
   if (ready) return;
-  requestAnimationFrame(() => setTimeout(markWriteReady, 0));
+  const mine = generation;
+  requestAnimationFrame(() =>
+    setTimeout(() => {
+      if (mine === generation) markWriteReady();
+    }, 0),
+  );
 }
 
 /** Runs `run` once the user can type; straight away if they already can. */
@@ -55,4 +63,5 @@ export function useWriteReady(): boolean {
 export function resetWriteReadyForTests(): void {
   ready = false;
   waiters.clear();
+  generation++;
 }
