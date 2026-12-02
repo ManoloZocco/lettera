@@ -440,7 +440,15 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     return editor ? documentHtml(editor.state.doc) : "";
   }, [editor]);
 
-  useAutoSave(getContent, paneIndex);
+  const onEdit = useCallback(
+    (listener: () => void) => {
+      if (!editor) return () => {};
+      editor.on("update", listener);
+      return () => void editor.off("update", listener);
+    },
+    [editor],
+  );
+  useAutoSave(getContent, paneIndex, onEdit);
 
   // ── Tab Switching Cache and Restore Effect ──────────
   useEffect(() => {

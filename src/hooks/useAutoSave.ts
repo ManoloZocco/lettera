@@ -4,7 +4,22 @@ import { saveDocumentHtml, saveCodeFile, reportSaveError, getFileMtime } from "@
 import { NEW_FILE } from "@/lib/path-utils";
 import i18n from "@/i18n";
 
-export function useAutoSave(getContent: () => string, paneIndex?: 0 | 1) {
+/** Continuous typing, without a pause as long as the interval, still saves this often. */
+const MAX_WAIT_MS = 30_000;
+
+/**
+ * Saves the document a while after the last edit. `onEdit` lets the editor
+ * report each edit, so that the save waits for a pause in the typing, as the
+ * setting describes it; without it the save comes one interval after the
+ * first unsaved edit. Saving converts the whole document to Markdown: in a
+ * 150,000-word novel that is about 45 ms, a visible hitch every 2 s if it
+ * happens while the user is still typing.
+ */
+export function useAutoSave(
+  getContent: () => string,
+  paneIndex?: 0 | 1,
+  onEdit?: (listener: () => void) => () => void,
+) {
   const isUnsaved = useAppStore((s) => {
     if (paneIndex === undefined) return s.isUnsaved;
     const pane = s.panes[paneIndex];
@@ -90,17 +105,25 @@ export function useAutoSave(getContent: () => string, paneIndex?: 0 | 1) {
     }
   }, [getContent, paneIndex]);
 
-  // Debounced auto-save: configurable interval after last edit (0 = disabled)
+  // Debounced auto-save: configurable interval after the last edit (0 = disabled),
+  // at the latest MAX_WAIT_MS after the first unsaved one
   useEffect(() => {
     if (!isUnsaved || autoSaveInterval <= 0) return;
 
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(save, autoSaveInterval);
+    const firstEdit = Date.now();
+    const schedule = () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      const deadline = firstEdit + Math.max(MAX_WAIT_MS, autoSaveInterval) - Date.now();
+      timerRef.current = setTimeout(save, Math.max(0, Math.min(autoSaveInterval, deadline)));
+    };
+    schedule();
+    const stopListening = onEdit?.(schedule);
 
     return () => {
+      stopListening?.();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [isUnsaved, save, autoSaveInterval]);
+  }, [isUnsaved, save, autoSaveInterval, onEdit]);
 
   // Save on window blur (focus loss) — always active regardless of interval setting
   useEffect(() => {
