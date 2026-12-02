@@ -48,6 +48,7 @@ import { useTableSelectionController } from "./table/useTableSelectionController
 import { perfMonitor } from "@/lib/debug/perf-monitor";
 import { markWriteReadyAfterPaint } from "@/lib/write-ready";
 import { deliverEarlyKeys, mayTakeCaret, proseMirrorKeySink } from "@/lib/early-keys";
+import { documentHtml } from "@/lib/document-html";
 
 /** Pause in typing after which the editor's HTML is written into the store. */
 const CONTENT_SETTLE_MS = 300;
@@ -142,7 +143,7 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     pendingTabIdRef.current = null;
     if (!tabId || !ed || ed.isDestroyed) return;
 
-    const html = ed.getHTML();
+    const html = documentHtml(ed.state.doc);
     lastSavedContentRef.current = html;
     if (paneIndex !== undefined) {
       useAppStore.getState().updateTabContent(tabId, html);
@@ -436,7 +437,7 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
 
   // Auto-save
   const getContent = useCallback(() => {
-    return editor?.getHTML() ?? "";
+    return editor ? documentHtml(editor.state.doc) : "";
   }, [editor]);
 
   useAutoSave(getContent, paneIndex);
