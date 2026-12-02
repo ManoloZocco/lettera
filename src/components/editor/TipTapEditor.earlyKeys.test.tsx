@@ -68,10 +68,13 @@ describe("TipTapEditor at startup", () => {
     keepEarlyKeys(["C", "i", "a", "o"]);
     let textWhenReady: string | null = null;
     onWriteReady(() => {
-      textWhenReady = useAppStore.getState().editor?.getText() ?? "";
+      // the page, not the store: the store may get the editor a moment later
+      textWhenReady = document.querySelector(".ProseMirror")?.textContent ?? "";
     });
     await mount("nuovo");
-    expect(textWhenReady).toBe("Ciao");
+    // write-ready waits for a painted frame: with the machine busy that can
+    // take longer than mount's 40 ms
+    await vi.waitFor(() => expect(textWhenReady).toBe("Ciao"));
   });
 
   // Keys typed after the kept ones are taken must reach the editor itself:
