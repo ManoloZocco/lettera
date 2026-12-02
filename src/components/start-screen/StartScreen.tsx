@@ -21,7 +21,7 @@ import { TemplateSelector } from "@/components/editor/TemplateSelector";
 import { markdownToHtml } from "@/lib/markdown";
 import { getExtension, getFileName } from "@/lib/path-utils";
 import { cn } from "@/lib/utils";
-import { openSettingsWindow } from "@/lib/settings-window";
+import { openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
 import { getDesktopPlatform } from "@/lib/platform";
 import { toAriaKeyShortcuts } from "@/lib/keybindings";
 import { markWriteReadyAfterPaint } from "@/lib/write-ready";
@@ -701,6 +701,8 @@ export function StartScreen() {
         <div className="flex items-center gap-4 shrink-0">
           <button
             onClick={() => void openSettingsWindow()}
+            onPointerEnter={prewarmSettingsWindow}
+            onFocus={prewarmSettingsWindow}
             className="text-sm hover:text-foreground transition-colors cursor-pointer"
           >
             {t("start.settings")}

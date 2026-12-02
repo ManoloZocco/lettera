@@ -11,7 +11,7 @@ import { FileText, X, Plus, Settings, Columns2, FolderOpen } from "lucide-react"
 import { cn } from "@/lib/utils";
 import { NEW_FILE, getFolderPath, joinPath, stripExtension } from "@/lib/path-utils";
 import { renamePath, revealPath } from "@/lib/tauri";
-import { openSettingsWindow } from "@/lib/settings-window";
+import { openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
 import { revealLabelKey } from "@/lib/platform";
 import { PointContextMenu } from "@/components/ui/PointContextMenu";
 import { toast } from "sonner";
@@ -468,6 +468,8 @@ export function Titlebar() {
           <SyncIndicator />
           <Button variant="ghost" size="icon"
             onClick={() => void openSettingsWindow()}
+            onPointerEnter={prewarmSettingsWindow}
+            onFocus={prewarmSettingsWindow}
             className="shrink-0 mr-1"
             aria-label={t("titlebar.settings")}
             data-onboard="settings"

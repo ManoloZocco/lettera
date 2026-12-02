@@ -3,7 +3,12 @@ import { Toaster } from "sonner";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "@/hooks/usePlatform";
 import { SettingsSurface } from "./SettingsSurface";
-import { SETTINGS_OPEN_TAB_EVENT, getSettingsWindowInitialTab } from "@/lib/settings-window";
+import {
+  MAIN_WINDOW_LABEL,
+  SETTINGS_HIDDEN_EVENT,
+  SETTINGS_OPEN_TAB_EVENT,
+  getSettingsWindowInitialTab,
+} from "@/lib/settings-window";
 import type { SettingsTabId } from "./settings-sections";
 
 export function SettingsWindow() {
@@ -70,6 +75,9 @@ export function SettingsWindow() {
           try {
             await win.hide();
             console.log("SettingsWindow: successfully hidden");
+            // The editor window releases this window if it is not reopened soon.
+            const { emitTo } = await import("@tauri-apps/api/event");
+            await emitTo(MAIN_WINDOW_LABEL, SETTINGS_HIDDEN_EVENT);
           } catch (hideErr) {
             console.error("SettingsWindow: failed to hide window:", hideErr);
           }

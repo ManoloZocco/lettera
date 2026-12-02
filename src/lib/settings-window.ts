@@ -14,6 +14,14 @@ const SETTINGS_WINDOW_PARAM = "window";
 const SETTINGS_WINDOW_TAB_PARAM = "tab";
 export const SETTINGS_CHANGED_EVENT = "settings://changed";
 export const SETTINGS_OPEN_TAB_EVENT = "settings://open-tab";
+/** Sent by the settings window to the editor window when it hides itself on close. */
+export const SETTINGS_HIDDEN_EVENT = "settings://hidden";
+/**
+ * How long a hidden settings window is kept before it is destroyed. The window
+ * runs in a WebKit process of its own (about 37 MB on macOS): kept for a quick
+ * reopen, released when nobody comes back to it.
+ */
+export const SETTINGS_RELEASE_AFTER_MS = 2 * 60_000;
 
 export interface SettingsChangedPayload {
   source: string;
@@ -97,6 +105,70 @@ async function getWebviewWindowModule() {
 
 let openingSettingsWindow: Promise<void> | null = null;
 let prewarmPromise: Promise<void> | null = null;
+let releaseTimer: ReturnType<typeof setTimeout> | null = null;
+let releasing: Promise<void> | null = null;
+
+function cancelSettingsWindowRelease(): void {
+  if (releaseTimer) clearTimeout(releaseTimer);
+  releaseTimer = null;
+}
+
+/** Destroy the settings window unless it is visible or being opened. */
+async function releaseSettingsWindow(): Promise<void> {
+  if (openingSettingsWindow) return;
+  const { WebviewWindow } = await getWebviewWindowModule();
+  const existing = await WebviewWindow.getByLabel(SETTINGS_WINDOW_LABEL);
+  if (!existing || openingSettingsWindow || (await existing.isVisible())) return;
+  // Wait for the window to be gone before a later open creates a new one with
+  // the same label; the timeout keeps a lost event from blocking every open.
+  const gone = new Promise<void>((resolve) => {
+    const timeout = setTimeout(resolve, 2000);
+    void existing.once("tauri://destroyed", () => {
+      clearTimeout(timeout);
+      resolve();
+    });
+  });
+  await existing.destroy();
+  await gone;
+  prewarmPromise = null;
+}
+
+/**
+ * Release the hidden settings window after `SETTINGS_RELEASE_AFTER_MS`, unless
+ * it is opened again before then.
+ */
+export function scheduleSettingsWindowRelease(): void {
+  cancelSettingsWindowRelease();
+  releaseTimer = setTimeout(() => {
+    releaseTimer = null;
+    releasing = releaseSettingsWindow()
+      .catch((err) => console.error("Failed to release the settings window:", err))
+      .finally(() => {
+        releasing = null;
+      });
+  }, SETTINGS_RELEASE_AFTER_MS);
+}
+
+/**
+ * In the editor window: release the settings window some time after it hides
+ * itself. Returns the cleanup.
+ */
+export function watchSettingsWindowRelease(): () => void {
+  let unlisten: (() => void) | undefined;
+  let stopped = false;
+  import("@tauri-apps/api/event")
+    .then(({ listen }) => listen(SETTINGS_HIDDEN_EVENT, () => scheduleSettingsWindowRelease()))
+    .then((cleanup) => {
+      if (stopped) cleanup();
+      else unlisten = cleanup;
+    })
+    .catch(() => {});
+  return () => {
+    stopped = true;
+    unlisten?.();
+    cancelSettingsWindowRelease();
+  };
+}
 
 function getSettingsWindowOptions(
   trafficLightPosition: NonNullable<WindowOptions["trafficLightPosition"]>,
@@ -125,14 +197,16 @@ function getSettingsWindowOptions(
 }
 
 /**
- * Pre-create the settings window hidden in background so the first open is instant.
- * Called once after app loads; safe to call multiple times (idempotent).
+ * Create the settings window hidden when the user is about to open it (the
+ * pointer on the settings button, or keyboard focus on it), so the click finds
+ * it ready. Safe to call many times. A window nobody shows is released after
+ * `SETTINGS_RELEASE_AFTER_MS`.
  *
  * The window intercepts its own close event and hides instead of destroying,
- * so it can be reused on subsequent opens without recreating the webview.
+ * so a reopen soon after reuses the webview.
  */
 export function prewarmSettingsWindow(): void {
-  if (prewarmPromise) return;
+  if (prewarmPromise || !isTauriDesktop()) return;
 
   prewarmPromise = (async () => {
     try {
@@ -152,6 +226,7 @@ export function prewarmSettingsWindow(): void {
         void webview.once("tauri://created", settle);
         void webview.once("tauri://error", settle);
       });
+      if (!openingSettingsWindow) scheduleSettingsWindowRelease();
     } catch {
       prewarmPromise = null;
     }
@@ -180,8 +255,10 @@ export async function openSettingsWindow(initialTab?: SettingsTabId): Promise<vo
     return;
   }
 
+  cancelSettingsWindowRelease();
   openingSettingsWindow = (async () => {
-    // Wait for prewarm to finish if it's in progress.
+    // Wait for a release or a prewarm in progress to finish.
+    if (releasing) await releasing;
     if (prewarmPromise) await prewarmPromise;
 
     let nativeWindowReady = false;

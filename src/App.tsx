@@ -14,7 +14,7 @@ import { useAppConfiguration } from "@/hooks/useAppConfiguration";
 import { useUpdateCheck } from "@/hooks/useUpdateCheck";
 import { useAppStore } from "@/stores/app-store";
 import { useSyncStore } from "@/stores/sync-store";
-import { isSettingsWindow, openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
+import { isSettingsWindow, openSettingsWindow, watchSettingsWindowRelease } from "@/lib/settings-window";
 import { cn } from "@/lib/utils";
 import { Titlebar } from "@/components/titlebar/Titlebar";
 import { Sidebar } from "@/components/sidebar/Sidebar";
@@ -489,11 +489,11 @@ function LateServices({ configLoaded }: { configLoaded: boolean }) {
     };
   }, [configLoaded]);
 
-  // Pre-create settings window hidden 2s after config loads so first open is instant.
+  // The settings window is created when it is about to be opened (see
+  // prewarmSettingsWindow) and released some time after it is closed.
   useEffect(() => {
     if (!configLoaded || !isTauriDesktop()) return;
-    const id = setTimeout(() => prewarmSettingsWindow(), 2000);
-    return () => clearTimeout(id);
+    return watchSettingsWindowRelease();
   }, [configLoaded]);
 
   return null;
