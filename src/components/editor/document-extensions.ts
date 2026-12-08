@@ -12,6 +12,7 @@ import TaskItem from "@tiptap/extension-task-item";
 import CharacterCount from "@tiptap/extension-character-count";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Color } from "@tiptap/extension-color";
+import { PasteColorCleaner } from "@/components/editor/extensions/PasteColorCleaner";
 import { Table } from "./extensions/Table";
 import { TableRow } from "@tiptap/extension-table-row";
 import { TableCell } from "./extensions/TableCell";
@@ -133,6 +134,7 @@ export function createDocumentExtensions(options: {
   ...(editing ? [CharacterCount] : []),
   TextStyle,
   Color,
+  PasteColorCleaner,
   Table.configure({
     resizable: true,
     // Default 25px is too narrow for new columns under table-layout: fixed (colgroup sets column width).

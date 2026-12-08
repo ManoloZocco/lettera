@@ -14,6 +14,7 @@
  * - CharacterCount      — word/character count (used by card status bar)
  * - TextStyle           — required peer for Color
  * - Color               — inline text color
+ * - PasteColorCleaner   — drops colors pasted from web pages
  * - Placeholder         — empty-editor placeholder text
  *
  * EXCLUDED (not appropriate for cards):
@@ -38,6 +39,7 @@ import TextAlign from "@tiptap/extension-text-align";
 import CharacterCount from "@tiptap/extension-character-count";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Color } from "@tiptap/extension-color";
+import { PasteColorCleaner } from "@/components/editor/extensions/PasteColorCleaner";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Extension } from "@tiptap/core";
 import type { Extensions } from "@tiptap/core";
@@ -110,6 +112,7 @@ export function getCardExtensions(placeholderText: string): Extensions {
     CharacterCount,
     TextStyle,
     Color,
+    PasteColorCleaner,
     Placeholder.configure({
       placeholder: placeholderText,
       emptyEditorClass: "is-editor-empty",

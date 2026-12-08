@@ -49,6 +49,18 @@ export function releaseNotesUpTo(notes: ReleaseNote[], version: string): Release
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.76",
+    date: "2026-12-08",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "Il testo incollato dal web prende i colori di Lettera",
+        description:
+          "Il testo copiato da una pagina web, per esempio da una risposta di Gemini, si portava dietro il colore della pagina. Su una card con lo sfondo nero restava scuro e spariva, e lo stesso succedeva nel foglio con un tema scuro. Ora quando incolli Lettera tiene grassetto, corsivo, link ed elenchi ma lascia perdere i colori della pagina, così il testo si adatta allo sfondo come quello che scrivi tu. I colori che hai scelto in Lettera restano quando copi e incolli da una card all'altra, e le evidenziazioni restano sempre.",
+      },
+    ],
+  },
+  {
     version: "0.2.75",
     date: "2026-12-02",
     highlights: [
