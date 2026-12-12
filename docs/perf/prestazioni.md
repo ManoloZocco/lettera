@@ -192,3 +192,105 @@ blocco (lo stesso caso di tiptap#8458). La ricerca ora si ferma alla prima
 riga vuota (`startInParagraph`): l'HTML prodotto è identico byte per byte
 sui documenti di prova. Il guadagno nell'apertura dentro l'app è da misurare
 con `u-tutto`.
+
+## Serie dell'11/12
+
+`serie-11-12.sh` nel banco: la serie finale d'uso (`u-tutto` contro
+`u-base`) e le Impostazioni (`u-lazy` contro `u-tutto`). Mac a riposo,
+WindowServer fra 1% e 8% (il 02/12 notte stava al 40-45%).
+
+### Avvio
+
+All'inizio della serie l'utente ha usato il Mac: tre lanci su cinque di
+`u-base` in modalità tasti sono finiti a 0,74-0,79 s. L'avvio delle due
+build è stato rifatto a fine serie (`serie-11-12-bis.sh`, etichette `-bis`).
+Secondi dal lancio, mediane di 5:
+
+| | u-base | u-tutto |
+|---|---|---|
+| A caldo: finestra / pronta | 0,175 / 0,359 | 0,174 / 0,364 |
+| Tasti: finestra / pronta | 0,183 / 0,372 | 0,176 / 0,364 |
+
+Le correzioni dell'uso non cambiano l'avvio.
+
+### Uso
+
+`uso.sh`, mediane di 5. `u-base` è quello del 02/12 notte, `u-tutto` dell'11/12:
+le latenze e i fotogrammi si misurano dentro la pagina, ma le due serie non
+sono dello stesso giorno.
+
+| Capitolo (1.300 parole) | u-base | u-tutto |
+|---|---|---|
+| Testo aperto (s dal lancio) | 0,78 | 0,76 |
+| Latenza del tasto, mediana / p95 / max (ms) | 9,5 / 17 / 22 | 10 / 16 / 23 |
+| Fotogramma più lungo (ms) | 32 | 26 |
+| Memoria dopo 100 tasti (MB) | 261 | 240 |
+
+| Romanzo da 150 mila parole | u-base | u-tutto |
+|---|---|---|
+| Testo aperto (s dal lancio) | 1,30 | 0,97 |
+| Latenza del tasto, mediana / p95 / max (ms) | 12 / 20 / 57 | 12 / 18 / 51 |
+| Fotogrammi oltre 50 ms in 8 s | 3 | 0 |
+| Fotogramma più lungo (ms) | 58 | 28 |
+| Memoria dopo l'apertura / dopo 100 tasti (MB) | 286 / 326 | 287 / 279 |
+
+Romanzo da 30 mila parole, solo `u-tutto`: aperto a 0,78 s, latenza 12 / 18
+/ 25 ms, nessun fotogramma oltre 50 ms, 253 MB dopo 100 tasti.
+
+- Il romanzo da 150 mila parole si apre 0,33 s prima; ora costa 0,19 s più di
+  quello da 30 mila (prima circa 0,5).
+- Le pause di 45-60 ms ogni 2 s mentre si scrive sono sparite.
+- Dopo 100 tasti la memoria è più bassa: 20 MB sul capitolo, 47 sul romanzo.
+- Resta un tasto per lancio sopra i 45 ms nel romanzo da 150 mila parole (max
+  46-56 ms): da capire.
+
+### CPU a riposo: le finestre opache non si vedono in u-tutto
+
+`riposo.sh`, capitolo, mediana di tre lanci; app, WebContent e GPU in % di
+un core. `u-base` e `u-opaca` sono del 02/12 notte.
+
+| Stato | u-base | u-opaca | u-tutto |
+|---|---|---|---|
+| Cursore nell'editor | 4,3 | 1,2 | 5,3 |
+| Finestra davanti, niente fuoco | 1,1 | 1,8 | 1,2 |
+| Un'altra app davanti | 1,1 | 1,4 | 1,2 |
+| Finestra ridotta nel Dock | 1,8 | 1,8 | 1,7 |
+
+`u-tutto` contiene a380a200 (finestre opache su macOS), ma col cursore
+nell'editor consuma come la finestra trasparente: app 1,2, WebContent 2,5
+(con `u-opaca` 0,08 e 0,11). In più WindowServer, che stanotte si può
+leggere, sale a 7,5 col cursore contro 0,8-1,4 negli altri stati. O la
+configurazione committata non dà la finestra opaca che dava la variante,
+o il confronto del 02/12 era falsato da WindowServer al 45%. Da rifare
+`riposo.sh` di `u-base`, `u-opaca` e `u-tutto` nella stessa sessione.
+
+### Impostazioni: creata in anticipo o quando serve
+
+`impostazioni.sh`, capitolo aperto, ms dal comando, mediane di 5 (rilascio: 3).
+`u-tutto` crea la finestra nascosta 2 s dopo l'avvio; `u-lazy` (ef400981) la
+crea al primo ⌘, o quando il puntatore arriva sul pulsante, e la distrugge
+due minuti dopo la chiusura.
+
+| | u-tutto | u-lazy |
+|---|---|---|
+| ⌘, la prima volta: finestra / pronta | 31 / 52 | 87 / 200 |
+| ⌘, la prima volta: finestra vuota | 21 | 115 |
+| Clic, puntatore sul pulsante 300 ms prima: finestra / pronta | 33 / 50 | 29 / 141 |
+| Clic: finestra vuota | 9 | 112 |
+| Memoria a 5 s, prima di aprirle (MB) | 238 | 186 |
+| Memoria dopo averle aperte (10-15 s) | 238 | 242-249 |
+| Memoria a 135 s, due minuti dopo la chiusura | 205 | 218 |
+
+- Finché non si aprono le Impostazioni `u-lazy` occupa 52 MB in meno.
+- La prima apertura costa circa 150 ms in più, e per 112-115 ms la finestra
+  è visibile ma vuota: un lampo che si vede. Col puntatore la webview nasce
+  già al passaggio (`creata` 0 al clic) e si guadagnano circa 60 ms, non il
+  vuoto.
+- La seconda apertura è la stessa cosa nelle due build (finestra nascosta e
+  mostrata di nuovo): la pagina torna visibile ora dopo circa 40 ms, ora dopo
+  circa 200. Con 5 lanci le mediane (226 e 70) non distinguono le build.
+- Il rilascio non si vede: a 135 s, cioè 127 s dopo la chiusura, il secondo
+  processo WebContent di `u-lazy` è ancora vivo (43 MB nel primo lancio), e
+  l'app occupa 13 MB più di `u-tutto`. Il dump del benchhook a 137 s non è
+  arrivato in nessuno dei tre lanci, quindi non si sa se il timer non è
+  scattato o se la finestra è stata distrutta e WebKit ha tenuto il processo.

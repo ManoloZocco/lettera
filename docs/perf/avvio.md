@@ -372,5 +372,5 @@ Misurate con la libreria e risultate istantanee: `setServicesMenu`,
 di `didFinishLaunching` resta da spiegare. Per il confronto ci sono quattro
 app Tauri minime con le stesse versioni (V0 finestra di default, V1 finestra
 di Lettera, V2 più i plugin, V3 più il menu) in
-`/Volumes/XcodeDev/dev/lettera-tauri-minimo`, copiate in
+`/Volumes/XcodeDev/dev/Lettera/lettera-tauri-minimo`, copiate in
 `~/Applications/LetteraMinimo/`.
