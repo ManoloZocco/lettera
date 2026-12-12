@@ -49,6 +49,30 @@ export function releaseNotesUpTo(notes: ReleaseNote[], version: string): Release
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.77",
+    date: "2026-12-12",
+    highlights: [
+      {
+        tag: "improved",
+        title: "I documenti lunghi si aprono prima",
+        description:
+          "Un romanzo da 150 mila parole si apre in meno di un secondo invece di 1,3. Note a piè di pagina e colonne venivano cercate nel resto del documento a ogni paragrafo, e più il testo era lungo più l'apertura rallentava.",
+      },
+      {
+        tag: "improved",
+        title: "Scrivere nei testi lunghi non dà più scatti",
+        description:
+          "Nei documenti molto lunghi, mentre scrivevi, la pagina si fermava per un attimo ogni due secondi per il salvataggio automatico. Ora Lettera prepara solo i paragrafi cambiati e salva quando fai una pausa, come promettono le Impostazioni (al più tardi dopo 30 secondi). Dopo aver scritto usa anche meno memoria.",
+      },
+      {
+        tag: "improved",
+        title: "Le Impostazioni pesano solo quando le usi",
+        description:
+          "La finestra delle Impostazioni non resta più pronta in memoria dall'avvio: si crea quando la apri. Finché non la apri Lettera occupa circa 50 MB in meno. La finestra compare già disegnata, senza un istante vuoto.",
+      },
+    ],
+  },
+  {
     version: "0.2.76",
     date: "2026-12-08",
     highlights: [
