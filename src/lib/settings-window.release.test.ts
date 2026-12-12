@@ -5,7 +5,8 @@ const fake = vi.hoisted(() => {
   const windows = new Map<string, FakeWindow>();
   const created: FakeWindow[] = [];
   const handlers = new Map<string, () => void>();
-  const state = { desktop: true };
+  // autoReady: a new window's page says it is ready right after the window exists
+  const state = { desktop: true, autoReady: true };
 
   class FakeWindow {
     visible: boolean;
@@ -27,7 +28,10 @@ const fake = vi.hoisted(() => {
       this.visible = options.visible !== false;
       windows.set(label, this);
       created.push(this);
-      queueMicrotask(() => this.fire("tauri://created"));
+      queueMicrotask(() => {
+        this.fire("tauri://created");
+        if (state.autoReady) handlers.get("settings://ready")?.();
+      });
     }
 
     once(event: string, listener: Listener) {
@@ -53,6 +57,16 @@ vi.mock("@tauri-apps/api/event", () => ({
     fake.handlers.set(event, handler);
     return () => fake.handlers.delete(event);
   }),
+  once: vi.fn(async (event: string, handler: () => void) => {
+    const fire = () => {
+      fake.handlers.delete(event);
+      handler();
+    };
+    fake.handlers.set(event, fire);
+    return () => {
+      if (fake.handlers.get(event) === fire) fake.handlers.delete(event);
+    };
+  }),
   emitTo: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/tauri", () => ({ isTauriDesktop: () => fake.state.desktop }));
@@ -76,6 +90,7 @@ describe("settings window created on demand and released", () => {
     fake.created.length = 0;
     fake.handlers.clear();
     fake.state.desktop = true;
+    fake.state.autoReady = true;
   });
 
   afterEach(() => {
@@ -190,6 +205,55 @@ describe("settings window created on demand and released", () => {
     expect(fake.created).toHaveLength(2);
     expect(fake.windows.get(sw.SETTINGS_WINDOW_LABEL)).toBe(fake.created[1]);
     expect(fake.created[1]?.visible).toBe(true);
+  });
+
+  it("a window opened from nothing is shown only once its page is ready", async () => {
+    fake.state.autoReady = false;
+    const sw = await load();
+    const opening = sw.openSettingsWindow();
+    await settle();
+    const win = fake.windows.get(sw.SETTINGS_WINDOW_LABEL)!;
+    expect(win.visible).toBe(false);
+    expect(win.show).not.toHaveBeenCalled();
+
+    fake.handlers.get(sw.SETTINGS_READY_EVENT)?.();
+    await opening;
+    expect(win.visible).toBe(true);
+    expect(win.setFocus).toHaveBeenCalled();
+  });
+
+  it("shows the window anyway when its page never says it is ready", async () => {
+    fake.state.autoReady = false;
+    const sw = await load();
+    const opening = sw.openSettingsWindow();
+    await settle();
+    const win = fake.windows.get(sw.SETTINGS_WINDOW_LABEL)!;
+
+    await vi.advanceTimersByTimeAsync(sw.SETTINGS_READY_TIMEOUT_MS - 1);
+    await settle();
+    expect(win.visible).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await opening;
+    expect(win.visible).toBe(true);
+    expect(fake.handlers.has(sw.SETTINGS_READY_EVENT)).toBe(false);
+  });
+
+  it("a window prepared a moment before the click waits for its page too", async () => {
+    fake.state.autoReady = false;
+    const sw = await load();
+    sw.prewarmSettingsWindow();
+    await settle();
+    const win = fake.windows.get(sw.SETTINGS_WINDOW_LABEL)!;
+
+    const opening = sw.openSettingsWindow();
+    await settle();
+    expect(win.show).not.toHaveBeenCalled();
+
+    fake.handlers.get(sw.SETTINGS_READY_EVENT)?.();
+    await opening;
+    expect(win.show).toHaveBeenCalledOnce();
+    expect(fake.created).toHaveLength(1);
   });
 
   it("does nothing outside the desktop app", async () => {

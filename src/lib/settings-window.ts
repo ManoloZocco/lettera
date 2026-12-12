@@ -17,6 +17,14 @@ export const SETTINGS_OPEN_TAB_EVENT = "settings://open-tab";
 /** Sent by the settings window to the editor window when it hides itself on close. */
 export const SETTINGS_HIDDEN_EVENT = "settings://hidden";
 /**
+ * Sent by the settings window to the editor window once its first screen is
+ * rendered. The window is created hidden and shown only then: shown at once, it
+ * stayed empty for about 115 ms while the page loaded.
+ */
+export const SETTINGS_READY_EVENT = "settings://ready";
+/** How long to wait for `SETTINGS_READY_EVENT` before showing the window anyway. */
+export const SETTINGS_READY_TIMEOUT_MS = 1500;
+/**
  * How long a hidden settings window is kept before it is destroyed. The window
  * runs in a WebKit process of its own (about 37 MB on macOS): kept for a quick
  * reopen, released when nobody comes back to it.
@@ -107,6 +115,26 @@ let openingSettingsWindow: Promise<void> | null = null;
 let prewarmPromise: Promise<void> | null = null;
 let releaseTimer: ReturnType<typeof setTimeout> | null = null;
 let releasing: Promise<void> | null = null;
+/** Settles when the current settings window has its first screen, or has timed out. */
+let settingsWindowReady: Promise<void> | null = null;
+
+/**
+ * Start waiting for the settings window to be ready. Call it before creating the
+ * window, so the signal cannot arrive before anyone listens.
+ */
+async function waitForSettingsWindowReady(): Promise<void> {
+  const { once } = await import("@tauri-apps/api/event");
+  let markReady!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    markReady = resolve;
+  });
+  const unlisten = await once(SETTINGS_READY_EVENT, () => markReady());
+  const timeout = setTimeout(() => markReady(), SETTINGS_READY_TIMEOUT_MS);
+  settingsWindowReady = ready.finally(() => {
+    clearTimeout(timeout);
+    unlisten();
+  });
+}
 
 function cancelSettingsWindowRelease(): void {
   if (releaseTimer) clearTimeout(releaseTimer);
@@ -131,6 +159,7 @@ async function releaseSettingsWindow(): Promise<void> {
   await existing.destroy();
   await gone;
   prewarmPromise = null;
+  settingsWindowReady = null;
 }
 
 /**
@@ -182,7 +211,10 @@ function getSettingsWindowOptions(
     minWidth: 760,
     minHeight: 520,
     center: true,
-    focus: true,
+    // Created hidden: shown once its page is ready (SETTINGS_READY_EVENT), or
+    // never if it was only prepared for a click that did not come.
+    visible: false,
+    focus: false,
     resizable: true,
     decorations: true,
     titleBarStyle: "overlay" as const,
@@ -214,11 +246,11 @@ export function prewarmSettingsWindow(): void {
       const existing = await WebviewWindow.getByLabel(SETTINGS_WINDOW_LABEL);
       if (existing) return;
 
-      const webview = new WebviewWindow(SETTINGS_WINDOW_LABEL, {
-        ...getSettingsWindowOptions(SETTINGS_TRAFFIC_LIGHT_POSITION),
-        visible: false,
-        focus: false,
-      });
+      await waitForSettingsWindowReady();
+      const webview = new WebviewWindow(
+        SETTINGS_WINDOW_LABEL,
+        getSettingsWindowOptions(SETTINGS_TRAFFIC_LIGHT_POSITION),
+      );
 
       await new Promise<void>((resolve) => {
         let settled = false;
@@ -274,6 +306,8 @@ export async function openSettingsWindow(initialTab?: SettingsTabId): Promise<vo
       if (existing) {
         nativeWindowReady = true;
         closeFallbackDialog();
+        // Prepared a moment ago, when the pointer reached the button: it may still be loading.
+        if (settingsWindowReady) await settingsWindowReady;
         await existing.show();
         await existing.setFocus();
         if (initialTab) {
@@ -283,6 +317,7 @@ export async function openSettingsWindow(initialTab?: SettingsTabId): Promise<vo
         return;
       }
 
+      await waitForSettingsWindowReady();
       const webview = new WebviewWindow(
         SETTINGS_WINDOW_LABEL,
         getSettingsWindowOptions(SETTINGS_TRAFFIC_LIGHT_POSITION, initialTab),
@@ -302,6 +337,8 @@ export async function openSettingsWindow(initialTab?: SettingsTabId): Promise<vo
       });
       nativeWindowReady = true;
       closeFallbackDialog();
+      await settingsWindowReady;
+      await webview.show();
       await webview.setFocus();
     } catch (err) {
       if (nativeWindowReady) {

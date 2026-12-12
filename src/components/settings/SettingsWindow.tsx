@@ -7,6 +7,7 @@ import {
   MAIN_WINDOW_LABEL,
   SETTINGS_HIDDEN_EVENT,
   SETTINGS_OPEN_TAB_EVENT,
+  SETTINGS_READY_EVENT,
   getSettingsWindowInitialTab,
 } from "@/lib/settings-window";
 import type { SettingsTabId } from "./settings-sections";
@@ -44,6 +45,14 @@ export function SettingsWindow() {
   useEffect(() => {
     document.title = `${t("settings.title")} — Lettera`;
   }, [t]);
+
+  // The window is created hidden: the editor window shows it once its first
+  // screen is here, so it never opens empty.
+  useEffect(() => {
+    import("@tauri-apps/api/event")
+      .then(({ emitTo }) => emitTo(MAIN_WINDOW_LABEL, SETTINGS_READY_EVENT))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
