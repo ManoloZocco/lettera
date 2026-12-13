@@ -49,6 +49,18 @@ export function releaseNotesUpTo(notes: ReleaseNote[], version: string): Release
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.78",
+    date: "2026-12-13",
+    highlights: [
+      {
+        tag: "improved",
+        title: "Nomi più chiari nella barra laterale e nella ricerca",
+        description:
+          "Alcune parole indicavano due cose diverse. In fondo a un callout ora compare «Invio per uscire dal callout», perché «riquadro» resta il nome delle due metà della finestra divisa. La vista della barra laterale che mostra i file con un'anteprima si chiama «Vista con anteprime», anche nelle Impostazioni, perché «card» resta la Modalità Card. La ricerca in tutti i file dice «Cerca nella cartella…», che è dove cerca davvero.",
+      },
+    ],
+  },
+  {
     version: "0.2.77",
     date: "2026-12-12",
     highlights: [

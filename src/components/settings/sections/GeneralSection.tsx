@@ -23,7 +23,7 @@ export function GeneralSection() {
 
   const sidebarFileViewOptions = useMemo<{ value: "tree" | "card"; label: string }[]>(() => [
     { value: "tree", label: t("settings.editor.sidebarFileView.tree", "Tree") },
-    { value: "card", label: t("settings.editor.sidebarFileView.card", "Cards") },
+    { value: "card", label: t("settings.editor.sidebarFileView.card", "Previews") },
   ], [t]);
 
   return (

@@ -15,7 +15,7 @@ function mount(content: string): Editor {
     element: document.createElement("div"),
     extensions: createDocumentExtensions({
       placeholder: "",
-      exitHints: { callout: "Invio per uscire dal riquadro", blockquote: "Invio per uscire dalla citazione" },
+      exitHints: { callout: "Invio per uscire dal callout", blockquote: "Invio per uscire dalla citazione" },
     }),
     content,
   });
@@ -94,7 +94,7 @@ describe("uscire da un riquadro con la tastiera", () => {
     ed.commands.setTextSelection(9);
     expect(hint(ed)).toBeNull();
     press(ed, "Enter");
-    expect(hint(ed)).toBe("Invio per uscire dal riquadro");
+    expect(hint(ed)).toBe("Invio per uscire dal callout");
     ed.commands.insertContent("x");
     expect(hint(ed)).toBeNull();
   });
