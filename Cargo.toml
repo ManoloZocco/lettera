@@ -1,0 +1,30 @@
+# Workspace Cargo di Lettera. Senza [package]: la versione dell'app resta in
+# src-tauri/Cargo.toml, dove la riscrive la CI di rilascio.
+[workspace]
+# 2 e non 3: il resolver 3 sceglie le versioni secondo il rust-version dei
+# crate (1.77.2) e potrebbe spostare dipendenze già fissate nel lock.
+resolver = "2"
+members = ["src-tauri", "crates/sync-core"]
+# sync-peer (peer di prova senza interfaccia) resta fuori col suo Cargo.lock:
+# le sue dipendenze (clap, env_logger) porterebbero windows-sys 0.61 e
+# sposterebbero le dipendenze della build Windows dell'app.
+exclude = ["crates/sync-peer"]
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+
+# I profili valgono solo alla radice del workspace: Cargo li ignora nei membri.
+
+# The ambient loops are decoded on demand; unoptimised, lewton takes seconds
+# per loop, which would make `tauri dev` stall on every ambient sound.
+[profile.dev.package.lewton]
+opt-level = 3
+
+[profile.release]
+lto = true           # cross-crate inlining; typically 5-15% runtime gain
+codegen-units = 1    # single unit → better inlining/optimization; slower compile
+opt-level = 3
+strip = "symbols"    # remove debug symbols from distributed binary

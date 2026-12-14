@@ -107,7 +107,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "src-tauri -> target"
+          workspaces: ". -> target"
           # Without this the three platforms would fight over one cache entry.
           key: ${{ matrix.platform }}
           # The Intel step may fail on its own; the Apple Silicon build that
@@ -172,7 +172,7 @@ jobs:
           VERSION="${VERSION#v}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml src-tauri/Cargo.lock
+          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml Cargo.lock
           if git diff --cached --quiet; then
             echo "No version changes to commit"
           else

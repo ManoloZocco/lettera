@@ -5,6 +5,7 @@ node_modules/
 dist/
 
 # Rust target
+/target/
 src-tauri/target/
 crates/*/target/
 

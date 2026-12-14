@@ -271,7 +271,7 @@ To build the installers without the key that signs the official updates:
 bun tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 ```
 
-The files end up in `src-tauri/target/release/bundle/`. A copy built this way still looks for official updates and, when a new version comes out, replaces itself with the official release.
+The files end up in `target/release/bundle/`. A copy built this way still looks for official updates and, when a new version comes out, replaces itself with the official release.
 
 The official releases are built by GitHub Actions on every push to `main`: see [docs/RELEASING.md](docs/RELEASING.md).
 

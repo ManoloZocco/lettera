@@ -61,7 +61,7 @@ export default defineConfig(async ({ mode }) => ({
         }
       : undefined,
     watch: {
-      ignored: ["**/src-tauri/**", "**/src-tauri/target/**"],
+      ignored: ["**/src-tauri/**", "**/target/**"],
     },
   },
 }));

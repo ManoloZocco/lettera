@@ -212,7 +212,7 @@ Per creare gli installer senza la chiave con cui sono firmati gli aggiornamenti 
 bun tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 ```
 
-I file finiscono in `src-tauri/target/release/bundle/`. Una copia compilata così cerca comunque gli aggiornamenti ufficiali e, alla prima versione nuova, li installa al posto della tua. Le release le costruisce GitHub Actions a ogni push su `main`: [docs/RELEASING.md](docs/RELEASING.md).
+I file finiscono in `target/release/bundle/`. Una copia compilata così cerca comunque gli aggiornamenti ufficiali e, alla prima versione nuova, li installa al posto della tua. Le release le costruisce GitHub Actions a ogni push su `main`: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Segnalare un problema
 
