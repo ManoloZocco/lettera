@@ -1,0 +1,72 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "textAlign": null,
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Diagramma"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un diagramma di flusso:"
+        }
+      ]
+    },
+    {
+      "type": "mermaidDiagram",
+      "content": [
+        {
+          "type": "text",
+          "text": "flowchart TD\n    A[Inizio] --> B{Piove?}\n    B -- Sì --> C[Ombrello]\n    B -- No --> D[Passeggiata]\n    C --> E[Fine]\n    D --> E"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un diagramma di sequenza, dopo un paragrafo:"
+        }
+      ]
+    },
+    {
+      "type": "mermaidDiagram",
+      "content": [
+        {
+          "type": "text",
+          "text": "sequenceDiagram\n    Anna->>Bruno: Ciao, come va?\n    Bruno-->>Anna: Bene, grazie"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Fine."
+        }
+      ]
+    }
+  ]
+}

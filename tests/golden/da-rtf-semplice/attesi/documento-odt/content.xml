@@ -1,0 +1,40 @@
+<office:document-content office:version="1.2" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+<office:font-face-decls>
+<style:font-face style:name="Body" svg:font-family="'Georgia'"/>
+<style:font-face style:name="Heading" svg:font-family="'Georgia'"/>
+<style:font-face style:font-pitch="fixed" style:name="Mono" svg:font-family="'Courier New'"/>
+</office:font-face-decls>
+<office:automatic-styles>
+<style:style style:family="text" style:name="T1">
+<style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/>
+</style:style>
+<style:style style:family="text" style:name="T2">
+<style:text-properties fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"/>
+</style:style>
+<style:style style:family="text" style:name="T3">
+<style:text-properties style:text-underline-color="font-color" style:text-underline-style="solid" style:text-underline-width="auto"/>
+</style:style>
+</office:automatic-styles>
+<office:body>
+<office:text>
+<text:p text:style-name="Text_20_body">
+<text:span text:style-name="T1">Lettera di prova</text:span>
+</text:p>
+<text:p text:style-name="Text_20_body">Cara Marta, ti scrivo dall'isola: l'aria è più dolce di quanto credessi. «Venite presto», dice la gente del posto.</text:p>
+<text:p text:style-name="Text_20_body">
+Un testo in 
+<text:span text:style-name="T1">grassetto</text:span>
+, uno in 
+<text:span text:style-name="T2">corsivo</text:span>
+, uno 
+<text:span text:style-name="T3">sottolineato</text:span>
+ e uno rosso.
+</text:p>
+<text:p text:style-name="Text_20_body">Un saluto al centro.</text:p>
+<text:p text:style-name="Text_20_body">prima voce</text:p>
+<text:p text:style-name="Text_20_body">seconda voce</text:p>
+<text:p text:style-name="Text_20_body">Un abbraccio,</text:p>
+<text:p text:style-name="Text_20_body">Giulia</text:p>
+</office:text>
+</office:body>
+</office:document-content>

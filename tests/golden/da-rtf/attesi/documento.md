@@ -1,0 +1,1 @@
+OpenSymbol\*Arial Unicode MS;Liberation Sans\*Arial;Linux Libertine G;Noto Sans;Noto Sans;

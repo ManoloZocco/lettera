@@ -1,0 +1,182 @@
+<office:document-content office:version="1.2" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+<office:font-face-decls>
+<style:font-face style:name="Body" svg:font-family="'Georgia'"/>
+<style:font-face style:name="Heading" svg:font-family="'Georgia'"/>
+<style:font-face style:font-pitch="fixed" style:name="Mono" svg:font-family="'Courier New'"/>
+</office:font-face-decls>
+<office:automatic-styles>
+<style:style style:family="paragraph" style:name="P1" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:background-color="#F8F8F8" fo:border-bottom="none" fo:border-left="0.1cm solid #3B82F6" fo:border-right="none" fo:border-top="none" fo:margin-left="1cm" fo:padding-left="0.2cm" fo:text-indent="0cm"/>
+</style:style>
+<style:style style:family="paragraph" style:name="P2" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:background-color="#F8F8F8" fo:border-bottom="none" fo:border-left="0.1cm solid #10B981" fo:border-right="none" fo:border-top="none" fo:margin-left="1cm" fo:padding-left="0.2cm" fo:text-indent="0cm"/>
+</style:style>
+<style:style style:family="paragraph" style:name="P3" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:background-color="#F8F8F8" fo:border-bottom="none" fo:border-left="0.1cm solid #F59E0B" fo:border-right="none" fo:border-top="none" fo:margin-left="1cm" fo:padding-left="0.2cm" fo:text-indent="0cm"/>
+</style:style>
+<style:style style:family="paragraph" style:name="P4" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:text-align="center"/>
+</style:style>
+<style:style style:family="text" style:name="T1">
+<style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/>
+</style:style>
+<style:style style:family="text" style:name="T2">
+<style:text-properties fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"/>
+</style:style>
+<style:style style:family="text" style:name="T3">
+<style:text-properties fo:color="#888888" fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"/>
+</style:style>
+<text:list-style style:name="L1">
+<text:list-level-style-bullet text:bullet-char="•" text:level="1">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="2.27cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="2.27cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="2">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="2.905cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="2.905cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="3">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.54cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.54cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="4">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="4.175cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="4.175cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="5">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="4.81cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="4.81cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="6">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.445cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.445cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="7">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.08cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.08cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="8">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.715cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.715cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="9">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="7.35cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="7.35cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="10">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="7.985cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="7.985cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+</text:list-style>
+<text:list-style style:name="L2">
+<text:list-level-style-bullet text:bullet-char="•" text:level="1">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="1.27cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="2">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="1.905cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="1.905cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="3">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="2.54cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="2.54cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="4">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.175cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.175cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="5">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.81cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.81cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="6">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="4.445cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="4.445cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="7">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.08cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.08cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="8">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.715cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.715cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="9">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.35cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.35cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="10">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.985cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.985cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+</text:list-style>
+</office:automatic-styles>
+<office:body>
+<office:text>
+<text:h text:outline-level="1" text:style-name="Heading_20_1">Blocchi speciali</text:h>
+<text:p text:style-name="P1">
+Un'informazione, con 
+<text:span text:style-name="T1">grassetto</text:span>
+.
+</text:p>
+<text:p text:style-name="P2">Un consiglio.</text:p>
+<text:p text:style-name="P2">Su due paragrafi.</text:p>
+<text:p text:style-name="P3">Un avvertimento con un elenco:</text:p>
+<text:list text:style-name="L1">
+<text:list-item>
+<text:p text:style-name="Text_20_body">uno</text:p>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">due</text:p>
+</text:list-item>
+</text:list>
+<text:p text:style-name="P1">Un'attenzione.</text:p>
+<text:p text:style-name="P1">Un errore.</text:p>
+<text:p text:style-name="P1">Un successo.</text:p>
+<text:p text:style-name="P1">Un punto importante.</text:p>
+<text:p text:style-name="P1">
+<text:span text:style-name="T1">Con un titolo sulla prima riga</text:span>
+</text:p>
+<text:p text:style-name="P1">Una nota.</text:p>
+<text:p text:style-name="Text_20_body">
+Colonna stretta, con 
+<text:span text:style-name="T2">corsivo</text:span>
+.
+</text:p>
+<text:p text:style-name="Text_20_body">Colonna larga:</text:p>
+<text:list text:style-name="L2">
+<text:list-item>
+<text:p text:style-name="Text_20_body">voce uno</text:p>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">voce due</text:p>
+</text:list-item>
+</text:list>
+<text:p text:style-name="Text_20_body">Testo dopo le colonne, con un'immagine di segnaposto:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P4">
+<text:span text:style-name="T3">[Figura da inserire]</text:span>
+</text:p>
+</office:text>
+</office:body>
+</office:document-content>

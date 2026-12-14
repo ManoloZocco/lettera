@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>tabelle</title>
+  <style>
+    body {
+      font-family: 'Literata', Georgia, serif;
+      max-width: 65ch;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.7;
+      color: #1a1a1a;
+    }
+    
+    h1 { font-size: 2rem; font-weight: 700; margin-top: 2.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 600; margin-top: 2rem; }
+    h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; }
+    blockquote { border-left: 3px solid #e5e7eb; padding-left: 1rem; color: #6b7280; font-style: italic; }
+    code { background: #f5f5f5; padding: 0.15em 0.35em; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+    pre { background: #f5f5f5; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+    pre code { background: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; }
+    td, th {
+      border: var(--table-border-width, 1px) solid var(--table-border-color, #e5e7eb);
+      padding: var(--table-padding, 0.5rem);
+      text-align: var(--table-align, left);
+      vertical-align: var(--table-valign, top);
+    }
+    th { background: #f5f5f5; font-weight: 600; }
+    td > *, th > * { margin: 0; line-height: var(--table-line-height, 1.4); }
+    table[data-border-style="horizontal"] td, table[data-border-style="horizontal"] th { border-left: none; border-right: none; }
+    table[data-border-style="none"] td, table[data-border-style="none"] th { border: none; }
+    img { max-width: 100%; height: auto; border-radius: 6px; }
+    mark { background-color: rgba(255, 213, 79, 0.4); border-radius: 2px; padding: 0.05em 0.1em; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    a { color: #3b82f6; }
+  
+  </style>
+</head>
+<body>
+<h1>Tabelle</h1><p>Una tabella semplice, con intestazione e allineamenti:</p><table class="lettera-table" style="min-width: 320px;"><colgroup><col style="min-width: 80px;"><col style="min-width: 80px;"><col style="min-width: 80px;"><col style="min-width: 80px;"></colgroup><tbody><tr><th><p>Mese</p></th><th><p>Entrate</p></th><th><p>Uscite</p></th><th><p>Note</p></th></tr><tr><td><p>Gennaio</p></td><td><p>1.200</p></td><td><p>900</p></td><td><p><strong>buono</strong></p></td></tr><tr><td><p>Febbraio</p></td><td><p>1.100</p></td><td><p>950</p></td><td><p><em>così così</em></p></td></tr><tr><td><p>Marzo</p></td><td><p>1.350</p></td><td><p>800</p></td><td><p>pioggia e <code>sole</code></p></td></tr></tbody></table><p>Una tabella con celle unite, in HTML (Markdown non le conosce):</p><table class="lettera-table" style="min-width: 240px;"><colgroup><col style="min-width: 80px;"><col style="min-width: 80px;"><col style="min-width: 80px;"></colgroup><tbody><tr><th colspan="2"><p>Squadra</p></th><th rowspan="2"><p>Punti</p></th></tr><tr><th><p>Città</p></th><th><p>Nome</p></th></tr><tr><td><p>Torino</p></td><td><p>Granata</p></td><td rowspan="2"><p>42</p></td></tr><tr><td><p>Genova</p></td><td><p>Rossoblù</p></td></tr><tr><td colspan="3"><p>Totale provvisorio: «da verificare»</p></td></tr></tbody></table><p>Una tabella senza intestazione:</p><table class="lettera-table" style="min-width: 160px;"><colgroup><col style="min-width: 80px;"><col style="min-width: 80px;"></colgroup><tbody><tr><td><p>alfa</p></td><td><p>beta</p></td></tr><tr><td><p>gamma</p></td><td><p>delta</p></td></tr></tbody></table><p>Dopo le tabelle, un paragrafo finale.</p>
+</body>
+</html>

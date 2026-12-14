@@ -1,0 +1,10 @@
+<manifest:manifest manifest:version="1.2" xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">
+<manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.text" manifest:version="1.2"/>
+<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>
+<manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>
+<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>
+<manifest:file-entry manifest:full-path="Pictures/image1.png" manifest:media-type="image/png"/>
+<manifest:file-entry manifest:full-path="Pictures/image2.png" manifest:media-type="image/png"/>
+<manifest:file-entry manifest:full-path="Pictures/image3.png" manifest:media-type="image/png"/>
+<manifest:file-entry manifest:full-path="Pictures/image4.png" manifest:media-type="image/png"/>
+</manifest:manifest>

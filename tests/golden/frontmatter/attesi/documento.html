@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>frontmatter</title>
+  <style>
+    body {
+      font-family: 'Literata', Georgia, serif;
+      max-width: 65ch;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.7;
+      color: #1a1a1a;
+    }
+    
+    h1 { font-size: 2rem; font-weight: 700; margin-top: 2.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 600; margin-top: 2rem; }
+    h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; }
+    blockquote { border-left: 3px solid #e5e7eb; padding-left: 1rem; color: #6b7280; font-style: italic; }
+    code { background: #f5f5f5; padding: 0.15em 0.35em; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+    pre { background: #f5f5f5; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+    pre code { background: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; }
+    td, th {
+      border: var(--table-border-width, 1px) solid var(--table-border-color, #e5e7eb);
+      padding: var(--table-padding, 0.5rem);
+      text-align: var(--table-align, left);
+      vertical-align: var(--table-valign, top);
+    }
+    th { background: #f5f5f5; font-weight: 600; }
+    td > *, th > * { margin: 0; line-height: var(--table-line-height, 1.4); }
+    table[data-border-style="horizontal"] td, table[data-border-style="horizontal"] th { border-left: none; border-right: none; }
+    table[data-border-style="none"] td, table[data-border-style="none"] th { border: none; }
+    img { max-width: 100%; height: auto; border-radius: 6px; }
+    mark { background-color: rgba(255, 213, 79, 0.4); border-radius: 2px; padding: 0.05em 0.1em; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    a { color: #3b82f6; }
+  
+  </style>
+</head>
+<body>
+<h1>Il quaderno rosso</h1><p>Il frontmatter sta in cima al file e non entra nell'editor: viene messo da parte all'apertura e rimesso al salvataggio.</p><p>Un secondo paragrafo, con un'altra riga <code>---</code> sotto:</p><hr class="lettera-hr"><p>e un terzo dopo il filetto.</p>
+</body>
+</html>

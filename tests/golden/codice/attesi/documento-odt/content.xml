@@ -1,0 +1,685 @@
+<office:document-content office:version="1.2" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+<office:font-face-decls>
+<style:font-face style:name="Body" svg:font-family="'Georgia'"/>
+<style:font-face style:name="Heading" svg:font-family="'Georgia'"/>
+<style:font-face style:font-pitch="fixed" style:name="Mono" svg:font-family="'Courier New'"/>
+</office:font-face-decls>
+<office:automatic-styles>
+<style:style style:family="text" style:name="T1">
+<style:text-properties fo:font-size="90%" style:font-name="Mono"/>
+</style:style>
+</office:automatic-styles>
+<office:body>
+<office:text>
+<text:h text:outline-level="1" text:style-name="Heading_20_1">Codice</text:h>
+<text:p text:style-name="Text_20_body">
+Un blocco di codice per ciascun linguaggio che l'editor evidenzia (i 37 del gruppo 
+<text:span text:style-name="T1">common</text:span>
+ di lowlight), più un blocco senza linguaggio.
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">arduino</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+const int led = 13;
+<text:line-break/>
+<text:line-break/>
+void setup() {
+<text:line-break/>
+<text:s text:c="2"/>
+pinMode(led, OUTPUT);
+<text:line-break/>
+}
+<text:line-break/>
+<text:line-break/>
+void loop() {
+<text:line-break/>
+<text:s text:c="2"/>
+digitalWrite(led, HIGH);
+<text:line-break/>
+<text:s text:c="2"/>
+delay(500);
+<text:line-break/>
+<text:s text:c="2"/>
+digitalWrite(led, LOW);
+<text:line-break/>
+<text:s text:c="2"/>
+delay(500);
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">bash</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+#!/usr/bin/env bash
+<text:line-break/>
+set -euo pipefail
+<text:line-break/>
+<text:line-break/>
+for file in *.txt; do
+<text:line-break/>
+<text:s text:c="2"/>
+echo "Letto: ${file}" # un commento
+<text:line-break/>
+done
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">c</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+#include &lt;stdio.h&gt;
+<text:line-break/>
+<text:line-break/>
+int main(void) {
+<text:line-break/>
+<text:s text:c="4"/>
+printf("Ciao, mondo!\n");
+<text:line-break/>
+<text:s text:c="4"/>
+return 0;
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">cpp</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+#include &lt;iostream&gt;
+<text:line-break/>
+#include &lt;vector&gt;
+<text:line-break/>
+<text:line-break/>
+template &lt;typename T&gt;
+<text:line-break/>
+T somma(const std::vector&lt;T&gt;&amp; v) {
+<text:line-break/>
+<text:s text:c="4"/>
+T totale{};
+<text:line-break/>
+<text:s text:c="4"/>
+for (const auto&amp; x : v) totale += x;
+<text:line-break/>
+<text:s text:c="4"/>
+return totale;
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">csharp</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+using System;
+<text:line-break/>
+<text:line-break/>
+namespace Esempio {
+<text:line-break/>
+<text:s text:c="4"/>
+public class Saluto {
+<text:line-break/>
+<text:s text:c="8"/>
+public static void Main(string[] args) {
+<text:line-break/>
+<text:s text:c="12"/>
+Console.WriteLine($"Ciao, {args.Length} argomenti");
+<text:line-break/>
+<text:s text:c="8"/>
+}
+<text:line-break/>
+<text:s text:c="4"/>
+}
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">css</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+.titolo {
+<text:line-break/>
+<text:s text:c="2"/>
+font-family: "Literata", Georgia, serif;
+<text:line-break/>
+<text:s text:c="2"/>
+color: #1a1a1a;
+<text:line-break/>
+<text:s text:c="2"/>
+margin: 0 auto;
+<text:line-break/>
+}
+<text:line-break/>
+<text:line-break/>
+@media (max-width: 600px) { .titolo { font-size: 1.2rem; } }
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">diff</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+--- a/lettera.txt
+<text:line-break/>
++++ b/lettera.txt
+<text:line-break/>
+@@ -1,3 +1,3 @@
+<text:line-break/>
+<text:s/>
+Caro amico,
+<text:line-break/>
+-ti scrivo da lontano.
+<text:line-break/>
++ti scrivo da vicino.
+<text:line-break/>
+<text:s/>
+Un abbraccio.
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">go</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+package main
+<text:line-break/>
+<text:line-break/>
+import "fmt"
+<text:line-break/>
+<text:line-break/>
+func main() {
+<text:line-break/>
+<text:tab/>
+nomi := []string{"Anna", "Bruno"}
+<text:line-break/>
+<text:tab/>
+for i, n := range nomi {
+<text:line-break/>
+<text:tab/>
+<text:tab/>
+fmt.Printf("%d: %s\n", i, n)
+<text:line-break/>
+<text:tab/>
+}
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">graphql</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+query Libro($id: ID!) {
+<text:line-break/>
+<text:s text:c="2"/>
+libro(id: $id) {
+<text:line-break/>
+<text:s text:c="4"/>
+titolo
+<text:line-break/>
+<text:s text:c="4"/>
+autori { nome }
+<text:line-break/>
+<text:s text:c="2"/>
+}
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">ini</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+[editor]
+<text:line-break/>
+tema = carta
+<text:line-break/>
+dimensione = 14
+<text:line-break/>
+<text:line-break/>
+; un commento
+<text:line-break/>
+[export]
+<text:line-break/>
+stile = classico
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">java</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+public class Saluto {
+<text:line-break/>
+<text:s text:c="4"/>
+public static void main(String[] args) {
+<text:line-break/>
+<text:s text:c="8"/>
+String nome = "mondo";
+<text:line-break/>
+<text:s text:c="8"/>
+System.out.println("Ciao, " + nome + "!");
+<text:line-break/>
+<text:s text:c="4"/>
+}
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">javascript</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+const somma = (a, b) =&gt; a + b;
+<text:line-break/>
+<text:line-break/>
+async function carica(url) {
+<text:line-break/>
+<text:s text:c="2"/>
+const risposta = await fetch(url);
+<text:line-break/>
+<text:s text:c="2"/>
+return risposta.json();
+<text:line-break/>
+}
+<text:line-break/>
+<text:line-break/>
+console.log(`Totale: ${somma(2, 3)}`);
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">json</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+{
+<text:line-break/>
+<text:s text:c="2"/>
+"titolo": "Il quaderno rosso",
+<text:line-break/>
+<text:s text:c="2"/>
+"capitoli": 12,
+<text:line-break/>
+<text:s text:c="2"/>
+"bozza": true,
+<text:line-break/>
+<text:s text:c="2"/>
+"etichette": ["romanzo", "prima stesura"],
+<text:line-break/>
+<text:s text:c="2"/>
+"note": null
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">kotlin</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+fun main() {
+<text:line-break/>
+<text:s text:c="4"/>
+val nomi = listOf("Anna", "Bruno")
+<text:line-break/>
+<text:s text:c="4"/>
+nomi.forEachIndexed { i, n -&gt; println("$i: $n") }
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">less</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+@colore: #3b82f6;
+<text:line-break/>
+<text:line-break/>
+.bottone {
+<text:line-break/>
+<text:s text:c="2"/>
+color: @colore;
+<text:line-break/>
+<text:s text:c="2"/>
+&amp;:hover { color: darken(@colore, 10%); }
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">lua</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+local function fattoriale(n)
+<text:line-break/>
+<text:s text:c="2"/>
+if n &lt;= 1 then return 1 end
+<text:line-break/>
+<text:s text:c="2"/>
+return n * fattoriale(n - 1)
+<text:line-break/>
+end
+<text:line-break/>
+<text:line-break/>
+print(fattoriale(5))
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">makefile</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+CC = gcc
+<text:line-break/>
+CFLAGS = -Wall -O2
+<text:line-break/>
+<text:line-break/>
+all: programma
+<text:line-break/>
+<text:line-break/>
+programma: main.o
+<text:line-break/>
+<text:tab/>
+$(CC) $(CFLAGS) -o $@ $^
+<text:line-break/>
+<text:line-break/>
+clean:
+<text:line-break/>
+<text:tab/>
+rm -f *.o programma
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">markdown</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+# Titolo
+<text:line-break/>
+<text:line-break/>
+Un paragrafo con **grassetto** e un [collegamento](https://example.com).
+<text:line-break/>
+<text:line-break/>
+- voce uno
+<text:line-break/>
+- voce due
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">objectivec</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+#import &lt;Foundation/Foundation.h&gt;
+<text:line-break/>
+<text:line-break/>
+int main(int argc, const char * argv[]) {
+<text:line-break/>
+<text:s text:c="4"/>
+@autoreleasepool {
+<text:line-break/>
+<text:s text:c="8"/>
+NSLog(@"Ciao, %@!", @"mondo");
+<text:line-break/>
+<text:s text:c="4"/>
+}
+<text:line-break/>
+<text:s text:c="4"/>
+return 0;
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">perl</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+use strict;
+<text:line-break/>
+use warnings;
+<text:line-break/>
+<text:line-break/>
+my @nomi = ("Anna", "Bruno");
+<text:line-break/>
+foreach my $n (@nomi) {
+<text:line-break/>
+<text:s text:c="4"/>
+print "Ciao, $n!\n";
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">php</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+&lt;?php
+<text:line-break/>
+function saluta(string $nome): string {
+<text:line-break/>
+<text:s text:c="4"/>
+return "Ciao, {$nome}!";
+<text:line-break/>
+}
+<text:line-break/>
+<text:line-break/>
+echo saluta("mondo");
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">php-template</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+&lt;ul&gt;
+<text:line-break/>
+&lt;?php foreach ($libri as $libro): ?&gt;
+<text:line-break/>
+<text:s text:c="2"/>
+&lt;li&gt;&lt;?= htmlspecialchars($libro['titolo']) ?&gt;&lt;/li&gt;
+<text:line-break/>
+&lt;?php endforeach; ?&gt;
+<text:line-break/>
+&lt;/ul&gt;
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">plaintext</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+Questo è testo semplice.
+<text:line-break/>
+Nessuna evidenziazione, solo righe
+<text:line-break/>
+<text:s text:c="4"/>
+e rientri.
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">python</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+from dataclasses import dataclass
+<text:line-break/>
+<text:line-break/>
+@dataclass
+<text:line-break/>
+class Libro:
+<text:line-break/>
+<text:s text:c="4"/>
+titolo: str
+<text:line-break/>
+<text:s text:c="4"/>
+pagine: int = 0
+<text:line-break/>
+<text:line-break/>
+<text:s text:c="4"/>
+def descrizione(self) -&gt; str:
+<text:line-break/>
+<text:s text:c="8"/>
+return f"{self.titolo} ({self.pagine} pagine)"
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">python-repl</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+&gt;&gt;&gt; nomi = ["Anna", "Bruno"]
+<text:line-break/>
+&gt;&gt;&gt; [n.upper() for n in nomi]
+<text:line-break/>
+['ANNA', 'BRUNO']
+<text:line-break/>
+&gt;&gt;&gt; len(nomi)
+<text:line-break/>
+2
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">r</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+voti &lt;- c(7, 8, 6, 9)
+<text:line-break/>
+media &lt;- mean(voti)
+<text:line-break/>
+cat("La media è", media, "\n")
+<text:line-break/>
+<text:line-break/>
+df &lt;- data.frame(nome = c("Anna", "Bruno"), voto = c(8, 7))
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">ruby</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+class Libro
+<text:line-break/>
+<text:s text:c="2"/>
+attr_reader :titolo
+<text:line-break/>
+<text:line-break/>
+<text:s text:c="2"/>
+def initialize(titolo)
+<text:line-break/>
+<text:s text:c="4"/>
+@titolo = titolo
+<text:line-break/>
+<text:s text:c="2"/>
+end
+<text:line-break/>
+<text:line-break/>
+<text:s text:c="2"/>
+def to_s = "Libro: #{@titolo}"
+<text:line-break/>
+end
+<text:line-break/>
+<text:line-break/>
+puts Libro.new("Il quaderno rosso")
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">rust</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+use std::collections::HashMap;
+<text:line-break/>
+<text:line-break/>
+fn conta(testo: &amp;str) -&gt; HashMap&lt;String, usize&gt; {
+<text:line-break/>
+<text:s text:c="4"/>
+let mut mappa = HashMap::new();
+<text:line-break/>
+<text:s text:c="4"/>
+for parola in testo.split_whitespace() {
+<text:line-break/>
+<text:s text:c="8"/>
+*mappa.entry(parola.to_lowercase()).or_insert(0) += 1;
+<text:line-break/>
+<text:s text:c="4"/>
+}
+<text:line-break/>
+<text:s text:c="4"/>
+mappa
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">scss</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+$colore: #10b981;
+<text:line-break/>
+<text:line-break/>
+.scheda {
+<text:line-break/>
+<text:s text:c="2"/>
+border: 1px solid $colore;
+<text:line-break/>
+<text:s text:c="2"/>
+.titolo { font-weight: 600; }
+<text:line-break/>
+<text:s text:c="2"/>
+&amp;:hover { background: lighten($colore, 40%); }
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">shell</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+$ ls -la
+<text:line-break/>
+total 8
+<text:line-break/>
+drwxr-xr-x 
+<text:s/>
+2 utente 
+<text:s/>
+staff 
+<text:s text:c="2"/>
+64 14 dic 10:00 .
+<text:line-break/>
+$ echo "Ciao" | tr a-z A-Z
+<text:line-break/>
+CIAO
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">sql</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+SELECT l.titolo, COUNT(c.id) AS capitoli
+<text:line-break/>
+FROM libri AS l
+<text:line-break/>
+LEFT JOIN capitoli AS c ON c.libro_id = l.id
+<text:line-break/>
+WHERE l.anno &gt;= 2020
+<text:line-break/>
+GROUP BY l.titolo
+<text:line-break/>
+ORDER BY capitoli DESC;
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">swift</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+struct Libro {
+<text:line-break/>
+<text:s text:c="4"/>
+let titolo: String
+<text:line-break/>
+<text:s text:c="4"/>
+var pagine: Int = 0
+<text:line-break/>
+}
+<text:line-break/>
+<text:line-break/>
+let libro = Libro(titolo: "Il quaderno rosso", pagine: 240)
+<text:line-break/>
+print("\(libro.titolo): \(libro.pagine)")
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">typescript</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+interface Libro {
+<text:line-break/>
+<text:s text:c="2"/>
+titolo: string;
+<text:line-break/>
+<text:s text:c="2"/>
+pagine?: number;
+<text:line-break/>
+}
+<text:line-break/>
+<text:line-break/>
+function descrivi(l: Libro): string {
+<text:line-break/>
+<text:s text:c="2"/>
+return `${l.titolo} (${l.pagine ?? 0} pagine)`;
+<text:line-break/>
+}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">vbnet</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+Module Saluto
+<text:line-break/>
+<text:s text:c="4"/>
+Sub Main()
+<text:line-break/>
+<text:s text:c="8"/>
+Dim nome As String = "mondo"
+<text:line-break/>
+<text:s text:c="8"/>
+Console.WriteLine("Ciao, " &amp; nome &amp; "!")
+<text:line-break/>
+<text:s text:c="4"/>
+End Sub
+<text:line-break/>
+End Module
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">wasm</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+(module
+<text:line-break/>
+<text:s text:c="2"/>
+(func $somma (param $a i32) (param $b i32) (result i32)
+<text:line-break/>
+<text:s text:c="4"/>
+local.get $a
+<text:line-break/>
+<text:s text:c="4"/>
+local.get $b
+<text:line-break/>
+<text:s text:c="4"/>
+i32.add)
+<text:line-break/>
+<text:s text:c="2"/>
+(export "somma" (func $somma)))
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">xml</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+&lt;?xml version="1.0" encoding="UTF-8"?&gt;
+<text:line-break/>
+&lt;libro anno="2026"&gt;
+<text:line-break/>
+<text:s text:c="2"/>
+&lt;titolo&gt;Il quaderno rosso&lt;/titolo&gt;
+<text:line-break/>
+<text:s text:c="2"/>
+&lt;!-- un commento --&gt;
+<text:line-break/>
+<text:s text:c="2"/>
+&lt;capitolo numero="1"&gt;Inizio&lt;/capitolo&gt;
+<text:line-break/>
+&lt;/libro&gt;
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">yaml</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+titolo: Il quaderno rosso
+<text:line-break/>
+capitoli: 12
+<text:line-break/>
+etichette:
+<text:line-break/>
+<text:s text:c="2"/>
+- romanzo
+<text:line-break/>
+<text:s text:c="2"/>
+- bozza
+<text:line-break/>
+impostazioni: {lingua: it, bozza: true}
+</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">senza linguaggio</text:h>
+<text:p text:style-name="Preformatted_20_Text">
+solo testo,
+<text:line-break/>
+<text:s text:c="4"/>
+con rientri
+</text:p>
+<text:p text:style-name="Text_20_body"/>
+</office:text>
+</office:body>
+</office:document-content>

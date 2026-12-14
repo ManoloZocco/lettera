@@ -23,7 +23,7 @@ export default defineConfig(async ({ mode }) => ({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/setupTests.ts"],
-    exclude: ["external/**", "**/node_modules/**", ".worktrees/**", ".claude/worktrees/**", ".crew/**"],
+    exclude: ["external/**", "**/node_modules/**", ".worktrees/**", ".claude/worktrees/**", ".crew/**", "scripts/golden/congela.test.ts"],
   },
   optimizeDeps: {
     entries: ["src/**/*.{ts,tsx}"],

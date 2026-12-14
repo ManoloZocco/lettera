@@ -1,0 +1,135 @@
+<office:document-content office:version="1.2" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+<office:font-face-decls>
+<style:font-face style:name="Body" svg:font-family="'Georgia'"/>
+<style:font-face style:name="Heading" svg:font-family="'Georgia'"/>
+<style:font-face style:font-pitch="fixed" style:name="Mono" svg:font-family="'Courier New'"/>
+</office:font-face-decls>
+<office:automatic-styles>
+<style:style style:family="paragraph" style:name="P1" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:text-align="center"/>
+</style:style>
+<style:style style:family="text" style:name="T1">
+<style:text-properties fo:font-weight="bold" style:font-weight-asian="bold" style:font-weight-complex="bold"/>
+</style:style>
+<style:style style:family="text" style:name="T2">
+<style:text-properties fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"/>
+</style:style>
+<style:style style:family="text" style:name="T3">
+<style:text-properties style:text-underline-color="font-color" style:text-underline-style="solid" style:text-underline-width="auto"/>
+</style:style>
+<style:style style:family="text" style:name="T4">
+<style:text-properties fo:color="#888888" fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"/>
+</style:style>
+<text:list-style style:name="L1">
+<text:list-level-style-bullet text:bullet-char="•" text:level="1">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="1.27cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="2">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="1.905cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="1.905cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="3">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="2.54cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="2.54cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="4">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.175cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.175cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="5">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.81cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.81cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="6">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="4.445cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="4.445cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="7">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.08cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.08cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="8">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.715cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.715cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="9">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.35cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.35cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="10">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.985cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.985cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+</text:list-style>
+</office:automatic-styles>
+<office:body>
+<office:text>
+<text:h text:outline-level="1" text:style-name="Heading_20_1">Lettera di prova</text:h>
+<text:p text:style-name="Text_20_body">Cara Marta, ti scrivo dall'isola: l’aria è più dolce di quanto credessi. «Venite presto», dice la gente del posto, «prima che arrivi l’inverno».</text:p>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">Cosa porto</text:h>
+<text:p text:style-name="Text_20_body">
+Un testo in 
+<text:span text:style-name="T1">grassetto</text:span>
+, uno in 
+<text:span text:style-name="T2">corsivo</text:span>
+, uno 
+<text:span text:style-name="T3">sottolineato</text:span>
+, uno barrato, e un 
+<text:a text:style-name="Internet_20_link" text:visited-style-name="Internet_20_link" xlink:href="https://example.com/isola?a=1&amp;b=2" xlink:type="simple">collegamento</text:a>
+. Poi H2O e x2.
+</text:p>
+<text:list text:style-name="L1">
+<text:list-item>
+<text:p text:style-name="Text_20_body">pane e olio</text:p>
+<text:list>
+<text:list-item>
+<text:p text:style-name="Text_20_body">di oliva</text:p>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">di semi</text:p>
+</text:list-item>
+</text:list>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">una coperta</text:p>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">partenza alle sei</text:p>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">arrivo a mezzogiorno</text:p>
+</text:list-item>
+</text:list>
+<text:h text:outline-level="2" text:style-name="Heading_20_2">Il programma</text:h>
+<text:p text:style-name="Text_20_body">Giorno</text:p>
+<text:p text:style-name="Text_20_body">Attività</text:p>
+<text:p text:style-name="Text_20_body">Lunedì</text:p>
+<text:p text:style-name="Text_20_body">Passeggiata</text:p>
+<text:p text:style-name="Text_20_body">Martedì</text:p>
+<text:p text:style-name="Text_20_body">Barca</text:p>
+<text:p text:style-name="Text_20_body">Una fotografia del tramonto:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P1">
+<text:span text:style-name="T4">[image]</text:span>
+</text:p>
+<text:p text:style-name="Text_20_body">Chi ben comincia è a metà dell’opera.</text:p>
+<text:p text:style-name="Text_20_body">Un saluto al centro.</text:p>
+<text:p text:style-name="Text_20_body">
+Un abbraccio,
+<text:line-break/>
+Giulia
+</text:p>
+</office:text>
+</office:body>
+</office:document-content>

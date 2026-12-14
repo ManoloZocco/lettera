@@ -1,0 +1,289 @@
+<w:document mc:Ignorable="w14 w15 wp14" xmlns:aink="http://schemas.microsoft.com/office/drawing/2016/ink" xmlns:am3d="http://schemas.microsoft.com/office/drawing/2017/model3d" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex" xmlns:cx2="http://schemas.microsoft.com/office/drawing/2015/10/21/chartex" xmlns:cx3="http://schemas.microsoft.com/office/drawing/2016/5/9/chartex" xmlns:cx4="http://schemas.microsoft.com/office/drawing/2016/5/10/chartex" xmlns:cx5="http://schemas.microsoft.com/office/drawing/2016/5/11/chartex" xmlns:cx6="http://schemas.microsoft.com/office/drawing/2016/5/12/chartex" xmlns:cx7="http://schemas.microsoft.com/office/drawing/2016/5/13/chartex" xmlns:cx8="http://schemas.microsoft.com/office/drawing/2016/5/14/chartex" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml" xmlns:w16="http://schemas.microsoft.com/office/word/2018/wordml" xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex" xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid" xmlns:w16sdtdh="http://schemas.microsoft.com/office/word/2020/wordml/sdtdatahash" xmlns:w16se="http://schemas.microsoft.com/office/word/2015/wordml/symex" xmlns:wne="http://schemas.microsoft.com/office/word/2006/wordml" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wpi="http://schemas.microsoft.com/office/word/2010/wordprocessingInk" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">
+<w:body>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Heading1"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">La casa sul lago</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Era una sera d'autunno, e Giulia — con il cappotto ancora addosso — aprì la porta di casa. «Finalmente», disse. «Credevo di non arrivare più.» L’aria sapeva di legna bruciata e di caffè; dal fondo del corridoio, la voce di zio Ottavio: “Chi è?”. „Sono io!”, rispose lei.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Heading2"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Accenti e punteggiatura</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Perché, però, così, già, più, né, sì, là, lì; è, é, à, ù, ò, ì. Maiuscole accentate: È, É, À, Ù, Ò, Ì. L'anno scorso, l’anno prossimo: dov'è, un po’, po', c'era una volta... oppure c’era una volta… Intervalli: 1915–1918, pagine 10-12. Trattino lungo — così — e trattino breve - così.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Heading3"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Apostrofi e caporali</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">«Hai visto l'ultimo film?» «No, ma l’ho sentito dire». Dall'altra parte: «Dicono che “valga la pena”». Sigle e numeri: n° 5, 3 °C, 12 € e 1.234,56 €.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Heading4"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Formattazione in linea</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Un testo in </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:b/>
+<w:bCs/>
+</w:rPr>
+<w:t xml:space="preserve">grassetto</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, uno in </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:i/>
+<w:iCs/>
+</w:rPr>
+<w:t xml:space="preserve">corsivo</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, uno in </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:b/>
+<w:bCs/>
+<w:i/>
+<w:iCs/>
+</w:rPr>
+<w:t xml:space="preserve">grassetto e corsivo</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, uno </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:strike/>
+</w:rPr>
+<w:t xml:space="preserve">barrato</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, uno </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:highlight w:val="yellow"/>
+</w:rPr>
+<w:t xml:space="preserve">evidenziato</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, uno </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:u w:val="single"/>
+</w:rPr>
+<w:t xml:space="preserve">sottolineato</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, un </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rFonts w:ascii="Courier New" w:cs="Courier New" w:eastAsia="Courier New" w:hAnsi="Courier New"/>
+<w:sz w:val="20"/>
+<w:szCs w:val="20"/>
+</w:rPr>
+<w:t xml:space="preserve">codice in linea</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">, un esponente x</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:vertAlign w:val="superscript"/>
+</w:rPr>
+<w:t xml:space="preserve">2</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> e un pedice H</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:vertAlign w:val="subscript"/>
+</w:rPr>
+<w:t xml:space="preserve">2</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">O. Un </w:t>
+</w:r>
+<w:hyperlink r:id="rId-casuale-1" w:history="1">
+<w:r>
+<w:rPr>
+<w:color w:val="0563C1"/>
+<w:u w:val="single"/>
+</w:rPr>
+<w:t xml:space="preserve">collegamento</w:t>
+</w:r>
+</w:hyperlink>
+<w:r>
+<w:t xml:space="preserve"> e un indirizzo </w:t>
+</w:r>
+<w:hyperlink r:id="rId-casuale-2" w:history="1">
+<w:r>
+<w:rPr>
+<w:color w:val="0563C1"/>
+<w:u w:val="single"/>
+</w:rPr>
+<w:t xml:space="preserve">https://example.org</w:t>
+</w:r>
+</w:hyperlink>
+<w:r>
+<w:t xml:space="preserve">.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Heading5"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Note</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">La prima nota</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="FootnoteReference"/>
+</w:rPr>
+<w:footnoteReference w:id="1"/>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> sta a metà frase, la seconda</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:rStyle w:val="FootnoteReference"/>
+</w:rPr>
+<w:footnoteReference w:id="2"/>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> in fondo. Una nota già usata</w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:vertAlign w:val="superscript"/>
+</w:rPr>
+<w:t xml:space="preserve">1</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> si cita due volte.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pStyle w:val="Heading6"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Variabili</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Il libro di </w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">{{autore}}</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> si intitola </w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">{{titolo}}</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pBdr>
+<w:bottom w:color="BFBFBF" w:space="1" w:sz="6" w:val="single"/>
+</w:pBdr>
+</w:pPr>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pBdr>
+<w:left w:color="999999" w:space="8" w:sz="6" w:val="single"/>
+</w:pBdr>
+<w:ind w:left="567"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">Una citazione, con una seconda riga.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:pPr>
+<w:pBdr>
+<w:left w:color="999999" w:space="8" w:sz="6" w:val="single"/>
+</w:pBdr>
+<w:ind w:left="567"/>
+</w:pPr>
+<w:r>
+<w:t xml:space="preserve">E un secondo paragrafo, con </w:t>
+</w:r>
+<w:r>
+<w:rPr>
+<w:b/>
+<w:bCs/>
+</w:rPr>
+<w:t xml:space="preserve">grassetto</w:t>
+</w:r>
+<w:r>
+<w:t xml:space="preserve"> e un'apostrofo.</w:t>
+</w:r>
+</w:p>
+<w:p>
+<w:r>
+<w:t xml:space="preserve">Due righe unite da un a capo semplice, poi un paragrafo con a capo forzato</w:t>
+</w:r>
+<w:r>
+<w:br/>
+</w:r>
+<w:r>
+<w:t xml:space="preserve">dopo due spazi.</w:t>
+</w:r>
+</w:p>
+<w:sectPr>
+<w:pgSz w:h="16838" w:orient="portrait" w:w="11906"/>
+<w:pgMar w:bottom="1440" w:footer="708" w:gutter="0" w:header="708" w:left="1440" w:right="1440" w:top="1440"/>
+<w:pgNumType/>
+<w:docGrid w:linePitch="360"/>
+</w:sectPr>
+</w:body>
+</w:document>

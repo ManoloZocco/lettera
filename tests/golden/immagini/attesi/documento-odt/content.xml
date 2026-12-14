@@ -1,0 +1,144 @@
+<office:document-content office:version="1.2" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+<office:font-face-decls>
+<style:font-face style:name="Body" svg:font-family="'Georgia'"/>
+<style:font-face style:name="Heading" svg:font-family="'Georgia'"/>
+<style:font-face style:font-pitch="fixed" style:name="Mono" svg:font-family="'Courier New'"/>
+</office:font-face-decls>
+<office:automatic-styles>
+<style:style style:family="paragraph" style:name="P1" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:text-align="center"/>
+</style:style>
+<style:style style:family="paragraph" style:name="P2" style:parent-style-name="Text_20_body">
+<style:paragraph-properties fo:keep-with-next="always" fo:text-align="center"/>
+</style:style>
+<style:style style:family="text" style:name="T1">
+<style:text-properties fo:color="#888888" fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic"/>
+</style:style>
+<text:list-style style:name="L1">
+<text:list-level-style-bullet text:bullet-char="•" text:level="1">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="1.27cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="2">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="1.905cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="1.905cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="3">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="2.54cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="2.54cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="4">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.175cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.175cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="5">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="3.81cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="3.81cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="6">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="4.445cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="4.445cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="7">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.08cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.08cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="◦" text:level="8">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="5.715cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="5.715cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="▪" text:level="9">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.35cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.35cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+<text:list-level-style-bullet text:bullet-char="•" text:level="10">
+<style:list-level-properties text:list-level-position-and-space-mode="label-alignment">
+<style:list-level-label-alignment fo:margin-left="6.985cm" fo:text-indent="-0.635cm" text:label-followed-by="listtab" text:list-tab-stop-position="6.985cm"/>
+</style:list-level-properties>
+</text:list-level-style-bullet>
+</text:list-style>
+</office:automatic-styles>
+<office:body>
+<office:text>
+<text:h text:outline-level="1" text:style-name="Heading_20_1">Immagini</text:h>
+<text:p text:style-name="Text_20_body">Un'immagine relativa, a dimensione naturale:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P1">
+<draw:frame draw:name="Image1" draw:style-name="Frame" draw:z-index="0" svg:height="1.588cm" svg:width="3.175cm" text:anchor-type="as-char">
+<draw:image xlink:actuate="onLoad" xlink:href="Pictures/image1.png" xlink:show="embed" xlink:type="simple"/>
+<svg:title>Il lago all'alba</svg:title>
+<svg:desc>Il lago all'alba</svg:desc>
+</draw:frame>
+</text:p>
+<text:p text:style-name="Text_20_body">Con didascalia e larghezza al 50%:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P2">
+<draw:frame draw:name="Image2" draw:style-name="Frame" draw:z-index="0" svg:height="7.964cm" svg:width="7.964cm" text:anchor-type="as-char">
+<draw:image xlink:actuate="onLoad" xlink:href="Pictures/image2.png" xlink:show="embed" xlink:type="simple"/>
+<svg:title>Tramonto sul lago</svg:title>
+<svg:desc>Tramonto sul lago</svg:desc>
+</draw:frame>
+</text:p>
+<text:p text:style-name="Caption">Il tramonto, visto dal molo</text:p>
+<text:p text:style-name="Text_20_body">Con preimpostazione di larghezza piena:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P2">
+<draw:frame draw:name="Image3" draw:style-name="Frame" draw:z-index="0" svg:height="7.964cm" svg:width="15.928cm" text:anchor-type="as-char">
+<draw:image xlink:actuate="onLoad" xlink:href="Pictures/image1.png" xlink:show="embed" xlink:type="simple"/>
+<svg:title>Lago, a tutta pagina</svg:title>
+<svg:desc>Lago, a tutta pagina</svg:desc>
+</draw:frame>
+</text:p>
+<text:p text:style-name="Caption">Il lago, a tutta larghezza</text:p>
+<text:p text:style-name="Text_20_body">Un'immagine incorporata (data URI):</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P1">
+<draw:frame draw:name="Image4" draw:style-name="Frame" draw:z-index="0" svg:height="0.529cm" svg:width="1.058cm" text:anchor-type="as-char">
+<draw:image xlink:actuate="onLoad" xlink:href="Pictures/image3.png" xlink:show="embed" xlink:type="simple"/>
+<svg:title>Scacchiera rossa</svg:title>
+<svg:desc>Scacchiera rossa</svg:desc>
+</draw:frame>
+</text:p>
+<text:p text:style-name="Text_20_body">Un'immagine SVG incorporata, che l'esportazione non sa incorporare:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P1">
+<text:span text:style-name="T1">[Un cerchio]</text:span>
+</text:p>
+<text:p text:style-name="Text_20_body">Un'immagine che manca sul disco:</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P1">
+<text:span text:style-name="T1">[Un file che non c'è]</text:span>
+</text:p>
+<text:p text:style-name="Text_20_body">Un'immagine remota (l'esportazione non la scarica nei test):</text:p>
+<text:p text:style-name="Text_20_body"/>
+<text:p text:style-name="P1">
+<text:span text:style-name="T1">[Remota]</text:span>
+</text:p>
+<text:p text:style-name="Text_20_body">Un'immagine dentro un elenco:</text:p>
+<text:list text:style-name="L1">
+<text:list-item>
+<text:p text:style-name="Text_20_body">voce con immagine</text:p>
+<text:p text:style-name="P1">
+<draw:frame draw:name="Image5" draw:style-name="Frame" draw:z-index="0" svg:height="0.529cm" svg:width="1.058cm" text:anchor-type="as-char">
+<draw:image xlink:actuate="onLoad" xlink:href="Pictures/image4.png" xlink:show="embed" xlink:type="simple"/>
+<svg:title>piccola</svg:title>
+<svg:desc>piccola</svg:desc>
+</draw:frame>
+</text:p>
+</text:list-item>
+<text:list-item>
+<text:p text:style-name="Text_20_body">voce senza</text:p>
+</text:list-item>
+</text:list>
+</office:text>
+</office:body>
+</office:document-content>

@@ -1,0 +1,6 @@
+mimetype
+content.xml
+styles.xml
+meta.xml
+META-INF/
+META-INF/manifest.xml

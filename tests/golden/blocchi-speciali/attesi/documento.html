@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>blocchi-speciali</title>
+  <style>
+    body {
+      font-family: 'Literata', Georgia, serif;
+      max-width: 65ch;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      line-height: 1.7;
+      color: #1a1a1a;
+    }
+    
+    h1 { font-size: 2rem; font-weight: 700; margin-top: 2.5rem; }
+    h2 { font-size: 1.5rem; font-weight: 600; margin-top: 2rem; }
+    h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; }
+    blockquote { border-left: 3px solid #e5e7eb; padding-left: 1rem; color: #6b7280; font-style: italic; }
+    code { background: #f5f5f5; padding: 0.15em 0.35em; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+    pre { background: #f5f5f5; padding: 1rem; border-radius: 8px; overflow-x: auto; }
+    pre code { background: none; padding: 0; }
+    table { border-collapse: collapse; width: 100%; margin: 1.5rem 0; }
+    td, th {
+      border: var(--table-border-width, 1px) solid var(--table-border-color, #e5e7eb);
+      padding: var(--table-padding, 0.5rem);
+      text-align: var(--table-align, left);
+      vertical-align: var(--table-valign, top);
+    }
+    th { background: #f5f5f5; font-weight: 600; }
+    td > *, th > * { margin: 0; line-height: var(--table-line-height, 1.4); }
+    table[data-border-style="horizontal"] td, table[data-border-style="horizontal"] th { border-left: none; border-right: none; }
+    table[data-border-style="none"] td, table[data-border-style="none"] th { border: none; }
+    img { max-width: 100%; height: auto; border-radius: 6px; }
+    mark { background-color: rgba(255, 213, 79, 0.4); border-radius: 2px; padding: 0.05em 0.1em; }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
+    a { color: #3b82f6; }
+  
+  </style>
+</head>
+<body>
+<h1>Blocchi speciali</h1><div class="lettera-callout" data-callout-type="info" data-type="callout"><p>Un'informazione, con <strong>grassetto</strong>.</p></div><div class="lettera-callout" data-callout-type="tip" data-type="callout"><p>Un consiglio.</p><p>Su due paragrafi.</p></div><div class="lettera-callout" data-callout-type="warning" data-type="callout"><p>Un avvertimento con un elenco:</p><ul><li><p>uno</p></li><li><p>due</p></li></ul></div><div class="lettera-callout" data-callout-type="caution" data-type="callout"><p>Un'attenzione.</p></div><div class="lettera-callout" data-callout-type="error" data-type="callout"><p>Un errore.</p></div><div class="lettera-callout" data-callout-type="success" data-type="callout"><p>Un successo.</p></div><div class="lettera-callout" data-callout-type="important" data-type="callout"><p>Un punto importante.</p></div><div class="lettera-callout" data-callout-type="note" data-type="callout"><p><strong>Con un titolo sulla prima riga</strong></p><p>Una nota.</p></div><div class="lettera-layout-row" data-type="layout-row"><div class="lettera-layout-column" data-width="30%" style="width: 30%;" data-type="layout-column"><p>Colonna stretta, con <em>corsivo</em>.</p></div><div class="lettera-layout-column" data-width="70%" style="width: 70%;" data-type="layout-column"><p>Colonna larga:</p><ul><li><p>voce uno</p></li><li><p>voce due</p></li></ul></div></div><p>Testo dopo le colonne, con un'immagine di segnaposto:</p><p></p><img src="localfile://localhost/golden/blocchi-speciali/lago.png" alt="Figura da inserire" data-relative-src="lago.png" data-placeholder="true" data-ph-width="400" data-ph-height="200">
+</body>
+</html>

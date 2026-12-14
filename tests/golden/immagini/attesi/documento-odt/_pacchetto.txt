@@ -1,0 +1,11 @@
+mimetype
+content.xml
+styles.xml
+meta.xml
+Pictures/
+Pictures/image1.png
+Pictures/image2.png
+Pictures/image3.png
+Pictures/image4.png
+META-INF/
+META-INF/manifest.xml
