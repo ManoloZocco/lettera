@@ -54,8 +54,8 @@ bun run golden:congela
 ```
 
 È `vitest run --config scripts/golden/vitest.config.ts`: stesso ambiente dei test dell'app
-(jsdom), ma lancia solo `scripts/golden/congela.test.ts`, che `bun run test` non esegue perché
-riscrive gli attesi. Si può limitare a un documento con `-t <nome>`. Dura circa trenta secondi, il
+(jsdom), ma lancia solo `scripts/golden/congela.run.ts`: si chiama `.run.ts` e non `.test.ts`,
+così `bun run test` non lo esegue, perché riscrive gli attesi. Si può limitare a un documento con `-t <nome>`. Dura circa trenta secondi, il
 romanzo compreso.
 
 `scripts/golden/congela.ts` non contiene codice di conversione: ogni passo è una funzione

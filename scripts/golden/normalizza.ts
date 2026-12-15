@@ -69,10 +69,16 @@ function escapeAttributo(valore: string): string {
   return escapeTesto(valore).replace(/"/g, "&quot;").replace(/\t/g, "&#9;");
 }
 
+/** Testo semplice o CDATA. */
+function èTesto(n: ChildNode): boolean {
+  return n.nodeType === 3 || n.nodeType === 4;
+}
+
 function nodiFigli(elemento: Element): ChildNode[] {
-  const haElementi = Array.from(elemento.childNodes).some((n) => n.nodeType === 1);
-  return Array.from(elemento.childNodes).filter((n) => {
-    if (n.nodeType !== 3 && n.nodeType !== 4) return true;
+  const figli = Array.from(elemento.childNodes);
+  const haElementi = figli.some((n) => n.nodeType === 1);
+  return figli.filter((n) => {
+    if (!èTesto(n)) return true;
     const testo = n.nodeValue ?? "";
     // spazi fra i tag: solo spazio, con almeno un a capo, fra elementi
     return !(haElementi && /^\s*$/.test(testo) && /[\r\n]/.test(testo));
@@ -90,11 +96,9 @@ function valoreAttributo(nome: string, valore: string, ids: IdRinominati): strin
 }
 
 function attributiOrdinati(elemento: Element, ids: IdRinominati): string {
-  const nomi = Array.from(elemento.attributes)
-    .map((a) => a.name)
-    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  return nomi
-    .map((nome) => ` ${nome}="${escapeAttributo(valoreAttributo(nome, elemento.getAttribute(nome)!, ids))}"`)
+  return Array.from(elemento.attributes)
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((a) => ` ${a.name}="${escapeAttributo(valoreAttributo(a.name, a.value, ids))}"`)
     .join("");
 }
 
@@ -107,7 +111,7 @@ function scrivi(elemento: Element, righe: string[], ids: IdRinominati): void {
     righe.push(`${apertura}/>`);
     return;
   }
-  const soloTesto = figli.every((n) => n.nodeType === 3 || n.nodeType === 4);
+  const soloTesto = figli.every(èTesto);
   if (soloTesto) {
     const testo = (ELEMENTI_DATA as readonly string[]).includes(nome)
       ? SEGNAPOSTO_DATA
@@ -118,7 +122,7 @@ function scrivi(elemento: Element, righe: string[], ids: IdRinominati): void {
   righe.push(`${apertura}>`);
   for (const figlio of figli) {
     if (figlio.nodeType === 1) scrivi(figlio as Element, righe, ids);
-    else if (figlio.nodeType === 3 || figlio.nodeType === 4) righe.push(escapeTesto(figlio.nodeValue ?? ""));
+    else if (èTesto(figlio)) righe.push(escapeTesto(figlio.nodeValue ?? ""));
     else if (figlio.nodeType === 8) righe.push(`<!--${escapeTesto(figlio.nodeValue ?? "")}-->`);
   }
   righe.push(`</${nome}>`);

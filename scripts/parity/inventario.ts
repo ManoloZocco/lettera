@@ -22,7 +22,6 @@ function elencaCasi(): Caso[] {
     // Porta 0: il ponte di debug del plugin Vite non deve occupare la 9898 di un'app in prova.
     const r = spawnSync(join(RADICE, "node_modules/.bin/vitest"), ["list", `--json=${uscita}`], {
       cwd: RADICE,
-      env: { ...process.env, LETTERA_DEBUG_PORT: "0" },
       stdio: ["ignore", "ignore", "inherit"],
     });
     if (r.status !== 0) throw new Error(`vitest list è uscito con ${r.status}`);

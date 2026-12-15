@@ -12,7 +12,12 @@ const host = process.env.TAURI_DEV_HOST;
 // `--mode demo` builds the version of Lettera that the website shows, in
 // dist-prova/ (see src/demo/vite-plugin-demo.ts).
 export default defineConfig(async ({ mode }) => ({
-  plugins: [tailwindcss(), react(), mode === "demo" ? demoPlugin() : debugBridge()],
+  // Under vitest there is no app to bridge to: the debug bridge would only take its port.
+  plugins: [
+    tailwindcss(),
+    react(),
+    mode === "demo" ? demoPlugin() : process.env.VITEST ? null : debugBridge(),
+  ],
   base: mode === "demo" ? "./" : "/",
   resolve: {
     alias: {
@@ -23,7 +28,7 @@ export default defineConfig(async ({ mode }) => ({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/setupTests.ts"],
-    exclude: ["external/**", "**/node_modules/**", ".worktrees/**", ".claude/worktrees/**", ".crew/**", "scripts/golden/congela.test.ts"],
+    exclude: ["external/**", "**/node_modules/**", ".worktrees/**", ".claude/worktrees/**", ".crew/**"],
   },
   optimizeDeps: {
     entries: ["src/**/*.{ts,tsx}"],

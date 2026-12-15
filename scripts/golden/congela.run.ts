@@ -1,6 +1,6 @@
 /**
  * Entrata vitest del congela (`bun run golden:congela`): i mock sono qui perché
- * vitest li applica solo dal file di test; la logica sta in congela.ts.
+ * vitest li applica solo dal file che lancia; la logica sta in congela.ts.
  */
 import { beforeAll, describe, expect, it, vi } from "vitest";
 

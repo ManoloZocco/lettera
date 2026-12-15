@@ -8,8 +8,8 @@ const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..
 
 /**
  * L'ambiente dei test dell'app (jsdom, alias `@`, setup) per il solo congela.
- * Il congela riscrive le cartelle `attesi` del corpus, quindi `bun run test` non lo
- * lancia (lo esclude vite.config.ts): si lancia con `bun run golden:congela`.
+ * Il congela riscrive le cartelle `attesi` del corpus: il file si chiama `.run.ts`, non
+ * `.test.ts`, così `bun run test` non lo raccoglie. Si lancia con `bun run golden:congela`.
  */
 export default defineConfig({
   root: radice,
@@ -26,7 +26,7 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/setupTests.ts"],
-    include: ["scripts/golden/congela.test.ts"],
+    include: ["scripts/golden/congela.run.ts"],
     testTimeout: 600_000,
   },
 });
