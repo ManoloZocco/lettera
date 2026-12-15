@@ -67,6 +67,8 @@ pub struct CrdtDocument {
 
 impl CrdtDocument {
     /// Create a new document with the given title and initial content.
+    // `new` returns Self, not Result: put_object on ROOT of a fresh document cannot fail.
+    #[allow(clippy::unwrap_used)]
     pub fn new(title: &str, content: &str) -> Self {
         let id = Uuid::new_v4().to_string();
         let mut doc = AutoCommit::new();

@@ -9,6 +9,9 @@
 //! Callers observe what happens through [`SyncObserver`] instead of emitting
 //! window events directly.
 
+// Nei test unwrap() è il modo normale di far fallire il test.
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
 pub mod document;
 pub mod network;
 pub mod storage;
