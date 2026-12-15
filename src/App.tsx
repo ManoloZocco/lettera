@@ -48,7 +48,6 @@ const UpdateBanner = lazy(() =>
 const WelcomeWindow = lazy(() =>
   import("@/components/welcome/WelcomeWindow").then((m) => ({ default: m.WelcomeWindow }))
 );
-import { CURRENT_VERSION } from "@/content/app-version";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Toaster } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -245,7 +244,9 @@ function MainApp({ configLoaded }: { configLoaded: boolean }) {
   //
   // ── Logic ────────────────────────────────────────────────────────────
   //   lastSeen === null                → fresh install; set silently, no dialog.
-  //   lastSeen !== null && !== current → user upgraded; open the dialog.
+  //   lastSeen !== null && !== current → user upgraded; open the dialog if
+  //                                      an entry was written since lastSeen,
+  //                                      otherwise record the version silently.
   //   lastSeen === current             → nothing to do.
   //
   // Uses a ref guard so it runs at most once per app launch.
@@ -257,23 +258,27 @@ function MainApp({ configLoaded }: { configLoaded: boolean }) {
     const store = useAppStore.getState();
     const { lastSeenVersion } = store.settings;
 
-    // Prefer the runtime Tauri version when available, otherwise fall back
-    // to the compile-time constant. We resolve async but the outcome only
-    // affects which version string we persist.
-    const decide = (current: string) => {
+    // Only the runtime Tauri version can drive this: the build-time constant is a
+    // "0.1.0" placeholder in every build, and recording it as seen would
+    // reopen the dialog on the next launch.
+    const decide = async (current: string) => {
       if (lastSeenVersion === null) {
-        useAppStore.getState().setLastSeenVersion(current);
+        store.setLastSeenVersion(current);
         return;
       }
-      if (lastSeenVersion !== current) {
-        useAppStore.getState().setWhatsNewOpen(true);
+      if (lastSeenVersion === current) return;
+      const { RELEASE_NOTES, hasNotesSince } = await import("@/content/release-notes");
+      if (hasNotesSince(RELEASE_NOTES, lastSeenVersion, current)) {
+        store.setWhatsNewOpen(true);
+      } else {
+        store.setLastSeenVersion(current);
       }
     };
 
     import("@tauri-apps/api/app")
       .then((mod) => mod.getVersion())
-      .then((v) => decide(v || CURRENT_VERSION))
-      .catch(() => decide(CURRENT_VERSION));
+      .then(decide)
+      .catch((err) => console.error("What's New check failed:", err));
   }, [configLoaded]);
 
   const tabCount = useAppStore((s) => s.tabs.length);

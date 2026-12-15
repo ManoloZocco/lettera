@@ -581,6 +581,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/dialogs/WhatsNewDialog.test.tsx#WhatsNewDialog > il titolo nomina l'ultima versione con novità, non quella installata"
+gruppo = "C"
+origine = "src/components/dialogs/WhatsNewDialog.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/dialogs/WhatsNewDialog.test.tsx#WhatsNewDialog > «Vedi tutte le release» si apre nel browser di sistema"
 gruppo = "C"
 origine = "src/components/dialogs/WhatsNewDialog.test.tsx"
@@ -3500,6 +3509,33 @@ classificato_da = "import"
 id = "test:src/components/welcome/welcome-preview.test.ts#escapeHtml > neutralises markup so locale strings can never inject nodes"
 gruppo = "A"
 origine = "src/components/welcome/welcome-preview.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/content/release-notes.test.ts#hasNotesSince > ignores entries newer than the running build"
+gruppo = "A"
+origine = "src/content/release-notes.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/content/release-notes.test.ts#hasNotesSince > is false when the releases since the last seen one carry no entry"
+gruppo = "A"
+origine = "src/content/release-notes.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/content/release-notes.test.ts#hasNotesSince > is true when an entry was skipped over by the update"
+gruppo = "A"
+origine = "src/content/release-notes.test.ts"
 destinazione = ""
 stato = "aperta"
 motivo = ""

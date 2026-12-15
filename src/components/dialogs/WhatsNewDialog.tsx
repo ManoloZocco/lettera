@@ -30,8 +30,8 @@ export function WhatsNewDialog() {
   const setLastSeenVersion = useAppStore((s) => s.setLastSeenVersion);
 
   // Prefer the runtime Tauri app version when we can resolve it; otherwise
-  // fall back to the compile-time CURRENT_VERSION. It sets the title and
-  // caps the list, so no entry newer than the running build is shown.
+  // fall back to the compile-time CURRENT_VERSION. It caps the list, so no
+  // entry newer than the running build is shown, and is recorded as seen.
   const [resolvedVersion, setResolvedVersion] = useState<string>(CURRENT_VERSION);
   useEffect(() => {
     let cancelled = false;
@@ -50,11 +50,11 @@ export function WhatsNewDialog() {
 
   const notes = releaseNotesUpTo(RELEASE_NOTES, resolvedVersion);
   const latest = notes[0];
-  const displayVersion = resolvedVersion;
-  // The header shows when THIS build was produced, not the date of the
-  // newest hand-written changelog entry below — those two can drift apart
-  // once a version ships without a matching RELEASE_NOTES entry.
-  const headerDate = BUILD_DATE ?? latest?.date;
+  // The header names the newest entry, not the running build: most releases
+  // carry no entry, and "What's new in 0.2.82" over the 0.2.80 notes reads
+  // as a mistake.
+  const displayVersion = latest?.version ?? resolvedVersion;
+  const headerDate = latest?.date ?? BUILD_DATE;
 
   const handleDismiss = () => {
     setLastSeenVersion(resolvedVersion);

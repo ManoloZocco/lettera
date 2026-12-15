@@ -47,7 +47,30 @@ export function releaseNotesUpTo(notes: ReleaseNote[], version: string): Release
   return upTo.length > 0 ? upTo : notes;
 }
 
+/**
+ * Whether an entry was written after `lastSeen`, up to `current`. Most
+ * releases change nothing a user sees and carry no entry: opening the
+ * dialog for those would only repeat notes already read.
+ */
+export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: string): boolean {
+  return notes.some(
+    (n) => compareVersions(n.version, lastSeen) > 0 && compareVersions(n.version, current) <= 0,
+  );
+}
+
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "0.2.83",
+    date: "2026-12-15",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "«Novità» si apre solo quando c'è qualcosa di nuovo",
+        description:
+          "Dopo ogni aggiornamento la finestra «Novità» si apriva da sola, anche quando la versione nuova non cambiava niente che si vede, e il titolo indicava una versione diversa da quella delle note sotto. Ora si apre solo se ci sono novità che non hai ancora letto, e il titolo nomina la versione a cui appartengono.",
+      },
+    ],
+  },
   {
     version: "0.2.80",
     date: "2026-12-15",

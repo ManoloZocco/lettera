@@ -180,7 +180,8 @@ export interface AppSettings {
   /**
    * Version string of the most recent "What's New" dialog the user has seen.
    * `null` on a fresh install — in that case we silently record the current
-   * version without auto-opening the dialog.
+   * version without auto-opening the dialog. An update whose versions carry
+   * no release-notes entry is recorded silently too.
    */
   lastSeenVersion: string | null;
 
