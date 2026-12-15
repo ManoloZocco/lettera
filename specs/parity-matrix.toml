@@ -2,6 +2,69 @@
 # Gruppi: A logica pura, B comando dell'editor, C flusso d'interfaccia, D obsoleto (serve il motivo).
 
 [[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaPacchetto > elenca le voci nell'ordine dello zip e tiene i file binari com'erano"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaXml > ordina gli attributi, uno per riga, anche le dichiarazioni xmlns"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaXml > rifiuta un XML mal formato invece di normalizzarlo"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaXml > rinomina gli identificativi casuali nell'ordine in cui compaiono, uguali fra le parti"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaXml > scrive gli a capo e le tabulazioni del testo come riferimenti, per restare su una riga"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaXml > sostituisce le date e solo quelle"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:scripts/golden/normalizza.test.ts#normalizzaXml > toglie gli spazi fra i tag ma non il testo né gli spazi dentro il testo misto"
+gruppo = "A"
+origine = "scripts/golden/normalizza.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/ambient/AmbientMixer.test.tsx#AmbientMixer > downloads a sound before turning it on, showing progress"
 gruppo = "C"
 origine = "src/components/ambient/AmbientMixer.test.tsx"
