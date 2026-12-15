@@ -68,7 +68,8 @@ function unisci(esistenti: Voce[], casi: Caso[]): Voce[] {
       if (voce.stato === "rimossa") voce.stato = "aperta";
     }
   }
-  for (const [id, voce] of perId) if (!visti.has(id)) voce.stato = "rimossa";
+  // Solo le voci dei test: quelle della WebView (W) e gli scenari (S) si scrivono a mano.
+  for (const [id, voce] of perId) if (id.startsWith("test:") && !visti.has(id)) voce.stato = "rimossa";
   return [...perId.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

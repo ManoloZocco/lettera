@@ -7,6 +7,8 @@ on:
       - "**/Cargo.toml"
       - "Cargo.lock"
       - "deny.toml"
+      - "specs/parity-matrix.toml"
+      - "scripts/parity/**"
       - ".github/workflows/rust-ci.yml"
   pull_request:
     paths:
@@ -14,6 +16,8 @@ on:
       - "**/Cargo.toml"
       - "Cargo.lock"
       - "deny.toml"
+      - "specs/parity-matrix.toml"
+      - "scripts/parity/**"
       - ".github/workflows/rust-ci.yml"
 
 permissions:
@@ -87,3 +91,18 @@ jobs:
       - name: cargo-deny
         if: runner.os == 'Linux'
         uses: EmbarkStudios/cargo-deny-action@v2
+
+      # Avanzamento della migrazione: righe chiuse della matrice di parità nel riepilogo del job.
+      - name: Setup Bun
+        if: runner.os == 'Linux'
+        uses: oven-sh/setup-bun@v2
+
+      - name: Matrice di parità
+        if: runner.os == 'Linux'
+        run: |
+          {
+            echo '## Matrice di parità'
+            echo '```'
+            bun scripts/parity/conta.ts
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

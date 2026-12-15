@@ -9,8 +9,11 @@ export const MATRICE = resolve(import.meta.dirname, "../../specs/parity-matrix.t
 export const CAMPI = ["id", "gruppo", "origine", "destinazione", "stato", "motivo", "classificato_da"] as const;
 export type Voce = Record<(typeof CAMPI)[number], string>;
 
-const INTESTAZIONE = `# Matrice di parità: una voce per ogni caso dei test vitest. Generata da scripts/parity/inventario.ts.
-# Gruppi: A logica pura, B comando dell'editor, C flusso d'interfaccia, D obsoleto (serve il motivo).
+const INTESTAZIONE = `# Matrice di parità: tutto quello che la versione nativa deve fare prima di sostituire quella di oggi.
+# Le voci \`test:\` sono i casi dei test vitest, generate da scripts/parity/inventario.ts.
+# Gruppi: A logica pura, B comando dell'editor, C flusso d'interfaccia, D obsoleto (serve il motivo),
+# W cosa dava gratis la WebView, S difetto nato dalla WebView da provare come scenario. W e S si scrivono a mano.
+# Stati: aperta; portata, scenario e obsoleta sono chiuse; rimossa esce dal totale.
 
 `;
 

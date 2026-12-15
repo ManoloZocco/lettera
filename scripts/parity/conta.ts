@@ -10,7 +10,12 @@ function totali(chiave: (v: Voce) => string): void {
   for (const [k, c] of [...n].sort()) console.log(`  ${k}: ${c}`);
 }
 
-console.log(`Voci: ${voci.length}, file: ${new Set(voci.map((v) => v.origine)).size}`);
+const CHIUSE = new Set(["portata", "scenario", "obsoleta"]);
+const attive = voci.filter((v) => v.stato !== "rimossa");
+const chiuse = attive.filter((v) => CHIUSE.has(v.stato)).length;
+console.log(`Chiuse: ${chiuse}/${attive.length}`);
+const fileDiTest = new Set(voci.filter((v) => v.id.startsWith("test:")).map((v) => v.origine));
+console.log(`Voci: ${voci.length}, file di test: ${fileDiTest.size}`);
 console.log("Per gruppo:");
 totali((v) => v.gruppo || "(senza gruppo)");
 console.log("Per stato:");

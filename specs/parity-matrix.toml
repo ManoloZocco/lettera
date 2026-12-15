@@ -1,5 +1,80 @@
-# Matrice di parità: una voce per ogni caso dei test vitest. Generata da scripts/parity/inventario.ts.
-# Gruppi: A logica pura, B comando dell'editor, C flusso d'interfaccia, D obsoleto (serve il motivo).
+# Matrice di parità: tutto quello che la versione nativa deve fare prima di sostituire quella di oggi.
+# Le voci `test:` sono i casi dei test vitest, generate da scripts/parity/inventario.ts.
+# Gruppi: A logica pura, B comando dell'editor, C flusso d'interfaccia, D obsoleto (serve il motivo),
+# W cosa dava gratis la WebView, S difetto nato dalla WebView da provare come scenario. W e S si scrivono a mano.
+# Stati: aperta; portata, scenario e obsoleta sono chiuse; rimossa esce dal totale.
+
+[[voce]]
+id = "scenario:1-tasti-prima-dell-editor"
+gruppo = "S"
+origine = "Tasti premuti prima che esista l'editor, che WebKit consegnava a una pagina vuota (606b304e, boot.js)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:2-scorciatoie-al-menu"
+gruppo = "S"
+origine = "Scorciatoie annullate dalla pagina che WKWebView non passava al menu nativo (38d59df3)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:3-menu-contestuale"
+gruppo = "S"
+origine = "Menu contestuale della WebView con Ricarica e Ispeziona (b764a4e5)"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:4-trascinamento-html5"
+gruppo = "S"
+origine = "Trascinamento HTML5 intercettato da WebKit (2270b343)"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:5-stampa-ultime-pagine"
+gruppo = "S"
+origine = "Stampa su macOS che perdeva le ultime pagine: WebKit impaginava prima di applicare la stampante (9910fcc0)"
+destinazione = "Fase 4"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:6-audio-192khz"
+gruppo = "S"
+origine = "Web Audio muto con l'uscita a 192 kHz (73cf29b4)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:7-capslock-rilascio"
+gruppo = "S"
+origine = "Nessun suono al rilascio di CapsLock in WebKit su macOS (7ad31eb9)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:8-colori-incollati"
+gruppo = "S"
+origine = "Colori calcolati della pagina incollati dal web (1b2740f8)"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:scripts/golden/normalizza.test.ts#normalizzaPacchetto > elenca le voci nell'ordine dello zip e tiene i file binari com'erano"
@@ -14211,3 +14286,111 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "webview:emoji-dettatura"
+gruppo = "W"
+origine = "Selettore emoji, dettatura"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "funziona nella prova 09"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:formule-diagrammi-immagini"
+gruppo = "W"
+origine = "KaTeX, Mermaid, immagini nel testo"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "da fare (ratex-svg, merman, resvg)"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:ime"
+gruppo = "W"
+origine = "IME (giapponese), accenti morti, pressione prolungata"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "funziona come TextEdit nella prova 09"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:incolla-html-rtf"
+gruppo = "W"
+origine = "Incolla da HTML e RTF, copia in HTML"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "da fare (ammonia, htmd, rtf-parser)"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:ortografia"
+gruppo = "W"
+origine = "Correzione ortografica e suggerimenti"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "da fare (spellbook di default, spellkit come opzione)"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:servizi"
+gruppo = "W"
+origine = "Servizi di macOS"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "funziona con tre metodi aggiunti a runtime a GPUIView; manca l'RTF, quindi la formattazione si perde"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:sostituzioni"
+gruppo = "W"
+origine = "Sostituzioni automatiche (virgolette, trattini, testo)"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "da fare: AppKit le applica solo a NSTextView"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:stampa-pdf"
+gruppo = "W"
+origine = "Stampa e PDF del manoscritto"
+destinazione = "Fase 4"
+stato = "aperta"
+motivo = "da fare (Typst)"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:strumenti-scrittura"
+gruppo = "W"
+origine = "Strumenti di scrittura"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "funziona a pannello; in linea serve NSWritingToolsCoordinator"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:trascinamento"
+gruppo = "W"
+origine = "Trascinamento di testo, immagini e file"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "da fare"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:voiceover"
+gruppo = "W"
+origine = "VoiceOver: riga, parola, lettera, selezione, lettura continua"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "funziona in italiano, ma solo su 30 paragrafi attorno al cursore"
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:windows-linux"
+gruppo = "W"
+origine = "NVDA e Orca, IME su Windows e Linux"
+destinazione = "Fase 3"
+stato = "aperta"
+motivo = "da provare"
+classificato_da = "persona"
