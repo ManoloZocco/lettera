@@ -1,3 +1,6 @@
+// Nei test unwrap() è il modo normale di far fallire il test.
+#![cfg_attr(test, allow(clippy::unwrap_used))]
+
 mod commands;
 mod document_formats;
 mod menu;
@@ -34,6 +37,8 @@ pub fn get_pending_open_files_internal() -> Vec<String> {
     }
 }
 
+// Response::builder con stato e intestazioni letterali non può fallire.
+#[allow(clippy::unwrap_used)]
 pub fn handle_localfile_request(request: &tauri::http::Request<Vec<u8>>) -> Response<Vec<u8>> {
     let uri = request.uri().to_string();
 
