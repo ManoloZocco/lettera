@@ -1,0 +1,86 @@
+# AGENTS.md
+
+Istruzioni per gli agenti che lavorano su Lettera, in particolare sul codice Rust della
+riscrittura nativa. Valgono insieme alle regole del progetto in `CLAUDE.md`.
+
+Lettera è un editor di scrittura. Oggi è un'app Tauri 2 con l'interfaccia in React e
+TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine seguente:
+1. la logica passa dentro l'app di oggi, crate per crate;
+2. una shell nativa sostituisce la WebView, ma solo quando la matrice di parità è chiusa.
+
+## Mappa
+
+| Percorso | Cosa contiene |
+| --- | --- |
+| `Cargo.toml` | Workspace senza `[package]`. La versione dell'app sta in `src-tauri/Cargo.toml` e la riscrive la CI: non toccarla a mano. |
+| `src-tauri/` | Il backend Tauri dell'app di oggi (pacchetto `lettera`). |
+| `crates/sync-core/` | Sincronizzazione CRDT (automerge, iroh), senza Tauri. |
+| `crates/sync-peer/` | Peer di prova senza interfaccia. **Fuori dal workspace**, con il suo `Cargo.lock`. |
+| `src/` | Frontend React/TipTap e logica TS, con i test vitest. |
+| `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |
+| `tests/golden/` | Documenti di riferimento con l'output di oggi congelato. |
+| `scripts/parity/`, `scripts/golden/` | Generano e contano la matrice; rigenerano il corpus golden. |
+| `deny.toml` | Licenze, fonti e avvisi di sicurezza ammessi (`cargo deny check`). |
+
+## Regole del codice Rust
+
+- **Crate puri senza I/O.** Il modello, i formati e la logica non leggono file, non aprono
+  rete e non toccano l'orologio: ricevono e restituiscono dati. L'I/O sta in crate separati
+  o nella shell. Così si provano con test deterministici.
+- **Niente `unwrap` né `expect` nelle librerie** (il lint `clippy::unwrap_used` è attivo per
+  tutto il workspace). Si restituisce un errore tipizzato. Un'eccezione va messa su una sola
+  funzione, con `#[allow(clippy::unwrap_used)]` e una riga che spiega perché non può fallire.
+  Nei test `unwrap` va bene.
+- **Mai indebolire un test** per farlo passare: niente asserzioni tolte, soglie allargate o
+  test segnati `#[ignore]` senza dirlo. Se un test sembra sbagliato, si chiede.
+- **Licenze.** Ogni dipendenza nuova deve passare `cargo deny check`. Non si aggiungono licenze
+  ad `allow` senza chiedere. Lettera è GPL-3.0-or-later.
+- **API pre-1.0** (GPUI e simili): si leggono nei sorgenti in `~/.cargo/registry/src/` alla
+  versione del `Cargo.lock`, non a memoria. Cambiano spesso fra una versione e l'altra.
+- **Prima di finire:** `cargo clippy --workspace --all-targets -- -D warnings` e
+  `cargo test --workspace` (o `cargo nextest run --workspace`). La CI usa Rust stabile
+  aggiornato, che può avere lint più nuovi di quello locale.
+
+## Matrice di parità
+
+- Ogni funzione o correzione dell'app TS aggiunge una voce a `specs/parity-matrix.toml`
+  nello stesso commit. I casi nuovi dei test vitest si aggiungono con
+  `bun scripts/parity/inventario.ts`. Un comportamento che nessun test copre si scrive a mano.
+- Gruppi:
+  - A: logica pura;
+  - B: comando dell'editor;
+  - C: flusso d'interfaccia;
+  - D: obsoleto, con il motivo;
+  - W: cosa dava gratis la WebView;
+  - S: difetto nato dalla WebView.
+- Una voce si chiude (`stato = "portata"`) solo quando il comportamento è coperto da un test
+  Rust o da uno scenario sulla nativa. Va scritto in `destinazione` dove sta quel test o
+  quello scenario.
+- `bun scripts/parity/conta.ts` deve uscire con 0.
+- Un formato portato in Rust deve dare gli stessi risultati di `tests/golden/`. Si confronta
+  con la normalizzazione di `scripts/golden/normalizza.ts`, portata 1:1.
+
+## Come si lavora
+
+- **Worktree.** Si lavora in un worktree, mai con checkout nella cartella principale: ci
+  lavorano altre sessioni. rust-analyzer regge un solo worktree Rust alla volta.
+- Non toccare `src-tauri/tauri.conf.json` se ha modifiche locali non tue. Non toccare `.deja/`.
+- Commit in italiano, nello stile del repository. Nessuna attribuzione a Claude.
+- Niente push e niente release senza il permesso dell'utente. Ogni push su `main` fa uscire una
+  release.
+
+## Brief per gli agenti
+
+Chi affida un compito a un agente scrive un brief autosufficiente: l'agente non ha letto la
+conversazione. Formato, come in `docs/plans/` (piani esecutivi delle fasi):
+
+- **Modello:** modello ed effort, con il motivo. Si sceglie il più piccolo che regge il
+  compito. Si aggiunge una revisione di un modello più forte dove un errore costa caro.
+- **Leggi prima:** i file da leggere prima di scrivere.
+- **Fatti verificati:** numeri di riga, nomi e comportamenti controllati sul codice, con la data.
+- **Passi:** cosa fare, nell'ordine.
+- **Non fare:** gli errori più probabili.
+- **Fatto quando:** i comandi da lanciare e il risultato atteso.
+- **Fermati e chiedi se:** quando restituire il controllo invece di improvvisare.
+
+Più il modello è piccolo, più il brief dev'essere esplicito.
