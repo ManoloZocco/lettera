@@ -185,7 +185,7 @@ impl DocumentStore {
             .map_err(|e| format!("Lock poisoned: {}", e))?;
 
         let mut metas: Vec<DocumentMeta> = docs.values().map(|d| d.meta()).collect();
-        metas.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        metas.sort_by_key(|m| std::cmp::Reverse(m.updated_at));
 
         Ok(metas)
     }
