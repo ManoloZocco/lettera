@@ -7,6 +7,7 @@ import { useAppStore } from "@/stores/app-store";
 import { usePomodoro } from "@/hooks/usePomodoro";
 import { anchorAbove } from "@/lib/anchor";
 import { cn } from "@/lib/utils";
+import { STATUS_ITEM } from "./status-chrome";
 import { Button } from "@/components/ui/Button";
 
 /** Matches the popover's old `w-56`. */
@@ -106,7 +107,8 @@ export function StatusBarPomodoro() {
         aria-haspopup="dialog"
         aria-expanded={pomodoroPopoverOpen}
         className={cn(
-          "flex items-center gap-1.5 px-1.5 py-0.5 rounded-sm transition-colors group",
+          "flex items-center gap-1.5 transition-colors group",
+          STATUS_ITEM,
           pomodoroPhase === "work" && !pomodoroPaused && "text-warning bg-warning/5 hover:bg-warning/10",
           pomodoroPhase === "work" && pomodoroPaused && "text-warning bg-warning/5 hover:bg-warning/10",
           (pomodoroPhase === "break" || pomodoroPhase === "longBreak") && "text-success bg-success/5 hover:bg-success/10",

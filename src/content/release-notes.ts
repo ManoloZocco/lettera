@@ -60,6 +60,18 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.84",
+    date: "2026-12-15",
+    highlights: [
+      {
+        tag: "improved",
+        title: "Barre della finestra in ordine",
+        description:
+          "I tre pallini della finestra stavano qualche pixel più in basso delle icone accanto: ora tutto quello che c'è nella barra in alto sta sulla stessa linea. Le due barre lasciano lo stesso spazio dai bordi della finestra, a sinistra e a destra, e in ciascuna barra gli spazi tra un gruppo e l'altro sono tutti uguali. Nella barra in basso i separatori sono linee sottili, ci sono tra tutti i gruppi e non solo tra alcuni, e lo zoom non ha più un riquadro grigio tutto suo.",
+      },
+    ],
+  },
+  {
     version: "0.2.83",
     date: "2026-12-15",
     highlights: [

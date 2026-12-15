@@ -5,6 +5,15 @@
 # Stati: aperta; portata, scenario e obsoleta sono chiuse; rimossa esce dal totale.
 
 [[voce]]
+id = "interfaccia:barre-della-finestra"
+gruppo = "C"
+origine = "Barra superiore e barra di stato: semafori e controlli sullo stesso asse, contenuto a --chrome-inset dai bordi, --chrome-gap tra i gruppi, separatori disegnati (0.2.84)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "nessun test: si controlla misurando i pixel su una cattura della finestra"
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:1-tasti-prima-dell-editor"
 gruppo = "S"
 origine = "Tasti premuti prima che esista l'editor, che WebKit consegnava a una pagina vuota (606b304e, boot.js)"

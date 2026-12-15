@@ -76,6 +76,17 @@
   --font-weight-normal: 400;
   --radius: 0.625rem;
   --titlebar-height: 36px;
+  /* Window chrome: visible content sits --chrome-inset from the side edges
+     (the traffic lights' x), groups of title-bar controls --chrome-gap apart. */
+  --chrome-inset: 14px;
+  --chrome-gap: 20px;
+  /* Measured, not derived: how far a 16px icon shows inside its 24px icon
+     button. Offsets subtract it so the icon, not the button, lands on the rule. */
+  --chrome-icon-inset: 5px;
+  /* The three traffic lights as the release draws them (macOS 15 SDK). Their
+     y in tauri*.conf.json (16) centres them on the bar for that SDK; one
+     linked against SDK 26 or newer draws them larger and about 4px higher. */
+  --traffic-lights-width: 52px;
   /* Warm Canvas shadow tokens */
   --shadow-soft: 0 0.175px 1.04px rgba(0,0,0,0.01), 0 0.8px 2.93px rgba(0,0,0,0.02), 0 2px 7.85px rgba(0,0,0,0.027), 0 4px 18px rgba(0,0,0,0.04);
   --shadow-deep: 0 1px 3px rgba(0,0,0,0.01), 0 3px 7px rgba(0,0,0,0.02), 0 7px 15px rgba(0,0,0,0.02), 0 14px 28px rgba(0,0,0,0.04), 0 23px 52px rgba(0,0,0,0.05);
@@ -531,6 +542,7 @@
   --font-serif: "Literata", Georgia, serif;
   --font-mono: "JetBrains Mono", Consolas, monospace;
   --spacing-titlebar: var(--titlebar-height);
+  --spacing-chrome-inset: var(--chrome-inset);
   --radius-sm: 0.25rem;  /* 4px — micro: buttons, inputs */
   --radius-md: 0.5rem;   /* 8px — standard: small cards */
   --radius-lg: 0.75rem;  /* 12px — comfortable: cards, dialogs */

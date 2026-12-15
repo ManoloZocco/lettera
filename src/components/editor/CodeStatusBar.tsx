@@ -26,7 +26,7 @@ export function CodeStatusBar({ paneIndex }: { paneIndex: 0 | 1 }) {
     <div
       role="group"
       aria-label={t("statusBar.label")}
-      className="statusbar-container flex items-center justify-between px-4 py-1.5 text-caption text-muted-foreground select-none shrink-0 overflow-x-auto"
+      className="statusbar-container flex items-center justify-between px-chrome-inset py-1.5 text-caption text-muted-foreground select-none shrink-0 overflow-x-auto"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.02)" }}
     >
       <span title={t("code.status.language")}>{codeLanguageLabel(tab.codeLanguage ?? "plain")}</span>

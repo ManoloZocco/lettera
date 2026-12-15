@@ -6,11 +6,10 @@ import { cn } from "@/lib/utils";
 import { markdownPreviewStatus, toggleMarkdownPreview } from "@/lib/markdown-preview";
 import { Button } from "@/components/ui/Button";
 
-interface TitlebarActionsProps {
-  side: "left" | "right";
-}
+// A pressed toggle (split, Markdown preview) is tinted, not just darker.
+const PRESSED = "text-primary bg-primary/10 hover:bg-primary/15 hover:text-primary";
 
-export function TitlebarActions({ side }: TitlebarActionsProps) {
+export function TitlebarActions() {
   const { t } = useTranslation();
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
@@ -23,7 +22,7 @@ export function TitlebarActions({ side }: TitlebarActionsProps) {
 
   return (
     <div
-      className={`flex items-center gap-0.5 ${side === "left" ? "pl-2" : "pr-2"}`}
+      className="flex items-center gap-1"
       style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
     >
       <Button variant="ghost" size="icon"
@@ -34,36 +33,26 @@ export function TitlebarActions({ side }: TitlebarActionsProps) {
         <PanelLeft size={16} aria-hidden="true" />
       </Button>
       {hasOpenTabs && (
-        <button
+        <Button variant="ghost" size="icon"
           onClick={toggleSplit}
           aria-pressed={isSplit}
-          className={cn(
-            "p-1.5 rounded-md transition-colors",
-            isSplit
-              ? "text-primary bg-primary/10 hover:bg-primary/15"
-              : "text-muted-foreground hover:text-foreground hover:bg-foreground/10",
-          )}
+          className={cn(isSplit && PRESSED)}
           aria-label={t("keybindings.action.view.splitToggle")}
           title={t("keybindings.action.view.splitToggle")}
         >
           <Columns2 size={16} aria-hidden="true" />
-        </button>
+        </Button>
       )}
       {previewStatus !== "none" && (
-        <button
+        <Button variant="ghost" size="icon"
           onClick={() => void toggleMarkdownPreview()}
           aria-pressed={isPreviewing}
-          className={cn(
-            "p-1.5 rounded-md transition-colors",
-            isPreviewing
-              ? "text-primary bg-primary/10 hover:bg-primary/15"
-              : "text-muted-foreground hover:text-foreground hover:bg-foreground/10",
-          )}
+          className={cn(isPreviewing && PRESSED)}
           aria-label={t("keybindings.action.view.markdownPreview")}
           title={t("keybindings.action.view.markdownPreview")}
         >
           <MarkdownIcon size={16} aria-hidden="true" />
-        </button>
+        </Button>
       )}
     </div>
   );

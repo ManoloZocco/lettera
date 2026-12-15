@@ -7,6 +7,8 @@ import { useCursorStore } from "@/stores/cursor-store";
 import { getWordsToday } from "@/hooks/useSessionStats";
 import { countCharacters, countWords } from "@/lib/doc-stats";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
+import { STATUS_ITEM, StatusDivider } from "./status-chrome";
 
 // The parts of the status bar that follow the document or the cursor (see
 // StatusBar). Each listens to the editor through `useEditorState`, which
@@ -72,7 +74,7 @@ export function CursorPosition({ paneIndex }: { paneIndex?: 0 | 1 }) {
   return (
     <button
       onClick={() => useAppStore.getState().requestGoToLine()}
-      className="tabular-nums text-muted-foreground hover:text-foreground transition-colors"
+      className={cn("tabular-nums text-muted-foreground hover:text-foreground transition-colors", STATUS_ITEM)}
       title={t("statusBar.cursorPosition", "Go to line")}
     >
       {t("statusBar.ln", "Ln")} {line} · {t("statusBar.col", "Col")} {col}
@@ -107,9 +109,9 @@ export function DailyGoalProgress({ editor }: { editor: Editor }) {
           initial={{ opacity: 0, width: 0 }}
           animate={{ opacity: 1, width: "auto" }}
           exit={{ opacity: 0, width: 0 }}
-          className="flex items-center gap-1.5 overflow-hidden"
+          className="flex items-center gap-3 overflow-hidden"
         >
-          <span aria-hidden="true" className="text-muted-foreground">|</span>
+          <StatusDivider />
           <div className="flex items-center gap-1.5">
             <div
               role="progressbar"

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "@/lib/utils";
+import { STATUS_ITEM, StatusDivider } from "./status-chrome";
 import type { SpellcheckLanguage } from "@/stores/app-store";
 import { CursorPosition, DailyGoalProgress, DocumentCounts } from "./StatusBarDocument";
 import { StatusBarPomodoro } from "./StatusBarPomodoro";
@@ -92,31 +93,31 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
       transition={{ delay: 0.2, type: "spring", stiffness: 300, damping: 30 }}
       role="group"
       aria-label={t("statusBar.label")}
-      className="statusbar-container flex items-center justify-between px-4 py-1.5 text-caption text-muted-foreground select-none shrink-0 overflow-x-auto"
+      className="statusbar-container flex items-center justify-between px-chrome-inset py-1.5 text-caption text-muted-foreground select-none shrink-0 overflow-x-auto"
       style={{ backgroundColor: "rgba(0, 0, 0, 0.02)" }}
     >
       <div className="flex items-center gap-3 shrink-0">
         <DocumentCounts editor={editor} />
 
         {/* Cursor position */}
-        <span aria-hidden="true" className="text-muted-foreground">|</span>
+        <StatusDivider />
         <CursorPosition paneIndex={paneIndex} />
 
         <SessionStats />
 
         {/* Ambient sounds */}
-        <span aria-hidden="true" className="text-muted-foreground">|</span>
+        <StatusDivider />
         <AmbientPanelButton />
 
         {/* Pomodoro */}
-        <span aria-hidden="true" className="text-muted-foreground">|</span>
+        <StatusDivider />
         <StatusBarPomodoro />
 
         {/* Daily word goal progress */}
         <DailyGoalProgress editor={editor} />
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-3 shrink-0">
         {/* Writing mode: single selector — the 4 modes are mutually exclusive,
             so one labelled control replaces a row of cryptic icon toggles.
             Typewriter is orthogonal and lives in the same menu as a switch. */}
@@ -125,7 +126,8 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
             <button
               data-onboard="writing-modes"
               className={cn(
-                "flex items-center gap-1 px-1.5 py-0.5 rounded-sm transition-colors data-[state=open]:text-foreground",
+                "flex items-center gap-1 transition-colors data-[state=open]:text-foreground",
+                STATUS_ITEM,
                 writingMode !== "normal" || typewriterMode
                   ? "text-primary bg-primary/5 hover:bg-primary/10"
                   : "text-muted-foreground hover:text-foreground hover:bg-foreground/5"
@@ -210,7 +212,11 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
 
-        <div className="flex items-center gap-0.5 rounded-sm bg-foreground/5 p-0.5">
+        <StatusDivider />
+
+        {/* The outer buttons' padding is pulled back like STATUS_ITEM's, so
+            the − and + glyphs line up with the rest of the bar. */}
+        <div className="-mx-1.5 flex items-center gap-0.5">
           <button
             onClick={() => setEditorZoom(useAppStore.getState().settings.editorZoom - 0.1)}
             className="p-1.5 rounded-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -237,15 +243,15 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
           </button>
         </div>
 
+        <StatusDivider />
+
         {/* Spellcheck language picker */}
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button
               className={cn(
-                "flex items-center gap-1 p-0.5 rounded-sm transition-colors data-[state=open]:text-foreground",
-                spellcheckLanguage === "disabled"
-                  ? "text-muted-foreground hover:text-foreground"
-                  : "text-muted-foreground hover:text-foreground"
+                "flex items-center gap-1 transition-colors data-[state=open]:text-foreground text-muted-foreground hover:text-foreground",
+                STATUS_ITEM,
               )}
               title={t("statusBar.spellcheck", "Spellcheck")}
             >
@@ -294,10 +300,10 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
         {/* Card Mode toggle */}
         {!isCardMode && (
           <>
-            <span aria-hidden="true" className="text-muted-foreground">|</span>
+            <StatusDivider />
             <button
               onClick={handleToggleCardMode}
-              className="flex items-center gap-1 px-1 py-0.5 rounded-sm text-muted-foreground hover:text-foreground transition-colors"
+              className={cn("flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors", STATUS_ITEM)}
               title={t("cardMode.enter", "Card Mode")}
               data-onboard="card-mode"
             >
@@ -309,10 +315,10 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
 
         {currentFile && currentFile !== NEW_FILE && (
           <>
-            <span aria-hidden="true" className="text-muted-foreground">|</span>
+            <StatusDivider />
             <button
               onClick={() => void revealPath(currentFile)}
-              className="p-1.5 rounded-sm text-muted-foreground hover:text-foreground transition-colors"
+              className={cn("text-muted-foreground hover:text-foreground transition-colors", STATUS_ITEM)}
               aria-label={t(revealLabelKey(platform))}
               title={t(revealLabelKey(platform))}
             >
@@ -321,7 +327,7 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
           </>
         )}
 
-        <span aria-hidden="true" className="text-muted-foreground">|</span>
+        <StatusDivider />
 
         {/* Goal setter */}
         <AnimatePresence mode="wait">
@@ -364,7 +370,7 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setShowGoalInput(true)}
-              className="flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
+              className={cn("flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors", STATUS_ITEM)}
               title={t("status.setGoal")}
             >
               <Target size={10} aria-hidden="true" />
@@ -374,7 +380,9 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
         </AnimatePresence>
 
         {/* Save state indicator: announced as it changes */}
-        <span role="status" className="flex items-center">
+        {/* Always mounted, as a live region must be; while empty it gives the
+            bar's gap back, so the last item still ends at --chrome-inset. */}
+        <span role="status" className="flex items-center empty:-ml-3">
         <AnimatePresence mode="wait">
           {saveState === "saving" && (
             <motion.span
@@ -443,7 +451,7 @@ function SessionStats() {
   if (sessionDisplay.wordsWritten === 0) return null;
   return (
     <>
-      <span aria-hidden="true" className="text-muted-foreground">|</span>
+      <StatusDivider />
       <span className="flex items-center gap-1" title={t("status.sessionWords")}>
         <Pen size={9} aria-hidden="true" />
         +{sessionDisplay.wordsWritten}

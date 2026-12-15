@@ -252,14 +252,26 @@ export function Titlebar() {
   // ── Unified titlebar with fixed slots ────────────────────
   return (
     <header
-      className="titlebar-container flex items-center h-titlebar border-b border-border/30 select-none shrink-0"
+      // pt-px balances the 1px bottom border: without it the controls centre
+      // above the traffic lights (one pixel, once rounded).
+      className="titlebar-container flex items-center h-titlebar pt-px border-b border-border/30 select-none shrink-0"
       data-onboard="palette"
       style={{
         backgroundColor: "var(--sidebar)",
         pointerEvents: isMac ? "none" : undefined,
       }}
     >
-      {isMac && <div className="w-[74px] shrink-0" />}
+      {/* Lead-in before the first icon, so the icon shows on macOS one
+          --chrome-gap after the traffic lights, elsewhere at --chrome-inset. */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "shrink-0",
+          isMac
+            ? "w-[calc(var(--chrome-inset)+var(--traffic-lights-width)+var(--chrome-gap)-var(--chrome-icon-inset))]"
+            : "w-[calc(var(--chrome-inset)-var(--chrome-icon-inset))]",
+        )}
+      />
 
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- empty titlebar area starts a window drag */}
       <div
@@ -269,13 +281,13 @@ export function Titlebar() {
       >
         {/* SLOT LEFT — flex-1 only when tabs aren't shown (balances centered title) */}
         <div className={cn("flex items-center justify-start", !(hasOpenTabs && splitMode === "none") && "flex-1")}>
-          <TitlebarActions side="left" />
+          <TitlebarActions />
         </div>
 
         {hasOpenTabs && splitMode === "none" ? (
           <>
             {/* SLOT CENTER — tab bar grows to fill remaining space, starts from left */}
-            <div className="flex-1 flex items-center gap-0.5 min-w-0 overflow-x-auto scrollbar-none">
+            <div className="flex-1 flex items-center gap-1 min-w-0 overflow-x-auto scrollbar-none ml-[calc(var(--chrome-gap)-var(--chrome-icon-inset))]">
               <div
                 role="tablist"
                 aria-label={t("tabs.list")}
@@ -390,17 +402,17 @@ export function Titlebar() {
               </div>
 
               {/* New tab button */}
-              <button
+              <Button variant="ghost" size="icon"
                 onClick={(e) => {
                   e.currentTarget.blur();
                   newFile();
                 }}
-                className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-foreground/[0.04] transition-colors shrink-0"
+                className="shrink-0"
                 aria-label={t("tabs.newTab")}
                 title={t("tabs.newTab")}
               >
-                <Plus size={14} aria-hidden="true" />
-              </button>
+                <Plus size={16} aria-hidden="true" />
+              </Button>
             </div>
 
             {/* Context menu */}
@@ -470,7 +482,8 @@ export function Titlebar() {
             onClick={() => void openSettingsWindow()}
             onPointerEnter={prewarmSettingsWindow}
             onFocus={prewarmSettingsWindow}
-            className="shrink-0 mr-1"
+            // Puts the icon itself, not its button, at --chrome-inset.
+            className={cn("shrink-0", isMac ? "mr-[calc(var(--chrome-inset)-var(--chrome-icon-inset))]" : "mr-1")}
             aria-label={t("titlebar.settings")}
             data-onboard="settings"
           >

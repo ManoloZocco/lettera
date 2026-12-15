@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "@/lib/motion";
 import { AudioLines } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { STATUS_ITEM } from "@/components/editor/status-chrome";
 import { anchorAbove } from "@/lib/anchor";
 import { useAppStore } from "@/stores/app-store";
 import { AmbientMixer } from "./AmbientMixer";
@@ -93,7 +94,8 @@ export function AmbientPanelButton() {
         aria-label={sounding ? `${t("ambient.title")}, ${t("ambient.activeCount", { count: activeCount })}` : t("ambient.title")}
         title={t("ambient.openMixer")}
         className={cn(
-          "flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 transition-colors",
+          "flex items-center gap-1.5 transition-colors",
+          STATUS_ITEM,
           sounding
             ? "text-primary bg-primary/5 hover:bg-primary/10"
             : "text-muted-foreground hover:text-foreground hover:bg-foreground/5",
