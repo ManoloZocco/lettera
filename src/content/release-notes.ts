@@ -60,6 +60,18 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.85",
+    date: "2026-12-15",
+    highlights: [
+      {
+        tag: "improved",
+        title: "Una finestra sola, bianca come la pagina",
+        description:
+          "La barra in alto, la barra di stato e la barra laterale non hanno più un fondo grigio: sono dello stesso colore della pagina, e i pallini della finestra stanno direttamente sul foglio. La barra laterale è separata dal testo da un filo sottile che sfuma verso l'alto e verso il basso. In fondo alla pagina il testo sfuma invece di tagliarsi contro la barra di stato, e con la finestra stretta i due gruppi della barra di stato non si toccano più.",
+      },
+    ],
+  },
+  {
     version: "0.2.84",
     date: "2026-12-15",
     highlights: [

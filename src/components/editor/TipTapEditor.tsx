@@ -1201,6 +1201,10 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
           <EditorContent editor={editor} />
         </div>
       </div>
+      {/* The text fades out above the status bar. An overlay, not a mask on the
+          scroller: a masked scroll container repaints the whole visible text on
+          every scroll frame in WebKit. */}
+      <div aria-hidden="true" className="editor-fade" />
       <DistractionFreeControls />
     </div>
   );

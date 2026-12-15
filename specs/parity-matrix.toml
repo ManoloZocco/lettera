@@ -14439,3 +14439,12 @@ destinazione = "Fase 3"
 stato = "aperta"
 motivo = "da provare"
 classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:finestra-foglio-unico"
+gruppo = "C"
+origine = "Barra superiore, barra di stato e barra laterale del colore della pagina; filo della barra laterale sfumato agli estremi; testo che sfuma sopra la barra di stato (0.2.85)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "nessun test: si controlla su una cattura della finestra"
+classificato_da = "persona"

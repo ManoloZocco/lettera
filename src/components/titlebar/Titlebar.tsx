@@ -252,12 +252,12 @@ export function Titlebar() {
   // ── Unified titlebar with fixed slots ────────────────────
   return (
     <header
-      // pt-px balances the 1px bottom border: without it the controls centre
-      // above the traffic lights (one pixel, once rounded).
-      className="titlebar-container flex items-center h-titlebar pt-px border-b border-border/30 select-none shrink-0"
+      // No fill and no rule: the window's own background shows through, so the
+      // bar reads as part of the page and the traffic lights sit on it like
+      // the controls beside them.
+      className="titlebar-container flex items-center h-titlebar select-none shrink-0"
       data-onboard="palette"
       style={{
-        backgroundColor: "var(--sidebar)",
         pointerEvents: isMac ? "none" : undefined,
       }}
     >

@@ -394,11 +394,7 @@ export function Sidebar() {
       animate={{ width: sidebarOpen ? shownWidth : 0 }}
       transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 30 }}
       className="sidebar-container relative shrink-0 overflow-hidden"
-      style={{
-        width: sidebarOpen ? shownWidth : 0,
-        backgroundColor: "var(--sidebar)",
-        boxShadow: "1px 0 0 var(--border)",
-      }}
+      style={{ width: sidebarOpen ? shownWidth : 0 }}
     >
       <div ref={contentRef} className="flex flex-col h-full" style={{ width: `${shownWidth}px` }}>
         {/* Tab switcher */}
