@@ -81,8 +81,7 @@ jobs:
           "
 
           # Update Cargo.toml version
-          sed -i.bak "0,/^version = /s/^version = .*/version = \"$VERSION\"/" src-tauri/Cargo.toml
-          rm -f src-tauri/Cargo.toml.bak
+          perl -0pi -e 's/^version = ".*?"/version = "'"$VERSION"'"/m' src-tauri/Cargo.toml
 
       - name: Install Linux build dependencies
         if: runner.os == 'Linux'
