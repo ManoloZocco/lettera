@@ -49,6 +49,18 @@ export function releaseNotesUpTo(notes: ReleaseNote[], version: string): Release
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.80",
+    date: "2026-12-15",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "Librerie aggiornate per la sicurezza",
+        description:
+          "Alcune librerie su cui si appoggia Lettera avevano difetti di sicurezza noti, già corretti dai loro autori: quelle che leggono i dati JSON e l'XML, le connessioni di rete degli aggiornamenti e della sincronizzazione, l'elenco dei certificati di cui fidarsi. Ora Lettera usa le versioni corrette. Non cambia niente nel modo di usarla.",
+      },
+    ],
+  },
+  {
     version: "0.2.78",
     date: "2026-12-13",
     highlights: [
