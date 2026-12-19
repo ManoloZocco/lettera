@@ -249,10 +249,11 @@ function MainApp({ configLoaded }: { configLoaded: boolean }) {
   //                                      otherwise record the version silently.
   //   lastSeen === current             → nothing to do.
   //
-  // Uses a ref guard so it runs at most once per app launch.
+  // Uses a ref guard so it runs at most once per app launch. Only the desktop
+  // app has a version to ask for: in the website's demo there is no Tauri.
   const whatsNewHandledRef = useRef(false);
   useEffect(() => {
-    if (!configLoaded || whatsNewHandledRef.current) return;
+    if (!configLoaded || whatsNewHandledRef.current || !isTauriDesktop()) return;
     whatsNewHandledRef.current = true;
 
     const store = useAppStore.getState();
