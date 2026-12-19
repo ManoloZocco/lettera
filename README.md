@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/hero-dark.webp">
-  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/hero-light.webp" alt="Lettera. A text editor for people who write. Nothing in the way. Leave only what matters on the page: your text. The Lettera window: a letter writes itself on a blank page, “Dear writer, there is only the page here. Everything else waits at the edges.”">
+  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/hero-light.webp" alt="Lettera. Write books, theses and articles. Without paying for three apps. A free Markdown editor for macOS, Windows and Linux. The Lettera window: a letter writes itself on a blank page, “Dear writer, there is only the page here. Everything else waits at the edges.”">
 </picture>
 
-**Lettera is a Markdown editor for writing books, theses and articles.** It puts in one free app what writers usually buy separately, from the focus modes of iA Writer to the compile of Scrivener, and adds a thesaurus that gives you synonyms already in the form your sentence needs. It runs on macOS, Windows and Linux, with no account, under the GPL 3.
+**Lettera is a Markdown editor for macOS, Windows and Linux** that puts in one app the focus modes of iA Writer, the chapter compile of Scrivener and a thesaurus that gives you synonyms already in the form your sentence needs. With the paid apps in [the comparison](https://manolozocco.github.io/lettera/#confronto) (in Italian), on a Mac, you would spend more than €260 in the first year; Lettera is free and will stay free, under the GPL 3 and with no account, and your writing stays in Markdown files on your computer.
 
 > **[Download Lettera](#install)** · [Try it in your browser](https://manolozocco.github.io/lettera/prova/?lang=en) · [All releases](https://github.com/ManoloZocco/lettera/releases)
 
@@ -16,8 +16,6 @@
 - **Formulas pasted from ChatGPT come out typeset**, even when they have lost their dollar signs, and a few lines of Mermaid turn into a diagram.
 - **Plain Markdown files in your own folders.** On the page you see headings and bold instead of the symbols; on disk every document stays a `.md` file that any program can open. In the vault, the folder you choose for your writing, each document also keeps a month of versions to compare and restore.
 - **Small, and quick to open.** 18 MB to download on a Mac, 16 MB on Windows, and ready to type in 0.85 seconds on a MacBook Air M1, sooner than Apple Notes.[^launch] No account, no usage statistics.
-
-On a Mac, the paid apps that together do these things cost more than €260 in the first year ([the comparison, with prices](https://manolozocco.github.io/lettera/#confronto), in Italian). Lettera is free and will stay free.
 
 [^launch]: Measured on 29 November 2026 on a MacBook Air M1 with 8 GB of memory and macOS 27.2, with Lettera 0.2.68: the time from launching the app to the moment its window stops changing. Median of five consecutive launches, and of three after clearing the cache with `sudo purge`. Lettera started on a blank page, Notes on the last open note.
 
@@ -38,7 +36,7 @@ The dictionaries are inside the app: about 27,700 Italian entries from Wiktionar
 
 ## From a folder of chapters to a manuscript
 
-A **project** is a folder of chapters. Put them in order, choose which ones go in and what separates them, and **Compile** joins them into one manuscript, as **Word**, **OpenDocument** or **PDF**. Typeface, margins and page numbers apply to the manuscript only, and the chapters stay as they are.
+A **project** is a folder of chapters. Put them in order, choose which ones go in and what separates them, and **Compile** joins them into one manuscript, as in Scrivener: **Word**, **OpenDocument** or **PDF**, with the footnotes numbered straight through. Typeface, margins and page numbers apply to the manuscript only, and the chapters stay as they are.
 
 A single document exports to **Word** or **OpenDocument** too, in a Classic or Modern style, or you can print it or save it as **PDF** exactly as it looks in the editor, formulas and diagrams included.
 

@@ -25,14 +25,14 @@ const SCHEMES = ["light", "dark"];
 /** What the opening says, in each language: the website's headline and lead. */
 const COPY = {
   en: {
-    title: "A text editor for people who&nbsp;write.",
-    second: "Nothing in the way.",
-    lead: "Leave only what matters on the page: <mark>your&nbsp;text</mark>.",
+    title: "Write books, theses and&nbsp;articles.",
+    second: "Without paying for three&nbsp;apps.",
+    lead: "A free <mark>Markdown editor</mark> for macOS, Windows and&nbsp;Linux.",
   },
   it: {
-    title: "Un editor per chi&nbsp;scrive.",
-    second: "Senza niente in&nbsp;mezzo.",
-    lead: "Lascia che sul foglio resti l'unica cosa che conta: <mark>il tuo&nbsp;testo</mark>.",
+    title: "Scrivi libri, tesi e&nbsp;articoli.",
+    second: "Senza pagare tre&nbsp;app.",
+    lead: "Un <mark>editor Markdown</mark> gratuito per macOS, Windows e&nbsp;Linux.",
   },
 };
 

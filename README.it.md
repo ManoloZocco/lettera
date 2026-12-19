@@ -1,9 +1,9 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/it/hero-dark.webp">
-  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/it/hero-light.webp" alt="Lettera. Un editor per chi scrive. Senza niente in mezzo. Lascia che sul foglio resti l'unica cosa che conta: il tuo testo. La finestra di Lettera: sul foglio bianco si scrive una lettera, «Cara scrittrice, caro scrittore, qui c'è solo la pagina. Il resto ti aspetta al bordo.»">
+  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/it/hero-light.webp" alt="Lettera. Scrivi libri, tesi e articoli. Senza pagare tre app. Un editor Markdown gratuito per macOS, Windows e Linux. La finestra di Lettera: sul foglio bianco si scrive una lettera, «Cara scrittrice, caro scrittore, qui c'è solo la pagina. Il resto ti aspetta al bordo.»">
 </picture>
 
-**Lettera è un editor Markdown per scrivere libri, tesi e articoli.** Mette in un'unica app gratuita quello che chi scrive di solito compra a parte, dalle modalità di concentrazione di iA Writer alla compilazione del manoscritto di Scrivener, e in più ha un Thesaurus che ti dà i sinonimi già nella forma della frase. Gira su macOS, Windows e Linux, senza account, con licenza GPL 3.
+**Lettera è un editor Markdown per macOS, Windows e Linux** che mette in un'app sola le modalità di concentrazione di iA Writer, la compilazione dei capitoli di Scrivener e un Thesaurus che ti dà i sinonimi già nella forma della frase. Con le app a pagamento del [confronto](https://manolozocco.github.io/lettera/#confronto), su un Mac, il primo anno si spendono più di 260 €; Lettera è gratis e lo resterà, con licenza GPL 3 e senza account, e i tuoi testi restano file Markdown sul tuo computer.
 
 **[Scarica Lettera](https://manolozocco.github.io/lettera/#scarica)** · [Provala nel browser](https://manolozocco.github.io/lettera/prova/) · [Tutte le versioni](https://github.com/ManoloZocco/lettera/releases)
 
@@ -16,8 +16,6 @@
 - **Le formule copiate da ChatGPT si compongono appena le incolli**, anche quando hanno perso i simboli del dollaro, e poche righe di Mermaid diventano un diagramma.
 - **File Markdown nelle tue cartelle.** Sulla pagina vedi titoli e grassetto al posto dei simboli; sul disco ogni documento resta un file `.md` che qualunque programma apre. Nel vault, la cartella che scegli per i tuoi testi, ogni documento tiene anche le versioni dell'ultimo mese, da confrontare e ripristinare.
 - **Leggera, e si apre subito.** 18 MB da scaricare sul Mac, 16 su Windows, e pronta per scrivere in 0,85 secondi su un MacBook Air M1, prima di Note.[^avvio] Niente account e niente statistiche d'uso.
-
-Su un Mac, le app a pagamento che insieme fanno queste cose costano più di 260 € il primo anno ([il confronto, con i prezzi](https://manolozocco.github.io/lettera/#confronto)). Lettera è gratis e lo resterà.
 
 [^avvio]: Misurato il 29 novembre 2026 su un MacBook Air M1 con 8 GB di memoria e macOS 27.2, con Lettera 0.2.68: il tempo dal lancio dell'app a quando la sua finestra smette di cambiare. È la mediana di cinque avvii consecutivi, e di tre dopo aver svuotato la cache con `sudo purge`. Lettera partiva dal foglio bianco, Note dall'ultima nota aperta.
 
@@ -34,7 +32,7 @@ I dizionari sono dentro l'app: circa 27.700 voci italiane dal Wikizionario, con 
 
 ## Da una cartella di capitoli al manoscritto
 
-Un progetto è una cartella di capitoli. Li metti in ordine, scegli quali entrano e che cosa li separa, e Compila li unisce in un manoscritto Word, OpenDocument o PDF. Carattere, margini e numeri di pagina valgono solo per il manoscritto, e i capitoli restano come sono.
+Un progetto è una cartella di capitoli. Li metti in ordine, scegli quali entrano e che cosa li separa, e Compila li unisce in un manoscritto, come in Scrivener: Word, OpenDocument o PDF, con le note numerate di seguito. Carattere, margini e numeri di pagina valgono solo per il manoscritto, e i capitoli restano come sono.
 
 Anche un documento da solo si esporta in Word o in OpenDocument, in stile Classico o Moderno, oppure lo stampi o lo salvi in PDF così com'è nell'editor, formule e diagrammi compresi.
 
