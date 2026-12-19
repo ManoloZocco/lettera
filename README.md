@@ -3,63 +3,31 @@
   <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/hero-light.webp" alt="Lettera. A text editor for people who write. Nothing in the way. Leave only what matters on the page: your text. The Lettera window: a letter writes itself on a blank page, “Dear writer, there is only the page here. Everything else waits at the edges.”">
 </picture>
 
-## A fast, free and open Markdown editor for macOS, Windows and Linux.
-
-Its tools turn up when you look for them, and what you write stays in plain Markdown files on your own computer. It is free and will stay free, with **no account** and **no subscription**, and its code is right here, under the **GPL 3**.
+**Lettera is a Markdown editor for writing books, theses and articles.** It puts in one free app what writers usually buy separately, from the focus modes of iA Writer to the compile of Scrivener, and adds a thesaurus that gives you synonyms already in the form your sentence needs. It runs on macOS, Windows and Linux, with no account, under the GPL 3.
 
 > **[Download Lettera](#install)** · [Try it in your browser](https://manolozocco.github.io/lettera/prova/?lang=en) · [All releases](https://github.com/ManoloZocco/lettera/releases)
 
 **English** · [Italiano](README.it.md)
 
----
+- **Synonyms in the right form.** Ask for a synonym of “crawled” and you get “crept”, already in the past tense, instead of a list of base forms to adapt; in Italian, “cantavamo” (we used to sing) becomes “canticchiavamo”. The thesaurus handles tense, person, gender and number in Italian and in English, and works offline. I haven't found another editor that does this.
+- **A book out of a folder of chapters.** As in Scrivener, you choose which chapters go in and in what order, and Compile joins them into one Word, OpenDocument or PDF file, with the footnotes numbered straight through. Scrivener costs €69.99 for each system and has no Linux version.
+- **Word files that need no fixing.** Lettera writes `.docx` and `.odt` files by itself, with nothing else to install: real footnotes, images with captions, table headers repeated on every page.
+- **Focus on the sentence, or only on the dialogue.** Sentence, paragraph or line focus, typewriter scrolling and a distraction-free mode, as in iA Writer. Dialogue focus lights only the lines people speak, so you can reread a scene like a script.
+- **Formulas pasted from ChatGPT come out typeset**, even when they have lost their dollar signs, and a few lines of Mermaid turn into a diagram.
+- **Plain Markdown files in your own folders.** On the page you see headings and bold instead of the symbols; on disk every document stays a `.md` file that any program can open. In the vault, the folder you choose for your writing, each document also keeps a month of versions to compare and restore.
+- **Small, and quick to open.** 18 MB to download on a Mac, 16 MB on Windows, and ready to type in 0.85 seconds on a MacBook Air M1, sooner than Apple Notes.[^launch] No account, no usage statistics.
 
-## Why Lettera
-
-- **It opens faster than Apple Notes.** On a MacBook Air M1 it is ready to type in 0.85 seconds, while Notes takes 1.2; from a cold start with the cache cleared, 1.6 seconds against 2.1.[^launch] In Settings you can have it start straight on a blank page.
-- Your texts stay **Markdown files on your own disk**, in your own folders, and any other program can open them. Lettera collects **no usage statistics** and goes online only to check for updates and to download the sounds you switch on.
-- It opens **any text file**, from a Python or Rust script to a `.txt`, an `.env` or an `.rtf`, and leaves code as it is, with the same line endings and the same encoding even when the file comes from Windows. Make it the default app once and [a double click is enough](#any-text-file-with-a-double-click).
-- What other apps sell separately is already inside: focus modes, projects compiled into a manuscript, a thesaurus, ambient sounds, daily goals. On a Mac, the apps that do the same things cost **more than €260** in the first year ([the comparison, with prices](https://manolozocco.github.io/lettera/#confronto), in Italian).
+On a Mac, the paid apps that together do these things cost more than €260 in the first year ([the comparison, with prices](https://manolozocco.github.io/lettera/#confronto), in Italian). Lettera is free and will stay free.
 
 [^launch]: Measured on 29 November 2026 on a MacBook Air M1 with 8 GB of memory and macOS 27.2, with Lettera 0.2.68: the time from launching the app to the moment its window stops changing. Median of five consecutive launches, and of three after clearing the cache with `sudo purge`. Lettera started on a blank page, Notes on the last open note.
 
 ---
 
-## Write, and the formatting follows
+## Synonyms that fit the sentence
 
-- Two hashes and a space make a **heading**.
-- Two asterisks around a word make it **bold**.
-- Select a word and a bar appears below it: **highlight**, **italic**, **underline**, even one inside the other.
-- When a passage deserves a box of its own, there are **eight kinds of callout**, from note to warning.
+Select a word and open the thesaurus: it works back to the base form, from “crawled” to “crawl”, finds the synonyms, grouped by meaning, and gives each one back in the form of the word you selected. The replacement keeps capitals and bold, and a single undo brings back the word you had.
 
-Underneath, each document is a **Markdown file in your own folders**. Obsidian opens it today, and so will any editor twenty years from now.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/format-dark.webp">
-  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/format-light.webp" alt="Lettera writing a page that explains itself: two hashes turn into a heading, two asterisks into bold, two hyphens into a dash; the words “these words” get highlight and italic from the formatting bar, a note becomes a green callout from the command palette and a line becomes a quote.">
-</picture>
-
----
-
-## Only what you are writing stays lit
-
-- **Focus** keeps your current sentence lit, or the paragraph, or the line if you write verse, and lets the rest fade.
-- **Typewriter** keeps the line still in the middle of the screen, like the platen of a real typewriter.
-- **Distraction-free** hides the bars and menus until you move the mouse to the edge, and **Dialogue focus** lights up only the lines people speak.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/focus-dark.webp">
-  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/focus-light.webp" alt="A page about Focus: first only the sentence “This is the sentence I'm on” stays lit, then its whole paragraph, Typewriter keeps the line in the middle of the screen, and Distraction-free hides the bars.">
-</picture>
-
----
-
-## Words in the right form
-
-The thesaurus works back to the base form of a word and offers synonyms in the form your sentence needs.
-
-For **“crawled”** it finds **“crawl”** and suggests **“crept”**, already in the past tense; in Italian, **“cantavamo”** (we used to sing) becomes **“canticchiavamo”**.
-
-It knows **tense, person, gender and number** in Italian and in English, and it **works offline**.
+The dictionaries are inside the app: about 27,700 Italian entries from Wiktionary, with the inflected forms of Morph-it!, and 98,700 English ones from Open English WordNet.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/thesaurus-dark.webp">
@@ -68,26 +36,13 @@ It knows **tense, person, gender and number** in Italian and in English, and it 
 
 ---
 
-## One page, split in two
+## From a folder of chapters to a manuscript
 
-The **same chapter** from the beginning on the left and from the end on the right, or **two different documents** side by side, each with its own tabs: the outline next to the chapter, the notes next to the draft.
+A **project** is a folder of chapters. Put them in order, choose which ones go in and what separates them, and **Compile** joins them into one manuscript, as **Word**, **OpenDocument** or **PDF**. Typeface, margins and page numbers apply to the manuscript only, and the chapters stay as they are.
 
-The book's folder sits in the sidebar.
+A single document exports to **Word** or **OpenDocument** too, in a Classic or Modern style, or you can print it or save it as **PDF** exactly as it looks in the editor, formulas and diagrams included.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/split-dark.webp">
-  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/split-light.webp" alt="A page about split view splits in two: the beginning on the left, the end on the right, where a new sentence is typed.">
-</picture>
-
----
-
-## From draft to book
-
-A **project** is a folder of chapters. Put them in order, choose which ones go in, and **Compile** joins them into one manuscript, as **Word**, **OpenDocument** or **PDF**, with page numbers and the layout you pick.
-
-A single document exports to **Word** or **OpenDocument** too, with real footnotes and image captions, or you can print it or save it as **PDF** exactly as it looks in the editor, formulas and diagrams included.
-
-If you write in the **vault** (the folder you choose for your writing), every chapter keeps its own **history**: the versions of the last month, to compare with the text as it is now and to restore without losing what was there.
+If you write in the **vault**, every chapter keeps its own **history**: the versions of the last month, to compare with the text as it is now and to restore without losing what was there.
 
 If the power goes out while you save, the chapter **stays as it was**, because Lettera writes the new version to a file next to it and then swaps it in at once. And when Dropbox, iCloud, Git or another program changes a file you have open, Lettera reloads it; if you had changes of your own, it asks which version to keep.
 
@@ -98,13 +53,27 @@ If the power goes out while you save, the chapter **stays as it was**, because L
 
 ---
 
+## Only what you are writing stays lit
+
+- **Focus** keeps your current sentence lit, or the paragraph, or the line if you write verse, and lets the rest fade as much as you like.
+- **Dialogue focus** lights only the spoken lines and leaves the speech tags dim. It recognizes the quotation marks and dashes of six languages.
+- **Typewriter** keeps the line still on the screen, like the platen of a real typewriter.
+- **Distraction-free** hides the bars and menus until you move the mouse to the edge.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/focus-dark.webp">
+  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/focus-light.webp" alt="A page about Focus: first only the sentence “This is the sentence I'm on” stays lit, then its whole paragraph, Typewriter keeps the line in the middle of the screen, and Distraction-free hides the bars.">
+</picture>
+
+---
+
 ## Formulas and diagrams as you type them
 
 - Type the **LaTeX** and the formula draws itself.
 - Type the lines of a **Mermaid** diagram and the diagram appears.
-- A formula copied from **ChatGPT** or **NotebookLM** renders as soon as you paste it.
+- Paste an answer from **ChatGPT** or **NotebookLM** and its formulas are typeset, while a price like “5$” stays text.
 
-The file keeps the LaTeX and the Mermaid code, readable in any editor, and there are **tables** and **footnotes** too.
+The file keeps the LaTeX and the Mermaid code, readable in any editor. There are **tables**, **footnotes** and eight kinds of **callout** too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/formulas-dark.webp">
@@ -113,11 +82,20 @@ The file keeps the LaTeX and the Mermaid code, readable in any editor, and there
 
 ---
 
-## Real sounds, and a place to write in
+## One page, split in two
 
-Recordings of two real mechanical keyboards, **Cherry MX Brown** and **Cherry MX Black**, with a sound for every key: the strike as it goes down and the click as it comes back up.
+The **same chapter** from the beginning on the left and from the end on the right, or **two different documents** side by side, each with its own tabs: the outline next to the chapter, the notes next to the draft.
 
-And **seven channels to mix**: rain, thunderstorm, fireplace, stream, waves, café and white, pink or brown noise. Save a mix as **“Rainy night”** and it will be there tomorrow.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/split-dark.webp">
+  <img src="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/split-light.webp" alt="A page about split view splits in two: the beginning on the left, the end on the right, where a new sentence is typed.">
+</picture>
+
+---
+
+## Recorded keyboards and ambient sounds
+
+Recordings of two real mechanical keyboards, **Cherry MX Brown** and **Cherry MX Black**, with a sound for every key as it goes down and as it comes back up. And **seven channels to mix**: rain, thunderstorm, fireplace, stream, waves, café and noise. Save a mix as “Rainy night” and it will be there tomorrow. Each recording downloads the first time you switch it on, and from then on plays offline.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/ambient-dark.webp">
@@ -128,11 +106,9 @@ And **seven channels to mix**: rain, thunderstorm, fireplace, stream, waves, caf
 
 ## A little every day
 
-You set a **word goal** for the day and a bar fills up as you write; the sidebar keeps your **writing streak** and a map of the last month.
+A **word goal** for the day, with a bar that fills up as you write, your **writing streak** and a map of the last month in the sidebar, and a **Pomodoro timer** in the status bar.
 
-The **Pomodoro timer** sits in the status bar, with twenty-five minutes of writing and five of rest.
-
-At the bottom, as you write, you see the words, the **characters including spaces** (the count publishers and writing contests ask for) and the reading time. Select a passage and only that is counted.
+At the bottom you see the words, the **characters including spaces** (the count publishers and writing contests ask for) and the reading time. Select a passage and only that is counted.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ManoloZocco/lettera/main/.github/readme/en/goals-dark.webp">
@@ -141,29 +117,22 @@ At the bottom, as you write, you see the words, the **characters including space
 
 ---
 
-## The page the way you like it
-
-- **Nine themes**, including Sepia, Nord, Dracula and two high-contrast ones, or **Auto**, which follows the system; the dark theme can also switch on by itself between two times you choose.
-- **Four typefaces** included, from Literata, a serif made for books, to Special Elite, which looks typewritten, or any typeface on your computer.
-- The page to your measure: a column of 55, 65 or 80 characters, line spacing, space between paragraphs and a first-line indent, as in novels.
-
-Type the name of any command in the **command palette** and it's there; the **shortcuts** panel shows them all, and a click changes one. The file tree, tabs and panels work from the keyboard alone, and with a **screen reader** every panel has a name and every button says its shortcut.
-
----
-
 ## Any text file, with a double click
 
 A Python or Rust script, a `.txt`, a log, a `.csv`, a `.json`, an `.env`: Lettera opens them all, each in the right place.
 
 - **Markdown** opens in the editor, with headings and bold already on the page.
-- **Text and code** open in the code view exactly as they are on disk, with line numbers, syntax highlighting for nineteen languages, find and replace with regular expressions, and multiple cursors. When you save, the file changes only where you touched it.
-- **`.rtf`, `.docx` and `.odt`** become a new Markdown tab, with their formatting and images. The original file is never overwritten: you save the text as Markdown or export it again to Word or OpenDocument.
+- **Text and code** open in the code view exactly as they are on disk, with line numbers, syntax highlighting for nineteen languages, find and replace with regular expressions, and multiple cursors. Line endings and encoding stay as they were, even when the file comes from Windows, and when you save, the file changes only where you touched it.
+- **`.rtf`, `.docx` and `.odt`** become a new Markdown tab, with their formatting and images. The original file is never overwritten.
 
-For a double click to open Lettera, choose it once for each type of file:
+<details>
+<summary><strong>Making Lettera the default app for a type of file</strong></summary>
 
 - **macOS:** select the file, choose **File › Get Info**, pick Lettera under **Open with**, click <kbd>Change All…</kbd> and confirm.
 - **Windows:** right-click the file, choose **Open with › Choose another app**, select Lettera and choose to always use it.
 - **Linux**, with the `.deb` or the `.rpm`: right-click the file, choose **Open With…**, pick Lettera and make it the default for that type. The AppImage doesn't install itself in the system, so the file manager doesn't know about it.
+
+</details>
 
 <details>
 <summary><strong>Every extension Lettera recognizes</strong></summary>
@@ -177,6 +146,12 @@ For a double click to open Lettera, choose it once for each type of file:
 - **Documents to convert:** `.rtf` `.docx` `.odt`
 
 </details>
+
+---
+
+## Themes, typefaces and the keyboard
+
+Nine themes, including Sepia, Nord and two high-contrast ones, and the dark one can switch on by itself between two times you choose; four typefaces included, from the bookish Literata to the typewritten Special Elite, or any typeface on your computer; a column of 55, 65 or 80 characters and a first-line indent, as in novels. Every command is in the **command palette**, a click changes any shortcut, and the file tree, tabs and panels work from the keyboard alone and with a **screen reader**.
 
 > The [Lettera page](https://manolozocco.github.io/lettera/#funzioni) lists every feature, grouped by topic, next to a live window to try (the page is in Italian for now).
 
@@ -207,13 +182,13 @@ From then on Lettera updates itself.
 Despite its name, the script works on Intel Macs too: it downloads the right `.dmg` for your Mac, copies Lettera to Applications, removes the quarantine flag and opens it, so macOS shows no warning. It installs nothing else and doesn't change your Mac's security settings.
 
 ```bash
-curl -fsSL [https://github.com/ManoloZocco/lettera/releases/latest/download/install-macos-aarch64.sh](https://github.com/ManoloZocco/lettera/releases/latest/download/install-macos-aarch64.sh) | bash
+curl -fsSL https://github.com/ManoloZocco/lettera/releases/latest/download/install-macos-aarch64.sh | bash
 ```
 
 For a specific version, pre-releases included, download the script and pass it the tag:
 
 ```bash
-curl -fsSL -o install.sh [https://github.com/ManoloZocco/lettera/releases/latest/download/install-macos-aarch64.sh](https://github.com/ManoloZocco/lettera/releases/latest/download/install-macos-aarch64.sh)
+curl -fsSL -o install.sh https://github.com/ManoloZocco/lettera/releases/latest/download/install-macos-aarch64.sh
 bash install.sh --tag v0.2.67
 rm install.sh
 ```
@@ -257,7 +232,7 @@ sudo apt-get install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3
 Then:
 
 ```bash
-git clone [https://github.com/ManoloZocco/lettera.git](https://github.com/ManoloZocco/lettera.git)
+git clone https://github.com/ManoloZocco/lettera.git
 cd lettera
 bun install
 bun tauri dev        # run the app in development mode
