@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; frame-src 'self'; connect-src https://api.github.com; base-uri 'self'; form-action 'none'; object-src 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Lettera — un editor per chi scrive</title>
-  <meta name="description" content="Lettera è un editor Markdown gratuito per macOS, Windows e Linux. Lascia che sul foglio resti l'unica cosa che conta: il tuo testo.">
+  <title>Lettera — un editor Markdown per libri, tesi e articoli</title>
+  <meta name="description" content="Lettera è un editor Markdown gratuito e open source per macOS, Windows e Linux: il Focus, la compilazione dei capitoli in Word e PDF e un Thesaurus che ti dà i sinonimi già coniugati.">
   <link rel="canonical" href="https://manolozocco.github.io/lettera/">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f7f2ea" media="(prefers-color-scheme: light)">
@@ -14,8 +14,8 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Lettera">
   <meta property="og:locale" content="it_IT">
-  <meta property="og:title" content="Lettera — un editor per chi scrive">
-  <meta property="og:description" content="Lascia che sul foglio resti l'unica cosa che conta: il tuo testo. Gratis, per macOS, Windows e Linux.">
+  <meta property="og:title" content="Lettera — un editor Markdown per libri, tesi e articoli">
+  <meta property="og:description" content="Il Focus, la compilazione dei capitoli in Word e PDF e un Thesaurus che coniuga i sinonimi, in un'app sola. Gratis, per macOS, Windows e Linux.">
   <meta property="og:url" content="https://manolozocco.github.io/lettera/">
   <meta property="og:image" content="https://manolozocco.github.io/lettera/assets/og-lettera.jpg">
   <meta property="og:image:width" content="1200">
@@ -92,8 +92,8 @@
       <div class="wrap racconto-griglia">
         <div class="racconto-testo">
           <div class="capitolo apertura" data-scena="apertura">
-            <h1 id="titolo">Un editor per chi&nbsp;scrive. <span class="titolo-seconda">Senza niente in&nbsp;mezzo.</span></h1>
-            <p class="lead">Lascia che sul foglio resti l'unica cosa che conta: <mark>il tuo testo</mark>. Il resto ti aspetta al bordo, e quello che scrivi resta in semplici file Markdown sul tuo computer. Lettera è gratis e lo resterà, per macOS, Windows e Linux, con il codice aperto sotto licenza GPL 3.</p>
+            <h1 id="titolo">Scrivi libri, tesi e&nbsp;articoli. <span class="titolo-seconda">Senza pagare tre&nbsp;app.</span></h1>
+            <p class="lead">Lettera è un editor Markdown per macOS, Windows e Linux: il Focus di iA Writer, la compilazione dei capitoli di Scrivener e un <mark>Thesaurus che coniuga i sinonimi</mark>, in un'app sola. Con le app del <a href="#confronto">confronto</a> si spendono più di 260&nbsp;€ il primo anno; Lettera è gratis e lo resterà, e i tuoi testi restano file Markdown sul tuo computer.</p>
 
             <div class="cta" data-after-download-scope>
               <div class="cta-row">
@@ -127,30 +127,32 @@
             <p class="invito">La finestra <span class="solo-computer">qui accanto</span><span class="solo-telefono">qui sopra</span> è <strong>Lettera vera</strong>, non un video. Scorri, e ti fa vedere quello che sa fare<span class="solo-mouse">; fai clic dentro, e <mark>tocca a te</mark></span><span class="senza-mouse">; con <strong>Prova tu</strong> la apri a tutto schermo, e <mark>tocca a te</mark></span>.</p>
           </div>
 
-          <article class="capitolo" data-scena="forma" aria-labelledby="cap-forma">
-            <h2 id="cap-forma">Scrivi, e la <strong>forma</strong> arriva <mark>da sola</mark>.</h2>
-            <p>Due cancelletti e uno spazio, ed è un titolo. Due asterischi intorno a una parola, ed è <strong>grassetto</strong>. Il segno <code>&gt;</code> all'inizio della riga apre una citazione, due trattini diventano una lineetta, e <code>&lt;&lt;</code> e <code>&gt;&gt;</code> le virgolette «basse», come nei libri.</p>
-            <p>Selezioni una parola e compare la barra: <mark>evidenziato</mark>, <em>corsivo</em>, <u>sottolineato</u>, uno <strong>dentro <em>l'altro <mark>dentro l'altro</mark></em></strong>. E quando un appunto merita un riquadro, ce ne sono otto, dalla nota all'errore.</p>
-            <p>Sotto non c'è un formato chiuso: resta un semplice file Markdown, nelle tue cartelle. Lo apri insieme a Obsidian, o fra vent'anni con qualunque altro programma.</p>
-            <p class="prova">Prova tu: scrivi <kbd>##</kbd> e uno spazio all'inizio di una riga.</p>
+          <article class="capitolo" data-scena="sinonimi" aria-labelledby="cap-sinonimi">
+            <h2 id="cap-sinonimi">Parole <em>nella forma giusta</em>.</h2>
+            <p>Il Thesaurus risale alla parola base, da «cantavamo» a «cantare», e ti propone i sinonimi già coniugati: <mark>«canticchiavamo»</mark>, non «canticchiare». Tempo, persona, genere e numero, in italiano e in inglese, senza connessione.</p>
+            <p>La parola nuova tiene maiuscole e grassetto, e con <kbd>⌘</kbd><kbd>Z</kbd> torni a quella di prima. Non ho trovato un altro editor che lo faccia.</p>
+            <p class="nota-prova">Qui il dizionario conosce le parole della prova; nell'app sul computer le conosce tutte, anche senza rete.</p>
           </article>
 
-          <article class="capitolo" data-scena="blocchi" aria-labelledby="cap-blocchi">
-            <h2 id="cap-blocchi">I blocchi si <em>spostano</em>.</h2>
-            <p>Avvicini il mouse a un paragrafo e a sinistra compare una maniglia. La prendi, e il paragrafo va dove serve: due righe più su, in fondo, prima del titolo. Da tastiera, <kbd>⌘</kbd><kbd>⌥</kbd><kbd>↑</kbd> e <kbd>⌘</kbd><kbd>⌥</kbd><kbd>↓</kbd>.</p>
-            <p>L'icona accanto alla maniglia dice che cos'è quel blocco, e con un clic lo <strong>trasforma</strong>: un paragrafo diventa titolo, elenco, citazione o blocco di codice, e il testo resta com'era. Se cambi idea, <kbd>⌘</kbd><kbd>Z</kbd>.</p>
+          <article class="capitolo" data-scena="libro" aria-labelledby="cap-libro">
+            <h2 id="cap-libro">Dalla bozza <strong>al libro</strong>.</h2>
+            <p>Un progetto è una cartella di capitoli. Li metti in ordine, scegli quali entrano, e <strong>Compila</strong> li unisce in un manoscritto, come in Scrivener: Word, OpenDocument o PDF, con le note numerate di seguito, i numeri di pagina, l'impaginazione che scegli e le variabili del progetto.</p>
+            <p>I file Word e OpenDocument Lettera li scrive da sola, senza altri programmi da installare: note a piè di pagina vere, immagini con la didascalia, tabelle con l'intestazione ripetuta a ogni pagina. Non c'è niente da sistemare a mano.</p>
+            <p>Se scrivi nel <em>vault</em>, la cartella che scegli per i tuoi testi, ogni capitolo tiene la sua <strong>cronologia</strong>: le versioni dell'ultimo mese, da confrontare con il testo di adesso e da ripristinare, senza perdere quello che c'era.</p>
+            <p class="nota-prova">Qui l'anteprima del PDF è fissa; nell'app si ridisegna a ogni cambio di impostazione.</p>
           </article>
 
           <article class="capitolo" data-scena="focus" aria-labelledby="cap-focus">
             <h2 id="cap-focus">Resta acceso solo <mark>quello che scrivi</mark>.</h2>
             <p>Con il <strong>Focus</strong> resta accesa la frase su cui sei, o il paragrafo, o la riga, se scrivi versi: il resto si abbassa, <span class="come-focus">come sta facendo questa pagina</span>.</p>
-            <p>La <strong>Macchina da scrivere</strong> tiene la riga ferma a metà schermo, come il rullo. <strong>Senza distrazioni</strong> toglie barre e menu, che tornano quando porti il mouse al bordo. <strong>Focus sui dialoghi</strong> lascia accese solo le battute, con le virgolette e le lineette di sei lingue.</p>
+            <p>Il <strong>Focus sui dialoghi</strong> lascia accese soltanto le battute e spegne l'inciso del narratore, così la scena la rileggi come un copione. Riconosce le virgolette e le lineette di sei lingue.</p>
+            <p>La <strong>Macchina da scrivere</strong> tiene la riga ferma a metà schermo, come il rullo. <strong>Senza distrazioni</strong> toglie barre e menu, che tornano quando porti il mouse al bordo.</p>
           </article>
 
-          <article class="capitolo" data-scena="sinonimi" aria-labelledby="cap-sinonimi">
-            <h2 id="cap-sinonimi">Parole <em>nella forma giusta</em>.</h2>
-            <p>Il Thesaurus risale alla parola base, da «cantavamo» a «cantare», e ti propone i sinonimi già coniugati: <mark>«canticchiavamo»</mark>, non «canticchiare». Tempo, persona, genere e numero, in italiano e in inglese, senza connessione.</p>
-            <p class="nota-prova">Qui il dizionario conosce le parole della prova; nell'app sul computer le conosce tutte, anche senza rete.</p>
+          <article class="capitolo" data-scena="formule" aria-labelledby="cap-formule">
+            <h2 id="cap-formule">Formule e diagrammi <em>mentre li scrivi</em>.</h2>
+            <p>Scrivi il LaTeX, <code>t = \frac{d}{v}</code>, e la formula si disegna. Scrivi le righe di un diagramma Mermaid, e il diagramma compare. Copi una formula da ChatGPT o da NotebookLM, la incolli, e si compone subito.</p>
+            <p>Nel file restano il codice LaTeX e il codice Mermaid, leggibili da qualunque editor. Ci sono anche le tabelle, con le maniglie per righe e colonne, e le note a piè di pagina.</p>
           </article>
 
           <article class="capitolo" data-scena="diviso" aria-labelledby="cap-diviso">
@@ -159,17 +161,17 @@
             <p>Oppure due documenti diversi, ognuno con le sue schede: la scaletta accanto al capitolo, gli appunti accanto alla bozza.</p>
           </article>
 
-          <article class="capitolo" data-scena="libro" aria-labelledby="cap-libro">
-            <h2 id="cap-libro">Dalla bozza <strong>al libro</strong>.</h2>
-            <p>Un progetto è una cartella di capitoli. Li metti in ordine, scegli quali entrano, e <strong>Compila</strong> li unisce in un manoscritto: Word, OpenDocument o PDF, con i numeri di pagina, l'impaginazione che scegli e le variabili del progetto.</p>
-            <p>Se scrivi nel <em>vault</em>, la cartella che scegli per i tuoi testi, ogni capitolo tiene la sua <strong>cronologia</strong>: le versioni dell'ultimo mese, da confrontare con il testo di adesso e da ripristinare, senza perdere quello che c'era.</p>
-            <p class="nota-prova">Qui l'anteprima del PDF è fissa; nell'app si ridisegna a ogni cambio di impostazione.</p>
+          <article class="capitolo" data-scena="forma" aria-labelledby="cap-forma">
+            <h2 id="cap-forma">Scrivi, e la <strong>forma</strong> arriva <mark>da sola</mark>.</h2>
+            <p>Sulla pagina vedi già i titoli e il grassetto, al posto dei simboli del Markdown. Due trattini diventano una lineetta e <code>&lt;&lt;</code> e <code>&gt;&gt;</code> le virgolette «basse», come nei libri; se non volevi la sostituzione, un Backspace la toglie.</p>
+            <p>Selezioni una parola e compare la barra: <mark>evidenziato</mark>, <em>corsivo</em>, <u>sottolineato</u>, uno <strong>dentro <em>l'altro <mark>dentro l'altro</mark></em></strong>. E quando un appunto merita un riquadro, ce ne sono otto, dalla nota all'errore, scritti nel file come li leggono Obsidian e GitHub.</p>
+            <p class="prova">Prova tu: scrivi <kbd>##</kbd> e uno spazio all'inizio di una riga.</p>
           </article>
 
-          <article class="capitolo" data-scena="formule" aria-labelledby="cap-formule">
-            <h2 id="cap-formule">Formule e diagrammi <em>mentre li scrivi</em>.</h2>
-            <p>Scrivi il LaTeX, <code>t = \frac{d}{v}</code>, e la formula si disegna. Scrivi le righe di un diagramma Mermaid, e il diagramma compare. Copi una formula da ChatGPT o da NotebookLM, la incolli, e si compone subito.</p>
-            <p>Nel file restano il codice LaTeX e il codice Mermaid, leggibili da qualunque editor. Ci sono anche le tabelle, con le maniglie per righe e colonne, e le note a piè di pagina.</p>
+          <article class="capitolo" data-scena="blocchi" aria-labelledby="cap-blocchi">
+            <h2 id="cap-blocchi">I blocchi si <em>spostano</em>.</h2>
+            <p>Avvicini il mouse a un paragrafo e a sinistra compare una maniglia. La prendi, e il paragrafo va dove serve: due righe più su, in fondo, prima del titolo. Da tastiera, <kbd>⌘</kbd><kbd>⌥</kbd><kbd>↑</kbd> e <kbd>⌘</kbd><kbd>⌥</kbd><kbd>↓</kbd>.</p>
+            <p>L'icona accanto alla maniglia dice che cos'è quel blocco, e con un clic lo <strong>trasforma</strong>: un paragrafo diventa titolo, elenco, citazione o blocco di codice, e il testo resta com'era. Se cambi idea, <kbd>⌘</kbd><kbd>Z</kbd>.</p>
           </article>
 
           <article class="capitolo" data-scena="tastiere" aria-labelledby="cap-tastiere">
@@ -717,7 +719,7 @@
             </tr>
             <tr>
               <th scope="row">Sinonimi in italiano, già nella forma della frase</th>
-              <td><ul role="list"><li>Nessuno, fra quelli che ho provato: Treccani e Hoepli danno i sinonimi nella forma base, mentre <strong>Power Thesaurus</strong> (3,99 € al mese) e <strong>Antidote</strong> (59 € l'anno) l'italiano non ce l'hanno.</li></ul></td>
+              <td><ul role="list"><li><strong>Nessuno, fra quelli che ho provato</strong>: Treccani e Hoepli danno i sinonimi nella forma base, mentre <strong>Power Thesaurus</strong> (3,99 € al mese) e <strong>Antidote</strong> (59 € l'anno) l'italiano non ce l'hanno.</li></ul></td>
             </tr>
           </tbody>
         </table>
