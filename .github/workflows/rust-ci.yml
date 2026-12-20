@@ -10,6 +10,10 @@ on:
       - "specs/parity-matrix.toml"
       - "scripts/parity/**"
       - ".github/workflows/rust-ci.yml"
+      # i test di lettera-model leggono il corpus golden e i loro dati byte per byte
+      - "tests/golden/**"
+      - "crates/*/tests/dati/**"
+      - ".gitattributes"
   pull_request:
     paths:
       - "**/*.rs"
@@ -19,6 +23,10 @@ on:
       - "specs/parity-matrix.toml"
       - "scripts/parity/**"
       - ".github/workflows/rust-ci.yml"
+      # i test di lettera-model leggono il corpus golden e i loro dati byte per byte
+      - "tests/golden/**"
+      - "crates/*/tests/dati/**"
+      - ".gitattributes"
 
 permissions:
   contents: read
