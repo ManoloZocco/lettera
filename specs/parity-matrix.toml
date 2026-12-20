@@ -14,6 +14,15 @@ motivo = "nessun test: si controlla misurando i pixel su una cattura della fines
 classificato_da = "persona"
 
 [[voce]]
+id = "editor:paragrafo-vuoto-in-fondo"
+gruppo = "B"
+origine = "TrailingNode dello StarterKit di TipTap: alla prima transazione dopo l'apertura (il focus) l'editor aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo; salvataggi ed esportazioni lo vedono (tests/golden/README.md, «L'editor assestato»)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "nessun test vitest: lo fotografano gli attesi del golden (doc-assestato.json e le esportazioni)"
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:1-tasti-prima-dell-editor"
 gruppo = "S"
 origine = "Tasti premuti prima che esista l'editor, che WebKit consegnava a una pagina vuota (606b304e, boot.js)"

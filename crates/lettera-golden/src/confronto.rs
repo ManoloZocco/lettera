@@ -48,7 +48,8 @@ pub const OPERAZIONI: &[Operazione] = &[
     Operazione {
         nome: "json",
         oracolo_ts: "apri",
-        prefisso: "doc.json",
+        // `doc.json` e, se c'è, `doc-assestato.json`
+        prefisso: "doc",
         rust: json,
     },
     Operazione {
@@ -69,15 +70,23 @@ pub fn operazione(nome: &str) -> Option<&'static Operazione> {
     OPERAZIONI.iter().find(|o| o.nome == nome)
 }
 
-/// Andata e ritorno con `lettera-model` sul `doc.json` dell'oracolo.
+/// Andata e ritorno con `lettera-model` sul `doc.json` dell'oracolo, e sul
+/// `doc-assestato.json` quando l'oracolo lo produce.
 fn json(ingresso: &Ingresso) -> Result<Vec<File>, String> {
-    let originale = ingresso.file("doc.json")?;
+    let mut uscita = vec![andata_e_ritorno(ingresso.file("doc.json")?)?];
+    if let Ok(assestato) = ingresso.file("doc-assestato.json") {
+        uscita.push(andata_e_ritorno(assestato)?);
+    }
+    Ok(uscita)
+}
+
+fn andata_e_ritorno(originale: &File) -> Result<File, String> {
     let testo = std::str::from_utf8(&originale.contenuto).map_err(|e| e.to_string())?;
     let albero = da_json(testo).map_err(|e| e.to_string())?;
-    Ok(vec![File {
-        percorso: "doc.json".to_owned(),
+    Ok(File {
+        percorso: originale.percorso.clone(),
         contenuto: (a_json(&albero) + "\n").into_bytes(),
-    }])
+    })
 }
 
 /// Normalizza in Rust il pacchetto grezzo (`documento.zip`) dell'oracolo.

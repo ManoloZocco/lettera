@@ -19,10 +19,17 @@ fn doc_json() -> Vec<(String, String)> {
     let mut trovati = Vec::new();
     for voce in fs::read_dir(radice_golden()).unwrap() {
         let cartella = voce.unwrap().path();
-        let file = cartella.join("attesi/doc.json");
-        if file.is_file() {
-            let nome = cartella.file_name().unwrap().to_string_lossy().into_owned();
-            trovati.push((nome, fs::read_to_string(&file).unwrap()));
+        let nome = cartella.file_name().unwrap().to_string_lossy().into_owned();
+        // `doc-assestato.json` c'è solo quando la prima transazione dell'editor cambia il
+        // documento (il paragrafo finale di TrailingNode): vedi tests/golden/README.md.
+        for (file, etichetta) in [
+            ("attesi/doc.json", nome.clone()),
+            ("attesi/doc-assestato.json", format!("{nome} (assestato)")),
+        ] {
+            let file = cartella.join(file);
+            if file.is_file() {
+                trovati.push((etichetta, fs::read_to_string(&file).unwrap()));
+            }
         }
     }
     trovati.sort();

@@ -11,7 +11,9 @@
  * riscrive gli attesi, quindi non fa parte di `bun run test`).
  *
  * Gli attesi di ogni documento:
- *  - `doc.json`: il JSON TipTap dopo l'apertura;
+ *  - `doc.json`: il JSON TipTap dopo l'apertura, cioè quello che l'editor riceve;
+ *  - `doc-assestato.json`: il JSON dopo la prima transazione dell'editor (vedi `assesta`), solo
+ *    quando differisce da `doc.json`. Gli attesi che seguono partono tutti da qui;
  *  - `documento.md`: la Markdown che l'app salva (frontmatter compreso);
  *  - `documento.html`: l'esportazione HTML;
  *  - `documento-docx/`, `documento-odt/`: l'esportazione Word e OpenDocument, scompattata
@@ -94,15 +96,35 @@ export function creaEditor(html: string): Editor {
   });
 }
 
+/**
+ * La prima transazione dell'editor, come quella del focus che l'app fa all'apertura del
+ * documento (`TipTapEditor.tsx`). Alla prima transazione `TrailingNode` (nello StarterKit di
+ * TipTap) aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo: un
+ * blocco di codice, una lista, le note. Nell'app ogni salvataggio ed esportazione vede
+ * l'editor dopo questo passo. Senza, gli attesi dipenderebbero da transazioni casuali: il
+ * caricamento dell'evidenziazione del codice (`code-highlight.ts`) ne fa una, ma solo per il
+ * primo documento con un blocco di codice, e solo dopo un giro dell'event loop.
+ */
+export function assesta(editor: Editor): void {
+  editor.view.dispatch(editor.state.tr);
+}
+
+/** Il JSON TipTap dell'editor, come lo scrive il corpus. */
+export const jsonDi = (editor: Editor): string => JSON.stringify(editor.getJSON(), null, 2) + "\n";
+
 /** Congela un documento: ne riscrive la cartella `attesi/`. Restituisce quanti file ha scritto. */
 export async function congelaDocumento(nome: string): Promise<number> {
   const { html, frontmatter, importati } = await apri(nome);
 
   const editor = creaEditor(html);
+  const docJson = jsonDi(editor);
+  assesta(editor);
+  const assestato = jsonDi(editor);
 
   const file: File[] = [
     ...importati,
-    { percorso: "doc.json", contenuto: JSON.stringify(editor.getJSON(), null, 2) + "\n" },
+    { percorso: "doc.json", contenuto: docJson },
+    ...(assestato === docJson ? [] : [{ percorso: "doc-assestato.json", contenuto: assestato }]),
     { percorso: "documento.md", contenuto: composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter) },
     { percorso: "documento.html", contenuto: exportHtml(editor, nome) },
   ];

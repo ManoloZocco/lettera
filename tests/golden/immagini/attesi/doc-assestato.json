@@ -1,0 +1,329 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "textAlign": null,
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Immagini"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un'immagine relativa, a dimensione naturale:"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "localfile://localhost/golden/immagini/lago.png",
+        "alt": "Il lago all'alba",
+        "title": null,
+        "width": null,
+        "height": null,
+        "relativeSrc": "lago.png",
+        "widthPreset": null,
+        "caption": null,
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Con didascalia e larghezza al 50%:"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "localfile://localhost/golden/immagini/tramonto.png",
+        "alt": "Tramonto sul lago",
+        "title": "Il tramonto",
+        "width": 50,
+        "height": null,
+        "relativeSrc": "tramonto.png",
+        "widthPreset": null,
+        "caption": "Il tramonto, visto dal molo",
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Con preimpostazione di larghezza piena:"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "localfile://localhost/golden/immagini/lago.png",
+        "alt": "Lago, a tutta pagina",
+        "title": null,
+        "width": null,
+        "height": null,
+        "relativeSrc": "lago.png",
+        "widthPreset": "full",
+        "caption": "Il lago, a tutta larghezza",
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un'immagine incorporata (data URI):"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAUCAIAAABwJOjsAAAAL0lEQVR42mOQ09BARidQEe1kGUYtHv4W080mNNlRi0eAxaP5eNTi0ZJr1OIhZzEA3GNhf7Ux9OkAAAAASUVORK5CYII=",
+        "alt": "Scacchiera rossa",
+        "title": null,
+        "width": null,
+        "height": null,
+        "relativeSrc": null,
+        "widthPreset": null,
+        "caption": null,
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un'immagine SVG incorporata, che l'esportazione non sa incorporare:"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2250%22%20height%3D%2250%22%3E%3Ccircle%20cx%3D%2225%22%20cy%3D%2225%22%20r%3D%2220%22%2F%3E%3C%2Fsvg%3E",
+        "alt": "Un cerchio",
+        "title": null,
+        "width": null,
+        "height": null,
+        "relativeSrc": null,
+        "widthPreset": null,
+        "caption": null,
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un'immagine che manca sul disco:"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "localfile://localhost/golden/immagini/non-esiste.png",
+        "alt": "Un file che non c'è",
+        "title": null,
+        "width": null,
+        "height": null,
+        "relativeSrc": "non-esiste.png",
+        "widthPreset": null,
+        "caption": null,
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un'immagine remota (l'esportazione non la scarica nei test):"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    },
+    {
+      "type": "image",
+      "attrs": {
+        "src": "https://example.invalid/foto.png",
+        "alt": "Remota",
+        "title": null,
+        "width": null,
+        "height": null,
+        "relativeSrc": null,
+        "widthPreset": null,
+        "caption": null,
+        "placeholder": false,
+        "phWidth": null,
+        "phHeight": null
+      }
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Un'immagine dentro un elenco:"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "voce con immagine"
+                }
+              ]
+            },
+            {
+              "type": "image",
+              "attrs": {
+                "src": "localfile://localhost/golden/immagini/quadro.png",
+                "alt": "piccola",
+                "title": null,
+                "width": null,
+                "height": null,
+                "relativeSrc": "quadro.png",
+                "widthPreset": null,
+                "caption": null,
+                "placeholder": false,
+                "phWidth": null,
+                "phHeight": null
+              }
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "voce senza"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    }
+  ]
+}

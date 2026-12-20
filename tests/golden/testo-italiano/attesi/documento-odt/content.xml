@@ -110,6 +110,7 @@ Due righe unite da un a capo semplice, poi un paragrafo con a capo forzato
 <text:line-break/>
 dopo due spazi.
 </text:p>
+<text:p text:style-name="Text_20_body"/>
 </office:text>
 </office:body>
 </office:document-content>

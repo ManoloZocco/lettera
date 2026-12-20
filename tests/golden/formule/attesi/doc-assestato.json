@@ -1,0 +1,186 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "textAlign": null,
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Formule"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Una formula in linea, "
+        },
+        {
+          "type": "mathInline",
+          "content": [
+            {
+              "type": "text",
+              "text": "E = mc^2"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": ", dentro una frase; e un'altra, "
+        },
+        {
+          "type": "mathInline",
+          "content": [
+            {
+              "type": "text",
+              "text": "\\frac{a}{b} + \\sqrt{x^2 + y^2}"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": ", con frazione e radice. Il costo è 5 euro e 7 euro, non una formula."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Una formula a blocco:"
+        }
+      ]
+    },
+    {
+      "type": "mathBlock",
+      "content": [
+        {
+          "type": "text",
+          "text": "\\int_0^{\\infty} e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Una matrice:"
+        }
+      ]
+    },
+    {
+      "type": "mathBlock",
+      "content": [
+        {
+          "type": "text",
+          "text": "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "E per finire la sommatoria "
+        },
+        {
+          "type": "mathInline",
+          "content": [
+            {
+              "type": "text",
+              "text": "\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " in un elenco:"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "primo: "
+                },
+                {
+                  "type": "mathInline",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "x_1"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "attrs": {
+                "textAlign": null
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "secondo: "
+                },
+                {
+                  "type": "mathInline",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "x_2"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "attrs": {
+        "textAlign": null
+      }
+    }
+  ]
+}

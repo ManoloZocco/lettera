@@ -33,7 +33,8 @@ Dentro `attesi/` di ogni documento:
 
 | File | Come nasce |
 | --- | --- |
-| `doc.json` | Il JSON TipTap dell'editor dopo l'apertura (`editor.getJSON()`). Per i Markdown: `markdownToRichTab`, poi un `Editor` con `createDocumentExtensions`. Per i documenti Office: `openImportedFile`, poi lo stesso editor. |
+| `doc.json` | Il JSON TipTap dell'editor dopo l'apertura (`editor.getJSON()`), cioè quello che l'editor riceve. Per i Markdown: `markdownToRichTab`, poi un `Editor` con `createDocumentExtensions`. Per i documenti Office: `openImportedFile`, poi lo stesso editor. |
+| `doc-assestato.json` | Il JSON dopo la prima transazione dell'editor (vedi sotto), solo quando differisce da `doc.json`. È l'ingresso di tutti gli attesi che seguono. |
 | `documento.md` | Il Markdown che l'app salva: `composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter)`, come «Esporta Markdown». |
 | `documento.html` | `exportHtml`. |
 | `documento-docx/`, `documento-odt/` | `exportDocx`, `exportOdt` con lo stile «classico» e lingua italiana. Cartelle, non zip: il pacchetto scompattato e normalizzato (vedi sotto). `_pacchetto.txt` elenca le voci dello zip nell'ordine in cui compaiono. |
@@ -41,6 +42,14 @@ Dentro `attesi/` di ogni documento:
 | `importato.md`, `importato-immagini/` | Solo per i documenti Office: il Markdown che l'importazione produce e le immagini che salva accanto al file. |
 
 Il titolo del documento, nei metadati dell'esportazione, è il nome della cartella.
+
+**L'editor assestato.** Nell'app, all'apertura il documento prende il focus, e quella è la prima
+transazione dell'editor. Alla prima transazione `TrailingNode` (nello StarterKit di TipTap)
+aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo: un blocco di codice,
+una lista, un'immagine, le note. Il paragrafo nuovo cambia il documento, e allora gira anche la
+rinumerazione delle note (`FootnoteRenumber`). Ogni salvataggio ed esportazione dell'app vede
+l'editor dopo questo passo, e così il congela: dopo `doc.json` fa una transazione vuota
+(`assesta` in `scripts/golden/congela.ts`), e tutto il resto parte da lì.
 
 **Non c'è l'esportazione PDF.** «Esporta PDF» e «Stampa» passano dalla stampa nativa della
 WebView (`print_page`): non si può chiamare fuori dall'app. Ci sono scenari WebView per quello.
@@ -116,3 +125,7 @@ attesi cambiano con la correzione.
   a pipe che le appiattisce (`tabelle/attesi/documento.md`).
 - **Variabili.** Fuori da un progetto, le variabili `{{chiave}}` restano com'è nell'esportazione
   Word e OpenDocument.
+- **Nota citata due volte.** `FootnoteRenumber` dà un numero nuovo a ogni citazione, anche a una
+  che ripete una nota già citata, e sposta la definizione sull'ultima. Così, alla prima modifica
+  del documento, il Markdown salvato ha la prima citazione senza definizione: `[^1]` nel testo,
+  `[^3]:` in fondo (`testo-italiano/attesi/documento.md`).

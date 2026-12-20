@@ -16,7 +16,7 @@ Un testo in **grassetto**, uno in *corsivo*, uno in ***grassetto e corsivo***, u
 
 ##### Note
 
-La prima nota[^1] sta a metà frase, la seconda[^2] in fondo. Una nota già usata[^1] si cita due volte.
+La prima nota[^1] sta a metà frase, la seconda[^2] in fondo. Una nota già usata[^3] si cita due volte.
 
 ###### Variabili
 
@@ -31,5 +31,5 @@ Il libro di {{autore}} si intitola {{titolo}}.
 Due righe unite da un a capo semplice, poi un paragrafo con a capo forzato  
 dopo due spazi.
 
-[^1]: Prima nota, con *corsivo* e un [collegamento](https://example.com).
+[^3]: Prima nota, con *corsivo* e un [collegamento](https://example.com).
 [^2]: Seconda nota: «caporali» e accenti, perché sì.

@@ -177,6 +177,7 @@ Colonna stretta, con
 <text:p text:style-name="P4">
 <text:span text:style-name="T3">[Figura da inserire]</text:span>
 </text:p>
+<text:p text:style-name="Text_20_body"/>
 </office:text>
 </office:body>
 </office:document-content>
