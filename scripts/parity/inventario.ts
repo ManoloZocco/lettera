@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { MATRICE, formatta, leggiMatrice, type Voce } from "./matrice";
+import { assegnaFase1 } from "./regole";
 
 const RADICE = resolve(import.meta.dirname, "../..");
 
@@ -74,6 +75,7 @@ function unisci(esistenti: Voce[], casi: Caso[]): Voce[] {
 }
 
 const voci = unisci(leggiMatrice(), elencaCasi());
+assegnaFase1(voci);
 mkdirSync(dirname(MATRICE), { recursive: true });
 writeFileSync(MATRICE, formatta(voci));
 console.log(`${voci.length} voci in ${relative(RADICE, MATRICE)}`);
