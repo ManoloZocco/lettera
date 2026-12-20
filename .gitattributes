@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Il corpus golden e i dati dei test di lettera-model si confrontano byte per byte:
+# nessuna conversione degli a capo al checkout (su Windows text=auto darebbe CRLF).
+tests/golden/** -text
+crates/lettera-model/tests/dati/** -text
