@@ -1,4 +1,5 @@
 import { Node, mergeAttributes } from "@tiptap/core";
+import type { Node as ProsemirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 
 export interface FootnoteOptions {
@@ -184,18 +185,12 @@ export const FootnoteContent = Node.create<FootnoteOptions>({
         ({ editor, chain }) => {
           const id = `fn-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-          // Count existing footnotes
-          let footnoteCount = 0;
-          editor.state.doc.descendants((node) => {
-            if (node.type.name === "footnoteRef") footnoteCount++;
-          });
-          const index = footnoteCount + 1;
-
+          // The number comes from FootnoteRenumber, in the same dispatch.
           // Insert the reference at cursor
           const refInserted = chain()
             .insertContent({
               type: "footnoteRef",
-              attrs: { id, index },
+              attrs: { id },
             })
             .run();
 
@@ -206,7 +201,7 @@ export const FootnoteContent = Node.create<FootnoteOptions>({
           return chain()
             .insertContentAt(endPos, {
               type: "footnoteContent",
-              attrs: { id, index },
+              attrs: { id },
               content: [{ type: "text", text: "Footnote text" }],
             })
             .focus(endPos + 2)
@@ -236,59 +231,26 @@ export const FootnoteRenumber = Node.create({
           const docChanged = transactions.some((tr) => tr.docChanged);
           if (!docChanged) return null;
 
-          // Collect all footnote refs and contents
-          const refs: { pos: number; id: string; currentIndex: number }[] = [];
-          const contents: { pos: number; id: string; currentIndex: number }[] = [];
-
+          const notes: { pos: number; node: ProsemirrorNode }[] = [];
           newState.doc.descendants((node, pos) => {
-            if (node.type.name === "footnoteRef") {
-              refs.push({
-                pos,
-                id: node.attrs.id as string,
-                currentIndex: node.attrs.index as number,
-              });
-            }
-            if (node.type.name === "footnoteContent") {
-              contents.push({
-                pos,
-                id: node.attrs.id as string,
-                currentIndex: node.attrs.index as number,
-              });
-            }
+            const type = node.type.name;
+            if (type === "footnoteRef" || type === "footnoteContent") notes.push({ pos, node });
           });
 
-          // Check if renumbering is needed
-          let needsUpdate = false;
-          for (let i = 0; i < refs.length; i++) {
-            if (refs[i]!.currentIndex !== i + 1) {
-              needsUpdate = true;
-              break;
-            }
+          // A note is numbered by its first citation: citing it again reuses
+          // that number, so the saved Markdown keeps one [^n] per definition.
+          const numberOf = new Map<string, number>();
+          for (const { node } of notes) {
+            const id = node.attrs.id as string;
+            if (node.type.name === "footnoteRef" && !numberOf.has(id)) numberOf.set(id, numberOf.size + 1);
           }
-          if (!needsUpdate) return null;
 
-          // Renumber
           const { tr } = newState;
-          refs.forEach((ref, i) => {
-            tr.setNodeMarkup(ref.pos, undefined, {
-              ...newState.doc.nodeAt(ref.pos)?.attrs,
-              index: i + 1,
-            });
-          });
-
-          // Match content indices to ref order
-          const idToIndex = new Map(refs.map((r, i) => [r.id, i + 1]));
-          contents.forEach((c) => {
-            const newIndex = idToIndex.get(c.id) ?? c.currentIndex;
-            if (newIndex !== c.currentIndex) {
-              tr.setNodeMarkup(c.pos, undefined, {
-                ...newState.doc.nodeAt(c.pos)?.attrs,
-                index: newIndex,
-              });
-            }
-          });
-
-          return tr.steps.length > 0 ? tr : null;
+          for (const { pos, node } of notes) {
+            const index = numberOf.get(node.attrs.id as string) ?? (node.attrs.index as number);
+            if (index !== node.attrs.index) tr.setNodeMarkup(pos, undefined, { ...node.attrs, index });
+          }
+          return tr.docChanged ? tr : null;
         },
       }),
     ];

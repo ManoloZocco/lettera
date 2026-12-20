@@ -5,6 +5,15 @@
 # Stati: aperta; portata, scenario e obsoleta sono chiuse; rimossa esce dal totale.
 
 [[voce]]
+id = "editor:paragrafo-vuoto-in-fondo"
+gruppo = "B"
+origine = "TrailingNode dello StarterKit di TipTap: alla prima transazione dopo l'apertura (il focus) l'editor aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo; salvataggi ed esportazioni lo vedono (tests/golden/README.md, «L'editor assestato»)"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "nessun test vitest: lo fotografano gli attesi del golden (doc-assestato.json e le esportazioni)"
+classificato_da = "persona"
+
+[[voce]]
 id = "interfaccia:barre-della-finestra"
 gruppo = "C"
 origine = "Barra superiore e barra di stato: semafori e controlli sullo stesso asse, contenuto a --chrome-inset dai bordi, --chrome-gap tra i gruppi, separatori disegnati (0.2.84)"
@@ -14,12 +23,12 @@ motivo = "nessun test: si controlla misurando i pixel su una cattura della fines
 classificato_da = "persona"
 
 [[voce]]
-id = "editor:paragrafo-vuoto-in-fondo"
-gruppo = "B"
-origine = "TrailingNode dello StarterKit di TipTap: alla prima transazione dopo l'apertura (il focus) l'editor aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo; salvataggi ed esportazioni lo vedono (tests/golden/README.md, «L'editor assestato»)"
+id = "interfaccia:finestra-foglio-unico"
+gruppo = "C"
+origine = "Barra superiore, barra di stato e barra laterale del colore della pagina; filo della barra laterale sfumato agli estremi; testo che sfuma sopra la barra di stato (0.2.85)"
 destinazione = "Fase 2"
 stato = "aperta"
-motivo = "nessun test vitest: lo fotografano gli attesi del golden (doc-assestato.json e le esportazioni)"
+motivo = "nessun test: si controlla su una cattura della finestra"
 classificato_da = "persona"
 
 [[voce]]
@@ -2157,6 +2166,33 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRef parsing > saves a reference back as [^1] and leaves ordinary superscript alone"
+gruppo = "B"
+origine = "src/components/editor/extensions/Footnote.test.ts"
+destinazione = "Fase 1"
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > gives every citation of the same note the same number"
+gruppo = "B"
+origine = "src/components/editor/extensions/Footnote.test.ts"
+destinazione = "Fase 1"
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > numbers a new footnote after the notes already cited, not after every citation"
+gruppo = "B"
+origine = "src/components/editor/extensions/Footnote.test.ts"
+destinazione = "Fase 1"
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > numbers notes in the order they are first cited"
 gruppo = "B"
 origine = "src/components/editor/extensions/Footnote.test.ts"
 destinazione = "Fase 1"
@@ -14447,13 +14483,4 @@ origine = "NVDA e Orca, IME su Windows e Linux"
 destinazione = "Fase 3"
 stato = "aperta"
 motivo = "da provare"
-classificato_da = "persona"
-
-[[voce]]
-id = "interfaccia:finestra-foglio-unico"
-gruppo = "C"
-origine = "Barra superiore, barra di stato e barra laterale del colore della pagina; filo della barra laterale sfumato agli estremi; testo che sfuma sopra la barra di stato (0.2.85)"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "nessun test: si controlla su una cattura della finestra"
 classificato_da = "persona"

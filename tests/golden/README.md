@@ -125,7 +125,3 @@ attesi cambiano con la correzione.
   a pipe che le appiattisce (`tabelle/attesi/documento.md`).
 - **Variabili.** Fuori da un progetto, le variabili `{{chiave}}` restano com'è nell'esportazione
   Word e OpenDocument.
-- **Nota citata due volte.** `FootnoteRenumber` dà un numero nuovo a ogni citazione, anche a una
-  che ripete una nota già citata, e sposta la definizione sull'ultima. Così, alla prima modifica
-  del documento, il Markdown salvato ha la prima citazione senza definizione: `[^1]` nel testo,
-  `[^3]:` in fondo (`testo-italiano/attesi/documento.md`).

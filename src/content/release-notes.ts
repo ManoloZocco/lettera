@@ -60,6 +60,18 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.86",
+    date: "2026-12-20",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "Una nota citata due volte resta una nota sola",
+        description:
+          "Se citavi la stessa nota in due punti del testo, alla prima modifica la seconda citazione prendeva un numero nuovo e la nota si spostava lì: nel file salvato la prima citazione restava senza nota, e riaprendolo compariva come testo. Ora tutte le citazioni di una nota hanno lo stesso numero, come già nelle esportazioni Word e OpenDocument.",
+      },
+    ],
+  },
+  {
     version: "0.2.85",
     date: "2026-12-15",
     highlights: [
