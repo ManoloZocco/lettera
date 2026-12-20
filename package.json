@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "lint": "eslint src --max-warnings=0",
     "test": "vitest run",
-    "golden:congela": "vitest run --config scripts/golden/vitest.config.ts"
+    "golden:congela": "vitest run --config scripts/golden/vitest.config.ts",
+    "modello:schema": "vitest run --config scripts/modello/vitest.config.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

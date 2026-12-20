@@ -1,0 +1,19 @@
+[package]
+name = "lettera-model"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+license = "GPL-3.0-or-later"
+description = "Modello del documento di Lettera: albero ProseMirror, schema e JSON di TipTap senza perdite"
+
+[dependencies]
+serde = "1"
+# float_roundtrip: senza, serde_json legge alcuni f64 con un'unità di errore nell'ultima cifra, e il
+# JSON riscritto non sarebbe più quello di JavaScript.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true
