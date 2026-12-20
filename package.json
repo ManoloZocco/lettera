@@ -12,7 +12,9 @@
     "lint": "eslint src --max-warnings=0",
     "test": "vitest run",
     "golden:congela": "vitest run --config scripts/golden/vitest.config.ts",
-    "modello:schema": "vitest run --config scripts/modello/vitest.config.ts"
+    "modello:schema": "vitest run --config scripts/modello/vitest.config.ts",
+    "oracolo:ts": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/ts.run.ts",
+    "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

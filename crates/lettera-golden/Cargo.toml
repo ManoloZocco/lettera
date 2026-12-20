@@ -1,0 +1,17 @@
+[package]
+name = "lettera-golden"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.77.2"
+license = "GPL-3.0-or-later"
+description = "Strumenti di sviluppo per il corpus golden: normalizzazione dei pacchetti DOCX/ODT e confronto con l'oracolo TypeScript. Non fa parte dell'app."
+publish = false
+
+[dependencies]
+lettera-model = { path = "../lettera-model" }
+# Solo la lettura dei pacchetti: `deflate-flate2-zlib-rs` basta (`deflate` porta zopfli, che sposterebbe crc32fast nel lock), il resto dei formati di compressione non serve.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+quick-xml = "0.41"
+
+[lints]
+workspace = true

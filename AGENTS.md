@@ -16,11 +16,13 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 | `src-tauri/` | Il backend Tauri dell'app di oggi (pacchetto `lettera`). |
 | `crates/sync-core/` | Sincronizzazione CRDT (automerge, iroh), senza Tauri. |
 | `crates/lettera-model/` | Modello del documento (albero ProseMirror, schema, JSON di TipTap senza perdite), senza I/O. Lo schema in `src/schema_generato.rs` si rigenera con `bun run modello:schema`. |
+| `crates/lettera-golden/` | Crate di sviluppo (non va nell'app): normalizzazione dei pacchetti DOCX/ODT portata 1:1 da `scripts/golden/normalizza.ts` e il comando `confronta <sorgente> <operazione>`, che lancia l'oracolo TS e la strada Rust e mostra la prima differenza. Le operazioni sono l'elenco `OPERAZIONI` in `src/confronto.rs`. I pacchetti grezzi dei test stanno in `tests/dati/` e si rigenerano con `bun run oracolo:zip`. |
 | `crates/sync-peer/` | Peer di prova senza interfaccia. **Fuori dal workspace**, con il suo `Cargo.lock`. |
 | `src/` | Frontend React/TipTap e logica TS, con i test vitest. |
 | `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |
 | `tests/golden/` | Documenti di riferimento con l'output di oggi congelato. |
-| `scripts/parity/`, `scripts/golden/` | Generano e contano la matrice; rigenerano il corpus golden. |
+| `scripts/parity/`, `scripts/golden/` | Generano e contano la matrice (`regole.ts` assegna le destinazioni per file di test); rigenerano il corpus golden. |
+| `scripts/oracolo/` | L'oracolo TS: l'uscita della pipeline di oggi per un documento del corpus e un'operazione (`bun run oracolo:ts`, con variabili d'ambiente; di solito lo lancia `confronta`), e i pacchetti grezzi per i test Rust (`bun run oracolo:zip`). |
 | `deny.toml` | Licenze, fonti e avvisi di sicurezza ammessi (`cargo deny check`). |
 
 ## Regole del codice Rust

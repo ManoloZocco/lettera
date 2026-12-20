@@ -5,3 +5,4 @@
 # nessuna conversione degli a capo al checkout (su Windows text=auto darebbe CRLF).
 tests/golden/** -text
 crates/lettera-model/tests/dati/** -text
+crates/lettera-golden/tests/dati/** -text

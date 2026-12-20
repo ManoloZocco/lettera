@@ -40,7 +40,7 @@ const SORGENTI = ["sorgente.md", "sorgente.docx", "sorgente.odt", "sorgente.rtf"
 const ANCHE_MODERNO = new Set(["testo-italiano"]);
 
 /** Un file da scrivere in `attesi/`, con il percorso relativo. */
-type File = { percorso: string; contenuto: string | Uint8Array };
+export type File = { percorso: string; contenuto: string | Uint8Array };
 
 export function elencaDocumenti(): string[] {
   return readdirSync(CARTELLA_CORPUS, { withFileTypes: true })
@@ -56,7 +56,7 @@ export function preparaAmbiente(): void {
 }
 
 /** Apre il sorgente come l'app: l'HTML che finisce nell'editor, e il frontmatter messo da parte. */
-async function apri(nome: string): Promise<{ html: string; frontmatter?: string; importati: File[] }> {
+export async function apri(nome: string): Promise<{ html: string; frontmatter?: string; importati: File[] }> {
   const cartella = path.join(CARTELLA_CORPUS, nome);
   const sorgente = SORGENTI.find((s) => existsSync(path.join(cartella, s)))!;
   const virtuale = `${RADICE_VIRTUALE}/${nome}/${sorgente}`;
@@ -85,16 +85,20 @@ function comeFile(cartella: string, voci: VocePacchetto[]): File[] {
   return voci.map((v) => ({ percorso: `${cartella}/${v.percorso}`, contenuto: v.contenuto }));
 }
 
-/** Congela un documento: ne riscrive la cartella `attesi/`. Restituisce quanti file ha scritto. */
-export async function congelaDocumento(nome: string): Promise<number> {
-  const { html, frontmatter, importati } = await apri(nome);
-
-  // L'editor del documento, con le stesse estensioni dell'app (TipTapEditor.tsx).
-  const editor = new Editor({
+/** L'editor del documento, con le stesse estensioni dell'app (TipTapEditor.tsx). */
+export function creaEditor(html: string): Editor {
+  return new Editor({
     element: document.createElement("div"),
     extensions: createDocumentExtensions({ placeholder: "" }),
     content: html,
   });
+}
+
+/** Congela un documento: ne riscrive la cartella `attesi/`. Restituisce quanti file ha scritto. */
+export async function congelaDocumento(nome: string): Promise<number> {
+  const { html, frontmatter, importati } = await apri(nome);
+
+  const editor = creaEditor(html);
 
   const file: File[] = [
     ...importati,
