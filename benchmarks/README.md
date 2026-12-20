@@ -9,6 +9,27 @@ file e lo storico `history.jsonl`.
 Le build da misurare vanno in `~/dev/lettera-launch-bench/builds.noindex/` (la cartella
 `builds` è un link, Spotlight non la indicizza) e non si installano in `/Applications`.
 
+**Le build del banco si aggiornano da sole**, se non sono bloccate: l'aggiornamento
+automatico di Lettera sostituisce la cartella dell'app con l'ultima release. È successo il
+17/12/2026, quando `0.2.77.app` è diventata la 0.2.85 durante una prova. Per questo, ogni
+build messa in `builds.noindex/` si blocca con `chflags -R uchg <app>`, e prima di una serie
+si controlla la versione con
+`/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' <app>/Contents/Info.plist`.
+
+## Serie di base
+
+La serie di riferimento per la riscrittura in Rust è `serie-base-0285.sh`, nel banco:
+- avvio a caldo × 50;
+- avvio col romanzo × 20;
+- `uso.sh` × 5;
+- `riposo-romanzo.sh` × 5;
+- `scorri.sh` × 3.
+
+Parte da sola quando Lettera dell'utente è chiusa e dura circa 20 minuti. Dopo si fanno due
+giri di `mano-oggi.sh` con una persona alla tastiera. Le righe in `history.jsonl` con
+`versione` 0.2.85 sono quelle del 20/12/2026, sullo schermo interno del MacBook Air M1
+(Retina, 1680×1050 punti a 60 Hz).
+
 ## Condizioni comuni
 
 - Mac alla corrente, sveglio e sbloccato, schermo acceso.
@@ -33,6 +54,17 @@ Le build da misurare vanno in `~/dev/lettera-launch-bench/builds.noindex/` (la c
 Sei lanci di fila, il primo scartato. Misura i secondi dal lancio a «finestra visibile» e a
 «pronta» (contenuto uguale a quello finale), catturando la finestra con ScreenCaptureKit.
 Righe in `runs/<etichetta>-caldo.jsonl`; per lo storico conta `pronta`.
+
+## Avvio col romanzo
+
+```
+MD_FILE=$PWD/documenti/romanzo-150k.md ./misura.sh <app.app> <etichetta>-romanzo md [ripetizioni]
+```
+
+Come l'avvio a caldo, ma l'app si apre col romanzo da 150 mila parole, come col doppio clic
+dal Finder. «Pronta» vuol dire che il romanzo è disegnato com'è alla fine. Nello storico la
+prova si chiama `avvio-romanzo`. Da non confondere con l'«aperto» di `uso.sh`, che misura
+quando l'editor ha caricato il documento e non aspetta il disegno finale.
 
 ## Uso con tasti simulati
 
@@ -103,7 +135,7 @@ modalità predefinita (`window`).
 
 Aggiunge, senza mai riscrivere, una riga a `benchmarks/history.jsonl` di questo repo
 (predefinito `/Volumes/XcodeDev/dev/Lettera/lettera/benchmarks/history.jsonl`). Prove
-riconosciute: `avvio`, `uso-tasti`, `mano`, `memoria-riposo`, `scorri`. Una riga per serie:
+riconosciute: `avvio`, `avvio-romanzo`, `uso-tasti`, `mano`, `memoria-riposo`, `scorri`. Una riga per serie:
 
 ```
 {"prova": "scorri", "versione": "0.2.77", "data": "2026-12-17T17:38:05+01:00",
