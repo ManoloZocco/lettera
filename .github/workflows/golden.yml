@@ -1,0 +1,58 @@
+name: Golden
+
+# Il corpus golden (tests/golden) e lo schema del modello Rust (schema_generato.rs) sono
+# generati dall'app TypeScript. Se una modifica TS cambia un'uscita, gli attesi devono
+# cambiare nello stesso commit: qui si rigenera tutto e si controlla che git non veda differenze.
+
+on:
+  push:
+    paths:
+      - "src/**"
+      - "scripts/golden/**"
+      - "scripts/modello/**"
+      - "tests/golden/**"
+      - "crates/lettera-model/src/schema_generato.rs"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/golden.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "scripts/golden/**"
+      - "scripts/modello/**"
+      - "tests/golden/**"
+      - "crates/lettera-model/src/schema_generato.rs"
+      - "package.json"
+      - "bun.lock"
+      - ".github/workflows/golden.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  golden:
+    # Solo Linux: gli attesi sono testo e byte uguali ovunque; un sistema basta.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Installa le dipendenze
+        run: bun install --frozen-lockfile
+
+      - name: Rigenera il corpus golden
+        run: bun run golden:congela
+
+      - name: Rigenera lo schema del modello
+        run: bun run modello:schema
+
+      # Se fallisce: l'app TS produce un'uscita diversa dagli attesi committati. Rigenera in
+      # locale (bun run golden:congela, bun run modello:schema), guarda `git diff` e committa
+      # gli attesi insieme alla modifica; il Rust (crates/lettera-model, lettera-golden) li segue.
+      - name: Gli attesi non sono cambiati
+        run: |
+          git diff --exit-code tests/golden crates/lettera-model
+          # git diff non vede i file nuovi non ancora committati
+          test -z "$(git status --porcelain -- tests/golden crates/lettera-model)"
