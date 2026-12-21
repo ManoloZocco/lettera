@@ -80,7 +80,7 @@ export const StatusBar = memo(function StatusBar({ editor, paneIndex }: StatusBa
     setGoalInput("");
   };
 
-  const handleToggleCardMode = () => useAppStore.getState().toggleCardMode(editor);
+  const handleToggleCardMode = () => useAppStore.getState().toggleCardMode();
 
   // Current writing mode for the segmented toggle
   const writingMode = distractionFree ? "distraction" : dialogueFocus ? "dialogue" : focusMode ? "focus" : "normal";

@@ -1,20 +1,16 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { Editor } from "@tiptap/core";
-import StarterKit from "@tiptap/starter-kit";
+import type { Editor } from "@tiptap/core";
 import { useAppStore, type Tab } from "../src/stores/app-store";
 import { composeMarkdownFile, extractFrontmatter } from "../src/lib/markdown";
 import { saveAllDocuments, saveCurrentDocument } from "../src/lib/tauri";
+import { editorWith } from "../src/test/editor-with";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
 }));
 
 const FRONTMATTER = "---\ntitle: Capitolo uno\ntags: [bozza]\n---";
-
-function editorWith(html: string): Editor {
-  return new Editor({ extensions: [StarterKit], content: html });
-}
 
 function writesTo(path: string): string[] {
   return vi

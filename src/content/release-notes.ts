@@ -60,6 +60,36 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.89",
+    date: "2026-12-21",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "La Modalità Card non perde più le ultime modifiche",
+        description:
+          "Se uscivi dalla Modalità Card, o passavi a un'altra scheda, entro due secondi dall'ultima modifica, quella modifica spariva. Ora resta. Due documenti a card aperti uno accanto all'altro mantengono ciascuno il proprio aspetto: prima uno prendeva colori, caratteri e formato dell'altro. E se cambi scheda mentre un documento diventa a card, il testo resta il suo.",
+      },
+      {
+        tag: "fixed",
+        title: "Le immagini finiscono nel documento giusto",
+        description:
+          "Se passavi a un'altra scheda mentre Lettera salvava un'immagine incollata, trascinata, ritagliata o scaricata, l'immagine poteva comparire nell'altro documento. Ora arriva sempre in quello in cui l'hai messa, nel punto in cui l'hai messa, e il suo file va nella cartella assets di quel documento. Se annulli mentre un'immagine si sta scaricando, non viene più inserita.",
+      },
+      {
+        tag: "fixed",
+        title: "Anteprima Markdown e cronologia delle versioni più sicure",
+        description:
+          "Le parole scritte mentre l'anteprima Markdown si apre o si chiude non vanno più perse. Nella cronologia delle versioni, cambiare scheda mentre confermi un ripristino non mescola più i testi di due documenti. E ripristinare un documento a card ora funziona: prima Lettera diceva di averlo fatto, ma le card restavano com'erano.",
+      },
+      {
+        tag: "fixed",
+        title: "Quello che scrivi mentre un file si aggiorna dal disco resta",
+        description:
+          "Quando un'altra app modifica un documento aperto, Lettera ne ricarica il testo. Se nel frattempo avevi ricominciato a scrivere, quelle parole sparivano. Ora restano, e Lettera ti chiede quale versione tenere.",
+      },
+    ],
+  },
+  {
     version: "0.2.88",
     date: "2026-12-21",
     highlights: [

@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import type { Editor } from "@tiptap/react";
 import { useAppStore } from "@/stores/app-store";
 import { NEW_FILE } from "@/lib/path-utils";
-import type { ImageApplyAttrs } from "./image-insert-actions";
-import { getImageInsertOverrideHandler, clearImageInsertOverrideHandler } from "./image-insert-actions";
+import { answerImageRequest, imageRequest } from "./image-insert-actions";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogTitle } from "@/components/ui/Dialog";
 
@@ -26,14 +24,14 @@ function clampDimension(value: number): number {
   return Math.min(MAX_PH_DIMENSION, Math.max(MIN_PH_DIMENSION, Math.round(value)));
 }
 
-interface ImageInsertDialogProps {
-  editor: Editor | null;
-}
+const cancel = () => answerImageRequest(null);
 
-export function ImageInsertDialog({ editor }: ImageInsertDialogProps) {
+export function ImageInsertDialog() {
   const { t } = useTranslation();
   const mode = useAppStore((s) => s.imageInsertDialogMode);
-  const isUnsaved = useAppStore((s) => !s.currentFile || s.currentFile === NEW_FILE);
+  // The request comes before the mode that opens the dialog, and lasts as long as it.
+  const documentPath = imageRequest()?.documentPath ?? null;
+  const isUnsaved = !documentPath || documentPath === NEW_FILE;
 
   const [url, setUrl] = useState("");
   const [downloadMode, setDownloadMode] = useState<"download" | "link">("download");
@@ -56,24 +54,6 @@ export function ImageInsertDialog({ editor }: ImageInsertDialogProps) {
     }
   }, [mode]);
 
-  const close = useCallback(() => {
-    clearImageInsertOverrideHandler();
-    useAppStore.getState().setImageInsertDialogMode(null);
-  }, []);
-
-  const apply = useCallback(
-    (attrs: ImageApplyAttrs) => {
-      const overrideHandler = getImageInsertOverrideHandler();
-      if (overrideHandler) {
-        overrideHandler(attrs);
-      } else if (editor) {
-        editor.chain().focus().insertContent({ type: "image", attrs }).run();
-      }
-      close();
-    },
-    [editor, close]
-  );
-
   const handleUrlConfirm = useCallback(async () => {
     const trimmed = url.trim();
     if (!/^https?:\/\//i.test(trimmed)) {
@@ -82,30 +62,33 @@ export function ImageInsertDialog({ editor }: ImageInsertDialogProps) {
     }
 
     if (effectiveDownloadMode === "link") {
-      apply({ src: trimmed, relativeSrc: null });
+      answerImageRequest({ src: trimmed, relativeSrc: null });
       return;
     }
 
     setSubmitting(true);
+    const asked = imageRequest();
     try {
       const { downloadImageToAssets } = await import("@/lib/image-assets");
-      const result = await downloadImageToAssets(trimmed);
-      apply(result);
+      const image = await downloadImageToAssets(trimmed, documentPath);
+      // Cancelled during the download: the answer has been given.
+      if (imageRequest() === asked) answerImageRequest(image);
     } catch (err) {
+      if (imageRequest() !== asked) return;
       toast.error(err instanceof Error ? err.message : String(err));
       setSubmitting(false);
     }
-  }, [url, effectiveDownloadMode, apply, t]);
+  }, [url, effectiveDownloadMode, documentPath, t]);
 
   const handlePlaceholderConfirm = useCallback(() => {
-    apply({
+    answerImageRequest({
       src: "",
       relativeSrc: null,
       placeholder: true,
       phWidth: clampDimension(phWidth),
       phHeight: clampDimension(phHeight),
     });
-  }, [apply, phWidth, phHeight]);
+  }, [phWidth, phHeight]);
 
   const visible = mode !== null;
 
@@ -113,7 +96,7 @@ export function ImageInsertDialog({ editor }: ImageInsertDialogProps) {
     <Dialog
       open={visible}
       onOpenChange={(next) => {
-        if (!next) close();
+        if (!next) cancel();
       }}
       layer="top"
       align="top"
@@ -171,7 +154,7 @@ export function ImageInsertDialog({ editor }: ImageInsertDialogProps) {
 
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="ghost" size="md"
-                onClick={close}
+                onClick={cancel}
                 className="px-3 py-1.5 text-xs"
               >
                 {t("common.cancel", "Cancel")}
@@ -257,7 +240,7 @@ export function ImageInsertDialog({ editor }: ImageInsertDialogProps) {
 
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="ghost" size="md"
-                onClick={close}
+                onClick={cancel}
                 className="px-3 py-1.5 text-xs"
               >
                 {t("common.cancel", "Cancel")}

@@ -18,8 +18,8 @@ import { holdsActiveTab, setShownTabId, shownTabId } from "@/lib/shown-tab";
 import { useAutoLanguageDetect } from "@/hooks/useAutoLanguageDetect";
 import { useKeybindings } from "@/hooks/useKeybindings";
 import type { ActionId } from "@/lib/keybindings";
-import { isTauriDesktop, saveOrSaveAs, readClipboardText } from "@/lib/tauri";
-import { duplicateSelection, insertPlainText, runFormatAction } from "@/lib/format-actions";
+import { isTauriDesktop, saveOrSaveAs } from "@/lib/tauri";
+import { duplicateSelection, pastePlainText, runFormatAction } from "@/lib/format-actions";
 import { toggleMarkdownPreview } from "@/lib/markdown-preview";
 import { isBlankHtml } from "@/lib/html-content";
 import { cursorLineCol } from "@/lib/doc-stats";
@@ -728,13 +728,9 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
           duplicateSelection(editor);
           break;
         case "edit.pastePlainText":
-          void readClipboardText()
-            .then((text) => {
-              if (text) insertPlainText(editor, text);
-            })
-            .catch((err) => {
-              console.warn("Plain text paste failed:", err);
-            });
+          pastePlainText(editor).catch((err) => {
+            console.warn("Plain text paste failed:", err);
+          });
           break;
         case "mode.typewriter":
           useAppStore.getState().toggleTypewriterMode();

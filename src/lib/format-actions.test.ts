@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TableRow } from "@tiptap/extension-table-row";
@@ -6,7 +6,16 @@ import { TableMap } from "@tiptap/pm/tables";
 import { Table } from "@/components/editor/extensions/Table";
 import { TableCell } from "@/components/editor/extensions/TableCell";
 import { TableHeader } from "@/components/editor/extensions/TableHeader";
-import { duplicateSelection, insertPlainText } from "./format-actions";
+import { setShownTabId } from "@/lib/shown-tab";
+import { useAppStore } from "@/stores/app-store";
+import { editorWith } from "@/test/editor-with";
+import { duplicateSelection, insertPlainText, pastePlainText } from "./format-actions";
+
+const readClipboardText = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/tauri", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/tauri")>()),
+  readClipboardText,
+}));
 
 let editor: Editor | null = null;
 
@@ -107,5 +116,31 @@ describe("duplicateSelection", () => {
     ed.commands.setTextSelection({ from: 2, to: 4 });
     duplicateSelection(ed);
     expect(blocks(ed)).toEqual([["paragraph", "xababy", false]]);
+  });
+});
+
+describe("pastePlainText", () => {
+  // Reading the clipboard takes a moment: the text must not land in the document the user went to.
+  it("pastes in the document it was asked in, and in no other", async () => {
+    let read!: (text: string) => void;
+    readClipboardText.mockImplementation(() => new Promise((r) => (read = r)));
+    const ed = editorWith("<p></p>");
+    const tabs = ["a", "b"].map((id) => ({ id, path: `/doc/${id}.md`, title: id, content: "", isUnsaved: false }));
+    const show = (id: string) => {
+      setShownTabId(ed, id);
+      useAppStore.setState({ panes: [{ tabs, activeTabId: id }, { tabs: [], activeTabId: null }] });
+    };
+    show("a");
+    const first = pastePlainText(ed);
+    read("uno");
+    await first;
+    expect(ed.getText()).toBe("uno");
+
+    const second = pastePlainText(ed);
+    show("b");
+    read("due");
+    await second;
+    expect(ed.getText()).toBe("uno");
+    ed.destroy();
   });
 });

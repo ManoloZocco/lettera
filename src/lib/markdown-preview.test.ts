@@ -38,6 +38,7 @@ import {
 import { useAppStore, type PaneState, type SplitMode, type Tab } from "@/stores/app-store";
 import { NEW_FILE } from "@/lib/path-utils";
 import { buildSessionSnapshot } from "@/lib/session";
+import { editorWith } from "@/test/editor-with";
 
 const PATH = "/Users/manolo/Documenti/nota.md";
 const OTHER_PATH = "/Users/manolo/Documenti/altra.md";
@@ -310,6 +311,68 @@ describe("markdown preview mode", () => {
     });
   });
 
+  // Reading and saving the file take time, and the document stays editable meanwhile.
+  describe("what is typed while the preview mode is changing", () => {
+    it("is in the code tab when entering", async () => {
+      seed({ panes: [[richTab()], []] });
+      loadCodeTabFields.mockImplementationOnce(async () => {
+        state().updateTab("rich-1", { content: "<p>ciao a tutti</p>", isUnsaved: true });
+        return codeFields();
+      });
+      saveCurrentDocument.mockImplementation(async () => {
+        state().updateTab("rich-1", { isUnsaved: false });
+        return true;
+      });
+      loadCodeTabFields.mockImplementationOnce(async () => ({ ...codeFields(), content: "ciao a tutti\n" }));
+
+      await toggleMarkdownPreview();
+
+      expect(saveCurrentDocument).toHaveBeenCalledTimes(1);
+      expect(state().panes[0].tabs[0]).toMatchObject({ kind: "code", content: "ciao a tutti\n" });
+    });
+
+    it("leaves the document alone when the user has gone to another tab", async () => {
+      seed({ panes: [[richTab(), richTab({ id: "rich-2", path: OTHER_PATH })], []] });
+      loadCodeTabFields.mockImplementationOnce(async () => {
+        state().updateTab("rich-1", { content: "<p>ciao a tutti</p>", isUnsaved: true });
+        state().switchTabInPane("rich-2", 0);
+        return codeFields();
+      });
+
+      await toggleMarkdownPreview();
+
+      expect(state().panes[0].tabs[0]).toMatchObject({ id: "rich-1", content: "<p>ciao a tutti</p>", isUnsaved: true });
+      expect(state().panes[0].activeTabId).toBe("rich-2");
+    });
+
+    it("does not take the user back from the tab they went to", async () => {
+      seed({ panes: [[richTab(), richTab({ id: "rich-2", path: OTHER_PATH })], []] });
+      loadCodeTabFields.mockImplementationOnce(async () => {
+        state().switchTabInPane("rich-2", 0);
+        return codeFields();
+      });
+
+      await toggleMarkdownPreview();
+
+      expect(state().panes[0].activeTabId).toBe("rich-2");
+      expect(state().panes[0].tabs[0]!.kind).toBeUndefined();
+    });
+
+    it("is in the rich tab when leaving, and still to be saved", async () => {
+      const code = codeTab({ isUnsaved: true });
+      seed({ panes: [[code], [previewTab("code-1")]], splitMode: "horizontal" });
+      liveCodeText.mockReturnValue("prima\n");
+      saveCodeFile.mockImplementation(async () => void liveCodeText.mockReturnValue("prima e dopo\n"));
+
+      await toggleMarkdownPreview();
+
+      const rich = state().panes[0].tabs[0]!;
+      expect(rich.kind).toBeUndefined();
+      expect(rich.content).toContain("prima e dopo");
+      expect(rich.isUnsaved).toBe(true);
+    });
+  });
+
   describe("leaving the preview mode", () => {
     it("saves the live text when the source is unsaved, and renders it", async () => {
       seed({
@@ -510,7 +573,7 @@ describe("markdown preview mode", () => {
 
     /** The rich editor of the active pane, as the store holds it. */
     function withEditor(html: string): void {
-      useAppStore.setState({ editor: { getHTML: () => html } as never });
+      useAppStore.setState({ editor: editorWith(html) as never });
     }
 
     it("opens the preview of the editor's text without saving the document", async () => {

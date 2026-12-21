@@ -437,6 +437,105 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > does not mix its text with a rich-text copy of the same file"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > gives its latest cards to what reads the document, before they are saved"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > goes back to rich text when the restored version is from before the cards"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > goes back to rich text with what was just typed"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > keeps its own look when another card document is open beside it"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > leaves another untitled sheet alone"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > leaves the editor of the other pane in use when it goes"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > marks its tab saved in the pane that is not the active one"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > saves what was just typed when the user goes to another tab"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > shows a restored version, and saves that one"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > turns into cards the document it was asked for, even if another tab is shown by then"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/card-mode/CardSettingsPanel.test.tsx#CardSettingsPanel > names every switch"
 gruppo = "C"
 origine = "src/components/card-mode/CardSettingsPanel.test.tsx"
@@ -2849,6 +2948,78 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > chosen from a file"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > cropped, when the other document has a picture in the same place"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > downloaded from an address"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > is not added when the dialog is cancelled during the download"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > pasted in the pane that is not the active one, next to that pane's document"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > pasted, at the place it was pasted even if more is typed before it"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > pasted, when it is saved right after the tab changes"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > pasted, when the user goes to another tab while it is being saved"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/editor/new-tab-and-subscript.test.ts#Empty document caret and click verification > ensures handleClick in empty document clamps selection to pos 1"
 gruppo = "B"
 origine = "src/components/editor/new-tab-and-subscript.test.ts"
@@ -3446,6 +3617,24 @@ classificato_da = "import"
 id = "test:src/components/sidebar/TableSettingsPanel.test.tsx#TableSettingsPanel > updates the table's padding attr when the input changes"
 gruppo = "C"
 origine = "src/components/sidebar/TableSettingsPanel.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/sidebar/VersionHistoryPanel.test.tsx#keeps the text of the document being restored, not of the one on screen by then"
+gruppo = "C"
+origine = "src/components/sidebar/VersionHistoryPanel.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/sidebar/VersionHistoryPanel.test.tsx#lists only the versions of the document in front, however late the others arrive"
+gruppo = "C"
+origine = "src/components/sidebar/VersionHistoryPanel.test.tsx"
 destinazione = ""
 stato = "aperta"
 motivo = ""
@@ -9059,6 +9248,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/format-actions.test.ts#pastePlainText > pastes in the document it was asked in, and in no other"
+gruppo = "B"
+origine = "src/lib/format-actions.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/lib/history.test.ts#changedChars > counts what was added or removed"
 gruppo = "A"
 origine = "src/lib/history.test.ts"
@@ -10005,6 +10203,42 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/lib/markdown-preview.test.ts#markdown preview mode > untitled documents > removes only the untitled twin of the document from the other pane"
+gruppo = "A"
+origine = "src/lib/markdown-preview.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/markdown-preview.test.ts#markdown preview mode > what is typed while the preview mode is changing > does not take the user back from the tab they went to"
+gruppo = "A"
+origine = "src/lib/markdown-preview.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/markdown-preview.test.ts#markdown preview mode > what is typed while the preview mode is changing > is in the code tab when entering"
+gruppo = "A"
+origine = "src/lib/markdown-preview.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/markdown-preview.test.ts#markdown preview mode > what is typed while the preview mode is changing > is in the rich tab when leaving, and still to be saved"
+gruppo = "A"
+origine = "src/lib/markdown-preview.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/markdown-preview.test.ts#markdown preview mode > what is typed while the preview mode is changing > leaves the document alone when the user has gone to another tab"
 gruppo = "A"
 origine = "src/lib/markdown-preview.test.ts"
 destinazione = ""
@@ -13478,7 +13712,25 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > keeps what is typed while the external version is being read"
+gruppo = "B"
+origine = "src/stores/reload-from-disk.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > leaves a clean tab clean after loading the external version"
+gruppo = "B"
+origine = "src/stores/reload-from-disk.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > replaces unsaved text when it is asked to"
 gruppo = "B"
 origine = "src/stores/reload-from-disk.test.ts"
 destinazione = ""
@@ -13922,6 +14174,24 @@ classificato_da = "import"
 id = "test:tests/store.file-open.test.ts#File Open on Startup (Optimized) > should remain empty if no pending files and skipStartScreen is false"
 gruppo = "A"
 origine = "tests/store.file-open.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:tests/store.new-file.test.ts#newFile > opens a document with its text right after a blank sheet, which stays blank"
+gruppo = "A"
+origine = "tests/store.new-file.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:tests/store.new-file.test.ts#newFile > opens one blank sheet when it is called twice in a row"
+gruppo = "A"
+origine = "tests/store.new-file.test.ts"
 destinazione = ""
 stato = "aperta"
 motivo = ""

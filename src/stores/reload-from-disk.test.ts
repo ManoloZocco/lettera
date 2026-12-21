@@ -78,4 +78,30 @@ describe("reloadTabFromDisk", () => {
     expect(state.isUnsaved).toBe(false);
     expect(tab?.lastKnownMtime).toBe(2000);
   });
+
+  // Reading takes time, and the document stays editable meanwhile.
+  it("keeps what is typed while the external version is being read", async () => {
+    readFile.mockImplementation(async () => {
+      editor.commands.insertContentAt(1, "mio ");
+      return "di fuori\n";
+    });
+    getFileMtime.mockResolvedValue(2000);
+
+    await expect(useAppStore.getState().reloadTabFromDisk(PATH)).resolves.toBe(false);
+
+    expect(editor.getText()).toBe("mio vecchio");
+    // Still unsaved and still behind the disk: the next check asks which version to keep.
+    expect(useAppStore.getState().panes[0].tabs[0]).toMatchObject({ isUnsaved: true, lastKnownMtime: 1000 });
+  });
+
+  it("replaces unsaved text when it is asked to", async () => {
+    editor.commands.insertContentAt(1, "mio ");
+    readFile.mockResolvedValue("di fuori\n");
+    getFileMtime.mockResolvedValue(2000);
+
+    await expect(useAppStore.getState().reloadTabFromDisk(PATH)).resolves.toBe(true);
+
+    expect(editor.getText()).toBe("di fuori");
+    expect(useAppStore.getState().panes[0].tabs[0]?.isUnsaved).toBe(false);
+  });
 });

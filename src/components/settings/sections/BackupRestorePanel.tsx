@@ -92,10 +92,7 @@ export function BackupRestorePanel() {
       const { markdownToHtml } = await import("@/lib/markdown");
       const raw = await readFile(joinPath(snapshot.path, fileName));
       const html = markdownToHtml(raw);
-      const store = useAppStore.getState();
-      store.newFile();
-      store.setFileContent(html);
-      store.setDocumentTitle(fileName.replace(/^scratch_/, "").replace(/\.md$/, ""));
+      useAppStore.getState().newDocument(html, fileName.replace(/^scratch_/, "").replace(/\.md$/, ""));
       toast.success(t("settings.saving.scratchOpened", "Opened as new document"));
     } catch (err) {
       console.error("Failed to open scratch backup:", err);

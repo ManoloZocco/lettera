@@ -4,7 +4,6 @@ import { History, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { useAppStore } from "@/stores/app-store";
 import {
-  activeDocumentFileText,
   applyRestoredVersion,
   listVersions,
   readVersion,
@@ -12,6 +11,7 @@ import {
   type DocumentVersion,
 } from "@/lib/history-store";
 import { NEW_FILE } from "@/lib/path-utils";
+import { documentFileText } from "@/lib/tab-text";
 import { Button } from "@/components/ui/Button";
 
 /**
@@ -40,7 +40,9 @@ export function VersionHistoryPanel() {
     }
     setLoading(true);
     try {
-      setVersions(await listVersions(currentFile));
+      const list = await listVersions(currentFile);
+      // The panel may be on another document by now, which must not get this list.
+      if (useAppStore.getState().currentFile === currentFile) setVersions(list);
     } finally {
       setLoading(false);
     }
@@ -52,9 +54,16 @@ export function VersionHistoryPanel() {
     void refresh();
   }, [refresh]);
 
-  // The document as a file, which is how versions are written: comparing or
-  // keeping anything less would show the frontmatter as a change, or lose it.
-  const currentFileText = () => activeDocumentFileText(useAppStore.getState());
+  /**
+   * The document in front of the user, to follow while a version is read or a
+   * question is asked: by the end another one may be on screen. Its text is
+   * read as a file (documentFileText), which is how versions are written:
+   * anything less would show the frontmatter as a change, or lose it.
+   */
+  const documentInFront = () => {
+    const { tabs, activeTabId } = useAppStore.getState();
+    return tabs.find((tab) => tab.id === activeTabId);
+  };
 
   const handleToggle = async (version: DocumentVersion) => {
     if (openVersion === version.name) {
@@ -63,11 +72,13 @@ export function VersionHistoryPanel() {
       return;
     }
 
+    const doc = documentInFront();
+    if (!doc) return;
     setOpenVersion(version.name);
     setComparison(null);
     try {
       const past = (await readVersion(version)).split("\n").map((line) => line.trim());
-      const now = currentFileText().split("\n").map((line) => line.trim());
+      const now = documentFileText(doc).split("\n").map((line) => line.trim());
 
       const nowSet = new Set(now);
       const pastSet = new Set(past);
@@ -81,7 +92,8 @@ export function VersionHistoryPanel() {
   };
 
   const handleRestore = async (version: DocumentVersion) => {
-    if (!currentFile) return;
+    const doc = documentInFront();
+    if (!doc) return;
     try {
       const { ask } = await import("@tauri-apps/plugin-dialog");
       const confirmed = await ask(
@@ -97,8 +109,8 @@ export function VersionHistoryPanel() {
       );
       if (!confirmed) return;
 
-      const restored = await restoreVersion(currentFile, version, currentFileText());
-      await applyRestoredVersion(currentFile, restored);
+      const restored = await restoreVersion(doc.path, version, documentFileText(doc));
+      await applyRestoredVersion(doc.path, restored);
       toast.success(t("versions.restored"), { description: t("versions.restoredDesc") });
       await refresh();
     } catch (err) {

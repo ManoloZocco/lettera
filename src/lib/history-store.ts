@@ -27,12 +27,7 @@ import {
   versionsToPurge,
 } from "@/lib/history";
 import { vaultPathForKey, vaultSyncKey } from "@/lib/vault-sync";
-import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
-import { liveCodeText } from "@/lib/code-view-registry";
 import { holdsActiveTab } from "@/lib/shown-tab";
-import { isCodeTab, type useAppStore as AppStore } from "@/stores/app-store";
-
-type AppState = ReturnType<typeof AppStore.getState>;
 
 /** One kept state of a document. */
 export interface DocumentVersion {
@@ -194,20 +189,6 @@ export async function restoreVersion(
 }
 
 /**
- * The active document as a version keeps it, which is how it is saved: the
- * raw text for a code tab, Markdown with its frontmatter otherwise.
- */
-export function activeDocumentFileText(
-  state: Pick<AppState, "panes" | "activePaneIndex" | "editor" | "fileContent">,
-): string {
-  const pane = state.panes[state.activePaneIndex];
-  const tab = pane.tabs.find((t) => t.id === pane.activeTabId);
-  if (tab && isCodeTab(tab)) return liveCodeText(tab.id) ?? tab.content;
-  const markdown = htmlToMarkdown(state.editor ? state.editor.getHTML() : (state.fileContent ?? ""));
-  return composeMarkdownFile(markdown, tab?.frontmatter);
-}
-
-/**
  * Puts a restored version in the open document `filePath`: the frontmatter
  * goes back to its tab, the body to every editor showing it. The editors only
  * reload on a tab switch, so the text is pushed into them, without emitting
@@ -215,7 +196,7 @@ export function activeDocumentFileText(
  * which arms the auto-save.
  */
 export async function applyRestoredVersion(filePath: string, markdown: string): Promise<void> {
-  const { useAppStore, isCodeTab, findTabInPanes } = await import("@/stores/app-store");
+  const { useAppStore, isCodeTab, findTabInPanes, generateTabId, mirrorActivePane } = await import("@/stores/app-store");
 
   // A code file is text, not Markdown: the version goes back exactly as it
   // was kept, into the code view as an edit (undo can take it back), or into
@@ -242,18 +223,39 @@ export async function applyRestoredVersion(filePath: string, markdown: string): 
     return;
   }
 
-  const { html, frontmatter } = restoredVersionContent(markdown, getFolderPath(filePath));
+  // Cards: their view reads the document only when it opens, so the restored
+  // tab gets a new id, which opens it again. A version from before the cards
+  // turns the tab into rich text, which the rest of this function fills in.
+  if (findTabInPanes(useAppStore.getState(), (t) => t.path === filePath && t.isCardMode === true)) {
+    const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
+    const isCardMode = isCardModeDocument(markdown);
+    useAppStore.setState((s) => {
+      const panes = s.panes.map((pane) => {
+        let { activeTabId } = pane;
+        const tabs = pane.tabs.map((tab) => {
+          if (tab.path !== filePath || !tab.isCardMode) return tab;
+          const id = generateTabId();
+          if (activeTabId === tab.id) activeTabId = id;
+          return { ...tab, id, content: isCardMode ? markdown : "", isCardMode, isUnsaved: true };
+        });
+        return { tabs, activeTabId };
+      }) as typeof s.panes;
+      return mirrorActivePane(panes, s.activePaneIndex);
+    });
+  }
+
   const store = useAppStore.getState();
   // By path, not the active tab: while the version was read from disk the user
   // may have gone to another one, which must not receive this text.
-  const found = findTabInPanes(store, (t) => t.path === filePath && t.kind === undefined);
+  const found = findTabInPanes(store, (t) => t.path === filePath && t.kind === undefined && !t.isCardMode);
   if (!found) return;
+  const { html, frontmatter } = restoredVersionContent(markdown, getFolderPath(filePath));
   store.updateTab(found.tab.id, { content: html, frontmatter, isUnsaved: true }, { syncMatchingPath: true });
   const after = useAppStore.getState();
   after.panes.forEach((pane, idx) => {
     const activeTab = pane.tabs.find((t) => t.id === pane.activeTabId);
     const editor = after.editorsByPane[idx as 0 | 1];
-    if (!editor || activeTab?.path !== filePath) return;
+    if (!editor || activeTab?.path !== filePath || activeTab.isCardMode) return;
     // A view still on the tab being left loads the restored text when it swaps.
     if (holdsActiveTab(editor, activeTab.id)) editor.commands.setContent(html, { emitUpdate: false });
   });

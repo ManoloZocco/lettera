@@ -1,4 +1,7 @@
+import { commands, type CommandProps, type Editor } from "@tiptap/core";
+import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { useAppStore } from "@/stores/app-store";
+import { documentPathOf, editWhenReady, type Range } from "@/lib/late-edit";
 
 export interface ImageApplyAttrs {
   src: string;
@@ -8,31 +11,42 @@ export interface ImageApplyAttrs {
   phHeight?: number | null;
 }
 
-export type ImageApplyHandler = (attrs: ImageApplyAttrs) => void;
-
-/** Set by callers (e.g. the placeholder NodeView's "Replace…" menu items) that
- *  want the dialog's result routed to an existing node instead of a fresh
- *  insertion. Cleared whenever the dialog closes. */
-let overrideHandler: ImageApplyHandler | null = null;
-
-export function getImageInsertOverrideHandler(): ImageApplyHandler | null {
-  return overrideHandler;
+/** What the image dialog was opened for. */
+interface ImageRequest {
+  /** The file of the document the picture is for. */
+  documentPath: string | null;
+  answer: (attrs: ImageApplyAttrs | null) => void;
 }
 
-export function clearImageInsertOverrideHandler(): void {
-  overrideHandler = null;
+let request: ImageRequest | null = null;
+
+export function imageRequest(): ImageRequest | null {
+  return request;
 }
 
-export function openImageInsertDialog(mode: "url" | "placeholder", onApply?: ImageApplyHandler): void {
-  overrideHandler = onApply ?? null;
-  useAppStore.getState().setImageInsertDialogMode(mode);
+/** Closes the image dialog with its answer: null when the user cancelled. */
+export function answerImageRequest(attrs: ImageApplyAttrs | null): void {
+  const { answer } = request ?? {};
+  request = null;
+  useAppStore.getState().setImageInsertDialogMode(null);
+  answer?.(attrs);
+}
+
+/** Opens the image dialog for the document of `editor`. */
+export function askForImage(editor: Editor, mode: "url" | "placeholder"): Promise<ImageApplyAttrs | null> {
+  request?.answer(null);
+  return new Promise((answer) => {
+    request = { documentPath: documentPathOf(editor), answer };
+    useAppStore.getState().setImageInsertDialogMode(mode);
+  });
 }
 
 const IMAGE_FILE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico"];
 
-/** Opens a native file picker and copies the chosen image into assets/.
- *  Returns null if the user cancelled. */
-export async function pickImageFromFilePicker(): Promise<ImageApplyAttrs | null> {
+/** Opens a native file picker and copies the chosen image into the assets/ of
+ *  the document of `editor`. Returns null if the user cancelled. */
+export async function pickImageFile(editor: Editor): Promise<ImageApplyAttrs | null> {
+  const documentPath = documentPathOf(editor);
   const { open } = await import("@tauri-apps/plugin-dialog");
   const selected = await open({
     multiple: false,
@@ -41,5 +55,33 @@ export async function pickImageFromFilePicker(): Promise<ImageApplyAttrs | null>
   if (typeof selected !== "string") return null;
 
   const { saveImagePathToAssets } = await import("@/lib/image-assets");
-  return saveImagePathToAssets(selected);
+  return saveImagePathToAssets(selected, documentPath);
+}
+
+/**
+ * Puts a picture in the document `editor` shows now, once it is ready: at
+ * `range`, or in place of the selection.
+ */
+export async function insertImageWhenReady(
+  editor: Editor,
+  image: Promise<ImageApplyAttrs | null>,
+  range: Range = editor.state.selection,
+): Promise<void> {
+  const onScreen = await editWhenReady(editor, { from: range.from, to: range.to }, image, (tr, attrs, place) => {
+    const insert = commands.insertContentAt(place, { type: "image", attrs });
+    insert({ tr, editor, dispatch: () => undefined } as unknown as CommandProps);
+  });
+  if (onScreen) editor.commands.focus();
+}
+
+/** Changes the picture at `pos` of the document `editor` shows now, once the new attributes are ready. */
+export async function updateImageWhenReady(
+  editor: Editor,
+  pos: number,
+  attrs: Promise<Partial<ProseMirrorNode["attrs"]> | null>,
+): Promise<void> {
+  await editWhenReady(editor, { from: pos, to: pos }, attrs, (tr, changes, { from }) => {
+    const node = tr.doc.nodeAt(from);
+    if (node?.type.name === "image") tr.setNodeMarkup(from, undefined, { ...node.attrs, ...changes });
+  });
 }

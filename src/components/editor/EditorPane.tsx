@@ -132,7 +132,7 @@ export function EditorPane({ paneIndex }: EditorPaneProps) {
         </Suspense>
       ) : activeTab.isCardMode ? (
         <Suspense fallback={<div role="status" className="flex-1 flex items-center justify-center text-muted-foreground text-sm">{t("common.loading")}</div>}>
-          <CardModeView key={mediaKey} content={activeTab.viewContent ?? ""} filePath={activeTab.path} />
+          <CardModeView key={mediaKey} tabId={activeTab.id} content={activeTab.viewContent ?? ""} />
         </Suspense>
       ) : (
         <TipTapEditor key={tiptapKey} content={readTabContent(paneIndex)} paneIndex={paneIndex} />

@@ -390,11 +390,8 @@ export function StartScreen() {
   };
 
   const handleTemplateSelect = (markdown: string) => {
-    newFile();
-    if (markdown) {
-      const html = markdownToHtml(markdown);
-      useAppStore.getState().setFileContent(html);
-    }
+    if (markdown) useAppStore.getState().newDocument(markdownToHtml(markdown));
+    else newFile();
   };
 
   const handlePickVault = async () => {

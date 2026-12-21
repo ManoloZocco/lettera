@@ -5,13 +5,19 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MoreHorizontal, ImageOff, ImageIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CropOverlay } from "./CropOverlay";
-import { useAppStore } from "@/stores/app-store";
-import { NEW_FILE, getFolderPath, joinPath } from "@/lib/path-utils";
+import { joinPath } from "@/lib/path-utils";
+import { assetsDirOf } from "@/lib/image-assets";
 import { createDirectory, writeBinaryFile } from "@/lib/tauri";
 import { toLocalFileUrl } from "@/lib/local-file-url";
-import { openImageInsertDialog } from "@/components/editor/image-insert-actions";
+import { documentPathOf } from "@/lib/late-edit";
+import {
+  askForImage,
+  pickImageFile,
+  updateImageWhenReady,
+  type ImageApplyAttrs,
+} from "@/components/editor/image-insert-actions";
 
-export function ImageNodeView({ node, updateAttributes, deleteNode, selected }: NodeViewProps) {
+export function ImageNodeView({ editor, getPos, node, updateAttributes, deleteNode, selected }: NodeViewProps) {
   const { t } = useTranslation();
   const { src, alt, width, widthPreset, caption, relativeSrc, placeholder, phWidth, phHeight } = node.attrs;
   const isPlaceholder = placeholder === true || placeholder === "true";
@@ -186,34 +192,43 @@ export function ImageNodeView({ node, updateAttributes, deleteNode, selected }: 
   }, []);
 
   // --- Placeholder replacement ---
-  const handleReplaceFromFile = useCallback(() => {
-    setMenuOpen(false);
-    void import("@/components/editor/image-insert-actions").then(({ pickImageFromFilePicker }) =>
-      pickImageFromFilePicker().then((result) => {
-        if (result) updateAttributes({ ...result, placeholder: false, phWidth: null, phHeight: null });
-      })
-    );
-  }, [updateAttributes]);
+  // This view may show a picture of another document by the time the new one
+  // is ready: ProseMirror reuses it on a tab switch. `updateAttributes` would
+  // change that one.
+  const updateWhenReady = useCallback(
+    (attrs: Promise<NodeViewProps["node"]["attrs"] | null>) => {
+      const pos = getPos();
+      if (pos !== undefined) void updateImageWhenReady(editor, pos, attrs);
+    },
+    [editor, getPos]
+  );
 
-  const handleReplaceFromUrl = useCallback(() => {
-    setMenuOpen(false);
-    openImageInsertDialog("url", (attrs) =>
-      updateAttributes({ ...attrs, placeholder: false, phWidth: null, phHeight: null })
-    );
-  }, [updateAttributes]);
+  const replacePlaceholder = useCallback(
+    (image: Promise<ImageApplyAttrs | null>) => {
+      setMenuOpen(false);
+      updateWhenReady(image.then((attrs) => attrs && { ...attrs, placeholder: false, phWidth: null, phHeight: null }));
+    },
+    [updateWhenReady]
+  );
+
+  const handleReplaceFromFile = useCallback(
+    () => replacePlaceholder(pickImageFile(editor)),
+    [editor, replacePlaceholder]
+  );
+
+  const handleReplaceFromUrl = useCallback(
+    () => replacePlaceholder(askForImage(editor, "url")),
+    [editor, replacePlaceholder]
+  );
 
   const handleCropApply = useCallback(
-    async (blob: Blob) => {
-      try {
-        const { currentFile } = useAppStore.getState();
-        if (!currentFile || currentFile === NEW_FILE) {
-          // Can't save crop without a saved document
-          setCropping(false);
-          return;
-        }
+    (blob: Blob) => {
+      setCropping(false);
+      const assetsDir = assetsDirOf(documentPathOf(editor));
+      // Can't save crop without a saved document
+      if (!assetsDir) return;
 
-        const docDir = getFolderPath(currentFile);
-        const assetsDir = joinPath(docDir, "assets");
+      const saveCrop = async () => {
         await createDirectory(assetsDir);
 
         // Generate filename from original
@@ -227,15 +242,16 @@ export function ImageNodeView({ node, updateAttributes, deleteNode, selected }: 
         const buffer = new Uint8Array(await blob.arrayBuffer());
         await writeBinaryFile(filePath, buffer);
 
-        // Update node with new src
-        const newSrc = toLocalFileUrl(filePath);
-        updateAttributes({ src: newSrc, relativeSrc: relPath });
-      } catch (err) {
-        console.error("Crop failed:", err);
-      }
-      setCropping(false);
+        return { src: toLocalFileUrl(filePath), relativeSrc: relPath };
+      };
+      updateWhenReady(
+        saveCrop().catch((err) => {
+          console.error("Crop failed:", err);
+          return null;
+        })
+      );
     },
-    [relativeSrc, updateAttributes]
+    [editor, relativeSrc, updateWhenReady]
   );
 
   const handleCropCancel = useCallback(() => {

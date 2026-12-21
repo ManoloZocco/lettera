@@ -535,13 +535,18 @@ interface AppState {
 
   // File operations
   openFile: (path: string) => Promise<void>;
+  /** Opens a blank sheet. */
   newFile: () => void;
+  /** Opens an untitled document with this text already in it: a template, an import, a backup. */
+  newDocument: (content: string, title?: string) => void;
   /**
    * Re-reads a file from disk and replaces the content of every tab bound to
    * that path (both panes). Used when an external change is detected.
-   * Skips image and card-mode tabs.
+   * Skips image and card-mode tabs. Returns whether it replaced the text: a
+   * document without unsaved edits that gets some while the file is being read
+   * keeps them, still behind the disk, so the next check asks what to do.
    */
-  reloadTabFromDisk: (path: string) => Promise<void>;
+  reloadTabFromDisk: (path: string) => Promise<boolean>;
   /** Stats the file and records its mtime on every tab bound to that path. */
   refreshTabMtime: (path: string) => Promise<void>;
 
@@ -554,7 +559,6 @@ interface AppState {
 
   // Document title (derived from active tab)
   documentTitle: string;
-  setDocumentTitle: (title: string) => void;
 
   // Settings dialog (in-window fallback when the native window can't open)
   settingsOpen: boolean;
@@ -628,7 +632,7 @@ interface AppState {
   presenterMode: boolean;
   setPresenterMode: (value: boolean) => void;
   /** Toggle card mode for the active tab. Pass the live editor for fresh HTML. */
-  toggleCardMode: (editor: Editor | null) => void;
+  toggleCardMode: () => void;
   cardPresets: CardPreset[];
   addCardPreset: (preset: CardPreset) => void;
   removeCardPreset: (id: string) => void;
@@ -757,11 +761,12 @@ function updateActiveTab(
 
 /**
  * Whether `tab` is a twin of `source`: the same file and the same kind. A code
- * tab and its rich-text or preview twin keep their own text. Unsaved tabs all
+ * or card tab and its rich-text or preview twin keep their own text. Unsaved tabs all
  * share the NEW_FILE path, so two of them are twins only through `twinKey`.
  */
 export function sharesFileWith(tab: Tab, source: Tab): boolean {
-  return (tab.kind ?? null) === (source.kind ?? null) && isSameDocument(tab, source);
+  const sameKind = (tab.kind ?? null) === (source.kind ?? null) && (tab.isCardMode ?? false) === (source.isCardMode ?? false);
+  return sameKind && isSameDocument(tab, source);
 }
 
 /**
@@ -2184,12 +2189,16 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     const hasTab = state.panes.some((pane) =>
       pane.tabs.some((t) => t.path === path && !t.isCardMode && !t.content.startsWith("__IMAGE__")),
     );
-    if (!hasTab) return;
+    if (!hasTab) return false;
+    const hasEdits = () =>
+      get().panes.some((pane) => pane.tabs.some((t) => t.path === path && t.isUnsaved && !t.isCardMode));
+    const wasEdited = hasEdits();
 
     if (state.panes.some((pane) => pane.tabs.some((t) => t.path === path && isCodeTab(t)))) {
       try {
         const { content, textEncoding } = await loadCodeTabFields(path);
         const mtime = await import("@/lib/tauri").then((m) => m.getFileMtime(path));
+        if (!wasEdited && hasEdits()) return false;
         // The code view follows the store, so updating the tab is enough.
         set((s) => {
           const newPanes = s.panes.map((pane) => ({
@@ -2212,8 +2221,9 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         });
       } catch (err) {
         console.error("Failed to reload file from disk:", err);
+        return false;
       }
-      return;
+      return true;
     }
 
     try {
@@ -2231,6 +2241,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const html = isMarkdownContent(raw) ? markdownToHtml(body) : sanitizeStoredHtml(raw);
       const content = resolveImagePaths(html, folderPath);
       const mtime = await import("@/lib/tauri").then((m) => m.getFileMtime(path));
+      if (!wasEdited && hasEdits()) return false;
 
       set((s) => {
         const newPanes = s.panes.map((pane) => ({
@@ -2263,8 +2274,10 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         // A view still on the tab being left loads the fresh content when it swaps.
         if (holdsActiveTab(paneEditor, activeTab.id)) paneEditor.commands.setContent(content, { emitUpdate: false });
       });
+      return true;
     } catch (err) {
       console.error("Failed to reload file from disk:", err);
+      return false;
     }
   },
 
@@ -2293,12 +2306,15 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     const now = Date.now();
     if (now - _lastNewFileMs < 200) return;
     _lastNewFileMs = now;
+    get().newDocument("");
+  },
 
+  newDocument: (content, title = "Untitled") => {
     const newTab: Tab = {
       id: generateTabId(),
       path: NEW_FILE,
-      content: "",
-      title: "Untitled",
+      content,
+      title,
       isUnsaved: false,
     };
 
@@ -2311,8 +2327,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         tabs: newPanes[pi].tabs,
         activeTabId: newTab.id,
         currentFile: NEW_FILE,
-        fileContent: "",
-        documentTitle: "Untitled",
+        fileContent: content,
+        documentTitle: title,
         isUnsaved: false,
       };
     });
@@ -2320,12 +2336,6 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
   // Document title (derived from active tab)
   documentTitle: "Lettera",
-  setDocumentTitle: (title) =>
-    set((state) => ({
-      documentTitle: title,
-      ...updateActiveTab(state, { title }),
-    })),
-
   // Settings dialog
   settingsOpen: false,
   setSettingsOpen: (open) => set({ settingsOpen: open }),
@@ -2452,49 +2462,35 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   setActiveCardSettings: (settings) => set({ activeCardSettings: settings }),
   presenterMode: false,
   setPresenterMode: (value) => set({ presenterMode: value }),
-  toggleCardMode: (editor) => {
-    const { tabs, activeTabId } = get();
-    if (!activeTabId) return;
-    const tab = tabs.find((t) => t.id === activeTabId);
-    if (!tab) return;
+  toggleCardMode: () => {
+    const tabId = get().activeTabId;
+    if (!tabId) return;
 
     // Lazy imports to avoid circular dependency
-    const load = () => import("@/components/card-mode/useCardDocument");
+    void Promise.all([
+      import("@/components/card-mode/useCardDocument"),
+      import("@/components/card-mode/types"),
+      import("@/lib/tab-text"),
+    ]).then(([cards, { DEFAULT_CARD_SETTINGS }, { findTab, liveTabText }]) => {
+      // Read now and by id: the user may have typed during the imports, or gone to another tab.
+      flushEditorContent();
+      const tab = findTab(tabId);
+      if (!tab) return;
 
-    if (tab.isCardMode) {
-      // Exit card mode
-      load().then(({ parseCardDocument, cardSlidesToHtml }) => {
-        const doc = parseCardDocument(tab.content);
-        const html = cardSlidesToHtml(doc.slides);
-        set((s) => ({
-          tabs: s.tabs.map((t) =>
-            t.id === activeTabId ? { ...t, content: html, isCardMode: false, isUnsaved: true } : t
-          ),
-          fileContent: s.activeTabId === activeTabId ? html : s.fileContent,
-          activeCardSettings: null,
-        }));
-        if (editor) editor.commands.setContent(html);
-      });
-    } else {
-      // Enter card mode
-      Promise.all([load(), import("@/components/card-mode/types")]).then(
-        ([{ serializeCardDocument, buildCardDocumentFromHtmlByParagraphs }, { DEFAULT_CARD_SETTINGS }]) => {
-          const html = editor ? editor.getHTML() : tab.content;
-          // Use existing card settings or defaults
-          const currentSettings = get().activeCardSettings ?? DEFAULT_CARD_SETTINGS;
-          // Smart split by paragraphs based on card space (font size is never reduced)
-          const doc = buildCardDocumentFromHtmlByParagraphs(html, currentSettings);
-          const raw = serializeCardDocument(doc);
-          set((s) => ({
-            tabs: s.tabs.map((t) =>
-              t.id === activeTabId ? { ...t, content: raw, isCardMode: true } : t
-            ),
-            fileContent: s.activeTabId === activeTabId ? raw : s.fileContent,
-            activeCardSettings: currentSettings,
-          }));
-        }
-      );
-    }
+      if (tab.isCardMode) {
+        const html = cards.cardSlidesToHtml(cards.parseCardDocument(tab.content).slides);
+        get().updateTab(tabId, { content: html, isCardMode: false, isUnsaved: true });
+        if (get().activeTabId === tabId) set({ activeCardSettings: null });
+        return;
+      }
+
+      // Use existing card settings or defaults
+      const currentSettings = get().activeCardSettings ?? DEFAULT_CARD_SETTINGS;
+      // Smart split by paragraphs based on card space (font size is never reduced)
+      const doc = cards.buildCardDocumentFromHtmlByParagraphs(liveTabText(tab), currentSettings);
+      get().updateTab(tabId, { content: cards.serializeCardDocument(doc), isCardMode: true });
+      if (get().activeTabId === tabId) set({ activeCardSettings: currentSettings });
+    });
   },
   cardPresets: [],
   addCardPreset: (preset) => set((s) => ({ cardPresets: [...s.cardPresets, preset] })),

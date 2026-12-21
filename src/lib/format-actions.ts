@@ -1,6 +1,9 @@
 import type { ChainedCommands, Editor } from "@tiptap/core";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { CellSelection } from "@tiptap/pm/tables";
+import { isStillOn } from "@/lib/late-edit";
+import { shownTabId } from "@/lib/shown-tab";
+import { readClipboardText } from "@/lib/tauri";
 
 /** The editor command behind each format menu/keybinding action id, shared by the native menu and the editor. */
 const FORMAT_COMMANDS: Record<string, (chain: ChainedCommands) => ChainedCommands> = {
@@ -53,6 +56,13 @@ export function insertPlainText(editor: Editor, text: string): void {
   const slice = new Slice(Fragment.from(paragraphs), 1, 1);
   editor.view.dispatch(editor.state.tr.replaceSelection(slice).scrollIntoView());
   editor.commands.focus();
+}
+
+/** Inserts the clipboard as plain text, unless the user has gone to another tab before it could be read. */
+export async function pastePlainText(editor: Editor): Promise<void> {
+  const tabId = shownTabId(editor);
+  const text = await readClipboardText();
+  if (text && isStillOn(editor, tabId)) insertPlainText(editor, text);
 }
 
 /**

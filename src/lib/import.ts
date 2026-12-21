@@ -298,9 +298,7 @@ export async function openImportedFile(
     const result = await importFile(filePath);
     const html = markdownToHtml(result.markdown);
 
-    useAppStore.getState().newFile();
-    useAppStore.getState().setFileContent(html);
-    useAppStore.getState().setDocumentTitle(result.title);
+    useAppStore.getState().newDocument(html, result.title);
 
     if (result.warnings.length > 0) {
       toast.warning(

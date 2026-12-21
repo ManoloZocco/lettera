@@ -2,9 +2,9 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getCodeView, type CodeViewHandle } from "@/lib/code-view-registry";
 import { invoke } from "@tauri-apps/api/core";
 import { useAppStore } from "@/stores/app-store";
-import { readClipboardText, saveDocumentAs, saveOrSaveAs, writeClipboardText } from "@/lib/tauri";
+import { saveDocumentAs, saveOrSaveAs, writeClipboardText } from "@/lib/tauri";
 import { openSettingsWindow } from "@/lib/settings-window";
-import { duplicateSelection, insertPlainText, runFormatAction } from "@/lib/format-actions";
+import { duplicateSelection, pastePlainText, runFormatAction } from "@/lib/format-actions";
 import { checkForUpdates } from "@/lib/updater";
 import { buildCrashReport, formatCrashReportForClipboard } from "@/lib/crash-reporter";
 import { printCurrentDocument } from "@/lib/print";
@@ -381,8 +381,7 @@ export async function dispatchMenuCommand(id: string): Promise<void> {
     case "edit.pastePlainText": {
       const editor = store.editor;
       if (!editor) return;
-      const text = await readClipboardText();
-      if (text) insertPlainText(editor, text);
+      await pastePlainText(editor);
       return;
     }
 
@@ -419,7 +418,7 @@ export async function dispatchMenuCommand(id: string): Promise<void> {
       store.toggleDialogueFocus();
       return;
     case "view.cardMode":
-      store.toggleCardMode(store.editor);
+      store.toggleCardMode();
       return;
 
     case "view.zoomIn": {

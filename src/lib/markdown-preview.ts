@@ -20,11 +20,10 @@ import {
 } from "@/stores/app-store";
 import { codeOpenErrorMessage, loadCodeTabFields } from "@/lib/code-file-open";
 import { saveCodeFile, saveCurrentDocument } from "@/lib/tauri";
-import { liveCodeText } from "@/lib/code-view-registry";
 import { isMarkdownPath } from "@/lib/document-formats";
 import { flushEditorContent } from "@/lib/editor-content-flush";
-import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
 import { NEW_FILE } from "@/lib/path-utils";
+import { documentFileText, liveTabText } from "@/lib/tab-text";
 
 type State = ReturnType<typeof useAppStore.getState>;
 type PaneIndex = 0 | 1;
@@ -164,7 +163,7 @@ async function reportError(message: string): Promise<void> {
 /** Leaves the preview mode: the source's text goes back into a rich tab. */
 async function leavePreview(pair: PreviewPair): Promise<void> {
   const { source } = pair;
-  const text = liveCodeText(source.id) ?? source.content;
+  const text = liveTabText(source);
 
   // An untitled document has no file to save to: its text stays in the document, unsaved.
   if (source.isUnsaved && source.path !== NEW_FILE) {
@@ -184,8 +183,9 @@ async function leavePreview(pair: PreviewPair): Promise<void> {
   const preview = findTabInPanes(state, (t) => t.id === pair.preview.id);
   if (!current || !preview || !isCodeTab(current.tab)) return;
 
-  // A saved text was just written, so its rich tab starts out clean.
-  const rich = richTabFromCode({ ...current.tab, content: text, isUnsaved: current.tab.path === NEW_FILE });
+  // A saved text was just written, so its rich tab starts out clean, unless more was typed during the save.
+  const content = liveTabText(current.tab);
+  const rich = richTabFromCode({ ...current.tab, content, isUnsaved: current.tab.path === NEW_FILE || content !== text });
   useAppStore.setState(layoutAfterLeaving(state, current, preview, rich));
 }
 
@@ -210,9 +210,8 @@ function previewOf(source: Tab): Tab {
  * written as saving it would write it. There is no file, so it stays unsaved.
  */
 function untitledCodeFields(rich: Tab): CodeFields {
-  const html = useAppStore.getState().editor?.getHTML() ?? rich.content;
   return {
-    content: composeMarkdownFile(htmlToMarkdown(html), rich.frontmatter),
+    content: documentFileText(rich),
     kind: "code",
     codeLanguage: "markdown",
     textEncoding: { encoding: "utf-8", bom: false },
@@ -240,6 +239,7 @@ async function enterPreview(): Promise<void> {
   if (active.path === NEW_FILE) {
     fields = untitledCodeFields(active);
   } else {
+    const text = liveTabText(active);
     if (active.isUnsaved && !(await saveCurrentDocument())) return;
     try {
       fields = await loadCodeTabFields(active.path);
@@ -247,6 +247,10 @@ async function enterPreview(): Promise<void> {
       await reportError(codeOpenErrorMessage(err));
       return;
     }
+    // Meanwhile the user may have gone to another tab: the preview stays closed.
+    if (activeTabOf(useAppStore.getState())?.id !== active.id) return;
+    // Or typed more, which the code tab would lose: it starts over from the save.
+    if (liveTabText(active) !== text) return enterPreview();
   }
 
   // The state may have moved on while the file was read.

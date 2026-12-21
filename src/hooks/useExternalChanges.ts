@@ -53,11 +53,12 @@ export function useExternalChanges() {
 
           const fileName = getFileName(path);
           if (!info.dirty) {
-            await useAppStore.getState().reloadTabFromDisk(path);
-            toast.info(i18n.t("conflict.reloaded", "Updated from disk"), {
-              description: fileName,
-              duration: 4000,
-            });
+            if (await useAppStore.getState().reloadTabFromDisk(path)) {
+              toast.info(i18n.t("conflict.reloaded", "Updated from disk"), {
+                description: fileName,
+                duration: 4000,
+              });
+            }
             continue;
           }
 

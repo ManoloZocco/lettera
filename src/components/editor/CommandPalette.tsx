@@ -20,10 +20,12 @@ import { turnInto as turnIntoBlock } from "@/lib/turn-into";
 import { CALLOUT_TYPES } from "./extensions/Callout";
 import { toast } from "sonner";
 import type { Editor } from "@tiptap/react";
-import { readClipboardText, writeClipboardText, writeFile, writeBinaryFile, pickSavePath } from "@/lib/tauri";
+import { writeClipboardText, writeFile, writeBinaryFile, pickSavePath } from "@/lib/tauri";
 import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
 import { positionOfLine } from "@/lib/doc-stats";
-import { insertPlainText } from "@/lib/format-actions";
+import { pastePlainText } from "@/lib/format-actions";
+import { liveTabText } from "@/lib/tab-text";
+import { askForImage, insertImageWhenReady, pickImageFile } from "./image-insert-actions";
 import { exportHtml, exportDocx, exportOdt } from "@/lib/export";
 import { printCurrentDocument } from "@/lib/print";
 import { openSettingsWindow } from "@/lib/settings-window";
@@ -108,17 +110,13 @@ const COMMANDS_DEF = [
     });
   } },
   { id: "insert-image-file", labelKey: "command.insertImageFile", icon: <ImageIcon size={14} aria-hidden="true" />, categoryKey: "command.category.block", keywords: ["immagine", "image", "foto", "picture", "photo", "file"], requiresEditor: true, action: (e: Editor) => {
-    import("./image-insert-actions").then(({ pickImageFromFilePicker }) => {
-      pickImageFromFilePicker().then((result) => {
-        if (result) e.chain().focus().insertContent({ type: "image", attrs: result }).run();
-      });
-    });
+    void insertImageWhenReady(e, pickImageFile(e));
   } },
-  { id: "insert-image-url", labelKey: "command.insertImageUrl", icon: <Link size={14} aria-hidden="true" />, categoryKey: "command.category.block", keywords: ["immagine", "image", "url", "link", "web"], requiresEditor: true, action: () => {
-    import("./image-insert-actions").then(({ openImageInsertDialog }) => openImageInsertDialog("url"));
+  { id: "insert-image-url", labelKey: "command.insertImageUrl", icon: <Link size={14} aria-hidden="true" />, categoryKey: "command.category.block", keywords: ["immagine", "image", "url", "link", "web"], requiresEditor: true, action: (e: Editor) => {
+    void insertImageWhenReady(e, askForImage(e, "url"));
   } },
-  { id: "insert-image-placeholder", labelKey: "command.insertImagePlaceholder", icon: <Square size={14} aria-hidden="true" />, categoryKey: "command.category.block", keywords: ["immagine", "image", "segnaposto", "placeholder"], requiresEditor: true, action: () => {
-    import("./image-insert-actions").then(({ openImageInsertDialog }) => openImageInsertDialog("placeholder"));
+  { id: "insert-image-placeholder", labelKey: "command.insertImagePlaceholder", icon: <Square size={14} aria-hidden="true" />, categoryKey: "command.category.block", keywords: ["immagine", "image", "segnaposto", "placeholder"], requiresEditor: true, action: (e: Editor) => {
+    void insertImageWhenReady(e, askForImage(e, "placeholder"));
   } },
 
   // Writing modes
@@ -136,13 +134,13 @@ const COMMANDS_DEF = [
     const store = useAppStore.getState();
     store.setMarkdownPreviewScrollSync(!store.settings.markdownPreviewScrollSync);
   } },
-  { id: "card-mode", labelKey: "cardMode.toggle", icon: <LayoutTemplate size={14} aria-hidden="true" />, categoryKey: "command.category.view", requiresEditor: true, action: (editor: Editor) => {
+  { id: "card-mode", labelKey: "cardMode.toggle", icon: <LayoutTemplate size={14} aria-hidden="true" />, categoryKey: "command.category.view", requiresEditor: true, action: () => {
     const store = useAppStore.getState();
     const tab = store.tabs.find((t) => t.id === store.activeTabId);
     if (!tab) return;
-    const content = tab.isCardMode ? tab.content : (editor ? editor.getHTML() : tab.content);
+    const content = liveTabText(tab);
     if (!content || content.startsWith("__IMAGE__")) return;
-    store.toggleCardMode(editor);
+    store.toggleCardMode();
   }},
   ...(CARD_PRESENTATION_ENABLED
     ? [{
@@ -164,13 +162,13 @@ const COMMANDS_DEF = [
         },
       }]
     : []),
-  { id: "card-mode-smart", labelKey: "cardMode.toggleSmart", icon: <Layers size={14} aria-hidden="true" />, categoryKey: "command.category.view", keywords: ["paragraph", "split", "paragrafi", "schede"], requiresEditor: true, action: (editor: Editor) => {
+  { id: "card-mode-smart", labelKey: "cardMode.toggleSmart", icon: <Layers size={14} aria-hidden="true" />, categoryKey: "command.category.view", keywords: ["paragraph", "split", "paragrafi", "schede"], requiresEditor: true, action: () => {
     const store = useAppStore.getState();
     const { tabs, activeTabId } = store;
     const tab = tabs.find((t) => t.id === activeTabId);
     if (!tab || tab.isCardMode) return;
 
-    const html = editor ? editor.getHTML() : tab.content;
+    const html = liveTabText(tab);
     if (!html || html.startsWith("__IMAGE__")) return;
 
     const doc = buildCardDocumentFromHtmlByParagraphs(html);
@@ -238,9 +236,7 @@ const COMMANDS_DEF = [
   { id: "go-to-line", labelKey: "command.goToLine", shortcut: "Ctrl+G", icon: <Hash size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: () => useAppStore.getState().requestGoToLine() },
   { id: "thesaurus", labelKey: "command.thesaurus", shortcut: "Ctrl+Shift+T", icon: <BookA size={14} aria-hidden="true" />, categoryKey: "command.category.edit", keywords: ["sinonimi", "synonyms", "thesaurus", "dizionario", "parola", "word"], requiresEditor: true, action: () => useAppStore.getState().requestThesaurus() },
   { id: "paste-plain-text", labelKey: "command.pastePlainText", shortcut: "Ctrl+Shift+V", icon: <Clipboard size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: (e: Editor) => {
-    readClipboardText().then(text => {
-      if (text) insertPlainText(e, text);
-    });
+    void pastePlainText(e);
   }},
   { id: "copy-as-html", labelKey: "command.copyAsHtml", icon: <Code size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: (e: Editor) => {
     void writeClipboardText(e.getHTML());

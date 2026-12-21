@@ -1,6 +1,8 @@
 import { findTabInPanes, isCodeTab, useAppStore, type Tab } from "@/stores/app-store";
 import { liveCodeText } from "@/lib/code-view-registry";
 import { documentHtml } from "@/lib/document-html";
+import { flushEditorContent } from "@/lib/editor-content-flush";
+import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
 import { shownTabId } from "@/lib/shown-tab";
 
 /**
@@ -23,10 +25,23 @@ export function liveTabText(tab: Tab): string {
   const found = findTabInPanes(state, (t) => t.id === tab.id);
   if (!found) return tab.content;
   if (isCodeTab(found.tab)) return liveCodeText(tab.id) ?? found.tab.content;
+  // The editor of a card holds that card, not the document.
+  if (found.tab.isCardMode) return found.tab.content;
   const view = state.editorsByPane[found.pane] ?? (found.pane === state.activePaneIndex ? state.editor : null);
   if (!view || view.isDestroyed) return found.tab.content;
   const held = shownTabId(view) ?? state.panes[found.pane].activeTabId;
   return held === tab.id ? documentHtml(view.state.doc) : found.tab.content;
+}
+
+/**
+ * The document of `tab` as its file holds it once saved, which is also how a
+ * version keeps it: the raw text for a code tab or a card document, Markdown
+ * with its frontmatter otherwise.
+ */
+export function documentFileText(tab: Tab): string {
+  flushEditorContent();
+  const text = liveTabText(tab);
+  return isCodeTab(tab) || tab.isCardMode ? text : composeMarkdownFile(htmlToMarkdown(text), tab.frontmatter);
 }
 
 /**

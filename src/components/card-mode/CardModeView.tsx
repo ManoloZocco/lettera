@@ -28,6 +28,8 @@ import { useTranslation } from "react-i18next";
 import { motion, AnimatePresence } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { NEW_FILE } from "@/lib/path-utils";
+import { registerContentFlusher } from "@/lib/editor-content-flush";
+import { findTab } from "@/lib/tab-text";
 
 import { useAppStore } from "@/stores/app-store";
 import { writeFile } from "@/lib/tauri";
@@ -47,11 +49,7 @@ import {
 } from "./CardExport";
 import { toast } from "sonner";
 import { CardExportPopover } from "./CardExportPopover";
-import type {
-  SlideData,
-  CardSettings,
-  CardDocument,
-} from "./types";
+import type { SlideData, CardSettings } from "./types";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -108,15 +106,15 @@ function SortableItem({ id, children }: SortableItemProps) {
 // ---------------------------------------------------------------------------
 
 interface CardModeViewProps {
+  tabId: string;
   content: string;
-  filePath: string;
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function CardModeView({ content, filePath }: CardModeViewProps) {
+export function CardModeView({ tabId, content }: CardModeViewProps) {
   const { t } = useTranslation();
 
   // ── Zustand selectors ──────────────────────────────────
@@ -142,9 +140,12 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
   const setPresenterMode = useAppStore((s) => s.setPresenterMode);
   const [presenterStartIndex, setPresenterStartIndex] = useState(0);
 
+  // `activeCardSettings` belongs to the active tab: the sidebar edits it, and
+  // a card document in the other pane keeps its own look.
+  const isActive = useAppStore((s) => s.activeTabId === tabId);
   useEffect(() => {
-    useAppStore.getState().setActiveCardSettings(cardSettings);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (isActive) setActiveCardSettings(settingsRef.current);
+  }, [isActive, setActiveCardSettings]);
 
   // Structural undo history (snapshots of slides array)
   const [, setStructuralHistory] = useState<SlideData[][]>([]);
@@ -152,7 +153,11 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
   // Refs for latest values (used in save without stale closures)
   const slidesRef = useRef<SlideData[]>(slides);
   const settingsRef = useRef<CardSettings>(cardSettings);
+  /** Set while there are edits the tab does not have yet. */
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const writesRef = useRef(Promise.resolve());
+  /** The editor of the last card the caret was in. */
+  const cardEditorRef = useRef<Editor | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Keep refs in sync
@@ -167,11 +172,9 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
 
   useEffect(() => {
     return () => {
-      setActiveCardSettings(null);
-      setEditor(null);
-      if (saveTimerRef.current) {
-        clearTimeout(saveTimerRef.current);
-      }
+      // Not the settings of the card document in the other pane.
+      if (useAppStore.getState().activeCardSettings === settingsRef.current) setActiveCardSettings(null);
+      if (useAppStore.getState().editor === cardEditorRef.current) setEditor(null);
       // Ensure the presenter overlay never outlives Card Mode
       useAppStore.getState().setPresenterMode(false);
     };
@@ -233,53 +236,32 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
 
   // ── Save logic ─────────────────────────────────────────
 
-  const performSave = useCallback(async () => {
-    const currentSettings = settingsRef.current;
-    const currentSlides = slidesRef.current;
+  // Everything goes in the view's own tab, by id: the user may be in the other
+  // pane, or on another tab, by the time a save is due or done.
 
-    const doc: CardDocument = {
-      settings: currentSettings,
-      slides: currentSlides,
-    };
+  /** Writes the cards in the tab, if they changed since the last time. */
+  const syncTab = useCallback(() => {
+    if (!saveTimerRef.current || !findTab(tabId)?.isCardMode) return;
+    const raw = serializeCardDocument({ settings: settingsRef.current, slides: slidesRef.current });
+    useAppStore.getState().updateTab(tabId, { content: raw });
+  }, [tabId]);
 
-    const raw = serializeCardDocument(doc);
-
+  const writeTab = useCallback(async () => {
+    const tab = findTab(tabId);
+    // An untitled document has no file: its cards stay in the tab, unsaved.
+    if (!tab?.isCardMode || tab.path === NEW_FILE) return;
+    const { path, content: raw } = tab;
+    const { setSaveState, updateTab, refreshTabMtime } = useAppStore.getState();
     try {
-      useAppStore.getState().setSaveState("saving");
-
-      if (filePath === NEW_FILE) {
-        // Just update store memory, don't write to __new__ on disk
-        const store = useAppStore.getState();
-        const tab = store.tabs.find((t) => t.path === filePath);
-        if (tab) {
-          useAppStore.setState((s) => ({
-            tabs: s.tabs.map((t) =>
-              t.id === tab.id ? { ...t, content: raw } : t, // keep isUnsaved as true
-            ),
-            fileContent: s.activeTabId === tab.id ? raw : s.fileContent,
-          }));
-        }
-        useAppStore.getState().setSaveState("idle");
-        return;
-      }
-
-      await writeFile(filePath, raw);
+      setSaveState("saving");
+      await writeFile(path, raw);
       const { noteDocumentSaved } = await import("@/lib/document-saved");
-      noteDocumentSaved(filePath, raw);
+      noteDocumentSaved(path, raw);
+      // Cards edited during the write are not on disk: the tab stays unsaved, and their own save is due.
+      if (!saveTimerRef.current && findTab(tabId)?.content === raw) updateTab(tabId, { isUnsaved: false });
+      void refreshTabMtime(path);
 
-      const store = useAppStore.getState();
-      const tab = store.tabs.find((t) => t.path === filePath);
-      if (tab) {
-        useAppStore.setState((s) => ({
-          tabs: s.tabs.map((t) =>
-            t.id === tab.id ? { ...t, content: raw, isUnsaved: false } : t,
-          ),
-          isUnsaved: s.activeTabId === tab.id ? false : s.isUnsaved,
-          fileContent: s.activeTabId === tab.id ? raw : s.fileContent,
-        }));
-      }
-
-      useAppStore.getState().setSaveState("saved");
+      setSaveState("saved");
       setTimeout(() => {
         useAppStore.getState().setSaveState("idle");
       }, 2000);
@@ -290,42 +272,44 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
         description: err instanceof Error ? err.message : String(err),
       });
     }
-  }, [filePath, t]);
+  }, [tabId, t]);
+
+  const performSave = useCallback(() => {
+    syncTab();
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+    // One write at a time: an older one must not land after a newer one.
+    writesRef.current = writesRef.current.then(writeTab);
+  }, [syncTab, writeTab]);
 
   const scheduleSave = useCallback(() => {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
     }
-    const store = useAppStore.getState();
-    const tab = store.tabs.find((t) => t.path === filePath);
-    if (tab && !tab.isUnsaved) {
-      useAppStore.setState((s) => ({
-        tabs: s.tabs.map((t) =>
-          t.id === tab.id ? { ...t, isUnsaved: true } : t,
-        ),
-        isUnsaved: s.activeTabId === tab.id ? true : s.isUnsaved,
-      }));
-    }
-
+    if (findTab(tabId)?.isUnsaved === false) useAppStore.getState().updateTab(tabId, { isUnsaved: true });
     saveTimerRef.current = setTimeout(performSave, SAVE_DEBOUNCE_MS);
-  }, [performSave, filePath]);
+  }, [performSave, tabId]);
 
-  const manualSave = useCallback(() => {
-    if (saveTimerRef.current) {
-      clearTimeout(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    performSave();
-  }, [performSave]);
+  // What copies or converts the tab asks for its latest cards first; leaving
+  // the tab saves them, instead of dropping the edits of the last two seconds.
+  useEffect(() => registerContentFlusher(syncTab), [syncTab]);
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current) performSave();
+    },
+    [performSave],
+  );
 
   // Sync back from activeCardSettings if changed from external sources (e.g. Sidebar)
   useEffect(() => {
-    // Check if the store has settings and they differ by reference from local ones
-    if (activeCardSettings && activeCardSettings !== cardSettings) {
-      setCardSettings(activeCardSettings);
+    if (!isActive) return;
+    // Read now: on becoming the active tab, the effect above has just replaced the other document's settings.
+    const settings = useAppStore.getState().activeCardSettings;
+    if (settings && settings !== cardSettings) {
+      setCardSettings(settings);
       scheduleSave();
     }
-  }, [activeCardSettings, cardSettings, scheduleSave]);
+  }, [isActive, activeCardSettings, cardSettings, scheduleSave]);
 
   // Layout-affecting settings (font size, margins, aspect ratio, header/footer)
   // are handled by the per-card auto-fit in CardSlide, which measures the card
@@ -394,6 +378,7 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
   const handleFocus = useCallback(
     (slideId: string, editor: Editor) => {
       setFocusedSlideId(slideId);
+      cardEditorRef.current = editor;
       useAppStore.getState().setEditor(editor);
     },
     [],
@@ -515,22 +500,8 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
     const currentSlides = slidesRef.current;
     const html = cardSlidesToHtml(currentSlides);
 
-    const store = useAppStore.getState();
-    const tab = store.tabs.find((t) => t.path === filePath);
-    if (tab) {
-      useAppStore.setState((s) => ({
-        tabs: s.tabs.map((t) =>
-          t.id === tab.id
-            ? { ...t, content: html, isCardMode: false, isUnsaved: true }
-            : t,
-        ),
-        fileContent: s.activeTabId === tab.id ? html : s.fileContent,
-      }));
-    }
-
-    setActiveCardSettings(null);
-    setEditor(null);
-  }, [filePath, setActiveCardSettings, setEditor]);
+    useAppStore.getState().updateTab(tabId, { content: html, isCardMode: false, isUnsaved: true });
+  }, [tabId]);
 
   // ── Export ───────────────────────────────────────────────
 
@@ -724,7 +695,7 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
 
       if (mod && e.key === "s") {
         e.preventDefault();
-        manualSave();
+        performSave();
         return;
       }
 
@@ -780,7 +751,7 @@ export function CardModeView({ content, filePath }: CardModeViewProps) {
       }
     },
     [
-      manualSave,
+      performSave,
       addCard,
       moveCard,
       structuralUndo,

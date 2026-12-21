@@ -405,7 +405,7 @@ function MainApp({ configLoaded }: { configLoaded: boolean }) {
               setCommandPaletteInitialQuery("");
             }}
           />
-          <ImageInsertDialog editor={activeEditor} />
+          <ImageInsertDialog />
         </Suspense>
       </AfterWriteReady>
       {/* Gated on configLoaded so we only decide AFTER persisted settings

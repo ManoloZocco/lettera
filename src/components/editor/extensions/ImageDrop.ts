@@ -3,6 +3,8 @@ import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/core";
 import type { EditorView } from "@tiptap/pm/view";
 import { saveImageToAssets } from "@/lib/image-assets";
+import { documentPathOf } from "@/lib/late-edit";
+import { insertImageWhenReady } from "@/components/editor/image-insert-actions";
 import { toLocalFileUrl } from "@/lib/local-file-url";
 
 const IMAGE_EXTENSIONS = new Set([
@@ -12,12 +14,6 @@ const IMAGE_EXTENSIONS = new Set([
 function isImageFile(path: string): boolean {
   const ext = path.split(".").pop()?.toLowerCase() ?? "";
   return IMAGE_EXTENSIONS.has(ext);
-}
-
-/** `setImage` options extended with the custom `relativeSrc` attribute from `ImageWithRelativeSrc`. */
-interface SetImageWithRelativeSrc {
-  src: string;
-  relativeSrc?: string;
 }
 
 export const ImageDrop = Extension.create({
@@ -64,18 +60,9 @@ export const ImageDrop = Extension.create({
                 top: event.clientY,
               });
 
-              saveImageToAssets(file).then(({ src, relativeSrc }) => {
-                if (coordinates) {
-                  editor
-                    .chain()
-                    .focus()
-                    .insertContentAt(coordinates.pos, {
-                      type: "image",
-                      attrs: { src, relativeSrc },
-                    })
-                    .run();
-                }
-              });
+              if (!coordinates) continue;
+              const place = { from: coordinates.pos, to: coordinates.pos };
+              void insertImageWhenReady(editor, saveImageToAssets(file, documentPathOf(editor)), place);
             }
 
             return true;
@@ -91,13 +78,7 @@ export const ImageDrop = Extension.create({
                 const file = item.getAsFile();
                 if (!file) continue;
 
-                saveImageToAssets(file).then(({ src, relativeSrc }) => {
-                  editor
-                    .chain()
-                    .focus()
-                    .setImage({ src, relativeSrc } as SetImageWithRelativeSrc)
-                    .run();
-                });
+                void insertImageWhenReady(editor, saveImageToAssets(file, documentPathOf(editor)));
                 return true;
               }
             }

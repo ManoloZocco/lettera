@@ -6,7 +6,8 @@ import { EditorView } from "@codemirror/view";
 import { useAppStore, type Tab } from "@/stores/app-store";
 import { getCodeView, liveCodeText, setPendingReveal } from "@/lib/code-view-registry";
 import { detectLineSeparator } from "@/lib/line-separator";
-import { activeDocumentFileText, applyRestoredVersion } from "@/lib/history-store";
+import { applyRestoredVersion } from "@/lib/history-store";
+import { documentFileText } from "@/lib/tab-text";
 import { saveOrSaveAs } from "@/lib/tauri";
 import { CodeView } from "./CodeView";
 
@@ -209,7 +210,7 @@ describe("CodeView", () => {
   it("the document is read for versions as raw text", () => {
     const view = mount();
     act(() => view.dispatch({ changes: { from: 0, insert: "# " } }));
-    expect(activeDocumentFileText(useAppStore.getState())).toBe("# [s]\nk=1\n");
+    expect(documentFileText(storedTab())).toBe("# [s]\nk=1\n");
   });
 
   it("puts the cursor on a pending reveal line", () => {

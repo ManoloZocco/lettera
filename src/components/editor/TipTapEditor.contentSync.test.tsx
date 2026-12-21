@@ -427,6 +427,8 @@ describe("TipTapEditor deferred content sync", () => {
 
     async function finishSave() {
       release();
+      // The first save loads the modules it needs, which takes longer on a busy machine.
+      await act(async () => void (await vi.dynamicImportSettled()));
       await pause(30);
     }
 

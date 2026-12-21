@@ -1,4 +1,3 @@
-import { useAppStore } from "@/stores/app-store";
 import { NEW_FILE, getFolderPath, joinPath } from "@/lib/path-utils";
 import { createDirectory, writeBinaryFile, downloadImage, copyImageFile } from "@/lib/tauri";
 import { toLocalFileUrl } from "@/lib/local-file-url";
@@ -26,26 +25,23 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-/** Resolves the assets/ directory for the currently open document, or null if unsaved. */
-function getAssetsDirForCurrentDoc(): { docDir: string; assetsDir: string } | null {
-  const { currentFile } = useAppStore.getState();
-  if (!currentFile || currentFile === NEW_FILE) return null;
-  const docDir = getFolderPath(currentFile);
-  return { docDir, assetsDir: joinPath(docDir, "assets") };
+/** The assets/ directory of the document at `documentPath`, or null if it has never been saved. */
+export function assetsDirOf(documentPath: string | null): string | null {
+  if (!documentPath || documentPath === NEW_FILE) return null;
+  return joinPath(getFolderPath(documentPath), "assets");
 }
 
 /**
- * Saves image bytes to an assets/ folder next to the current document,
+ * Saves image bytes to an assets/ folder next to the document at `documentPath`,
  * then returns a localfile:// URL for display and the relative path for markdown.
  * Falls back to base64 if the document hasn't been saved yet.
  */
-export async function saveImageToAssets(file: File): Promise<ImageInsert> {
+export async function saveImageToAssets(file: File, documentPath: string | null): Promise<ImageInsert> {
   try {
-    const location = getAssetsDirForCurrentDoc();
-    if (!location) {
+    const assetsDir = assetsDirOf(documentPath);
+    if (!assetsDir) {
       return { src: await fileToBase64(file), relativeSrc: null };
     }
-    const { assetsDir } = location;
 
     await createDirectory(assetsDir);
 
@@ -70,12 +66,11 @@ export async function saveImageToAssets(file: File): Promise<ImageInsert> {
  * picker) into assets/. Falls back to referencing the path directly via
  * localfile:// if the document hasn't been saved yet.
  */
-export async function saveImagePathToAssets(path: string): Promise<ImageInsert> {
-  const location = getAssetsDirForCurrentDoc();
-  if (!location) {
+export async function saveImagePathToAssets(path: string, documentPath: string | null): Promise<ImageInsert> {
+  const assetsDir = assetsDirOf(documentPath);
+  if (!assetsDir) {
     return { src: toLocalFileUrl(path), relativeSrc: null };
   }
-  const { assetsDir } = location;
 
   const timestamp = Date.now();
   const safeName = sanitizeFileName(basenameOf(path));
@@ -91,15 +86,14 @@ export async function saveImagePathToAssets(path: string): Promise<ImageInsert> 
 /**
  * Downloads a remote image into assets/ via the Rust backend (the webview
  * CSP blocks cross-origin fetch(), so this always goes through Tauri).
- * Requires a saved document — callers must check `getAssetsDirForCurrentDoc()`
- * first and offer the "link remote" alternative otherwise.
+ * Requires a saved document — callers must offer the "link remote" alternative
+ * otherwise.
  */
-export async function downloadImageToAssets(url: string): Promise<ImageInsert> {
-  const location = getAssetsDirForCurrentDoc();
-  if (!location) {
+export async function downloadImageToAssets(url: string, documentPath: string | null): Promise<ImageInsert> {
+  const assetsDir = assetsDirOf(documentPath);
+  if (!assetsDir) {
     throw new Error("Cannot download images into an unsaved document");
   }
-  const { assetsDir } = location;
 
   await createDirectory(assetsDir);
   const { fileName } = await downloadImage(url, assetsDir);
