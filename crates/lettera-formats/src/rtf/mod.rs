@@ -22,7 +22,7 @@ use self::table::TableState;
 use self::text::{codepage_encoding, TextDecoder};
 use crate::import::fields::hyperlink_target;
 use crate::import::flow::{Align, BlockStyle, Flow, Kind, ListKey, Paragraph};
-use crate::import::inline::{clean_text, inlines_are_empty, push_text, Inline, Style};
+use crate::import::inline::{clean_text, inlines_are_empty, Inline, Style};
 use crate::import::numbering::{Counters, ListSource, MarkerKind, LIST_LEVELS};
 use crate::import::{Error, Import, Imported};
 
@@ -417,8 +417,8 @@ impl<'a> Parser<'a> {
             let start = frame.start.min(self.inlines.len());
             let content: Vec<Inline> = self.inlines.drain(start..).collect();
             if !inlines_are_empty(&content) {
-                let reference = self.import.note(content);
-                self.inlines.push(reference);
+                let number = self.import.note(content);
+                self.inlines.push(Inline::NoteRef(number));
             }
         }
     }
@@ -789,7 +789,7 @@ impl<'a> Parser<'a> {
         // The instruction is read once: a field has one result.
         let instr = self.dest.fields.last_mut().map(|f| std::mem::take(&mut f.instr)).unwrap_or_default();
         if let Some(href) = hyperlink_target(&instr) {
-            self.state.link = self.import.losses.link(href);
+            self.state.link = self.import.losses.link(&href);
         }
     }
 
@@ -874,7 +874,7 @@ impl<'a> Parser<'a> {
     }
 
     fn push_run(&mut self, text: &str) {
-        push_text(&mut self.inlines, text, self.state.style, self.state.link.as_ref());
+        self.import.text(&mut self.inlines, text, self.state.style, self.state.link.as_ref());
     }
 
     /// Takes the paragraph that ends here.

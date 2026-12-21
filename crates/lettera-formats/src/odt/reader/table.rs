@@ -91,7 +91,7 @@ impl<'x> Walker<'x, '_> {
                 cell.rows = cell.rows.min(total - index);
             }
         }
-        if let Some(table) = table_node(rows) {
+        if let Some(table) = table_node(rows, &mut self.filled) {
             flow.block(table);
         }
     }

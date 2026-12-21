@@ -5,7 +5,8 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::collections::BTreeMap;
+mod roundtrip;
+
 use std::io::{Cursor, Read};
 
 use lettera_formats::export::text_of;
@@ -15,17 +16,7 @@ use lettera_golden::odt::options_from_json;
 use lettera_model::validate;
 use quick_xml::events::Event;
 use quick_xml::Reader;
-
-type Characters = BTreeMap<char, usize>;
-
-/// The characters that are text: white space and the invisible ones are not the same on the two sides.
-fn count(text: &str, into: &mut Characters) {
-    for c in text.chars() {
-        if !(c.is_whitespace() || c.is_control() || matches!(c, '\u{ad}' | '\u{200b}' | '\u{feff}')) {
-            *into.entry(c).or_default() += 1;
-        }
-    }
-}
+use roundtrip::{count, differences, referred, Characters};
 
 /// What `content.xml` shows, read without the reader under test: the text of the body but for the citations
 /// of the notes and the descriptions of the pictures. And true if it has a heading in a list: that one is
@@ -52,15 +43,7 @@ fn shown(bytes: &[u8]) -> (Characters, bool) {
             }
             Event::Text(t) if body && skipped == 0 => count(&t.xml10_content().unwrap(), &mut out),
             Event::GeneralRef(r) if body && skipped == 0 => {
-                let c = r.resolve_char_ref().unwrap().unwrap_or_else(|| match r.decode().unwrap().as_ref() {
-                    "amp" => '&',
-                    "lt" => '<',
-                    "gt" => '>',
-                    "quot" => '"',
-                    "apos" => '\'',
-                    other => panic!("{other}"),
-                });
-                count(c.encode_utf8(&mut [0; 4]), &mut out);
+                count(referred(&r).encode_utf8(&mut [0; 4]), &mut out);
             }
             Event::Eof => return (out, numbered),
             _ => {}
@@ -84,14 +67,7 @@ fn what_the_writer_writes_is_read_again_with_all_its_text() {
         count(&text_of(&imported.document), &mut got);
         let lost = expected.iter().any(|(c, n)| got.get(c).unwrap_or(&0) < n);
         if lost || (!numbered && expected != got) {
-            let diff: Vec<_> = expected
-                .keys()
-                .chain(got.keys())
-                .filter(|c| expected.get(c) != got.get(c))
-                .map(|c| (*c, expected.get(c).copied().unwrap_or(0), got.get(c).copied().unwrap_or(0)))
-                .take(8)
-                .collect();
-            failures.push((index, diff));
+            failures.push((index, differences(&expected, &got)));
         }
     }
     println!("{written} of {cases} documents written and read again");

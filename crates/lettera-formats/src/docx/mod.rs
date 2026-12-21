@@ -1,15 +1,17 @@
-//! Word (`.docx`): [`write`] makes it from the document model.
+//! Word (`.docx`): [`write`] makes it from the document model and [`read`] makes a document from it.
 //!
-//! A port of `src/lib/export-docx.ts` together with what the `docx` library (9.16.1) does with it: the XML is
-//! composed as text and is the same, byte for byte. Only two things differ, both on purpose, because the library
-//! keeps state or uses random numbers: the identifiers of the hyperlinks are counted, not random, and the
-//! identifiers of the drawings start again from 1 in every file, as they do the first time the app exports.
+//! The writer is a port of `src/lib/export-docx.ts` together with what the `docx` library (9.16.1) does with
+//! it: the XML is composed as text and is the same, byte for byte. Only two things differ, both on purpose,
+//! because the library keeps state or uses random numbers: the identifiers of the hyperlinks are counted, not
+//! random, and the identifiers of the drawings start again from 1 in every file, as they do the first time the
+//! app exports.
 //!
 //! The parts that never change are in `fixed/`, as the library writes them.
 
 mod body;
 mod package;
 mod parts;
+mod reader;
 mod table;
 mod xml;
 
@@ -18,6 +20,8 @@ use std::fmt;
 use lettera_model::Node;
 
 use crate::export::{ExportOptions, PackageError};
+
+pub use self::reader::read;
 
 /// Why a document cannot be written. These are the cases in which the TypeScript export fails too.
 #[derive(Debug, Clone, PartialEq, Eq)]

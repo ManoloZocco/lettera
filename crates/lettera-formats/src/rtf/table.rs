@@ -51,6 +51,8 @@ struct TableBuild {
 pub(super) struct TableState {
     tables: Vec<TableBuild>,
     cells: Vec<Flow>,
+    /// The empty cells added to the tables so far.
+    filled: usize,
 }
 
 /// The entry of a depth, making room for it.
@@ -139,7 +141,7 @@ impl TableState {
     /// The table at `depth` as a node, if it has rows.
     pub(super) fn take_table(&mut self, depth: usize) -> Option<Node> {
         let table = self.tables.get_mut(depth - 1).filter(|t| !t.rows.is_empty())?;
-        build_table(std::mem::take(table).rows)
+        build_table(std::mem::take(table).rows, &mut self.filled)
     }
 
     /// The table that ended at `depth` goes into the open cell one level up.
@@ -171,7 +173,7 @@ struct Origin {
 /// The table node. The columns are the right edges of all the cells of all the rows, those that are close
 /// together being one; the cells joined in a row become one that spans columns, and the cells joined in a
 /// column one that spans rows.
-fn build_table(rows: Vec<GridRow>) -> Option<Node> {
+fn build_table(rows: Vec<GridRow>, filled: &mut usize) -> Option<Node> {
     // Edges that are this close, in twips, are one: producers round differently.
     const EDGE_TOLERANCE: i64 = 10;
     let headers: Vec<bool> = rows.iter().map(|r| r.header).collect();
@@ -265,5 +267,5 @@ fn build_table(rows: Vec<GridRow>) -> Option<Node> {
             .map(|o| Cell { blocks: o.blocks, columns: o.col_r - o.col_l, rows: o.row_span })
             .collect(),
     });
-    table_node(rows.collect())
+    table_node(rows.collect(), filled)
 }

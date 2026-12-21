@@ -15024,3 +15024,21 @@ destinazione = "Fase 1, quando l'app userà odt::read al posto di import-odt.ts"
 stato = "aperta"
 motivo = "odt::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password e file troppo rovinato; SVG e le altre immagini che non sono PNG o JPEG non si leggono"
 classificato_da = "persona"
+
+[[voce]]
+id = "importazione:docx-in-lettura"
+gruppo = "A"
+origine = "l'importazione di un .docx (src/lib/import.ts, parseDocx con mammoth) e il documento che l'app ne ricava; oggi perde tabelle, sottolineato, apici e pedici"
+destinazione = "crates/lettera-formats/tests/docx_read.rs (file di LibreOffice e di TextEdit, un caso per ogni costrutto, ciò che non va letto, file ostili, rilettura dei documenti golden, stesso testo di ODT), src/docx/reader/*.rs e src/import/; crates/lettera-golden/tests/docx_roundtrip.rs e src/bin/measure_docx_read.rs"
+stato = "portata"
+motivo = "docx::read legge titoli (livello di struttura e nome dello stile, Title compreso), grassetto, corsivo, sottolineato, barrato, evidenziato e sfondo, apice e pedice, tabulazioni, interruzioni, simboli di Symbol e alcuni di Wingdings, collegamenti anche da campi HYPERLINK, elenchi puntati, numerati e annidati con inizio, continuazione e numeri dei titoli, tabelle con celle unite, intestazione e annidate, note a piè di pagina e di chiusura, immagini PNG e JPEG (DrawingML e VML) con il testo alternativo, caselle di testo, controlli contenuto, inserimenti, citazioni e codice dal nome dello stile, formule come testo con avviso, allineamento al centro e a destra. Non tiene caratteri, corpi, colori, giustificato, rientri, commenti, segnalibri, testo cancellato o nascosto, intestazioni e piè di pagina, grafici, SmartArt e file incorporati, caselle da spuntare dei moduli. Come RTF e ODT non indovina dall'aspetto: nei file scritti da Lettera citazioni, callout e blocchi di codice restano paragrafi, le caselle restano testo, il codice in linea e la linea orizzontale si perdono, un secondo paragrafo di una voce di elenco esce dall'elenco. Il tempo cresce in modo lineare"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:docx-collegamento-all-app"
+gruppo = "C"
+origine = "l'importazione di un .docx nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
+destinazione = "Fase 1, quando l'app userà docx::read al posto di mammoth"
+stato = "aperta"
+motivo = "docx::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password, di vecchio .doc e di file troppo rovinato; le immagini che non sono PNG o JPEG non si leggono"
+classificato_da = "persona"

@@ -1551,3 +1551,17 @@ fn merged_cells_and_lists_with_letters_do_not_survive_markdown() {
     assert!(outline(doc).contains("type=\"a\""));
     assert!(!outline(&back).contains("type="));
 }
+
+/// The address of a link is in every piece of its text: a long one over many pieces is not copied forever,
+/// and one that is too long is not an address.
+#[test]
+fn a_long_address_is_not_copied_many_times() {
+    let address = format!("https://e.org/{}", "a".repeat(15_000));
+    let link = |address: &str, text: &str| {
+        read(&format!("{{\\field{{\\*\\fldinst HYPERLINK \"{address}\"}}{{\\fldrslt {text}}}}}\\par"))
+    };
+    let imported = link(&address, &"\\b a\\b0 b".repeat(2_000));
+    assert!(lettera_model::to_json(&imported.document).len() < 24 << 20);
+    assert_eq!(imported.warnings, [Warning::Damaged]);
+    assert_eq!(link(&address.repeat(2), "a").warnings, [Warning::LinksRemoved(1)]);
+}

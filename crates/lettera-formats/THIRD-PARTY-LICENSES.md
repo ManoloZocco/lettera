@@ -17,8 +17,12 @@ MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
   with bounded recursion: `formats/odf/mod.rs` and `formats/odf/text.rs` (in `odt/reader/mod.rs` and
   `odt/reader/text.rs`), `formats/odf/styles.rs` (in `odt/reader/styles.rs`), `formats/odf/table.rs` (in
   `odt/reader/table.rs`), `package/archive.rs`, `package/limits.rs` and `package/xml.rs` (in `import/package.rs`).
-- `src/docx/`: the XML of [docx](https://github.com/dolanmiu/docx) 9.16.1 (MIT): the parts that never change are in
-  `docx/fixed/`, as the library writes them, and the rest is composed in the same form.
+- `src/docx/reader/`: from the DOCX reader of the same crate, rewritten on the same flat XML tree with bounded
+  recursion: `formats/docx/mod.rs` and `formats/docx/content.rs` (in `docx/reader/mod.rs`, `text.rs` and `table.rs`),
+  `formats/docx/styles.rs` (in `docx/reader/styles.rs`), `formats/docx/numbering.rs` (in `docx/reader/numbering.rs`),
+  `package/relationships.rs` and `package/path.rs` (in `docx/reader/rels.rs`), `shared/mc.rs` (in `docx/reader/names.rs`).
+- `src/docx/` (apart from `reader/`): the XML of [docx](https://github.com/dolanmiu/docx) 9.16.1 (MIT): the parts
+  that never change are in `docx/fixed/`, as the library writes them, and the rest is composed in the same form.
 
 The texts below are copied from the packages.
 

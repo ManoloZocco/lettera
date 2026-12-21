@@ -9,10 +9,10 @@
 #![allow(clippy::unwrap_used)]
 
 mod common;
+mod package;
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Cursor, Write};
 use std::path::PathBuf;
 
 use common::{body, outline, root};
@@ -20,8 +20,8 @@ use lettera_formats::export::{ExportImage, ExportOptions, ImageType};
 use lettera_formats::import::{Error, Imported, Warning};
 use lettera_formats::odt;
 use lettera_model::{from_json, to_json, validate, Node, Value};
+use package::{package, PNG};
 
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR";
 const PNG_BASE64: &str = "iVBORw0KGgoAAAANSUhEUg==";
 
 fn data(name: &str) -> Vec<u8> {
@@ -36,16 +36,6 @@ fn read_bytes(bytes: &[u8]) -> Imported {
     let imported = odt::read(bytes, "assets").unwrap();
     validate(&imported.document).unwrap();
     imported
-}
-
-fn package(parts: &[(&str, &[u8])]) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default();
-    for (name, data) in parts {
-        zip.start_file(*name, options).unwrap();
-        zip.write_all(data).unwrap();
-    }
-    zip.finish().unwrap().into_inner()
 }
 
 const NAMESPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:math="http://www.w3.org/1998/Math/MathML""#;
@@ -809,4 +799,44 @@ fn small_files_do_not_take_much_memory() {
     let imported = read(&format!("<text:p>before</text:p><text:p {attributes}>after</text:p>"));
     assert_eq!(all_text(&imported.document).trim(), "before");
     assert_eq!(imported.warnings, [Warning::Damaged]);
+}
+
+/// The empty cells that make the rows of a table equal are counted over all the tables.
+#[test]
+fn many_tables_with_one_wide_row_do_not_take_much_memory() {
+    let wide = r#"<table:table-row><table:table-cell table:number-columns-spanned="1000"/></table:table-row>"#;
+    let short = "<table:table-row><table:table-cell/></table:table-row>".repeat(98);
+    let columns = r#"<table:table-column table:number-columns-repeated="1000"/>"#;
+    let table = format!("<table:table>{columns}{wide}{short}</table:table>");
+    let document = read(&table.repeat(300)).document;
+    let cells: usize = document.content.iter().flat_map(|table| &table.content).map(|row| row.content.len()).sum();
+    assert!(cells < 140_000, "{cells} cells");
+}
+
+/// The address of a link is in every piece of its text: a long one over many pieces is not copied forever,
+/// and one that is too long is not an address.
+#[test]
+fn a_long_address_is_not_copied_many_times() {
+    let href = format!("https://e.org/{}", "a".repeat(15_000));
+    let link = |href: &str, text: &str| format!(r#"<text:p><text:a xlink:href="{href}">{text}</text:a></text:p>"#);
+    for text in ["a<text:line-break/>".repeat(5_000), "a\u{2028}".repeat(5_000)] {
+        let imported = read(&link(&href, &text));
+        assert!(to_json(&imported.document).len() < 24 << 20);
+        assert_eq!(imported.warnings, [Warning::Damaged]);
+    }
+    assert_eq!(read(&link(&href.repeat(2), "a")).warnings, [Warning::LinksRemoved(1)]);
+}
+
+/// The XML parts are in memory together: they have one limit.
+#[test]
+fn many_elements_over_two_parts_are_cut() {
+    let elements = "<text:p/>".repeat(600_000);
+    let styles = content(&elements);
+    let main = content(&(elements + "<text:p>a</text:p>"));
+    let read = |parts: &[(&str, &[u8])]| read_bytes(&package(parts));
+    let alone = read(&[("content.xml", main.as_bytes())]);
+    let both = read(&[("content.xml", main.as_bytes()), ("styles.xml", styles.as_bytes())]);
+    assert_eq!(alone.warnings, []);
+    assert_eq!(both.warnings, [Warning::Damaged]);
+    assert_eq!(both.document, alone.document);
 }

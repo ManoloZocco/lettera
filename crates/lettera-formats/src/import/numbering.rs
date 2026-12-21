@@ -188,6 +188,13 @@ impl Counters {
         number
     }
 
+    /// Starts a level and the deeper ones again: the next item takes the start of its level.
+    pub(crate) fn restart(&mut self, list: ListSource, level: usize) {
+        if let Some(levels) = self.lists.get_mut(&list) {
+            levels.iter_mut().skip(level).for_each(|last| *last = None);
+        }
+    }
+
     /// Sets the number of the item that the file itself writes.
     pub(crate) fn set(&mut self, list: ListSource, level: usize, number: u64) {
         let levels = self.lists.entry(list).or_default();

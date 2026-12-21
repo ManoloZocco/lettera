@@ -6,7 +6,7 @@ use lettera_model::{Node, Value};
 
 use super::styles::{Delta, DRAW, MATHML, OFFICE, SVG, TEXT, XLINK};
 use super::{is_paragraph, left_out, Walker, MAX_DEPTH};
-use crate::import::inline::{clean_text, inlines_are_empty, push_text, Inline};
+use crate::import::inline::{clean_text, inlines_are_empty, Inline};
 use crate::import::package::{parse_xml, Child, Element, Part};
 use crate::import::{picture_extension, Import};
 
@@ -24,7 +24,7 @@ impl Content<'_> {
         Content { out: Vec::new(), boxes: Vec::new(), space: true }
     }
 
-    fn text(&mut self, text: &str, delta: Delta, href: Option<&Rc<str>>) {
+    fn text(&mut self, text: &str, delta: Delta, href: Option<&Rc<str>>, import: &mut Import) {
         if delta.hidden() {
             return;
         }
@@ -40,7 +40,7 @@ impl Content<'_> {
                 self.space = false;
             }
         }
-        push_text(&mut self.out, &out, delta.style(), href);
+        import.text(&mut self.out, &out, delta.style(), href);
     }
 }
 
@@ -96,7 +96,7 @@ impl<'x> Walker<'x, '_> {
     fn inlines(&mut self, element: Element<'x>, delta: Delta, href: Option<&Rc<str>>, content: &mut Content<'x>) {
         for child in element.children() {
             match child {
-                Child::Text(t) => content.text(t, delta, href),
+                Child::Text(t) => content.text(t, delta, href, &mut self.import),
                 Child::Element(e) => self.inline(e, delta, href, content),
             }
         }
@@ -145,7 +145,7 @@ impl<'x> Walker<'x, '_> {
     #[inline(never)]
     fn link(&mut self, element: Element<'x>, delta: Delta, content: &mut Content<'x>) {
         let address = element.attr(XLINK, "href").map(str::trim).filter(|h| !h.is_empty() && !h.starts_with('#'));
-        let href = address.and_then(|h| self.import.losses.link(h.to_owned()));
+        let href = address.and_then(|h| self.import.losses.link(h));
         self.inlines(element, delta, href.as_ref(), content);
     }
 
@@ -162,7 +162,7 @@ impl<'x> Walker<'x, '_> {
             let extra = asked.saturating_sub(1).min(1000).min(self.spaces_left);
             self.spaces_left -= extra;
             let count = if element.local() == "s" && asked > 0 { 1 + extra } else { usize::from(asked > 0) };
-            push_text(&mut content.out, &" ".repeat(count), delta.style(), href);
+            self.import.text(&mut content.out, &" ".repeat(count), delta.style(), href);
         }
         // Written as elements so that they stay: what follows does not merge with them.
         content.space = false;
@@ -196,8 +196,8 @@ impl<'x> Walker<'x, '_> {
         }
         self.in_note = false;
         if !inlines_are_empty(&note) {
-            let reference = self.import.note(note);
-            content.out.push(reference);
+            let number = self.import.note(note);
+            content.out.push(Inline::NoteRef(number));
             content.space = false;
         }
     }
@@ -209,7 +209,7 @@ impl<'x> Walker<'x, '_> {
             "frame" => {
                 if let Some(formula) = element.find(DRAW, "object").and_then(|o| self.formula(o)) {
                     self.import.losses.equations = true;
-                    content.text(&formula, Delta::default(), None);
+                    content.text(&formula, Delta::default(), None, &mut self.import);
                     return;
                 }
                 content.boxes.extend(element.elements().filter(|e| e.is(DRAW, "text-box")));

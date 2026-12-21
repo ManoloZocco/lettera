@@ -17,7 +17,7 @@ use std::rc::Rc;
 use lettera_model::{validate, Node, NodeType, Value};
 
 use self::flow::{empty_paragraph, node};
-use self::inline::{footnote_attrs, inline_nodes, Inline};
+use self::inline::{footnote_attrs, inline_nodes, push_text, Inline, Style};
 use crate::link::is_allowed_uri;
 
 /// Why a file cannot be read.
@@ -81,6 +81,8 @@ pub enum Warning {
     NotePicturesLeftOut,
     /// There were equations: only their text is left.
     EquationsAsText,
+    /// This many characters of symbol fonts, which have no counterpart in Unicode or are not known.
+    SymbolsLeftOut(usize),
     /// This many links had an address that the editor does not open: only their text is left.
     LinksRemoved(usize),
 }
@@ -92,25 +94,33 @@ impl fmt::Display for Warning {
             Warning::PicturesLeftOut(n) => write!(f, "pictures left out because they are not PNG or JPEG: {n}"),
             Warning::NotePicturesLeftOut => f.write_str("pictures in footnotes were left out"),
             Warning::EquationsAsText => f.write_str("equations were read as plain text"),
+            Warning::SymbolsLeftOut(n) => write!(f, "characters of symbol fonts left out: {n}"),
             Warning::LinksRemoved(n) => write!(f, "links removed because of their address: {n}"),
         }
     }
 }
+
+/// The longest address of a link.
+pub(crate) const MAX_ADDRESS: usize = 16 << 10;
+/// The bytes of addresses that the links of the document can add up to: the same one is in every piece of
+/// the text of its link, and a file has it once.
+const MAX_LINK_BYTES: usize = 16 << 20;
 
 /// What was lost, counted while reading.
 #[derive(Debug, Default)]
 pub(crate) struct Losses {
     pub(crate) damaged: bool,
     pub(crate) equations: bool,
+    pub(crate) symbols: usize,
     pictures: usize,
     note_pictures: bool,
     links: usize,
 }
 
 impl Losses {
-    /// The address of a link, if the editor opens addresses like it.
-    pub(crate) fn link(&mut self, href: String) -> Option<Rc<str>> {
-        if is_allowed_uri(&href) {
+    /// The address of a link, if the editor opens addresses like it and it is not too long.
+    pub(crate) fn link(&mut self, href: &str) -> Option<Rc<str>> {
+        if href.len() <= MAX_ADDRESS && is_allowed_uri(href) {
             Some(Rc::from(href))
         } else {
             self.links += 1;
@@ -129,6 +139,7 @@ impl Losses {
             (self.pictures > 0).then_some(Warning::PicturesLeftOut(self.pictures)),
             self.note_pictures.then_some(Warning::NotePicturesLeftOut),
             self.equations.then_some(Warning::EquationsAsText),
+            (self.symbols > 0).then_some(Warning::SymbolsLeftOut(self.symbols)),
             (self.links > 0).then_some(Warning::LinksRemoved(self.links)),
         ]
         .into_iter()
@@ -156,11 +167,29 @@ pub(crate) struct Import {
     /// The content of the footnotes, in order; the first is note 1.
     notes: Vec<Vec<Inline>>,
     pub(crate) losses: Losses,
+    /// The bytes of addresses in the text so far.
+    link_bytes: usize,
 }
 
 impl Import {
     pub(crate) fn new(assets_dir: &str) -> Import {
         Import { assets_dir: assets_dir.trim_end_matches('/').to_owned(), ..Import::default() }
+    }
+
+    /// Adds a run of text, without its link when the addresses are already too many.
+    pub(crate) fn text(&mut self, out: &mut Vec<Inline>, text: &str, style: Style, mut href: Option<&Rc<str>>) {
+        if let Some(address) = href {
+            // Each line of the text has its own copy.
+            let lines = 1 + text.matches('\u{2028}').count();
+            let total = self.link_bytes.saturating_add(address.len().saturating_mul(lines));
+            if total <= MAX_LINK_BYTES {
+                self.link_bytes = total;
+            } else {
+                self.losses.damaged = true;
+                href = None;
+            }
+        }
+        push_text(out, text, style, href);
     }
 
     /// A picture of the text: a file of the document, if it is a PNG or a JPEG.
@@ -183,10 +212,10 @@ impl Import {
         Inline::Image(Node::new(NodeType::Image))
     }
 
-    /// A footnote with this content; its reference goes in the text.
-    pub(crate) fn note(&mut self, content: Vec<Inline>) -> Inline {
+    /// A footnote with this content. The number is for its reference in the text.
+    pub(crate) fn note(&mut self, content: Vec<Inline>) -> usize {
         self.notes.push(content);
-        Inline::NoteRef(self.notes.len())
+        self.notes.len()
     }
 
     /// The document with these blocks, and its footnotes at the end.

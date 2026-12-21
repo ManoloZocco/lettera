@@ -15,20 +15,24 @@ use quick_xml::{Reader, XmlVersion};
 use zip::result::ZipError;
 use zip::ZipArchive;
 
+use super::Error;
+
 /// The bytes that one part can unpack to.
 const MAX_PART: u64 = 128 << 20;
 /// The bytes that all the parts that are read can unpack to.
 const MAX_TOTAL: u64 = 256 << 20;
-/// The elements and texts of one XML part.
+/// The elements and texts of the XML parts, which are in memory together.
 const MAX_NODES: usize = 1_000_000;
-/// The attributes of one XML part.
+/// The attributes of the XML parts.
 const MAX_ATTRIBUTES: usize = 2_000_000;
 
 pub(crate) struct Package<'a> {
     zip: ZipArchive<Cursor<&'a [u8]>>,
-    /// `ZipArchive` goes through all the entries to say that a name is not there.
-    names: HashSet<Box<str>>,
+    /// The place of each entry. `ZipArchive` goes through all of them for a name that is not there or that is
+    /// in an old encoding.
+    names: HashMap<Box<str>, usize>,
     unpacked: u64,
+    room: Room,
 }
 
 pub(crate) enum Part {
@@ -41,15 +45,13 @@ pub(crate) enum Part {
 impl<'a> Package<'a> {
     pub(crate) fn open(bytes: &'a [u8]) -> Option<Package<'a>> {
         let zip = ZipArchive::new(Cursor::new(bytes)).ok()?;
-        let names = zip.file_names().filter_map(|name| Some(name.ok()?.into())).collect();
-        Some(Package { zip, names, unpacked: 0 })
+        let names = zip.file_names().enumerate().filter_map(|(index, name)| Some((name.ok()?.into(), index))).collect();
+        Some(Package { zip, names, unpacked: 0, room: Room::default() })
     }
 
     pub(crate) fn part(&mut self, name: &str) -> Part {
-        if !self.names.contains(name) {
-            return Part::Missing;
-        }
-        let file = match self.zip.by_name(name) {
+        let Some(&index) = self.names.get(name) else { return Part::Missing };
+        let file = match self.zip.by_index(index) {
             Ok(file) => file,
             Err(ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED)) => return Part::Encrypted,
             Err(_) => return Part::Data(Vec::new(), false),
@@ -62,6 +64,30 @@ impl<'a> Package<'a> {
         data.truncate(usize::try_from(allowed).unwrap_or(usize::MAX));
         self.unpacked += data.len() as u64;
         Part::Data(data, whole)
+    }
+
+    /// An XML part, and false if it is not whole. `None` if it is not there.
+    pub(crate) fn xml(&mut self, name: &str) -> Result<Option<(Xml, bool)>, Error> {
+        match self.part(name) {
+            Part::Data(data, whole) => {
+                let (xml, parsed) = parse_within(&data, &mut self.room);
+                Ok(Some((xml, whole && parsed)))
+            }
+            Part::Missing => Ok(None),
+            Part::Encrypted => Err(Error::Encrypted),
+        }
+    }
+}
+
+/// How much more XML can be read.
+struct Room {
+    nodes: usize,
+    attributes: usize,
+}
+
+impl Default for Room {
+    fn default() -> Room {
+        Room { nodes: MAX_NODES, attributes: MAX_ATTRIBUTES }
     }
 }
 
@@ -106,6 +132,11 @@ impl<'x> Element<'x> {
             XmlNode::Element { ns, local, attrs, children } => Some((ns, local, attrs, children)),
             XmlNode::Text(_) => None,
         }
+    }
+
+    /// A number that tells the element from the others of its document.
+    pub(crate) fn id(self) -> u32 {
+        self.id
     }
 
     /// The URI of the namespace (empty if none).
@@ -179,18 +210,18 @@ fn decode(bytes: &[u8]) -> (Cow<'_, str>, bool) {
 }
 
 /// The tree being built.
-struct Builder {
+struct Builder<'r> {
     nodes: Vec<XmlNode>,
     /// The elements that are open, the root first, each with the namespace prefixes that it declares.
     open: Vec<(u32, Vec<Box<str>>)>,
     /// The namespaces that each prefix stands for, the innermost last. The default one is the empty prefix.
     namespaces: HashMap<Box<str>, Vec<Rc<str>>>,
     names: HashSet<Rc<str>>,
-    attributes: usize,
+    room: &'r mut Room,
     whole: bool,
 }
 
-impl Builder {
+impl Builder<'_> {
     fn intern(&mut self, s: &str) -> Rc<str> {
         if let Some(known) = self.names.get(s) {
             return Rc::clone(known);
@@ -209,9 +240,7 @@ impl Builder {
     }
 
     fn add(&mut self, node: XmlNode) -> Option<u32> {
-        if self.nodes.len() >= MAX_NODES {
-            return None;
-        }
+        self.room.nodes = self.room.nodes.checked_sub(1)?;
         let id = u32::try_from(self.nodes.len()).ok()?;
         self.nodes.push(node);
         if let Some(XmlNode::Element { children, .. }) =
@@ -239,10 +268,8 @@ impl Builder {
         let mut raw: Vec<(String, String)> = Vec::new();
         // Without the check for repeated names, which compares each attribute with all the others.
         for attribute in tag.attributes().with_checks(false) {
-            self.attributes += 1;
-            if self.attributes > MAX_ATTRIBUTES {
-                return false;
-            }
+            let Some(left) = self.room.attributes.checked_sub(1) else { return false };
+            self.room.attributes = left;
             let Ok(attribute) = attribute else {
                 self.whole = false;
                 continue;
@@ -310,6 +337,10 @@ impl Builder {
 /// Reads an XML part. False if it is not whole: broken, cut short, too large, or with entities of its own,
 /// which are not expanded.
 pub(crate) fn parse_xml(bytes: &[u8]) -> (Xml, bool) {
+    parse_within(bytes, &mut Room::default())
+}
+
+fn parse_within(bytes: &[u8], room: &mut Room) -> (Xml, bool) {
     let (text, whole) = decode(bytes);
     let empty: Rc<str> = Rc::from("");
     let (ns, local) = (Rc::clone(&empty), Rc::clone(&empty));
@@ -319,7 +350,7 @@ pub(crate) fn parse_xml(bytes: &[u8]) -> (Xml, bool) {
         open: vec![(0, Vec::new())],
         namespaces: HashMap::new(),
         names: HashSet::from([empty]),
-        attributes: 0,
+        room,
         whole,
     };
     let mut reader = Reader::from_str(&text);
@@ -385,6 +416,20 @@ mod tests {
         let y = x.elements().next().unwrap();
         assert_eq!((y.attr("u", "k"), y.attr("", "k")), (Some("1"), Some("2")));
         assert_eq!(x.text(), "t&A");
+    }
+
+    #[test]
+    fn an_entry_with_its_name_in_the_old_encoding_is_found() {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        zip.start_file("cafX.png", zip::write::SimpleFileOptions::default()).unwrap();
+        let mut bytes = zip.finish().unwrap().into_inner();
+        // In the entry and in the directory; 0x82 is `é` in the code page 437.
+        while let Some(at) = bytes.windows(8).position(|w| w == b"cafX.png") {
+            bytes[at + 3] = 0x82;
+        }
+        let mut package = Package::open(&bytes).unwrap();
+        assert!(matches!(package.part("caf\u{e9}.png"), Part::Data(_, true)));
+        assert!(matches!(package.part("cafe.png"), Part::Missing));
     }
 
     #[test]

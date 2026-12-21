@@ -19,18 +19,25 @@ pub(crate) struct Row {
     pub(crate) header: bool,
 }
 
-/// Past this many places in the grid a short row is left short: a file with one very long row and many
-/// short ones would grow with the square of its size.
+/// The empty cells that can be added to the short rows of all the tables of a document. A small file can have
+/// one very long row and many short ones, and thousands of tables like that.
 const MAX_FILLED: usize = 100_000;
 
 /// The table. A row that is shorter than the others gets empty cells at the end. The rows at the top that
 /// the file marks are the header, or else the first: a Markdown table always has one, and without it the
 /// first row would be under an empty header once the document is saved. A header cell that is all bold loses
 /// the bold, which a header has by itself.
-pub(crate) fn table_node(rows: Vec<Row>) -> Option<Node> {
+///
+/// `filled` counts the empty cells added so far to the tables of the document. A table that would need too many
+/// keeps its short rows.
+pub(crate) fn table_node(rows: Vec<Row>, filled: &mut usize) -> Option<Node> {
     let width = rows.iter().map(|r| r.width).max().filter(|&w| w > 0)?;
     let header_rows = rows.iter().take_while(|r| r.header).count().max(1);
-    let fill = rows.len().saturating_mul(width) <= MAX_FILLED;
+    let total = rows.iter().fold(*filled, |total, row| total.saturating_add(width - row.width));
+    let fill = total <= MAX_FILLED;
+    if fill {
+        *filled = total;
+    }
     let rows = rows.into_iter().enumerate().map(|(index, row)| {
         let header = index < header_rows;
         let cell_node = |blocks: Vec<Node>| {

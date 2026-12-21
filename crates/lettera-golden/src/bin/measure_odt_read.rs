@@ -2,11 +2,7 @@
 //! `cargo run --release -p lettera-golden --bin measure_odt_read`. The time grows with the size of the file
 //! if the ratio is about 4. With the path of an ODT file as argument it times that file.
 
-use std::io::{Cursor, Write};
-
-use lettera_golden::measure::median_ms;
-use zip::write::SimpleFileOptions;
-use zip::ZipWriter;
+use lettera_golden::measure::{each, median_ms, package, print_ratios};
 
 const NAMESPACES: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink""#;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR";
@@ -32,19 +28,9 @@ impl Source {
              <office:body><office:text>{}</office:text></office:body></office:document-content>",
             self.root_attributes, self.styles, self.body
         );
-        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
-        let options = SimpleFileOptions::default();
         let parts = self.parts.iter().map(|(n, d)| (n.as_str(), d.as_slice()));
-        for (name, data) in std::iter::once(("content.xml", content.as_bytes())).chain(parts) {
-            zip.start_file(name, options).unwrap_or_else(|e| panic!("{e}"));
-            zip.write_all(data).unwrap_or_else(|e| panic!("{e}"));
-        }
-        zip.finish().unwrap_or_else(|e| panic!("{e}")).into_inner()
+        package(std::iter::once(("content.xml", content.as_bytes())).chain(parts))
     }
-}
-
-fn each(n: usize, mut one: impl FnMut(usize) -> String) -> String {
-    (0..n).map(&mut one).collect()
 }
 
 fn paragraphs(n: usize) -> Source {
@@ -272,10 +258,5 @@ fn main() {
         ("unclosed elements", |n| Source::of("<text:span>".repeat(n)), 20_000),
         ("unknown entities", |n| Source::of(format!("<text:p>{}</text:p>", "&x;".repeat(n))), 20_000),
     ];
-    println!("{:<28} {:>8} {:>10} {:>10} {:>7}", "form", "n", "n (ms)", "4n (ms)", "ratio");
-    for &(name, make, n) in forms {
-        let a = read_ms(&make(n).package());
-        let b = read_ms(&make(4 * n).package());
-        println!("{name:<28} {n:>8} {a:>10.2} {b:>10.2} {:>7.2}", b / a.max(0.001));
-    }
+    print_ratios(forms, |make, n| read_ms(&make(n).package()));
 }

@@ -22,7 +22,7 @@ use self::styles::{parse_start, Styles, DRAW, MANIFEST, OFFICE, TABLE, TEXT, XML
 use crate::import::flow::{Align, Flow, Kind, ListKey, Paragraph};
 use crate::import::inline::{inlines_are_empty, Inline};
 use crate::import::numbering::{Counters, ListDef, ListSource, MarkerKind, LIST_LEVELS};
-use crate::import::package::{parse_xml, Element, Package, Part};
+use crate::import::package::{Element, Package};
 use crate::import::{Error, Import, Imported};
 
 /// How many elements inside one another the reader follows. Past that the text is still read, with no
@@ -44,20 +44,12 @@ pub fn read(bytes: &[u8], assets_dir: &str) -> Result<Imported, Error> {
         let ours = bytes.starts_with(b"PK") && bytes.windows(23).any(|w| w == b"oasis.opendocument.text");
         return Err(if ours { Error::Damaged("ODT") } else { Error::WrongFormat("ODT") });
     };
-    if let Part::Data(manifest, _) = package.part("META-INF/manifest.xml") {
-        let (manifest, _) = parse_xml(&manifest);
+    if let Ok(Some((manifest, _))) = package.xml("META-INF/manifest.xml") {
         if manifest.root().descendants().any(|e| e.is(MANIFEST, "encryption-data")) {
             return Err(Error::Encrypted);
         }
     }
-    let (content, content_whole) = match package.part("content.xml") {
-        Part::Data(data, whole) => {
-            let (xml, parsed) = parse_xml(&data);
-            (xml, whole && parsed)
-        }
-        Part::Encrypted => return Err(Error::Encrypted),
-        Part::Missing => return Err(Error::WrongFormat("ODT")),
-    };
+    let (content, content_whole) = package.xml("content.xml")?.ok_or(Error::WrongFormat("ODT"))?;
     let unreadable = if content_whole { Error::WrongFormat("ODT") } else { Error::Damaged("ODT") };
     let Some(document) = content.root().elements().find(|e| e.ns() == OFFICE && e.local().starts_with("document"))
     else {
@@ -72,17 +64,10 @@ pub fn read(bytes: &[u8], assets_dir: &str) -> Result<Imported, Error> {
     let mut import = Import::new(assets_dir);
     import.losses.damaged = !content_whole;
     // The styles are optional: without them the text is still there.
-    let styles_xml = match package.part("styles.xml") {
-        Part::Data(data, whole) => {
-            let (xml, parsed) = parse_xml(&data);
-            import.losses.damaged |= !(whole && parsed);
-            Some(xml)
-        }
-        Part::Encrypted => return Err(Error::Encrypted),
-        Part::Missing => None,
-    };
+    let styles_xml = package.xml("styles.xml")?;
+    import.losses.damaged |= styles_xml.as_ref().is_some_and(|(_, whole)| !whole);
     let mut styles = Styles::default();
-    if let Some(document) = styles_xml.as_ref().and_then(|x| x.root().elements().next()) {
+    if let Some(document) = styles_xml.as_ref().and_then(|(x, _)| x.root().elements().next()) {
         styles.collect(document);
     }
     styles.collect(document);
@@ -98,6 +83,7 @@ pub fn read(bytes: &[u8], assets_dir: &str) -> Result<Imported, Error> {
         depth: 0,
         spaces_left: MAX_SPACES,
         copies_left: MAX_COPIES,
+        filled: 0,
         in_note: false,
     };
     let mut flow = Flow::default();
@@ -120,6 +106,8 @@ struct Walker<'x, 'a> {
     depth: usize,
     spaces_left: usize,
     copies_left: usize,
+    /// The empty cells added to the tables so far.
+    filled: usize,
     in_note: bool,
 }
 
