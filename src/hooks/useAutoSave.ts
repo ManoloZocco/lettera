@@ -1,6 +1,7 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { sharesFileWith, useAppStore } from "@/stores/app-store";
 import { saveDocumentHtml, saveCodeFile, reportSaveError, getFileMtime } from "@/lib/tauri";
+import { findTab, liveTabText, markTabSaved } from "@/lib/tab-text";
 import { NEW_FILE } from "@/lib/path-utils";
 import i18n from "@/i18n";
 
@@ -16,7 +17,6 @@ const MAX_WAIT_MS = 30_000;
  * happens while the user is still typing.
  */
 export function useAutoSave(
-  getContent: () => string,
   paneIndex?: 0 | 1,
   onEdit?: (listener: () => void) => () => void,
 ) {
@@ -29,6 +29,8 @@ export function useAutoSave(
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
+  // Goes up when a save ends with text still to be saved: another one is due.
+  const [round, setRound] = useState(0);
 
   const save = useCallback(async () => {
     if (savingRef.current) return;
@@ -36,23 +38,22 @@ export function useAutoSave(
     const activePaneIndex = paneIndex ?? state.activePaneIndex;
     const pane = state.panes[activePaneIndex];
     const tab = pane.tabs.find((t) => t.id === pane.activeTabId);
-    const currentFile = tab?.path ?? state.currentFile;
+    if (!tab || tab.path === NEW_FILE || !tab.isUnsaved || tab.isCardMode) return;
     // The same document open in both panes is saved by the pane it is written
     // in. The other pane only mirrors it, a step behind, without the trailing
     // space just typed: saving its copy put that copy back in the pane being
     // written in, and the space or the last keystrokes were lost.
-    if (paneIndex !== undefined && paneIndex !== state.activePaneIndex && tab) {
+    if (paneIndex !== undefined && paneIndex !== state.activePaneIndex) {
       const twin = state.panes[paneIndex === 0 ? 1 : 0].tabs.some((t) => sharesFileWith(t, tab));
       if (twin) return;
     }
-    const unsaved = tab?.isUnsaved ?? state.isUnsaved;
-    if (!currentFile || currentFile === NEW_FILE || !unsaved || tab?.isCardMode) return;
+    const currentFile = tab.path;
 
     savingRef.current = true;
     try {
       // External-change guard: if the file on disk is newer than the version
       // we loaded, someone else wrote it — ask before overwriting their work.
-      if (tab?.lastKnownMtime) {
+      if (tab.lastKnownMtime) {
         const diskMtime = await getFileMtime(currentFile);
         if (diskMtime !== null && diskMtime > tab.lastKnownMtime) {
           const { ask } = await import("@tauri-apps/plugin-dialog");
@@ -84,13 +85,22 @@ export function useAutoSave(
         }
       }
 
+      // Meanwhile the user may have gone to another tab, or closed this one.
+      const current = findTab(tab.id);
+      if (!current || current.path !== currentFile) return;
+
       state.setSaveState("saving");
-      const html = getContent();
-      if (tab?.kind === "code") await saveCodeFile(currentFile, html, tab.textEncoding);
-      else await saveDocumentHtml(currentFile, html, tab?.frontmatter);
-      state.updateActiveTabInPane(activePaneIndex, { content: html, isUnsaved: false }, { syncMatchingPath: true });
+      const html = liveTabText(current);
+      if (current.kind === "code") await saveCodeFile(currentFile, html, current.textEncoding);
+      else await saveDocumentHtml(currentFile, html, current.frontmatter);
+      markTabSaved(tab.id, html);
       await state.refreshTabMtime(currentFile);
       state.setSaveState("saved");
+
+      // Keys typed during the write, or another tab whose turn came while this
+      // one was being saved: nothing else would set the timer again.
+      const shown = useAppStore.getState().panes[activePaneIndex];
+      if (shown.tabs.find((t) => t.id === shown.activeTabId)?.isUnsaved) setRound((n) => n + 1);
 
       // Flash "Saved" for 2 seconds then return to idle
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
@@ -98,12 +108,12 @@ export function useAutoSave(
         useAppStore.getState().setSaveState("idle");
       }, 2000);
     } catch (err) {
-      void reportSaveError(err, currentFile, tab?.kind === "code" ? tab.textEncoding : undefined);
+      void reportSaveError(err, currentFile, tab.kind === "code" ? tab.textEncoding : undefined);
       useAppStore.getState().setSaveState("idle");
     } finally {
       savingRef.current = false;
     }
-  }, [getContent, paneIndex]);
+  }, [paneIndex]);
 
   // Debounced auto-save: configurable interval after the last edit (0 = disabled),
   // at the latest MAX_WAIT_MS after the first unsaved one
@@ -123,7 +133,7 @@ export function useAutoSave(
       stopListening?.();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [isUnsaved, save, autoSaveInterval, onEdit]);
+  }, [isUnsaved, save, autoSaveInterval, onEdit, round]);
 
   // Save on window blur (focus loss) — always active regardless of interval setting
   useEffect(() => {

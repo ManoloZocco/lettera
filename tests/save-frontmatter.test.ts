@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import type { Editor } from "@tiptap/react";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
 import { useAppStore, type Tab } from "../src/stores/app-store";
 import { composeMarkdownFile, extractFrontmatter } from "../src/lib/markdown";
 import { saveAllDocuments, saveCurrentDocument } from "../src/lib/tauri";
@@ -11,8 +12,8 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 const FRONTMATTER = "---\ntitle: Capitolo uno\ntags: [bozza]\n---";
 
-function fakeEditor(html: string): Editor {
-  return { getHTML: () => html, isDestroyed: false } as unknown as Editor;
+function editorWith(html: string): Editor {
+  return new Editor({ extensions: [StarterKit], content: html });
 }
 
 function writesTo(path: string): string[] {
@@ -30,8 +31,8 @@ function openTab(tab: Tab, editor: Editor) {
     activePaneIndex: 0,
     currentFile: tab.path,
     isUnsaved: tab.isUnsaved,
-    editor,
-    editorsByPane: [editor, null],
+    editor: editor as never,
+    editorsByPane: [editor as never, null],
   }));
 }
 
@@ -62,7 +63,7 @@ describe("manual saves", () => {
       isUnsaved: true,
       frontmatter: FRONTMATTER,
     };
-    openTab(tab, fakeEditor("<p>Nuovo</p>"));
+    openTab(tab, editorWith("<p>Nuovo</p>"));
 
     expect(await saveCurrentDocument()).toBe(true);
     const [written] = writesTo("/vault/uno.md");
@@ -80,7 +81,7 @@ describe("manual saves", () => {
       isUnsaved: true,
       frontmatter: FRONTMATTER,
     };
-    openTab(tab, fakeEditor("<p>Scritto dopo</p>"));
+    openTab(tab, editorWith("<p>Scritto dopo</p>"));
 
     await saveAllDocuments();
     const [written] = writesTo("/vault/uno.md");

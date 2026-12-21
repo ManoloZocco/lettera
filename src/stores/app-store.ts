@@ -36,6 +36,7 @@ import type { SettingsTabId } from "@/components/settings/settings-sections";
 import i18n from "@/i18n";
 import { DEFAULT_COMPILE_CONFIG } from "@/lib/binder";
 import { flushEditorContent } from "@/lib/editor-content-flush";
+import { holdsActiveTab } from "@/lib/shown-tab";
 
 let _lastNewFileMs = 0;
 
@@ -484,11 +485,20 @@ interface AppState {
   setActivePaneIndex: (index: 0 | 1) => void;
   setSplitRatio: (ratio: number) => void;
   setEditorForPane: (paneIndex: 0 | 1, editor: Editor | null) => void;
+  /**
+   * Patches the tab the pane shows now. After an `await` that may be another
+   * one: what follows a tab through time uses `updateTab`.
+   */
   updateActiveTabInPane: (
     paneIndex: 0 | 1,
     patch: Partial<Tab>,
     options?: { syncMatchingPath?: boolean },
   ) => void;
+  /**
+   * Patches one tab, found by id in either pane, and with `syncMatchingPath`
+   * its twins too. A tab that has been closed is simply skipped.
+   */
+  updateTab: (tabId: string, patch: Partial<Tab>, options?: { syncMatchingPath?: boolean }) => void;
   /**
    * Writes the editor's HTML into one tab, found by id in either pane (it may
    * no longer be the active one when a deferred write lands), and into every
@@ -1679,32 +1689,23 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   },
 
   updateActiveTabInPane: (paneIndex, patch, options) => {
+    const { activeTabId } = get().panes[paneIndex];
+    if (activeTabId) get().updateTab(activeTabId, patch, options);
+  },
+
+  updateTab: (tabId, patch, options) => {
     set((state) => {
-      const sourcePane = state.panes[paneIndex];
-      const sourceTab = sourcePane.tabs.find((t) => t.id === sourcePane.activeTabId);
-      if (!sourceTab) return state;
+      const source = findTabInPanes(state, (t) => t.id === tabId)?.tab;
+      if (!source) return state;
 
       const syncTwins = options?.syncMatchingPath === true;
-      const newPanes = state.panes.map((pane, idx) => ({
+      const newPanes = state.panes.map((pane) => ({
         ...pane,
-        tabs: pane.tabs.map((tab) => {
-          const isSource = idx === paneIndex && tab.id === sourceTab.id;
-          const isMatchingPath = syncTwins && sharesFileWith(tab, sourceTab);
-          return isSource || isMatchingPath ? { ...tab, ...patch } : tab;
-        }),
+        tabs: pane.tabs.map((tab) =>
+          tab.id === tabId || (syncTwins && sharesFileWith(tab, source)) ? { ...tab, ...patch } : tab,
+        ),
       })) as [PaneState, PaneState];
-
-      const activePane = newPanes[state.activePaneIndex];
-      const activeTab = activePane.tabs.find((t) => t.id === activePane.activeTabId);
-      return {
-        panes: newPanes,
-        tabs: activePane.tabs,
-        activeTabId: activePane.activeTabId,
-        currentFile: activeTab?.path ?? null,
-        fileContent: activeTab?.content ?? null,
-        isUnsaved: activeTab?.isUnsaved ?? false,
-        documentTitle: activeTab?.title ?? "Lettera",
-      };
+      return mirrorActivePane(newPanes, state.activePaneIndex);
     });
   },
 
@@ -2257,10 +2258,10 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const after = get();
       after.panes.forEach((pane, idx) => {
         const activeTab = pane.tabs.find((t) => t.id === pane.activeTabId);
-        if (activeTab?.path === path && !activeTab.isCardMode) {
-          const paneEditor = after.editorsByPane[idx as 0 | 1];
-          paneEditor?.commands.setContent(content, { emitUpdate: false });
-        }
+        const paneEditor = after.editorsByPane[idx as 0 | 1];
+        if (!paneEditor || activeTab?.path !== path || activeTab.isCardMode) return;
+        // A view still on the tab being left loads the fresh content when it swaps.
+        if (holdsActiveTab(paneEditor, activeTab.id)) paneEditor.commands.setContent(content, { emitUpdate: false });
       });
     } catch (err) {
       console.error("Failed to reload file from disk:", err);

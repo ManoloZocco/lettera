@@ -14,7 +14,7 @@ vi.mock("@/lib/tauri", () => ({
   getFileMtime: vi.fn(async () => null),
 }));
 
-const tab = (id: string): Tab => ({ id, path: "/notes/chapter.md", title: "chapter", content: "", isUnsaved: true });
+const tab = (id: string, content = "<p>testo</p>"): Tab => ({ id, path: "/notes/chapter.md", title: "chapter", content, isUnsaved: true });
 
 describe("useAutoSave while the user keeps typing", () => {
   let root: Root | null = null;
@@ -38,7 +38,7 @@ describe("useAutoSave while the user keeps typing", () => {
       return () => void listeners.delete(listener);
     };
     function Probe() {
-      useAutoSave(() => "<p>testo</p>", 0, onEdit);
+      useAutoSave(0, onEdit);
       return null;
     }
     const container = createRoot(document.createElement("div"));
@@ -84,11 +84,11 @@ describe("useAutoSave with the same document in both panes", () => {
     saveDocumentHtml.mockClear();
   });
 
-  /** Mounts the autosave of `paneIndex`, whose editor holds `html`, and returns its `save`. */
-  function mount(paneIndex: 0 | 1, html: string) {
+  /** Mounts the autosave of `paneIndex` and returns its `save`. */
+  function mount(paneIndex: 0 | 1) {
     const handle: { save?: () => Promise<void> } = {};
     function Probe() {
-      const { save } = useAutoSave(() => html, paneIndex);
+      const { save } = useAutoSave(paneIndex);
       useEffect(() => {
         handle.save = save;
       }, [save]);
@@ -103,18 +103,18 @@ describe("useAutoSave with the same document in both panes", () => {
   it("leaves the save to the pane being written in", async () => {
     useAppStore.setState({
       panes: [
-        { tabs: [tab("left")], activeTabId: "left" },
-        { tabs: [tab("right")], activeTabId: "right" },
+        { tabs: [tab("left", "<p>On the</p>")], activeTabId: "left" },
+        { tabs: [tab("right", "<p>On the </p>")], activeTabId: "right" },
       ],
       activePaneIndex: 1,
     });
 
-    const saveLeft = mount(0, "<p>On the</p>");
+    const saveLeft = mount(0);
     await act(saveLeft);
     expect(saveDocumentHtml).not.toHaveBeenCalled();
 
     act(() => root?.unmount());
-    const saveRight = mount(1, "<p>On the </p>");
+    const saveRight = mount(1);
     await act(saveRight);
     expect(saveDocumentHtml).toHaveBeenCalledWith("/notes/chapter.md", "<p>On the </p>", undefined);
   });

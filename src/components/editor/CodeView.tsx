@@ -16,6 +16,7 @@ import { useCursorStore } from "@/stores/cursor-store";
 import { loadCodeLanguage, type CodeLanguageId } from "@/lib/code-languages";
 import { notifyCodeScroll, notifyCodeTextChange, registerCodeView, takePendingReveal } from "@/lib/code-view-registry";
 import { useAutoSave } from "@/hooks/useAutoSave";
+import { findTab } from "@/lib/tab-text";
 import { eventToKeyCombo, getAction, resolveKeybindings } from "@/lib/keybindings";
 import { isTauriDesktop, saveOrSaveAs } from "@/lib/tauri";
 import { registerContentFlusher } from "@/lib/editor-content-flush";
@@ -30,10 +31,6 @@ interface CodeViewProps {
   path: string;
   content: string;
   language: CodeLanguageId;
-}
-
-function findTab(tabId: string): Tab | undefined {
-  return useAppStore.getState().panes.flatMap((p) => p.tabs).find((t) => t.id === tabId);
 }
 
 function patchTab(tabId: string, patch: Partial<Tab>): void {
@@ -59,7 +56,7 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
 
-  useAutoSave(() => viewRef.current?.state.sliceDoc() ?? findTab(tabId)?.content ?? "", paneIndex);
+  useAutoSave(paneIndex);
 
   useEffect(() => {
     const host = hostRef.current;

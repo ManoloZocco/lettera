@@ -2,9 +2,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Editor } from "@tiptap/core";
+import { invoke } from "@tauri-apps/api/core";
+import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { TextSelection } from "@tiptap/pm/state";
 import { useAppStore, type Tab, type PaneState } from "@/stores/app-store";
 import { flushEditorContent } from "@/lib/editor-content-flush";
+import { applyRestoredVersion } from "@/lib/history-store";
+import { saveAllDocuments, saveCurrentDocument, saveDocumentAs } from "@/lib/tauri";
 import { TipTapEditor } from "./TipTapEditor";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -12,6 +16,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(async (command: string) => (command === "read_file" ? "uno\n" : null)),
   convertFileSrc: (p: string) => p,
 }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ save: vi.fn(), ask: vi.fn() }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}), emit: vi.fn() }));
 
 // The editor no longer serializes the document into the store on every
@@ -349,6 +354,178 @@ describe("TipTapEditor deferred content sync", () => {
         editor.commands.undo();
       });
       expect(editor.getText()).toBe("uno");
+    });
+  });
+
+  it("a file reloaded from disk right after switching to it does not land in the tab being left", async () => {
+    const a = tab("a", "/doc/a.md", "<p>vecchio</p>");
+    const b = tab("b", "/doc/b.md", "<p>altro</p>");
+    await mount([{ tabs: [a, b], activeTabId: "a" }, { tabs: [], activeTabId: null }]);
+    await show("b", 30);
+    await act(async () => {
+      useAppStore.getState().switchTabInPane("a", 0);
+      await useAppStore.getState().reloadTabFromDisk("/doc/a.md");
+    });
+    await pause(30);
+    expect(useAppStore.getState().editor!.getText()).toBe("uno");
+    await show("b", 30);
+    expect(useAppStore.getState().editor!.getText()).toBe("altro");
+  });
+
+  it("a swap overtaken by another tab switch does not put its text in the view", async () => {
+    const a = tab("a", "/doc/a.md", "<p>uno</p>");
+    const b = tab("b", "/doc/b.md", "<p>altro</p>");
+    const blank = tab("blank", "/doc/vuoto.md", "");
+    await mount([{ tabs: [a, b, blank], activeTabId: "a" }, { tabs: [], activeTabId: null }]);
+    await show("b", 30);
+    // Holds the timer that swaps "a" in. A blank tab opened for the first time
+    // does not wait for one: it is already shown when that timer goes off.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await show("a");
+      await show("blank");
+      await act(async () => void vi.advanceTimersByTime(50));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(useAppStore.getState().editor!.getText()).toBe("");
+  });
+
+  // Saving takes time (the file's date, a question, the write itself), and the
+  // active tab can change meanwhile. What was saved then went to the tab on
+  // screen, and the text on screen could go to the file being saved.
+  describe("while a document is being saved", () => {
+    const diskInvoke = vi.mocked(invoke).getMockImplementation();
+    let disk: Record<string, string> = {};
+    let release: () => void = () => {};
+
+    /** Every file written lands in `disk`; `heldCommand` answers only after `release()`. */
+    function holdDisk(heldCommand?: "get_file_mtime" | "atomic_write_file") {
+      disk = {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      vi.mocked(invoke).mockImplementation(async (command, args) => {
+        if (command === heldCommand) await held;
+        if (command === "get_file_mtime") return 1;
+        if (command === "atomic_write_file") {
+          const { path, content } = args as { path: string; content: string };
+          disk[path] = content;
+        }
+        return null;
+      });
+    }
+
+    const twoTabs = (): [PaneState, PaneState] => [
+      { tabs: [{ ...tab("a", "/doc/a.md", "<p>uno</p>"), lastKnownMtime: 1 }, tab("b", "/doc/b.md", "<p>altro</p>")], activeTabId: "a" },
+      { tabs: [], activeTabId: null },
+    ];
+
+    /** Leaving the window saves at once. */
+    async function startAutoSave() {
+      window.dispatchEvent(new Event("blur"));
+      await pause(10);
+    }
+
+    async function finishSave() {
+      release();
+      await pause(30);
+    }
+
+    afterEach(() => {
+      vi.mocked(invoke).mockImplementation(diskInvoke!);
+    });
+
+    it.each(["get_file_mtime", "atomic_write_file"] as const)(
+      "each file and each tab keeps its own text when the tab changes during %s",
+      async (heldCommand) => {
+        holdDisk(heldCommand);
+        await mount(twoTabs());
+        await type(" due");
+        await startAutoSave();
+        await show("b", 30);
+        await finishSave();
+
+        expect(disk).toEqual({ "/doc/a.md": "uno due" });
+        expect(storeTab(0, "a")).toMatchObject({ content: "<p>uno due</p>", isUnsaved: false });
+        expect(storeTab(0, "b")).toMatchObject({ content: "<p>altro</p>", isUnsaved: false });
+
+        await show("a", 30);
+        expect(useAppStore.getState().editor!.getText()).toBe("uno due");
+      },
+    );
+
+    it("does not write a tab closed while its date was being read", async () => {
+      holdDisk("get_file_mtime");
+      await mount(twoTabs());
+      await type(" due");
+      await startAutoSave();
+      const { panes } = useAppStore.getState();
+      await act(async () => useAppStore.setState({ panes: [{ tabs: [panes[0].tabs[1]!], activeTabId: "b" }, panes[1]] }));
+      await finishSave();
+      expect(disk).toEqual({});
+    });
+
+    it("keys typed during the write stay unsaved, and are saved after the next pause", async () => {
+      useAppStore.setState((s) => ({ settings: { ...s.settings, autoSaveInterval: 150 } }));
+      holdDisk("atomic_write_file");
+      await mount(twoTabs());
+      await type(" due");
+      await startAutoSave();
+      await type(" tre");
+      // Longer than the interval: the timer of " tre" goes off during the write.
+      await pause(200);
+      release();
+      await pause(30);
+      expect(disk["/doc/a.md"]).toBe("uno due");
+      expect(storeTab(0, "a").isUnsaved).toBe(true);
+
+      await pause(250);
+      expect(disk["/doc/a.md"]).toBe("uno due tre");
+      expect(storeTab(0, "a").isUnsaved).toBe(false);
+    });
+
+    it.each([
+      ["saveCurrentDocument", saveCurrentDocument],
+      ["saveAllDocuments", saveAllDocuments],
+    ])("%s before the view has changed tab writes the text of the new tab", async (_name, save) => {
+      holdDisk();
+      await mount(twoTabs());
+      await type(" due");
+      await show("b", 30);
+      await act(async () => {
+        useAppStore.getState().switchTabInPane("a", 0);
+        await save();
+      });
+      await pause(30);
+      expect(disk).toEqual({ "/doc/a.md": "uno due" });
+      expect(storeTab(0, "a").content).toBe("<p>uno due</p>");
+      expect(storeTab(0, "b").content).toBe("<p>altro</p>");
+    });
+
+    it("«Save as» saves the tab it was asked for, even if another one is shown when the dialog closes", async () => {
+      holdDisk();
+      let choose: (path: string) => void = () => {};
+      vi.mocked(saveDialog).mockReturnValue(new Promise((resolve) => (choose = resolve)));
+      await mount(twoTabs());
+      await type(" due");
+      const saved = saveDocumentAs();
+      await pause(10);
+      await show("b", 30);
+      choose("/doc/nuovo.md");
+      await act(async () => void (await saved));
+
+      expect(disk).toEqual({ "/doc/nuovo.md": "uno due" });
+      expect(storeTab(0, "a")).toMatchObject({ path: "/doc/nuovo.md", content: "<p>uno due</p>", isUnsaved: false });
+      expect(storeTab(0, "b")).toMatchObject({ path: "/doc/b.md", content: "<p>altro</p>" });
+    });
+
+    it("a restored version goes to its file, not to the tab shown when it arrives", async () => {
+      holdDisk();
+      await mount(twoTabs());
+      await show("b", 30);
+      await act(async () => applyRestoredVersion("/doc/a.md", "prima\n"));
+      expect(storeTab(0, "a")).toMatchObject({ content: "<p>prima</p>\n", isUnsaved: true });
+      expect(storeTab(0, "b")).toMatchObject({ content: "<p>altro</p>", isUnsaved: false });
+      expect(useAppStore.getState().editor!.getText()).toBe("altro");
     });
   });
 });

@@ -51,7 +51,7 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
   const newFile = useAppStore((s) => s.newFile);
   const moveTabToOtherPane = useAppStore((s) => s.moveTabToOtherPane);
   const openFileInPane = useAppStore((s) => s.openFileInPane);
-  const updateActiveTabInPane = useAppStore((s) => s.updateActiveTabInPane);
+  const updateTab = useAppStore((s) => s.updateTab);
   const vaultFolder = useAppStore((s) => s.settings.vaultFolder);
   const caseInsensitiveFs = useCaseInsensitiveFs();
 
@@ -96,8 +96,8 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
       const newPath = joinPath(dir, `${cleanName}.${ext}`);
 
       await renamePath(tab.path, newPath);
-      updateActiveTabInPane(
-        paneIndex,
+      updateTab(
+        tab.id,
         { path: newPath, title: newName.trim() },
         { syncMatchingPath: true },
       );

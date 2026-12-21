@@ -32,6 +32,15 @@ motivo = "nessun test: si controlla su una cattura della finestra"
 classificato_da = "persona"
 
 [[voce]]
+id = "markdown:scrittura-dal-modello"
+gruppo = "A"
+origine = "htmlToMarkdown e composeMarkdownFile (src/lib/markdown.ts) sul documento dell'editor: il Markdown che l'app salva, difetti compresi (tests/golden/README.md)"
+destinazione = "crates/lettera-formats/tests/golden.rs, crates/lettera-formats/tests/oracolo_md.rs e l'oracolo su diecimila documenti (scripts/oracolo/md.sh)"
+stato = "portata"
+motivo = "il Markdown dei 14 documenti golden è uguale byte per byte; 150 documenti generati sono nel test veloce, e l'oracolo su 10000 documenti per seme, con 4 semi, non ha trovato differenze"
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:1-tasti-prima-dell-editor"
 gruppo = "S"
 origine = "Tasti premuti prima che esista l'editor, che WebKit consegnava a una pagina vuota (606b304e, boot.js)"
@@ -1346,6 +1355,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/PaneTabBar.test.tsx#PaneTabBar > gives the new name to the renamed tab, even if another one is active by then"
+gruppo = "C"
+origine = "src/components/editor/PaneTabBar.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/editor/PaneTabBar.test.tsx#PaneTabBar > is a labelled tablist with one tab stop, the selected tab"
 gruppo = "C"
 origine = "src/components/editor/PaneTabBar.test.tsx"
@@ -1553,6 +1571,24 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > a file reloaded from disk right after switching to it does not land in the tab being left"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > a swap overtaken by another tab switch does not put its text in the view"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > comes back to an edited tab after the editor was unmounted"
 gruppo = "C"
 origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
@@ -1617,6 +1653,78 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > opens a file in the other pane from the tab bar with the edits not saved yet"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > a restored version goes to its file, not to the tab shown when it arrives"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > does not write a tab closed while its date was being read"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > each file and each tab keeps its own text when the tab changes during atomic_write_file"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > each file and each tab keeps its own text when the tab changes during get_file_mtime"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > keys typed during the write stay unsaved, and are saved after the next pause"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > saveAllDocuments before the view has changed tab writes the text of the new tab"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > saveCurrentDocument before the view has changed tab writes the text of the new tab"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > «Save as» saves the tab it was asked for, even if another one is shown when the dialog closes"
 gruppo = "C"
 origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
 destinazione = ""
@@ -14564,13 +14672,4 @@ origine = "NVDA e Orca, IME su Windows e Linux"
 destinazione = "Fase 3"
 stato = "aperta"
 motivo = "da provare"
-classificato_da = "persona"
-
-[[voce]]
-id = "markdown:scrittura-dal-modello"
-gruppo = "A"
-origine = "htmlToMarkdown e composeMarkdownFile (src/lib/markdown.ts) sul documento dell'editor: il Markdown che l'app salva, difetti compresi (tests/golden/README.md)"
-destinazione = "crates/lettera-formats/tests/golden.rs, crates/lettera-formats/tests/oracolo_md.rs e l'oracolo su diecimila documenti (scripts/oracolo/md.sh)"
-stato = "portata"
-motivo = "il Markdown dei 14 documenti golden è uguale byte per byte; 150 documenti generati sono nel test veloce, e l'oracolo su 10000 documenti per seme, con 4 semi, non ha trovato differenze"
 classificato_da = "persona"

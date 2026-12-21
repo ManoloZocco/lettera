@@ -189,9 +189,9 @@ describe("saving code tabs", () => {
   });
 
   it("useAutoSave saves a code tab raw", async () => {
-    showTabs([codeTab({ lastKnownMtime: undefined })], "code-1");
+    showTabs([codeTab({ lastKnownMtime: undefined, content: "x\n" })], "code-1");
     function Harness() {
-      useAutoSave(() => "x\n", 0);
+      useAutoSave(0);
       return null;
     }
     const root = createRoot(document.createElement("div"));
@@ -258,7 +258,7 @@ describe("saving documents that cannot be written", () => {
     showTabs([md], "md-1");
     failWrites("READ_ONLY_FILE");
     function Harness() {
-      useAutoSave(() => "<p>nuovo</p>", 0);
+      useAutoSave(0);
       return null;
     }
     root = createRoot(document.createElement("div"));

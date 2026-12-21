@@ -13,6 +13,8 @@ import { resolveEditorFontCss } from "@/lib/themes";
 import { useEffect, useCallback, useState, useRef, lazy, Suspense } from "react";
 import { useTranslation } from "react-i18next";
 import { useAutoSave } from "@/hooks/useAutoSave";
+import { findTab } from "@/lib/tab-text";
+import { holdsActiveTab, setShownTabId, shownTabId } from "@/lib/shown-tab";
 import { useAutoLanguageDetect } from "@/hooks/useAutoLanguageDetect";
 import { useKeybindings } from "@/hooks/useKeybindings";
 import type { ActionId } from "@/lib/keybindings";
@@ -116,9 +118,6 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
 
   // Local cache for tab states (ProseMirror state, scroll, and content)
   const tabCacheRef = useRef<Record<string, { state: EditorState; scrollTop: number; content: string }>>({});
-  // The tab whose text the view holds. It follows activeTabId only once the
-  // swap has run: until then the view still shows the tab being left.
-  const shownTabIdRef = useRef<string | null>(null);
   const lastSavedContentRef = useRef<string>(content);
   const isSwitchingRef = useRef<boolean>(false);
   const editorRef = useRef<ReturnType<typeof useEditor> | null>(null);
@@ -280,7 +279,7 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
       // The new tab is still being parsed and the view holds the one being
       // left: this text must not be written into the new tab. Null is the time
       // before the first tab effect, when the view holds the tab it was made for.
-      if (shownTabIdRef.current !== null && shownTabIdRef.current !== tab.id) return;
+      if (!holdsActiveTab(e, tab.id)) return;
 
       if (!tab.isUnsaved) {
         if (paneIndex !== undefined) {
@@ -408,7 +407,7 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
       if (!otherContent || editor.isDestroyed) return;
       // On a tab switch this runs before the view changes tab: the text would
       // land in the tab being left. The switch itself loads the current one.
-      if (useAppStore.getState().panes[paneIndex].activeTabId !== shownTabIdRef.current) return;
+      if (useAppStore.getState().panes[paneIndex].activeTabId !== shownTabId(editor)) return;
       if (syncLockRef.current) {
         missedWhileLocked = true;
         return;
@@ -445,10 +444,6 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
   }, [editor, paneIndex]);
 
   // Auto-save
-  const getContent = useCallback(() => {
-    return editor ? documentHtml(editor.state.doc) : "";
-  }, [editor]);
-
   const onEdit = useCallback(
     (listener: () => void) => {
       if (!editor) return () => {};
@@ -457,13 +452,13 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     },
     [editor],
   );
-  useAutoSave(getContent, paneIndex, onEdit);
+  useAutoSave(paneIndex, onEdit);
 
   // ── Tab Switching Cache and Restore Effect ──────────
   useEffect(() => {
     if (!editor || !viewReady || !activeTabId) return;
 
-    const prevTabId = shownTabIdRef.current;
+    const prevTabId = shownTabId(editor);
 
     // 1. Save state of the previous tab. The view still shows it, so this is
     // the last moment its pending HTML can be written to the right tab.
@@ -488,13 +483,20 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     const shownHtml = lastSavedContentRef.current;
 
     const markShown = (html: string) => {
-      shownTabIdRef.current = activeTabId;
+      setShownTabId(editor, activeTabId);
       lastSavedContentRef.current = html;
     };
 
-    // The one place where the view changes tab: the refs that say which tab it
-    // holds change with it, not before.
+    const stillActive = () => {
+      const s = useAppStore.getState();
+      return (paneIndex !== undefined ? s.panes[paneIndex] : s).activeTabId === activeTabId;
+    };
+
+    // The one place where the view changes tab: what says which tab it holds
+    // changes with it, not before. A swap that comes late, when the user is
+    // already on another tab, would leave that one showing this text.
     const showInView = (state: EditorState, html = tabContent, scrollTop = 0) => {
+      if (!stillActive()) return;
       isSwitchingRef.current = true;
       try {
         editor.view.updateState(state);
@@ -569,15 +571,13 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
       if (gen !== parseGenRef.current) return;
 
       // Bail if this tab is no longer active
-      const s = useAppStore.getState();
-      const pane = paneIndex !== undefined ? s.panes[paneIndex] : s;
-      if (pane.activeTabId !== activeTabId) {
+      if (!stillActive()) {
         setHtmlPreview(null);
         return;
       }
 
       // The other pane may have written in this file while the parse waited.
-      const html = pane.tabs.find((t) => t.id === activeTabId)?.content ?? tabContent;
+      const html = findTab(activeTabId)?.content ?? tabContent;
       const element = document.createElement("div");
       element.innerHTML = html;
       const newDoc = DOMParser.fromSchema(editor.schema).parse(element);

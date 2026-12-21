@@ -29,6 +29,7 @@ import {
 import { vaultPathForKey, vaultSyncKey } from "@/lib/vault-sync";
 import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
 import { liveCodeText } from "@/lib/code-view-registry";
+import { holdsActiveTab } from "@/lib/shown-tab";
 import { isCodeTab, type useAppStore as AppStore } from "@/stores/app-store";
 
 type AppState = ReturnType<typeof AppStore.getState>;
@@ -214,7 +215,7 @@ export function activeDocumentFileText(
  * which arms the auto-save.
  */
 export async function applyRestoredVersion(filePath: string, markdown: string): Promise<void> {
-  const { useAppStore, isCodeTab } = await import("@/stores/app-store");
+  const { useAppStore, isCodeTab, findTabInPanes } = await import("@/stores/app-store");
 
   // A code file is text, not Markdown: the version goes back exactly as it
   // was kept, into the code view as an edit (undo can take it back), or into
@@ -243,16 +244,17 @@ export async function applyRestoredVersion(filePath: string, markdown: string): 
 
   const { html, frontmatter } = restoredVersionContent(markdown, getFolderPath(filePath));
   const store = useAppStore.getState();
-  store.updateActiveTabInPane(
-    store.activePaneIndex,
-    { content: html, frontmatter, isUnsaved: true },
-    { syncMatchingPath: true },
-  );
+  // By path, not the active tab: while the version was read from disk the user
+  // may have gone to another one, which must not receive this text.
+  const found = findTabInPanes(store, (t) => t.path === filePath && t.kind === undefined);
+  if (!found) return;
+  store.updateTab(found.tab.id, { content: html, frontmatter, isUnsaved: true }, { syncMatchingPath: true });
   const after = useAppStore.getState();
   after.panes.forEach((pane, idx) => {
     const activeTab = pane.tabs.find((t) => t.id === pane.activeTabId);
-    if (activeTab?.path === filePath) {
-      after.editorsByPane[idx as 0 | 1]?.commands.setContent(html, { emitUpdate: false });
-    }
+    const editor = after.editorsByPane[idx as 0 | 1];
+    if (!editor || activeTab?.path !== filePath) return;
+    // A view still on the tab being left loads the restored text when it swaps.
+    if (holdsActiveTab(editor, activeTab.id)) editor.commands.setContent(html, { emitUpdate: false });
   });
 }

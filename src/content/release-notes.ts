@@ -60,6 +60,24 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.88",
+    date: "2026-12-21",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "Cambiare scheda durante un salvataggio non mescola più i testi",
+        description:
+          "Se passavi a un'altra scheda proprio mentre Lettera salvava, il testo di una poteva finire nell'altra e, in certi casi, anche nel suo file. Succedeva di rado, più facilmente con un disco lento o quando il file era stato cambiato da un'altra app. Ora ogni salvataggio segue la scheda da cui è partito, anche con «Salva con nome». Lo stesso vale quando rinomini un file dalla barra delle schede o ripristini una versione dalla cronologia.",
+      },
+      {
+        tag: "fixed",
+        title: "Le parole scritte durante un salvataggio vengono salvate",
+        description:
+          "Quello che scrivevi mentre il file veniva scritto su disco risultava già salvato, ma nel file non c'era: chiudendo subito dopo andava perso. Ora la scheda resta segnata come da salvare e Lettera la salva di nuovo alla pausa successiva.",
+      },
+    ],
+  },
+  {
     version: "0.2.87",
     date: "2026-12-21",
     highlights: [

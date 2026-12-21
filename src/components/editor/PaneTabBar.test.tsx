@@ -2,7 +2,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore, type Tab } from "@/stores/app-store";
+import { renamePath } from "@/lib/tauri";
 import { PaneTabBar } from "./PaneTabBar";
+
+vi.mock("@/lib/tauri", async (original) => ({ ...(await original<object>()), renamePath: vi.fn() }));
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -86,5 +89,24 @@ describe("PaneTabBar", () => {
     const field = container!.querySelector("input");
     expect(field?.getAttribute("aria-label")).toBe("tabs.renameLabel");
     expect(field?.value).toBe("Due");
+  });
+
+  it("gives the new name to the renamed tab, even if another one is active by then", async () => {
+    let renamed: () => void = () => {};
+    vi.mocked(renamePath).mockReturnValue(new Promise((resolve) => (renamed = () => resolve(undefined as never))));
+    key(tabs()[1]!, "F2");
+    const field = container!.querySelector("input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Tre");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    act(() => useAppStore.getState().switchTabInPane("a", 0));
+    await act(async () => renamed());
+
+    const [a, b] = useAppStore.getState().panes[0].tabs;
+    expect(renamePath).toHaveBeenCalledWith("/ws/Due.md", "/ws/Tre.md");
+    expect(b).toMatchObject({ path: "/ws/Tre.md", title: "Tre" });
+    expect(a).toMatchObject({ path: "/ws/Uno.md", title: "Uno" });
   });
 });
