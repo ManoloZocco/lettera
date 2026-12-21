@@ -52,7 +52,7 @@ use std::process::ExitCode;
 use lettera_formats::html::{self, Source};
 use lettera_golden::generate_html::{from_deep, from_soup, from_tree, special as html_special, styled, SPECIAL as HTML_SPECIAL};
 use lettera_golden::generate_read::{from_fragments, from_lines, from_write, special as md_special, SPECIAL as MD_SPECIAL};
-use lettera_golden::oracle::{ask, in_batches, md_in_folder};
+use lettera_golden::oracle::{ask, in_batches, md_in_folder, reduce_text};
 use lettera_model::to_json;
 use serde_json::{json, Value};
 
@@ -129,40 +129,13 @@ fn print_output(label: &str, output: &Output) {
 
 /// Shrinks an input that gives a difference, removing pieces while it still gives one.
 fn reduce(input: &Input, label: &str) -> Result<Input, String> {
-    let mut current: Vec<char> = input.text.chars().collect();
-    for round in 0..60 {
-        let mut candidates: Vec<Vec<char>> = Vec::new();
-        let mut size = current.len() / 2;
-        while size >= 1 {
-            let mut start = 0;
-            while start < current.len() {
-                let end = (start + size).min(current.len());
-                let mut c = current[..start].to_vec();
-                c.extend_from_slice(&current[end..]);
-                candidates.push(c);
-                start += size;
-            }
-            size /= 2;
-        }
-        candidates.sort();
-        candidates.dedup();
-        candidates.retain(|c| c.len() < current.len());
-        candidates.sort_by_key(Vec::len);
-        candidates.truncate(3000);
-        if candidates.is_empty() {
-            break;
-        }
-        let inputs: Vec<Input> = candidates
-            .iter()
-            .map(|c| Input { kind: input.kind.clone(), text: c.iter().collect(), dir: input.dir.clone() })
-            .collect();
-        let ts = ts_side(&inputs, &format!("{label}-r{round}"))?;
-        match inputs.iter().zip(&ts).find(|(i, u)| !same(&i.kind, u, &rust_side(i))) {
-            Some((i, _)) => current = i.text.chars().collect(),
-            None => break,
-        }
-    }
-    Ok(Input { kind: input.kind.clone(), text: current.iter().collect(), dir: input.dir.clone() })
+    let with_text = |text: &str| Input { text: text.to_owned(), ..input.clone() };
+    let text = reduce_text(&input.text, label, |texts, label| {
+        let inputs: Vec<Input> = texts.iter().map(|t| with_text(t)).collect();
+        let ts = ts_side(&inputs, label)?;
+        Ok(inputs.iter().zip(&ts).position(|(i, u)| !same(&i.kind, u, &rust_side(i))))
+    })?;
+    Ok(with_text(&text))
 }
 
 /// Compares a set of inputs with the TS side; `names` says where each one comes from. True if equal.

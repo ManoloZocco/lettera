@@ -34,7 +34,7 @@ use std::process::ExitCode;
 
 use lettera_formats::markdown::to_unsanitized_html;
 use lettera_golden::generate_read::{from_fragments, from_lines, from_write, special, SPECIAL};
-use lettera_golden::oracle::{ask, in_batches, md_in_folder};
+use lettera_golden::oracle::{ask, in_batches, md_in_folder, reduce_text};
 use serde_json::{json, Value};
 
 /// The output of the TS oracle for a Markdown.
@@ -86,47 +86,10 @@ fn show(s: &str) -> String {
 
 /// Reduces a Markdown that gives a difference, removing pieces while it still gives one.
 fn reduce(md: &str, label: &str) -> Result<String, String> {
-    let mut current: Vec<char> = md.chars().collect();
-    for round in 0..80 {
-        let mut candidates: Vec<Vec<char>> = Vec::new();
-        let mut size = current.len() / 2;
-        while size >= 1 {
-            let mut start = 0;
-            while start < current.len() {
-                let end = (start + size).min(current.len());
-                let mut c = current[..start].to_vec();
-                c.extend_from_slice(&current[end..]);
-                candidates.push(c);
-                start += size;
-            }
-            size /= 2;
-        }
-        // Whole lines too.
-        let text: String = current.iter().collect();
-        let lines: Vec<&str> = text.split('\n').collect();
-        if lines.len() > 1 {
-            for i in 0..lines.len() {
-                let mut v = lines.clone();
-                v.remove(i);
-                candidates.push(v.join("\n").chars().collect());
-            }
-        }
-        candidates.sort();
-        candidates.dedup();
-        candidates.retain(|c| c.len() < current.len());
-        candidates.sort_by_key(Vec::len);
-        candidates.truncate(4000);
-        if candidates.is_empty() {
-            break;
-        }
-        let strings: Vec<String> = candidates.iter().map(|c| c.iter().collect()).collect();
-        let ts = ts_side(&strings, &format!("{label}-r{round}"))?;
-        match strings.iter().zip(&ts).find(|(s, u)| !same(u, &rust(s))) {
-            Some((s, _)) => current = s.chars().collect(),
-            None => break,
-        }
-    }
-    Ok(current.iter().collect())
+    reduce_text(md, label, |texts, label| {
+        let ts = ts_side(texts, label)?;
+        Ok(texts.iter().zip(&ts).position(|(s, u)| !same(u, &rust(s))))
+    })
 }
 
 struct Options {

@@ -92,3 +92,57 @@ pub fn md_in_folder(dir: &Path, out: &mut Vec<(String, String)>) -> Result<(), S
     }
     Ok(())
 }
+
+/// The smallest piece of `text` that still makes the two sides differ, found by removing slices and
+/// whole lines for as long as it works. `first_different` receives the candidates of a round, the
+/// shortest first, with a label, and gives the index of the first one on which the sides differ.
+pub fn reduce_text(
+    text: &str,
+    label: &str,
+    first_different: impl Fn(&[String], &str) -> Result<Option<usize>, String>,
+) -> Result<String, String> {
+    let mut current: Vec<char> = text.chars().collect();
+    for round in 0..80 {
+        let mut candidates: Vec<Vec<char>> = Vec::new();
+        let mut size = current.len() / 2;
+        while size >= 1 {
+            for start in (0..current.len()).step_by(size) {
+                let end = (start + size).min(current.len());
+                candidates.push([&current[..start], &current[end..]].concat());
+            }
+            size /= 2;
+        }
+        let lines: Vec<&[char]> = current.split(|&c| c == '\n').collect();
+        for i in 0..lines.len() {
+            candidates.push([&lines[..i], &lines[i + 1..]].concat().join(&'\n'));
+        }
+        candidates.sort();
+        candidates.dedup();
+        candidates.retain(|c| c.len() < current.len());
+        candidates.sort_by_key(Vec::len);
+        candidates.truncate(4000);
+        let texts: Vec<String> = candidates.iter().map(|c| c.iter().collect()).collect();
+        if texts.is_empty() {
+            break;
+        }
+        match first_different(&texts, &format!("{label}-r{round}"))? {
+            Some(i) => current.clone_from(&candidates[i]),
+            None => break,
+        }
+    }
+    Ok(current.iter().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_is_reduced_to_the_part_that_makes_the_difference() {
+        let reduced = reduce_text("uno\ndue <b> tre\n\nquattro </b> è", "t", |texts, _| {
+            Ok(texts.iter().position(|t| t.contains("<b>") && t.contains('è')))
+        });
+        assert_eq!(reduced.as_deref(), Ok("<b>è"));
+        assert_eq!(reduce_text("abc", "t", |_, _| Ok(None)).as_deref(), Ok("abc"));
+    }
+}
