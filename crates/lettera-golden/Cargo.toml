@@ -2,7 +2,7 @@
 name = "lettera-golden"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.89"
 license = "GPL-3.0-or-later"
 description = "Development tools for the golden corpus: normalization of DOCX/ODT packages and comparison with the TypeScript oracle. Not part of the app."
 publish = false

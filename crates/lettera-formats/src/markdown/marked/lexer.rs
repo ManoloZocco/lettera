@@ -520,7 +520,7 @@ impl<'r> Lexer<'r> {
 
 /// `'[' + 'a'.repeat(n - 2) + ']'` in place of `start..end`.
 fn mask(text: &mut U, start: usize, end: usize) {
-    let inner = std::iter::repeat(u16::from(b'a')).take((end - start).saturating_sub(2));
+    let inner = std::iter::repeat_n(u16::from(b'a'), (end - start).saturating_sub(2));
     text.splice(
         start..end,
         std::iter::once(0x5b)

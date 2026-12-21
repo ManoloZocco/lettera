@@ -25,7 +25,7 @@ impl<F: Fn(&str, usize) -> Option<usize>> Next<F> {
     }
 
     fn at(&mut self, text: &str, from: usize) -> Option<usize> {
-        let reusable = self.asked && from >= self.from && self.found.map_or(true, |p| p >= from);
+        let reusable = self.asked && from >= self.from && self.found.is_none_or(|p| p >= from);
         if !reusable {
             self.found = (self.find)(text, from);
             self.from = from;

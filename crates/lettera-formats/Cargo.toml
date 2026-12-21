@@ -2,9 +2,9 @@
 name = "lettera-formats"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.89"
 license = "MIT OR Apache-2.0"
-description = "Lettera file formats, without I/O: Markdown, HTML and RTF"
+description = "Lettera file formats, without I/O: Markdown, HTML, RTF and ODT"
 publish = false
 
 [dependencies]
@@ -18,6 +18,9 @@ encoding_rs = "0.8.35"
 
 # The HTML parser, in the version that `Cargo.lock` already had for the app (through wry).
 html5ever = "0.40.1"
+
+# The ODT package, with the same line as `lettera-golden`: `deflate` would bring in zopfli and move the lock.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

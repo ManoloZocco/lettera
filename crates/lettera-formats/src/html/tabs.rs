@@ -57,7 +57,7 @@ fn is_block_element(dom: &Dom, id: Id) -> bool {
 
 /// `isBlock`: no node at all counts as a block (the edge of the parent).
 fn is_block(dom: &Dom, node: Option<Id>) -> bool {
-    node.map_or(true, |id| dom.is_element(id) && is_block_element(dom, id))
+    node.is_none_or(|id| dom.is_element(id) && is_block_element(dom, id))
 }
 
 /// `element.matches('li[data-type="taskItem"]')`.

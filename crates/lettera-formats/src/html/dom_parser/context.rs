@@ -376,7 +376,7 @@ impl<'a> ParseContext<'a> {
             if style.len() > prop.len() && (style.as_bytes()[prop.len()] != b'=' || &style[prop.len() + 1..] != value) {
                 continue;
             }
-            if rule.style_get_attrs.map_or(true, |f| f.accepts(value)) {
+            if rule.style_get_attrs.is_none_or(|f| f.accepts(value)) {
                 return Some(index);
             }
         }
@@ -457,7 +457,7 @@ impl<'a> ParseContext<'a> {
             let cx = &mut self.nodes[depth];
             let found = cx.find_wrapping(types, ty);
             if let Some(found) = found {
-                if route.as_ref().map_or(true, |r| r.len() > found.len() + penalty) {
+                if route.as_ref().is_none_or(|r| r.len() > found.len() + penalty) {
                     let empty = found.is_empty();
                     route = Some(found);
                     sync = Some(cx.uid);

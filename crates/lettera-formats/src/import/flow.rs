@@ -243,7 +243,7 @@ fn blocks_from_inlines(inlines: Vec<Inline>, level: Option<u8>, align: Option<Al
 /// Makes the first block a paragraph, as a list item needs: an empty one goes in front
 /// of a picture.
 fn paragraph_first(mut blocks: Vec<Node>) -> Vec<Node> {
-    if blocks.first().map_or(true, |b| b.kind != NodeType::Paragraph) {
+    if blocks.first().is_none_or(|b| b.kind != NodeType::Paragraph) {
         blocks.insert(0, empty_paragraph());
     }
     blocks

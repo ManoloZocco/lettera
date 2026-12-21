@@ -2,7 +2,7 @@
 //! `cargo run --release -p lettera-golden --bin measure_rtf`. The time grows with the size of the file
 //! if the ratio is about 4.
 
-use std::time::Instant;
+use lettera_golden::measure::median_ms;
 
 const HEAD: &str = r"{\rtf1\ansi\ansicpg1252\deff0{\fonttbl{\f0 Arial;}}{\stylesheet{\s1\outlinelevel0 heading 1;}}";
 const LISTS: &str = r"{\*\listtable{\list\listtemplateid1{\listlevel\levelnfc0\levelstartat1{\leveltext\'02\'00.;}{\levelnumbers\'01;}}{\listlevel\levelnfc4\levelstartat1{\leveltext\'02\'01);}{\levelnumbers\'01;}}\listid10}}{\*\listoverridetable{\listoverride\listid10\listoverridecount0\ls1}}";
@@ -164,17 +164,11 @@ fn list_overrides(n: usize) -> String {
     s
 }
 
-fn median_ms(src: &str) -> f64 {
-    let mut times: Vec<f64> = (0..5)
-        .map(|_| {
-            let t = Instant::now();
-            let imported = lettera_formats::rtf::read(src.as_bytes(), "a").unwrap_or_else(|e| panic!("{e}"));
-            std::hint::black_box(&imported);
-            t.elapsed().as_secs_f64() * 1000.0
-        })
-        .collect();
-    times.sort_by(f64::total_cmp);
-    times[2]
+fn read_ms(src: &str) -> f64 {
+    median_ms(5, || {
+        let imported = lettera_formats::rtf::read(src.as_bytes(), "a").unwrap_or_else(|e| panic!("{e}"));
+        std::hint::black_box(&imported);
+    })
 }
 
 fn main() {
@@ -199,8 +193,8 @@ fn main() {
     ];
     println!("{:<28} {:>8} {:>10} {:>10} {:>7}", "form", "n", "n (ms)", "4n (ms)", "ratio");
     for (name, make, n) in forms {
-        let a = median_ms(&make(n));
-        let b = median_ms(&make(4 * n));
+        let a = read_ms(&make(n));
+        let b = read_ms(&make(4 * n));
         println!("{name:<28} {n:>8} {a:>10.2} {b:>10.2} {:>7.2}", b / a.max(0.001));
     }
 }

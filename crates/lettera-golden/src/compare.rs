@@ -7,9 +7,11 @@
 //! a line is added here, without touching the rest.
 
 use lettera_formats::markdown::write;
+use lettera_formats::odt;
 use lettera_model::{from_json, to_json};
 
 use crate::normalize::normalize_package;
+use crate::odt::options_from_json;
 
 /// A file of the output, TS or Rust: relative path with `/` and content.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +60,12 @@ pub const OPERATIONS: &[Operation] = &[
         ts_oracle: "salva-md",
         prefix: "documento.md",
         rust: write_md,
+    },
+    Operation {
+        name: "scrivi-odt",
+        ts_oracle: "esporta-odt",
+        prefix: "normalizzato/",
+        rust: write_odt,
     },
     Operation {
         name: "normalizza-docx",
@@ -115,7 +123,23 @@ fn write_md(input: &Input) -> Result<Vec<File>, String> {
 /// Normalizes in Rust the oracle's raw package (`documento.zip`).
 fn normalize(input: &Input) -> Result<Vec<File>, String> {
     let zip = input.file("documento.zip")?;
-    let entries = normalize_package(&zip.content).map_err(|e| e.to_string())?;
+    normalized(&zip.content)
+}
+
+/// Writes the ODT in Rust from the editor JSON (`ingresso.json`) and the options (`opzioni.json`).
+fn write_odt(input: &Input) -> Result<Vec<File>, String> {
+    let text = |path| std::str::from_utf8(&input.file(path)?.content).map_err(|e| e.to_string());
+    let tree = from_json(text("ingresso.json")?).map_err(|e| e.to_string())?;
+    let options = serde_json::from_str(text("opzioni.json")?).map_err(|e| e.to_string())?;
+    let mut options = options_from_json(&options)?;
+    // The date is that of the export: the normalization replaces it, but it must be there.
+    options.created = "2000-01-01T00:00:00".to_owned();
+    let zip = odt::write(&tree, &options).map_err(|e| e.to_string())?;
+    normalized(&zip)
+}
+
+fn normalized(zip: &[u8]) -> Result<Vec<File>, String> {
+    let entries = normalize_package(zip).map_err(|e| e.to_string())?;
     Ok(entries
         .into_iter()
         .map(|v| File {

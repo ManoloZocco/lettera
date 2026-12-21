@@ -216,7 +216,7 @@ impl Types {
 
     /// `NodeType.allowsMarkType`.
     pub(super) fn allows_mark_type(&self, ty: usize, mark: &MarkType) -> bool {
-        self.nodes[ty].mark_set.map_or(true, |allowed| allowed.contains(mark))
+        self.nodes[ty].mark_set.is_none_or(|allowed| allowed.contains(mark))
     }
 }
 

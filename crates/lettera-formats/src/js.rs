@@ -171,6 +171,45 @@ pub(crate) fn parse_float(s: &str) -> f64 {
     sign * rest[..end].parse::<f64>().unwrap_or(f64::NAN)
 }
 
+/// `Number(value)`, for an attribute that may be missing (`undefined`).
+pub(crate) fn to_number(v: Option<&Value>) -> f64 {
+    match v {
+        None => f64::NAN,
+        Some(Value::Null) => 0.0,
+        Some(Value::Bool(b)) => f64::from(u8::from(*b)),
+        Some(Value::Number(n)) => *n,
+        Some(other) => string_to_number(&to_js_string(other)),
+    }
+}
+
+/// `Math.round`: halves go towards positive infinity (`f64::round` goes away from zero).
+pub(crate) fn math_round(x: f64) -> f64 {
+    let floor = x.floor();
+    if x - floor >= 0.5 {
+        floor + 1.0
+    } else {
+        floor
+    }
+}
+
+/// `Math.max` of two numbers: `NaN` wins (`f64::max` ignores it).
+pub(crate) fn math_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.max(b)
+    }
+}
+
+/// `Math.min` of two numbers.
+pub(crate) fn math_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.min(b)
+    }
+}
+
 /// Every line break as `\n`: `s.replace(/\r\n?/g, "\n")`.
 pub(crate) fn normalize_newlines(s: &str) -> String {
     s.replace("\r\n", "\n").replace('\r', "\n")
@@ -217,6 +256,14 @@ mod tests {
         assert!(parse_float(".").is_nan() && parse_float(".e1").is_nan());
         assert_eq!(number_to_string(1e21), "1e+21");
         assert_eq!(number_to_string(2.5), "2.5");
+    }
+
+    #[test]
+    fn rounding_as_javascript_does() {
+        assert_eq!(math_round(2.5), 3.0);
+        assert_eq!(math_round(-2.5), -2.0);
+        assert_eq!(math_round(0.499_999_999_999_999_94), 0.0);
+        assert!(math_max(1.0, f64::NAN).is_nan() && math_min(f64::NAN, 1.0).is_nan());
     }
 
     #[test]

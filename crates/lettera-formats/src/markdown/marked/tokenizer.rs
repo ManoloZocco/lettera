@@ -136,7 +136,7 @@ fn expand_tabs(line: &[u16], indent: usize) -> U {
         match c {
             Ok('\t') => {
                 let added = 4 - (col % 4);
-                out.extend(std::iter::repeat(0x20).take(added));
+                out.extend(std::iter::repeat_n(0x20, added));
                 col += added;
             }
             Ok(c) => {
@@ -982,7 +982,7 @@ impl Lexer<'_> {
             }
             // the closing angle bracket cannot be escaped
             let without_backslashes = js::rtrim(js::slice(trimmed_url, 0, -1), 0x5c);
-            if (trimmed_url.len() - without_backslashes.len()) % 2 == 0 {
+            if (trimmed_url.len() - without_backslashes.len()).is_multiple_of(2) {
                 return Ok(None);
             }
         } else {

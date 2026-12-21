@@ -3574,6 +3574,7 @@ dependencies = [
  "lettera-model",
  "regress",
  "serde_json",
+ "zip",
 ]
 
 [[package]]

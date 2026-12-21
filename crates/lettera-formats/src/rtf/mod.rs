@@ -521,12 +521,12 @@ impl<'a> Parser<'a> {
             }),
             // The raised or lowered text of LibreOffice: how many half-points, and none is back to the line.
             "up" => self.set_style(|s| {
-                let raised = param.map_or(true, |n| n > 0);
+                let raised = param.is_none_or(|n| n > 0);
                 s.superscript = raised;
                 s.subscript &= !raised;
             }),
             "dn" => self.set_style(|s| {
-                let lowered = param.map_or(true, |n| n > 0);
+                let lowered = param.is_none_or(|n| n > 0);
                 s.subscript = lowered;
                 s.superscript &= !lowered;
             }),

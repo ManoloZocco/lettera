@@ -9,18 +9,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use lettera_formats::{html, markdown};
-
-fn median_ms(rounds: usize, mut run: impl FnMut()) -> f64 {
-    let mut times: Vec<f64> = (0..rounds)
-        .map(|_| {
-            let start = Instant::now();
-            run();
-            start.elapsed().as_secs_f64() * 1000.0
-        })
-        .collect();
-    times.sort_by(f64::total_cmp);
-    times[rounds / 2]
-}
+use lettera_golden::measure::median_ms;
 
 fn shapes(n: usize) -> Vec<(&'static str, bool, String)> {
     // (name, is_markdown, text)

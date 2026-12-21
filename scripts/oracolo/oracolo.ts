@@ -12,17 +12,35 @@
  *    per rifarlo: `ingresso.json` (il JSON dell'editor assestato) e `frontmatter.txt` (se c'è);
  *  - `esporta-html`: `documento.html`;
  *  - `esporta-docx`, `esporta-odt`: `documento.zip` (il pacchetto grezzo, com'esce da
- *    `exportDocx`/`exportOdt`) e `normalizzato/…` (lo stesso, normalizzato da `normalizza.ts`).
+ *    `exportDocx`/`exportOdt`) e `normalizzato/…` (lo stesso, normalizzato da `normalizza.ts`);
+ *    `esporta-odt` dà anche quello che serve alla strada Rust per rifarlo: `ingresso.json` e
+ *    `opzioni.json` (le opzioni dell'esportazione, con le immagini già lette).
  */
 import type { Editor } from "@tiptap/core";
 import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
+import { Buffer } from "node:buffer";
 import { exportDocx, exportHtml, exportOdt } from "@/lib/export";
-import type { DocxStyle } from "@/stores/app-store";
+import type { DocNode } from "@/lib/export-document";
+import { loadExportImages } from "@/lib/export-images";
+import { useAppStore, type DocxStyle } from "@/stores/app-store";
 import { apri, assesta, creaEditor, jsonDi, type File } from "../golden/congela";
 import { normalizzaPacchetto } from "../golden/normalizza";
 
 export const OPERAZIONI = ["apri", "salva-md", "esporta-html", "esporta-docx", "esporta-odt"] as const;
 export type Operazione = (typeof OPERAZIONI)[number];
+
+/** Le opzioni che `exportOdt` passa a `buildOdt`, in JSON, con le immagini in esadecimale. */
+async function opzioniOdt(editor: Editor, titolo: string, stile: DocxStyle): Promise<string> {
+  const { settings, projectManifest } = useAppStore.getState();
+  const images = Object.fromEntries(
+    [...(await loadExportImages(editor.getJSON() as DocNode))].map(([src, i]) => [
+      src,
+      i && { type: i.type, width: i.width, height: i.height, hex: Buffer.from(i.data).toString("hex") },
+    ]),
+  );
+  const variables = projectManifest?.compileConfig?.variables ?? {};
+  return JSON.stringify({ title: titolo, style: stile, language: settings.spellcheckLanguage, variables, images });
+}
 
 export async function eseguiOperazione(nome: string, operazione: Operazione, stile: DocxStyle = "classic"): Promise<File[]> {
   const { html, frontmatter, importati } = await apri(nome);
@@ -51,7 +69,14 @@ export async function eseguiOperazione(nome: string, operazione: Operazione, sti
       case "esporta-odt": {
         const zip = operazione === "esporta-docx" ? await exportDocx(editor, nome, stile) : await exportOdt(editor, nome, stile);
         const normalizzato = (await normalizzaPacchetto(zip)).map((v) => ({ percorso: `normalizzato/${v.percorso}`, contenuto: v.contenuto }));
-        return [{ percorso: "documento.zip", contenuto: zip }, ...normalizzato];
+        const rifacimento =
+          operazione === "esporta-odt"
+            ? [
+                { percorso: "ingresso.json", contenuto: jsonDi(editor) },
+                { percorso: "opzioni.json", contenuto: await opzioniOdt(editor, nome, stile) },
+              ]
+            : [];
+        return [{ percorso: "documento.zip", contenuto: zip }, ...normalizzato, ...rifacimento];
       }
     }
   } finally {

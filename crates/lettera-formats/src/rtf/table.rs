@@ -198,7 +198,7 @@ fn build_table(rows: Vec<GridRow>) -> Option<Node> {
     edges.sort_unstable();
     let mut clusters: Vec<i64> = Vec::new();
     for e in edges {
-        if clusters.last().map_or(true, |&c| e.saturating_sub(c) > EDGE_TOLERANCE) {
+        if clusters.last().is_none_or(|&c| e.saturating_sub(c) > EDGE_TOLERANCE) {
             clusters.push(e);
         }
     }
