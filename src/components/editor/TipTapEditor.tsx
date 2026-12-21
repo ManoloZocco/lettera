@@ -116,7 +116,9 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
 
   // Local cache for tab states (ProseMirror state, scroll, and content)
   const tabCacheRef = useRef<Record<string, { state: EditorState; scrollTop: number; content: string }>>({});
-  const prevTabIdRef = useRef<string | null>(null);
+  // The tab whose text the view holds. It follows activeTabId only once the
+  // swap has run: until then the view still shows the tab being left.
+  const shownTabIdRef = useRef<string | null>(null);
   const lastSavedContentRef = useRef<string>(content);
   const isSwitchingRef = useRef<boolean>(false);
   const editorRef = useRef<ReturnType<typeof useEditor> | null>(null);
@@ -275,6 +277,10 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
         ? s.panes[paneIndex].tabs.find((t) => t.id === s.panes[paneIndex].activeTabId)
         : s.tabs.find((t) => t.id === s.activeTabId);
       if (!tab) return;
+      // The new tab is still being parsed and the view holds the one being
+      // left: this text must not be written into the new tab. Null is the time
+      // before the first tab effect, when the view holds the tab it was made for.
+      if (shownTabIdRef.current !== null && shownTabIdRef.current !== tab.id) return;
 
       if (!tab.isUnsaved) {
         if (paneIndex !== undefined) {
@@ -400,6 +406,9 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     let missedWhileLocked = false;
     const apply = (otherContent: string | null) => {
       if (!otherContent || editor.isDestroyed) return;
+      // On a tab switch this runs before the view changes tab: the text would
+      // land in the tab being left. The switch itself loads the current one.
+      if (useAppStore.getState().panes[paneIndex].activeTabId !== shownTabIdRef.current) return;
       if (syncLockRef.current) {
         missedWhileLocked = true;
         return;
@@ -454,7 +463,7 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
   useEffect(() => {
     if (!editor || !viewReady || !activeTabId) return;
 
-    const prevTabId = prevTabIdRef.current;
+    const prevTabId = shownTabIdRef.current;
 
     // 1. Save state of the previous tab. The view still shows it, so this is
     // the last moment its pending HTML can be written to the right tab.
@@ -478,13 +487,31 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     // The HTML the view shows: until this first run, the text useEditor was created with.
     const shownHtml = lastSavedContentRef.current;
 
-    prevTabIdRef.current = activeTabId;
-    lastSavedContentRef.current = tabContent;
+    const markShown = (html: string) => {
+      shownTabIdRef.current = activeTabId;
+      lastSavedContentRef.current = html;
+    };
+
+    // The one place where the view changes tab: the refs that say which tab it
+    // holds change with it, not before.
+    const showInView = (state: EditorState, html = tabContent, scrollTop = 0) => {
+      isSwitchingRef.current = true;
+      try {
+        editor.view.updateState(state);
+        markShown(html);
+        if (scrollRef.current) scrollRef.current.scrollTop = scrollTop;
+        notifyEditorContentSwapped(editor);
+      } finally {
+        isSwitchingRef.current = false;
+      }
+    };
 
     // Keeps the parsed tab, so the next time it is opened 3c can skip the DOMParser.
-    const cacheDocJson = (doc: ProseMirrorNode) => {
+    const cacheParsedDoc = (doc: ProseMirrorNode, html = tabContent) => {
       const s = useAppStore.getState();
-      s.updateActiveTabInPane(paneIndex ?? s.activePaneIndex, { pmDocJson: doc.toJSON() as Record<string, unknown> });
+      s.updateActiveTabInPane(paneIndex ?? s.activePaneIndex, {
+        parsedDoc: { html, json: doc.toJSON() as Record<string, unknown> },
+      });
     };
 
     // 3a. First run after mounting, on the text the editor was created with:
@@ -493,42 +520,24 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     // was typed since the editor took the caret, the keys kept from before
     // it existed included: on a launch this run can come after both.
     if (prevTabId === null && tabContent === shownHtml) {
-      if (!isBlankHtml(tabContent)) cacheDocJson(editor.state.doc);
+      markShown(tabContent);
+      if (!isBlankHtml(tabContent)) cacheParsedDoc(editor.state.doc);
       return;
     }
 
     // 3b. Cache hit: restore full EditorState (instant, includes undo history & selection)
     const cached = tabCacheRef.current[activeTabId];
     if (cached && cached.content === tabContent) {
-      const scrollTop = cached.scrollTop;
-      const state = cached.state;
-      setTimeout(() => {
-        isSwitchingRef.current = true;
-        try {
-          editor.view.updateState(state);
-          if (scrollRef.current) scrollRef.current.scrollTop = scrollTop;
-          notifyEditorContentSwapped(editor);
-        } finally {
-          isSwitchingRef.current = false;
-        }
-      }, 0);
+      setTimeout(() => showInView(cached.state, tabContent, cached.scrollTop), 0);
       return;
     }
 
-    // 3c. JSON fast path: tab was parsed earlier this session — Node.fromJSON is ~10x faster than DOMParser
-    if (currentTab?.pmDocJson) {
-      const pmDocJson = currentTab.pmDocJson;
+    // 3c. JSON fast path: this same text was parsed earlier this session — Node.fromJSON is ~10x faster than DOMParser
+    if (currentTab?.parsedDoc?.html === tabContent) {
+      const { json } = currentTab.parsedDoc;
       setTimeout(() => {
-        isSwitchingRef.current = true;
-        try {
-          const doc = ProseMirrorNode.fromJSON(editor.schema, pmDocJson);
-          const newState = EditorState.create({ doc, plugins: editor.state.plugins });
-          editor.view.updateState(newState);
-          if (scrollRef.current) scrollRef.current.scrollTop = 0;
-          notifyEditorContentSwapped(editor);
-        } finally {
-          isSwitchingRef.current = false;
-        }
+        const doc = ProseMirrorNode.fromJSON(editor.schema, json);
+        showInView(EditorState.create({ doc, plugins: editor.state.plugins }));
       }, 0);
       return;
     }
@@ -542,23 +551,12 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     if (isBlankHtml(tabContent)) {
       parseGenRef.current++;
       setHtmlPreview(null);
-      isSwitchingRef.current = true;
-      try {
-        const emptyState = EditorState.create({
-          schema: editor.schema,
-          plugins: editor.state.plugins,
-        });
-        editor.view.updateState(emptyState);
-        if (scrollRef.current) scrollRef.current.scrollTop = 0;
-        notifyEditorContentSwapped(editor);
-        requestAnimationFrame(() => {
-          if (!editor.isDestroyed) {
-            editor.commands.focus("start");
-          }
-        });
-      } finally {
-        isSwitchingRef.current = false;
-      }
+      showInView(EditorState.create({ schema: editor.schema, plugins: editor.state.plugins }));
+      requestAnimationFrame(() => {
+        if (!editor.isDestroyed) {
+          editor.commands.focus("start");
+        }
+      });
       return;
     }
 
@@ -572,30 +570,21 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
 
       // Bail if this tab is no longer active
       const s = useAppStore.getState();
-      const currentActiveId = paneIndex !== undefined
-        ? s.panes[paneIndex].activeTabId
-        : s.activeTabId;
-      if (currentActiveId !== activeTabId) {
+      const pane = paneIndex !== undefined ? s.panes[paneIndex] : s;
+      if (pane.activeTabId !== activeTabId) {
         setHtmlPreview(null);
         return;
       }
 
+      // The other pane may have written in this file while the parse waited.
+      const html = pane.tabs.find((t) => t.id === activeTabId)?.content ?? tabContent;
       const element = document.createElement("div");
-      element.innerHTML = tabContent;
+      element.innerHTML = html;
       const newDoc = DOMParser.fromSchema(editor.schema).parse(element);
-      const newState = EditorState.create({ doc: newDoc, plugins: editor.state.plugins });
-
-      isSwitchingRef.current = true;
-      try {
-        editor.view.updateState(newState);
-        if (scrollRef.current) scrollRef.current.scrollTop = 0;
-        notifyEditorContentSwapped(editor);
-      } finally {
-        isSwitchingRef.current = false;
-      }
+      showInView(EditorState.create({ doc: newDoc, plugins: editor.state.plugins }), html);
 
       setHtmlPreview(null);
-      cacheDocJson(newDoc);
+      cacheParsedDoc(newDoc, html);
     };
 
     if (typeof requestIdleCallback !== "undefined") {

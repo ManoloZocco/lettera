@@ -245,7 +245,12 @@ export interface Tab {
   isUnsaved: boolean;
   isCardMode?: boolean; // true if file has cardMode: true in frontmatter
   frontmatter?: string; // raw YAML frontmatter block (--- ... ---), stripped before parsing and re-prepended on save
-  pmDocJson?: Record<string, unknown>; // cached ProseMirror doc JSON — set after first parse, enables fast re-open
+  /**
+   * The document as ProseMirror JSON, kept after the first parse for a fast
+   * re-open, with the HTML it was parsed from. It is not refreshed while the
+   * user types: it stands for this tab only while `html` equals `content`.
+   */
+  parsedDoc?: { html: string; json: Record<string, unknown> };
   /**
    * Last-modified time (ms epoch) of the file as last seen by Lettera —
    * set on open and after each save. A newer mtime on disk means the file
@@ -291,6 +296,20 @@ export function findTabInPanes(
     if (tab) return { tab, pane };
   }
   return null;
+}
+
+/**
+ * For a document about to open in a pane that does not have it: when the other
+ * pane holds it with edits not saved yet, opens a copy of that tab and returns
+ * true. Reading the file would bring back the old text, in both panes.
+ */
+function copyEditedTwin(path: string): boolean {
+  const store = useAppStore.getState();
+  const edited = findTabInPanes(store, (t) => t.path === path && t.isUnsaved && t.kind === undefined && !t.isCardMode);
+  if (!edited) return false;
+  flushEditorContent();
+  store.openTwinInOtherPane(edited.tab.id, edited.pane);
+  return true;
 }
 
 export type SplitMode = "none" | "horizontal" | "vertical";
@@ -1722,6 +1741,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       return;
     }
 
+    if (copyEditedTwin(path)) return;
+
     const name = getFileName(path);
     const folderPath = getFolderPath(path);
     const title = stripExtension(name);
@@ -1984,6 +2005,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       return;
     }
 
+    if (copyEditedTwin(path)) return;
+
     const name = getFileName(path);
     const folderPath = getFolderPath(path);
     const title = stripExtension(name);
@@ -2213,7 +2236,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           ...pane,
           tabs: pane.tabs.map((t) =>
             t.path === path && !t.isCardMode
-              ? { ...t, content, isUnsaved: false, pmDocJson: undefined, lastKnownMtime: mtime ?? t.lastKnownMtime, ...(reloadFrontmatter !== undefined ? { frontmatter: reloadFrontmatter } : {}) }
+              ? { ...t, content, isUnsaved: false, lastKnownMtime: mtime ?? t.lastKnownMtime, ...(reloadFrontmatter !== undefined ? { frontmatter: reloadFrontmatter } : {}) }
               : t,
           ),
         })) as [PaneState, PaneState];

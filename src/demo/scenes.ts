@@ -62,7 +62,7 @@ async function openDocument(path: string, markdown = seed.files[path]): Promise<
   // A freshly mounted editor parses a text once more, and that second parse
   // puts the cursor back at the start; it ends by caching the tab's document.
   if (isText && markdown) {
-    await until(() => Boolean(store().tabs.find((t) => t.id === store().activeTabId)?.pmDocJson), 3000);
+    await until(() => Boolean(store().tabs.find((t) => t.id === store().activeTabId)?.parsedDoc), 3000);
   }
   if (markdown === "") editor()?.commands.focus("start");
 }

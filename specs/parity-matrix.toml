@@ -1553,6 +1553,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > comes back to an edited tab after the editor was unmounted"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > hands the pending HTML to the tab being left on a tab switch"
 gruppo = "C"
 origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
@@ -1590,6 +1599,78 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > on the first open of a tab > keeps what is typed in the first moments, with its undo history"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > opens a file in the other pane from the sidebar with the edits not saved yet"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > opens a file in the other pane from the tab bar with the edits not saved yet"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a tab waits for its first parse > does not keep the previous tab's text for it when it is passed over"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a tab waits for its first parse > does not write the previous tab's text into it"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a tab waits for its first parse > shows what the other pane writes in its file meanwhile"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > with the file of one tab open in the other pane > comes back to a tab with what the other pane wrote in its file"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > with the file of one tab open in the other pane > does not put the shared file's text in a tab left right after typing"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > with the file of one tab open in the other pane > keeps the other tab's text and undo history across a visit to the shared file"
 gruppo = "C"
 origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
 destinazione = ""

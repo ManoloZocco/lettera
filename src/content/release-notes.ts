@@ -60,6 +60,24 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.87",
+    date: "2026-12-21",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "Tornando su una scheda non ricompare più il testo vecchio",
+        description:
+          "Con lo stesso file aperto nei due riquadri, passare da una scheda all'altra poteva riportare una versione vecchia del testo, e il primo tasto la sostituiva a quella nuova. Se cambiavi scheda subito dopo aver scritto, il testo del file condiviso poteva prendere il posto di quello della scheda che lasciavi. Una versione vecchia poteva tornare anche con un riquadro solo, dopo aver aperto un'immagine o un file di codice. Ora la scheda si riapre con l'ultimo testo che ci hai scritto.",
+      },
+      {
+        tag: "fixed",
+        title: "Un file con modifiche non salvate si apre uguale nell'altro riquadro",
+        description:
+          "Se aprivi nell'altro riquadro un file che stavi modificando, Lettera lo rileggeva dal disco e le modifiche non ancora salvate sparivano da tutti e due i lati. Ora il secondo riquadro parte dal testo che hai davanti.",
+      },
+    ],
+  },
+  {
     version: "0.2.86",
     date: "2026-12-20",
     highlights: [

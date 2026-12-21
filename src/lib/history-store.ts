@@ -245,7 +245,7 @@ export async function applyRestoredVersion(filePath: string, markdown: string): 
   const store = useAppStore.getState();
   store.updateActiveTabInPane(
     store.activePaneIndex,
-    { content: html, frontmatter, isUnsaved: true, pmDocJson: undefined },
+    { content: html, frontmatter, isUnsaved: true },
     { syncMatchingPath: true },
   );
   const after = useAppStore.getState();
