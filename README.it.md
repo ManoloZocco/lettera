@@ -217,7 +217,7 @@ Apri una [issue](https://github.com/ManoloZocco/lettera/issues) con la versione 
 
 Copyright © 2026 Manolo Zocco.
 
-Lettera è software libero: puoi ridistribuirlo e modificarlo secondo i termini della GNU General Public License pubblicata dalla Free Software Foundation, versione 3 o (a tua scelta) qualsiasi versione successiva. È distribuito senza alcuna garanzia. Il testo completo è nel file [LICENSE](LICENSE).
+Lettera è software libero: puoi ridistribuirlo e modificarlo secondo i termini della GNU General Public License pubblicata dalla Free Software Foundation, versione 3 o (a tua scelta) qualsiasi versione successiva. È distribuito senza alcuna garanzia. Il testo completo è nel file [LICENSE](LICENSE). Il motore dei documenti, in `crates/lettera-model` e `crates/lettera-formats`, si può riusare anche con licenza MIT o Apache 2.0, a scelta.
 
 Lettera si regge sul lavoro di altri, che ringrazio. I dati e le risorse che l'app include o scarica restano sotto le loro licenze:
 

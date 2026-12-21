@@ -38,7 +38,15 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 - **Mai indebolire un test** per farlo passare: niente asserzioni tolte, soglie allargate o
   test segnati `#[ignore]` senza dirlo. Se un test sembra sbagliato, si chiede.
 - **Licenze.** Ogni dipendenza nuova deve passare `cargo deny check`. Non si aggiungono licenze
-  ad `allow` senza chiedere. Lettera è GPL-3.0-or-later.
+  ad `allow` senza chiedere. Lettera è GPL-3.0-or-later, il motore (`lettera-model`,
+  `lettera-formats` e i crate che verranno sopra: documento, editor) è `MIT OR Apache-2.0`: lì non
+  entra codice preso da progetti GPL o LGPL, nemmeno tradotto. Chi porta codice di altri aggiunge la
+  licenza in `THIRD-PARTY-LICENSES.md` del crate.
+- **Il motore è in inglese** (dal 21/12/2026): nomi, commenti, documentazione, messaggi d'errore e
+  nomi dei test, perché un giorno si possa pubblicare a parte. Restano in italiano commit, matrice di
+  parità, documenti di prova e i crate di servizio non ancora tradotti (`lettera-golden`).
+- **Il motore non conosce l'app:** nessun crate del motore dipende da Tauri, dalla shell, da schede,
+  impostazioni o file su disco.
 - **API pre-1.0** (GPUI e simili): si leggono nei sorgenti in `~/.cargo/registry/src/` alla
   versione del `Cargo.lock`, non a memoria. Cambiano spesso fra una versione e l'altra.
 - **Prima di finire:** `cargo clippy --workspace --all-targets -- -D warnings` e

@@ -3,7 +3,7 @@ name = "lettera-formats"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.77.2"
-license = "GPL-3.0-or-later"
+license = "MIT OR Apache-2.0"
 description = "I formati di file di Lettera, senza I/O: oggi la scrittura del Markdown dal modello del documento"
 publish = false
 

@@ -263,7 +263,7 @@ Open an [issue](https://github.com/ManoloZocco/lettera/issues) with the version 
 
 Copyright © 2026 Manolo Zocco.
 
-Lettera is free software: you can redistribute it and modify it under the terms of the **GNU General Public License** as published by the Free Software Foundation, either version 3 or (at your option) any later version. It comes without any warranty. The full text is in [LICENSE](LICENSE).
+Lettera is free software: you can redistribute it and modify it under the terms of the **GNU General Public License** as published by the Free Software Foundation, either version 3 or (at your option) any later version. It comes without any warranty. The full text is in [LICENSE](LICENSE). The document engine in `crates/lettera-model` and `crates/lettera-formats` is also yours to reuse under MIT or Apache 2.0, at your option.
 
 Lettera stands on other people's work, and I'm grateful for it. The data and assets the app includes or downloads keep their own licenses:
 
