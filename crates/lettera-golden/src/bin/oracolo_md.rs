@@ -20,10 +20,10 @@
 use std::fs;
 use std::process::ExitCode;
 
-use lettera_formats::markdown::scrivi;
+use lettera_formats::markdown::write;
 use lettera_golden::genera_md::documento;
 use lettera_golden::oracolo::{a_lotti, chiedi};
-use lettera_model::{a_json, valida, Node};
+use lettera_model::{to_json, validate, Node};
 use serde_json::{json, Value};
 
 type Caso = (Node, Option<String>);
@@ -54,7 +54,7 @@ fn un_lotto(casi: &[Caso], con_html: bool, etichetta: &str) -> Result<Vec<Uscita
         if i > 0 {
             testo.push(',');
         }
-        let doc_json: Value = serde_json::from_str(&a_json(doc)).map_err(|e| e.to_string())?;
+        let doc_json: Value = serde_json::from_str(&to_json(doc)).map_err(|e| e.to_string())?;
         let voce = match fm {
             Some(f) => json!({ "doc": doc_json, "frontmatter": f }),
             None => json!({ "doc": doc_json }),
@@ -82,7 +82,7 @@ fn un_lotto(casi: &[Caso], con_html: bool, etichetta: &str) -> Result<Vec<Uscita
 
 /// Il documento in una riga (le chiavi non nell'ordine di TipTap: serve a leggerlo).
 fn compatto(doc: &Node) -> String {
-    serde_json::from_str::<Value>(&a_json(doc))
+    serde_json::from_str::<Value>(&to_json(doc))
         .map(|v| v.to_string())
         .unwrap_or_default()
 }
@@ -156,8 +156,8 @@ fn candidati(doc: &Node) -> Vec<Node> {
             }
         }
         let predefiniti = lettera_model::schema()
-            .nodo(&n.kind)
-            .map(|d| d.attrs_predefiniti());
+            .node(&n.kind)
+            .map(|d| d.default_attrs());
         if let Some(pre) = predefiniti {
             for (k, val) in n.attrs.iter() {
                 if pre.get(k) != Some(val) {
@@ -170,7 +170,7 @@ fn candidati(doc: &Node) -> Vec<Node> {
             }
         }
     }
-    v.retain(|c| valida(c).is_ok());
+    v.retain(|c| validate(c).is_ok());
     v
 }
 
@@ -192,7 +192,7 @@ fn riduci(mut doc: Node, fm: Option<String>, etichetta: &str) -> Result<Node, St
         let mut trovato = None;
         for (d, u) in prove.iter().zip(&ts) {
             if let Uscita::Md { md, .. } = u {
-                if scrivi(d, fm.as_deref()).map_or(true, |r| r != *md) {
+                if write(d, fm.as_deref()).map_or(true, |r| r != *md) {
                     trovato = Some(d.clone());
                     break;
                 }
@@ -240,7 +240,7 @@ fn esegui(args: &[String]) -> Result<bool, String> {
     for seme in semi {
         let casi: Vec<Caso> = (0..documenti).map(|i| documento(seme, i)).collect();
         for (i, (doc, _)) in casi.iter().enumerate() {
-            valida(doc).map_err(|e| format!("seme {seme}, documento {i}: il generatore ha prodotto un documento non valido: {e}"))?;
+            validate(doc).map_err(|e| format!("seme {seme}, documento {i}: il generatore ha prodotto un documento non valido: {e}"))?;
         }
         let inizio = std::time::Instant::now();
         let ts = oracolo_ts(&casi, con_html, &format!("s{seme}"))?;
@@ -278,7 +278,7 @@ fn esegui(args: &[String]) -> Result<bool, String> {
         let inizio = std::time::Instant::now();
         let rust: Vec<Result<String, String>> = casi
             .iter()
-            .map(|(d, fm)| scrivi(d, fm.as_deref()).map_err(|e| e.to_string()))
+            .map(|(d, fm)| write(d, fm.as_deref()).map_err(|e| e.to_string()))
             .collect();
         let tempo_rust = inizio.elapsed();
         for (i, (u, r)) in ts.iter().zip(&rust).enumerate() {
@@ -352,7 +352,7 @@ fn esegui(args: &[String]) -> Result<bool, String> {
             println!("TS:   {}", mostra(&ts_md));
             println!(
                 "Rust: {}",
-                mostra(&scrivi(&doc, fm.as_deref()).unwrap_or_else(|e| format!("errore: {e}")))
+                mostra(&write(&doc, fm.as_deref()).unwrap_or_else(|e| format!("errore: {e}")))
             );
         }
     }

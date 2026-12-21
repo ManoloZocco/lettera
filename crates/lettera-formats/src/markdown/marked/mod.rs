@@ -1,92 +1,97 @@
-//! Da Markdown a HTML, byte per byte come `marked` 17.0.6 con le estensioni di Lettera
-//! (`marked.parse(md)` dopo l'import di `src/lib/markdown.ts`), difetti compresi. È la prima metà
-//! della lettura di un `.md` (task 5a della Fase 1): dall'HTML in poi (DOMPurify, schede,
-//! `DOMParser` di ProseMirror) si occupa la seconda.
+//! From Markdown to HTML, byte for byte like `marked` 17.0.6 with Lettera's extensions
+//! (`marked.parse(md)` after the import of `src/lib/markdown.ts`), bugs included. It is the first
+//! half of reading an `.md` file: what comes after the HTML (sanitizing, tabs, the document model)
+//! is the job of the second half.
 //!
-//! È il porting di `marked` (<https://github.com/markedjs/marked>, licenza MIT: Copyright (c)
-//! 2018+ MarkedJS, Copyright (c) 2011-2018 Christopher Jeffrey) con gli stessi nomi e la stessa
-//! struttura, file per file:
+//! It is the port of `marked` (<https://github.com/markedjs/marked>, MIT license: Copyright (c)
+//! 2018+ MarkedJS, Copyright (c) 2011-2018 Christopher Jeffrey) with the same names and the same
+//! structure, file by file:
 //!
-//! | qui | in marked |
+//! | here | in marked |
 //! | --- | --- |
 //! | `lexer` | `Lexer.ts` |
 //! | `tokenizer` | `Tokenizer.ts` |
 //! | `render` | `Parser.ts`, `Renderer.ts`, `TextRenderer.ts` |
-//! | `estensioni` | le estensioni di `src/lib/markdown.ts` |
-//! | `regole`, `regole_generate` | `rules.ts`, già espanse (`bun run marked:regole`) |
-//! | `manuali` | niente: le poche regole riscritte a mano per la velocità, con la prova di uguaglianza a `regress` |
+//! | `extensions` | the extensions of `src/lib/markdown.ts` |
+//! | `rules`, `rules_generated` | `rules.ts`, already expanded (`bun run marked:regole`) |
+//! | `handwritten` | nothing: the few rules rewritten by hand for speed, with the test that they match `regress` |
 //!
-//! Il tetto di profondità è 100 livelli (`lexer::PROFONDITA_MASSIMA`): oltre si restituisce
-//! `Errore::TroppoAnnidato`, dove marked andrebbe in overflow dello stack di JavaScript.
+//! The depth limit is 100 levels (`lexer::MAX_DEPTH`): beyond it `Error::TooDeeplyNested` is
+//! returned, where marked would overflow the JavaScript stack.
 //!
-//! Le stringhe sono UTF-16 (`js16`), perché marked taglia e misura per unità di JavaScript. Le
-//! espressioni regolari sono ECMAScript, eseguite da `regress` direttamente sulle unità UTF-16.
-//! Non si portano i rami `pedantic` e `breaks`: l'app usa le opzioni di default.
+//! Strings are UTF-16 (`js16`), because marked slices and measures by JavaScript units. The
+//! regular expressions are ECMAScript, run by `regress` directly on the UTF-16 units.
+//! The `pedantic` and `breaks` branches are not ported: the app uses the default options.
 
-mod estensioni;
+mod extensions;
+mod handwritten;
 mod js16;
 mod lexer;
-mod manuali;
-mod regole;
-// Tutte le regole di marked, anche quelle che la porta non usa (`pedantic`, `breaks`): il file si
-// rigenera con `bun run marked:regole`, a mano non si tocca.
-#[allow(clippy::all, dead_code)]
-mod regole_generate;
 mod render;
+mod rules;
+// All of marked's rules, including the ones the port does not use (`pedantic`, `breaks`): the file
+// is regenerated with `bun run marked:regole` and is not edited by hand.
+#[allow(clippy::all, dead_code)]
+mod rules_generated;
 mod token;
 mod tokenizer;
 
 use std::fmt;
 
-/// Perché un Markdown non diventa HTML. Solo `TroppoAnnidato` dipende dal documento: gli altri
-/// sono difetti del porting, o gli errori che `marked` stesso può lanciare.
+/// Why a Markdown text does not become HTML. Only `TooDeeplyNested` depends on the document: the
+/// others are bugs of the port, or the errors that `marked` itself can throw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum Errore {
-    /// Una regola non compila (non deve succedere: lo prova un test).
-    Regola { nome: String, messaggio: String },
-    /// Il testo è annidato oltre il limite (citazioni, elenchi o enfasi dentro altre): marked
-    /// qui va in errore di pila, e il Rust risponde con un errore invece di chiudere l'app.
-    TroppoAnnidato,
-    /// `marked` lancia «Infinite loop on byte N»: nessun tokenizer consuma il testo.
-    CicloInfinito(u16),
-    /// `marked` lancia «Token with "…" type was not found».
-    TokenSconosciuto(&'static str),
-    /// Una condizione che nel TypeScript lancerebbe un `TypeError`.
-    Interno(&'static str),
+pub enum Error {
+    /// A rule does not compile (it must not happen: a test checks it).
+    Rule { name: String, message: String },
+    /// The text is nested beyond the limit (blockquotes, lists or emphasis inside one another):
+    /// marked hits a stack error here, and Rust answers with an error instead of closing the app.
+    TooDeeplyNested,
+    /// `marked` throws "Infinite loop on byte N": no tokenizer consumes the text.
+    InfiniteLoop(u16),
+    /// `marked` throws `Token with "…" type was not found`.
+    UnknownToken(&'static str),
+    /// A condition that in the TypeScript code would throw a `TypeError`.
+    Internal(&'static str),
 }
 
-impl fmt::Display for Errore {
+impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Errore::Regola { nome, messaggio } => write!(f, "la regola «{nome}» non compila: {messaggio}"),
-            Errore::TroppoAnnidato => f.write_str("il testo è annidato troppo in profondità"),
-            Errore::CicloInfinito(b) => write!(f, "Infinite loop on byte: {b}"),
-            Errore::TokenSconosciuto(t) => write!(f, "Token with \"{t}\" type was not found."),
-            Errore::Interno(m) => write!(f, "errore interno: {m}"),
+            Error::Rule { name, message } => {
+                write!(f, "the rule \"{name}\" does not compile: {message}")
+            }
+            Error::TooDeeplyNested => f.write_str("the text is nested too deeply"),
+            Error::InfiniteLoop(b) => write!(f, "Infinite loop on byte: {b}"),
+            Error::UnknownToken(t) => write!(f, "Token with \"{t}\" type was not found."),
+            Error::Internal(m) => write!(f, "internal error: {m}"),
         }
     }
 }
 
-impl std::error::Error for Errore {}
+impl std::error::Error for Error {}
 
-/// L'HTML che `marked.parse(md, { async: false })` dà con le estensioni di Lettera.
+/// The HTML that `marked.parse(md, { async: false })` gives with Lettera's extensions.
 ///
-/// Come in `markdownToHtml`, l'indice delle note parte da 1 a ogni chiamata. I mezzi surrogati
-/// che marked può produrre tagliando un'emoji diventano U+FFFD (`toWellFormed`).
+/// **The HTML is not sanitized**: it must not be used as is where untrusted content can do harm.
 ///
-/// Non è ancora l'HTML che entra nell'editor: `markdownToHtml` poi riporta i commenti `<!-- img:… -->`
-/// negli attributi delle immagini, e **dopo** sanifica (la sanificazione toglie i commenti).
+/// As in `markdownToHtml`, the footnote index starts from 1 at every call. The lone surrogates
+/// that marked can produce by cutting an emoji become U+FFFD (`toWellFormed`).
 ///
-/// Un testo annidato vicino al tetto usa circa 0,4 MB di pila in release e 4 MB in debug: più dei
-/// 2 MB di un thread di Rust, se si compila in debug.
-pub fn html_di_marked(md: &str) -> Result<String, Errore> {
-    let r = regole::regole()?;
-    let sorgente = js16::u(md);
-    let mut lexer = lexer::Lexer::nuovo(r);
-    let tokens = lexer.lex(&sorgente)?;
-    let mut parser = render::Parser::nuovo(&lexer.liste, r);
-    let mut fuori = js16::U::new();
-    parser.parse(&tokens, &mut fuori)?;
-    Ok(js16::testo(&fuori))
+/// This is not yet the HTML that enters the editor: `markdownToHtml` then carries the `<!-- img:… -->`
+/// comments back into the image attributes, and sanitizes **afterwards** (sanitization removes the
+/// comments).
+///
+/// A text nested close to the limit uses about 0.4 MB of stack in release and 4 MB in debug: more
+/// than the 2 MB of a Rust thread, if compiled in debug.
+pub fn to_unsanitized_html(md: &str) -> Result<String, Error> {
+    let r = rules::rules()?;
+    let source = js16::u(md);
+    let mut lexer = lexer::Lexer::new(r);
+    let tokens = lexer.lex(&source)?;
+    let mut parser = render::Parser::new(&lexer.lists, r);
+    let mut out = js16::U::new();
+    parser.parse(&tokens, &mut out)?;
+    Ok(js16::to_string(&out))
 }

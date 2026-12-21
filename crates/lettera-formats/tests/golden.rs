@@ -1,35 +1,36 @@
-//! Il Markdown scritto dal Rust è uguale, byte per byte, a `attesi/documento.md` di ogni documento
-//! del corpus golden (`tests/golden/`), difetti compresi.
+//! The Markdown written by the Rust code is identical, byte for byte, to `attesi/documento.md` of
+//! every document in the golden corpus (`tests/golden/`), defects included.
 //!
-//! L'ingresso è quello da cui nasce `documento.md` in `scripts/golden/congela.ts`: l'editor
-//! dopo la prima transazione, cioè `attesi/doc-assestato.json` se esiste (il congela lo scrive solo
-//! quando differisce da `doc.json`), altrimenti `attesi/doc.json`. Il frontmatter è quello che
-//! `extractFrontmatter` (`src/lib/markdown.ts`) mette da parte all'apertura di un `sorgente.md`.
+//! The input is the one `documento.md` comes from in `scripts/golden/congela.ts`: the editor
+//! after the first transaction, that is `attesi/doc-assestato.json` if it exists (the freeze
+//! script writes it only when it differs from `doc.json`), otherwise `attesi/doc.json`. The
+//! frontmatter is the one that `extractFrontmatter` (`src/lib/markdown.ts`) sets aside when
+//! opening a `sorgente.md`.
 
 #![allow(clippy::unwrap_used)]
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use lettera_formats::markdown::scrivi;
-use lettera_model::da_json;
+use lettera_formats::markdown::write;
+use lettera_model::from_json;
 
 fn golden() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
 }
 
-/// `extractFrontmatter`: `^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$`, il YAML con i `---`.
-fn frontmatter(testo: &str) -> Option<String> {
-    let dopo_apertura = testo
+/// `extractFrontmatter`: `^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$`, the YAML with the `---`.
+fn frontmatter(text: &str) -> Option<String> {
+    let after_opening = text
         .strip_prefix("---\r\n")
-        .or_else(|| testo.strip_prefix("---\n"))?;
-    let fine = dopo_apertura.find("\n---")?;
-    let yaml = &dopo_apertura[..fine];
+        .or_else(|| text.strip_prefix("---\n"))?;
+    let end = after_opening.find("\n---")?;
+    let yaml = &after_opening[..end];
     let yaml = yaml.strip_suffix('\r').unwrap_or(yaml);
     Some(format!("---\n{yaml}\n---"))
 }
 
-fn documenti() -> Vec<PathBuf> {
+fn documents() -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = fs::read_dir(golden())
         .unwrap()
         .map(|e| e.unwrap().path())
@@ -39,48 +40,44 @@ fn documenti() -> Vec<PathBuf> {
     v
 }
 
-fn ingresso(cartella: &Path) -> String {
-    let attesi = cartella.join("attesi");
-    let assestato = attesi.join("doc-assestato.json");
-    fs::read_to_string(if assestato.is_file() {
-        assestato
+fn input(dir: &Path) -> String {
+    let expected_dir = dir.join("attesi");
+    let settled = expected_dir.join("doc-assestato.json");
+    fs::read_to_string(if settled.is_file() {
+        settled
     } else {
-        attesi.join("doc.json")
+        expected_dir.join("doc.json")
     })
     .unwrap()
 }
 
 #[test]
-fn il_markdown_e_uguale_a_quello_atteso_su_tutto_il_golden() {
-    let cartelle = documenti();
-    assert!(
-        cartelle.len() >= 14,
-        "il corpus ha {} documenti",
-        cartelle.len()
-    );
-    for cartella in cartelle {
-        let nome = cartella.file_name().unwrap().to_string_lossy().into_owned();
-        let doc = da_json(&ingresso(&cartella)).unwrap();
-        let sorgente = cartella.join("sorgente.md");
-        let fm = if sorgente.is_file() {
-            frontmatter(&fs::read_to_string(sorgente).unwrap())
+fn markdown_matches_the_expected_output_on_the_whole_golden_corpus() {
+    let dirs = documents();
+    assert!(dirs.len() >= 14, "the corpus has {} documents", dirs.len());
+    for dir in dirs {
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        let doc = from_json(&input(&dir)).unwrap();
+        let source = dir.join("sorgente.md");
+        let fm = if source.is_file() {
+            frontmatter(&fs::read_to_string(source).unwrap())
         } else {
             None
         };
-        let scritto = scrivi(&doc, fm.as_deref()).unwrap();
-        let atteso = fs::read_to_string(cartella.join("attesi/documento.md")).unwrap();
-        if scritto != atteso {
-            let riga = scritto
+        let written = write(&doc, fm.as_deref()).unwrap();
+        let expected = fs::read_to_string(dir.join("attesi/documento.md")).unwrap();
+        if written != expected {
+            let line = written
                 .lines()
-                .zip(atteso.lines())
+                .zip(expected.lines())
                 .position(|(a, b)| a != b);
             panic!(
-                "{nome}: diverso (Rust {} byte, atteso {}), prima riga diversa {:?}:\n  Rust:   {:?}\n  atteso: {:?}",
-                scritto.len(),
-                atteso.len(),
-                riga.map(|r| r + 1),
-                riga.and_then(|r| scritto.lines().nth(r)),
-                riga.and_then(|r| atteso.lines().nth(r)),
+                "{name}: differs (Rust {} bytes, expected {}), first differing line {:?}:\n  Rust:     {:?}\n  expected: {:?}",
+                written.len(),
+                expected.len(),
+                line.map(|r| r + 1),
+                line.and_then(|r| written.lines().nth(r)),
+                line.and_then(|r| expected.lines().nth(r)),
             );
         }
     }

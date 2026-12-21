@@ -1,6 +1,7 @@
-//! I formati di file di Lettera, senza I/O: ricevono e restituiscono dati.
+//! Lettera file formats, without I/O: they receive and return data.
 //!
-//! Oggi c'è solo [`markdown::scrivi`], il modello del documento che diventa un file `.md`
-//! identico, byte per byte, a quello che scrive l'app TypeScript.
+//! Today there is only Markdown: [`markdown::write`] turns the document model into a `.md` file,
+//! and [`markdown::to_unsanitized_html`] is the first half of reading one. Both give, byte for
+//! byte, what the TypeScript version of Lettera gives.
 
 pub mod markdown;

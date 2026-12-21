@@ -1,508 +1,561 @@
-//! Il parser e il renderer di marked (`src/Parser.ts`, `src/Renderer.ts`, `src/TextRenderer.ts`)
-//! con i rimpiazzi di Lettera (`code`, `listitem`, `list` e i renderer delle estensioni, in
-//! `src/lib/markdown.ts`). L'uscita è una stringa UTF-16, come in JavaScript.
+//! marked's parser and renderer (`src/Parser.ts`, `src/Renderer.ts`, `src/TextRenderer.ts`)
+//! with Lettera's overrides (`code`, `listitem`, `list` and the renderers of the extensions, in
+//! `src/lib/markdown.ts`). The output is a UTF-16 string, as in JavaScript.
 
 use std::collections::HashMap;
 
 use super::js16::{self as js, U};
-use super::lexer::{R, PROFONDITA_MASSIMA};
-use super::regole::Regole;
-use super::token::{Allineamento, Cella, Tok, Voce};
-use super::Errore;
+use super::lexer::{MAX_DEPTH, R};
+use super::rules::Rules;
+use super::token::{Alignment, Cell, ListItem, Tok};
+use super::Error;
 
-/// `escapeHtmlEntities(html, encode)` di `helpers.ts`. Con `encode` ogni `&` diventa `&amp;`;
-/// senza, le entità già scritte (`&amp;`, `&#39;`, `&#x41;`) restano come sono.
-pub(super) fn escape_entita(s: &[u16], encode: bool, fuori: &mut U) {
+/// `escapeHtmlEntities(html, encode)` of `helpers.ts`. With `encode` every `&` becomes `&amp;`;
+/// without it, the entities already written (`&amp;`, `&#39;`, `&#x41;`) stay as they are.
+pub(super) fn escape_entities(s: &[u16], encode: bool, out: &mut U) {
     for (i, &c) in s.iter().enumerate() {
         match c {
-            0x3c => fuori.extend(js::u("&lt;")),
-            0x3e => fuori.extend(js::u("&gt;")),
-            0x22 => fuori.extend(js::u("&quot;")),
-            0x27 => fuori.extend(js::u("&#39;")),
-            0x26 if encode || !e_entita(&s[i + 1..]) => fuori.extend(js::u("&amp;")),
-            c => fuori.push(c),
+            0x3c => out.extend(js::u("&lt;")),
+            0x3e => out.extend(js::u("&gt;")),
+            0x22 => out.extend(js::u("&quot;")),
+            0x27 => out.extend(js::u("&#39;")),
+            0x26 if encode || !is_entity(&s[i + 1..]) => out.extend(js::u("&amp;")),
+            c => out.push(c),
         }
     }
 }
 
-/// Il resto che segue un `&` è un'entità: `(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);`.
-fn e_entita(resto: &[u16]) -> bool {
-    fn decimale(c: u16) -> bool {
+/// Whether what follows a `&` is an entity: `(#\d{1,7}|#[Xx][a-fA-F0-9]{1,6}|\w+);`.
+fn is_entity(rest: &[u16]) -> bool {
+    fn is_digit(c: u16) -> bool {
         (0x30..=0x39).contains(&c)
     }
-    fn esadecimale(c: u16) -> bool {
-        decimale(c) || (0x41..=0x46).contains(&c) || (0x61..=0x66).contains(&c)
+    fn is_hex_digit(c: u16) -> bool {
+        is_digit(c) || (0x41..=0x46).contains(&c) || (0x61..=0x66).contains(&c)
     }
-    fn parola(c: u16) -> bool {
-        decimale(c) || (0x41..=0x5a).contains(&c) || (0x61..=0x7a).contains(&c) || c == 0x5f
+    fn is_word(c: u16) -> bool {
+        is_digit(c) || (0x41..=0x5a).contains(&c) || (0x61..=0x7a).contains(&c) || c == 0x5f
     }
-    let cifre = |ok: fn(u16) -> bool, max: usize, da: usize| {
-        let n = resto.get(da..).unwrap_or(&[]).iter().take_while(|&&c| ok(c)).count();
-        (1..=max).contains(&n) && resto.get(da + n) == Some(&0x3b)
+    let digits = |ok: fn(u16) -> bool, max: usize, from: usize| {
+        let n = rest
+            .get(from..)
+            .unwrap_or(&[])
+            .iter()
+            .take_while(|&&c| ok(c))
+            .count();
+        (1..=max).contains(&n) && rest.get(from + n) == Some(&0x3b)
     };
-    (resto.first() == Some(&0x23) && cifre(decimale, 7, 1))
-        || (resto.first() == Some(&0x23)
-            && matches!(resto.get(1), Some(0x58 | 0x78))
-            && cifre(esadecimale, 6, 2))
+    (rest.first() == Some(&0x23) && digits(is_digit, 7, 1))
+        || (rest.first() == Some(&0x23)
+            && matches!(rest.get(1), Some(0x58 | 0x78))
+            && digits(is_hex_digit, 6, 2))
         || {
-            let n = resto.iter().take_while(|&&c| parola(c)).count();
-            n >= 1 && resto.get(n) == Some(&0x3b)
+            let n = rest.iter().take_while(|&&c| is_word(c)).count();
+            n >= 1 && rest.get(n) == Some(&0x3b)
         }
 }
 
-/// `escapeHtml` di `src/lib/html-content.ts`: sempre con `&`.
-fn escape_html(s: &[u16], fuori: &mut U) {
-    escape_entita(s, true, fuori);
+/// `escapeHtml` of `src/lib/html-content.ts`: always with `&`.
+fn escape_html(s: &[u16], out: &mut U) {
+    escape_entities(s, true, out);
 }
 
-/// `cleanUrl(href)`: `encodeURI(href).replace(/%25/g, '%')`, o `None` se `href` non si codifica.
-fn pulisci_url(href: &[u16]) -> Option<U> {
-    let codificato = js::encode_uri(href)?;
-    let mut fuori = U::with_capacity(codificato.len());
+/// `cleanUrl(href)`: `encodeURI(href).replace(/%25/g, '%')`, or `None` if `href` cannot be encoded.
+fn clean_url(href: &[u16]) -> Option<U> {
+    let encoded = js::encode_uri(href)?;
+    let mut out = U::with_capacity(encoded.len());
     let mut i = 0;
-    while i < codificato.len() {
-        if codificato[i..].starts_with(&[0x25, 0x32, 0x35]) {
-            fuori.push(0x25);
+    while i < encoded.len() {
+        if encoded[i..].starts_with(&[0x25, 0x32, 0x35]) {
+            out.push(0x25);
             i += 3;
         } else {
-            fuori.push(codificato[i]);
+            out.push(encoded[i]);
             i += 1;
         }
     }
-    Some(fuori)
+    Some(out)
 }
 
-fn s(fuori: &mut U, testo: &str) {
-    fuori.extend(testo.encode_utf16());
+fn s(out: &mut U, text: &str) {
+    out.extend(text.encode_utf16());
 }
 
 pub(super) struct Parser<'a> {
-    liste: &'a [Vec<Tok>],
-    r: &'a Regole,
-    /// `footnoteLabelIndex`: il numero che si vede per ogni etichetta, in ordine di comparsa.
-    note: HashMap<U, usize>,
-    profondita: usize,
+    lists: &'a [Vec<Tok>],
+    r: &'a Rules,
+    /// `footnoteLabelIndex`: the number shown for each label, in order of appearance.
+    footnotes: HashMap<U, usize>,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
-    pub fn nuovo(liste: &'a [Vec<Tok>], r: &'a Regole) -> Self {
+    pub fn new(lists: &'a [Vec<Tok>], r: &'a Rules) -> Self {
         Parser {
-            liste,
+            lists,
             r,
-            note: HashMap::new(),
-            profondita: 0,
+            footnotes: HashMap::new(),
+            depth: 0,
         }
     }
 
-    fn entra(&mut self) -> R<()> {
-        self.profondita += 1;
-        if self.profondita > PROFONDITA_MASSIMA {
-            return Err(Errore::TroppoAnnidato);
+    fn enter(&mut self) -> R<()> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(Error::TooDeeplyNested);
         }
         Ok(())
     }
 
     /// `footnoteDisplayIndex(label)`.
-    fn indice_nota(&mut self, etichetta: &[u16]) -> usize {
-        let prossimo = self.note.len() + 1;
-        *self.note.entry(etichetta.to_vec()).or_insert(prossimo)
+    fn footnote_index(&mut self, label: &[u16]) -> usize {
+        let next = self.footnotes.len() + 1;
+        *self.footnotes.entry(label.to_vec()).or_insert(next)
     }
 
     /// `Parser.parse(tokens)`.
-    pub fn parse(&mut self, tokens: &[Tok], fuori: &mut U) -> R<()> {
-        self.entra()?;
-        let liste = self.liste;
+    pub fn parse(&mut self, tokens: &[Tok], out: &mut U) -> R<()> {
+        self.enter()?;
+        let lists = self.lists;
         for tok in tokens {
             match tok {
                 Tok::Space { .. } | Tok::Def { .. } => {}
-                Tok::Hr { .. } => s(fuori, "<hr>\n"),
+                Tok::Hr { .. } => s(out, "<hr>\n"),
                 Tok::Heading { depth, tokens, .. } => {
-                    s(fuori, &format!("<h{depth}>"));
-                    self.parse_inline(&liste[*tokens], fuori, false)?;
-                    s(fuori, &format!("</h{depth}>\n"));
+                    s(out, &format!("<h{depth}>"));
+                    self.parse_inline(&lists[*tokens], out, false)?;
+                    s(out, &format!("</h{depth}>\n"));
                 }
-                Tok::Code { text, lang, .. } => self.code(text, lang.as_deref(), fuori),
-                Tok::Table { header, rows, .. } => self.table(header, rows, fuori)?,
+                Tok::Code { text, lang, .. } => self.code(text, lang.as_deref(), out),
+                Tok::Table { header, rows, .. } => self.table(header, rows, out)?,
                 Tok::Blockquote { tokens, .. } => {
-                    s(fuori, "<blockquote>\n");
-                    self.parse(tokens, fuori)?;
-                    s(fuori, "</blockquote>\n");
+                    s(out, "<blockquote>\n");
+                    self.parse(tokens, out)?;
+                    s(out, "</blockquote>\n");
                 }
-                Tok::List { ordered, start, items, .. } => self.list(*ordered, *start, items, fuori)?,
-                Tok::Checkbox { checked, .. } => self.checkbox(*checked, fuori),
-                Tok::Html { text, .. } => fuori.extend_from_slice(text),
+                Tok::List {
+                    ordered,
+                    start,
+                    items,
+                    ..
+                } => self.list(*ordered, *start, items, out)?,
+                Tok::Checkbox { checked, .. } => self.checkbox(*checked, out),
+                Tok::Html { text, .. } => out.extend_from_slice(text),
                 Tok::Paragraph { tokens, .. } => {
-                    s(fuori, "<p>");
-                    self.parse_inline(&liste[*tokens], fuori, false)?;
-                    s(fuori, "</p>\n");
+                    s(out, "<p>");
+                    self.parse_inline(&lists[*tokens], out, false)?;
+                    s(out, "</p>\n");
                 }
-                Tok::Text { text, tokens, escaped, .. } => self.testo(text, *tokens, *escaped, fuori)?,
-                // Le estensioni di Lettera.
+                Tok::Text {
+                    text,
+                    tokens,
+                    escaped,
+                    ..
+                } => self.text(text, *tokens, *escaped, out)?,
+                // Lettera's extensions.
                 Tok::Callout { kind, tokens, .. } => {
-                    let mut corpo = U::new();
-                    self.parse(tokens, &mut corpo)?;
-                    if corpo.is_empty() {
-                        s(&mut corpo, "<p></p>");
+                    let mut body = U::new();
+                    self.parse(tokens, &mut body)?;
+                    if body.is_empty() {
+                        s(&mut body, "<p></p>");
                     }
-                    s(fuori, r#"<div data-type="callout" class="lettera-callout" data-callout-type=""#);
-                    fuori.extend_from_slice(kind);
-                    s(fuori, "\">");
-                    fuori.extend(corpo);
-                    s(fuori, "</div>\n");
+                    s(
+                        out,
+                        r#"<div data-type="callout" class="lettera-callout" data-callout-type=""#,
+                    );
+                    out.extend_from_slice(kind);
+                    s(out, "\">");
+                    out.extend(body);
+                    s(out, "</div>\n");
                 }
                 Tok::MathBlock { text, .. } => {
-                    s(fuori, r#"<div data-type="math-block" class="lettera-math-block">"#);
-                    escape_html(text, fuori);
-                    s(fuori, "</div>\n");
+                    s(
+                        out,
+                        r#"<div data-type="math-block" class="lettera-math-block">"#,
+                    );
+                    escape_html(text, out);
+                    s(out, "</div>\n");
                 }
                 Tok::FootnoteDef { label, tokens, .. } => {
-                    let indice = self.indice_nota(label);
-                    s(fuori, r#"<div data-footnote-content data-footnote-id="fn-loaded-"#);
-                    escape_html(label, fuori);
+                    let index = self.footnote_index(label);
                     s(
-                        fuori,
+                        out,
+                        r#"<div data-footnote-content data-footnote-id="fn-loaded-"#,
+                    );
+                    escape_html(label, out);
+                    s(
+                        out,
                         &format!(
-                            r#"" class="lettera-footnote-content"><span class="lettera-footnote-back">{indice}. </span><span class="lettera-footnote-text">"#
+                            r#"" class="lettera-footnote-content"><span class="lettera-footnote-back">{index}. </span><span class="lettera-footnote-text">"#
                         ),
                     );
-                    self.parse_inline(tokens, fuori, false)?;
-                    s(fuori, "</span></div>\n");
+                    self.parse_inline(tokens, out, false)?;
+                    s(out, "</span></div>\n");
                 }
                 Tok::LayoutRow { tokens, .. } => {
-                    s(fuori, r#"<div data-type="layout-row">"#);
-                    self.parse(tokens, fuori)?;
-                    s(fuori, "</div>\n");
+                    s(out, r#"<div data-type="layout-row">"#);
+                    self.parse(tokens, out)?;
+                    s(out, "</div>\n");
                 }
                 Tok::LayoutColumn { width, tokens, .. } => {
-                    s(fuori, r#"<div data-type="layout-column""#);
+                    s(out, r#"<div data-type="layout-column""#);
                     if !width.is_empty() {
-                        s(fuori, " data-width=\"");
-                        fuori.extend_from_slice(width);
-                        s(fuori, "\"");
+                        s(out, " data-width=\"");
+                        out.extend_from_slice(width);
+                        s(out, "\"");
                     }
-                    s(fuori, ">");
-                    self.parse(tokens, fuori)?;
-                    s(fuori, "</div>\n");
+                    s(out, ">");
+                    self.parse(tokens, out)?;
+                    s(out, "</div>\n");
                 }
-                // Un token in linea al livello di blocco: marked lancia «Token with … was not found».
-                altro => return Err(Errore::TokenSconosciuto(nome_token(altro))),
+                // An inline token at block level: marked throws "Token with … was not found".
+                other => return Err(Error::UnknownToken(token_name(other))),
             }
         }
-        self.profondita -= 1;
+        self.depth -= 1;
         Ok(())
     }
 
-    /// `Parser.parseInline(tokens, renderer)`: con `testo` il renderer è il `TextRenderer`
-    /// (il testo dell'attributo `alt` di un'immagine).
-    pub fn parse_inline(&mut self, tokens: &[Tok], fuori: &mut U, testo: bool) -> R<()> {
-        self.entra()?;
+    /// `Parser.parseInline(tokens, renderer)`: with `as_text` the renderer is the `TextRenderer`
+    /// (the text of an image's `alt` attribute).
+    pub fn parse_inline(&mut self, tokens: &[Tok], out: &mut U, as_text: bool) -> R<()> {
+        self.enter()?;
         for tok in tokens {
             match tok {
-                // Le estensioni passano sempre dal renderer normale.
+                // The extensions always go through the normal renderer.
                 Tok::Highlight { tokens, .. } => {
-                    s(fuori, "<mark>");
-                    self.parse_inline(tokens, fuori, false)?;
-                    s(fuori, "</mark>");
+                    s(out, "<mark>");
+                    self.parse_inline(tokens, out, false)?;
+                    s(out, "</mark>");
                 }
                 Tok::Superscript { text, .. } => {
-                    s(fuori, "<sup>");
-                    escape_html(text, fuori);
-                    s(fuori, "</sup>");
+                    s(out, "<sup>");
+                    escape_html(text, out);
+                    s(out, "</sup>");
                 }
                 Tok::Subscript { text, .. } => {
-                    s(fuori, "<sub>");
-                    escape_html(text, fuori);
-                    s(fuori, "</sub>");
+                    s(out, "<sub>");
+                    escape_html(text, out);
+                    s(out, "</sub>");
                 }
                 Tok::MathInline { text, .. } => {
-                    s(fuori, r#"<span data-type="math-inline" class="lettera-math-inline">"#);
-                    escape_html(text, fuori);
-                    s(fuori, "</span>");
+                    s(
+                        out,
+                        r#"<span data-type="math-inline" class="lettera-math-inline">"#,
+                    );
+                    escape_html(text, out);
+                    s(out, "</span>");
                 }
                 Tok::FootnoteRef { label, .. } => {
-                    let indice = self.indice_nota(label);
-                    s(fuori, r#"<sup data-footnote-ref data-footnote-id="fn-loaded-"#);
-                    escape_html(label, fuori);
-                    s(fuori, &format!("\" class=\"lettera-footnote-ref\">{indice}</sup>"));
+                    let index = self.footnote_index(label);
+                    s(
+                        out,
+                        r#"<sup data-footnote-ref data-footnote-id="fn-loaded-"#,
+                    );
+                    escape_html(label, out);
+                    s(
+                        out,
+                        &format!("\" class=\"lettera-footnote-ref\">{index}</sup>"),
+                    );
                 }
                 Tok::Variable { key, .. } => {
-                    s(fuori, r#"<span data-type="variable" data-key=""#);
-                    escape_html(key, fuori);
-                    s(fuori, "\"></span>");
+                    s(out, r#"<span data-type="variable" data-key=""#);
+                    escape_html(key, out);
+                    s(out, "\"></span>");
                 }
-                // `escape`, `html`, `text`: nel TextRenderer solo il testo.
+                // `escape`, `html`, `text`: in the TextRenderer only the text.
                 Tok::Escape { text, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        escape_entita(text, false, fuori);
+                        escape_entities(text, false, out);
                     }
                 }
-                Tok::Html { text, .. } => fuori.extend_from_slice(text),
-                Tok::Text { text, tokens, escaped, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                Tok::Html { text, .. } => out.extend_from_slice(text),
+                Tok::Text {
+                    text,
+                    tokens,
+                    escaped,
+                    ..
+                } => {
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        self.testo(text, *tokens, *escaped, fuori)?;
+                        self.text(text, *tokens, *escaped, out)?;
                     }
                 }
-                Tok::Link { href, title, text, tokens, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                Tok::Link {
+                    href,
+                    title,
+                    text,
+                    tokens,
+                    ..
+                } => {
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        let mut corpo = U::new();
-                        self.parse_inline(tokens, &mut corpo, false)?;
-                        match pulisci_url(href) {
-                            None => fuori.extend(corpo),
+                        let mut body = U::new();
+                        self.parse_inline(tokens, &mut body, false)?;
+                        match clean_url(href) {
+                            None => out.extend(body),
                             Some(h) => {
-                                s(fuori, "<a href=\"");
-                                fuori.extend(h);
-                                s(fuori, "\"");
+                                s(out, "<a href=\"");
+                                out.extend(h);
+                                s(out, "\"");
                                 if !title.is_empty() {
-                                    s(fuori, " title=\"");
-                                    escape_entita(title, false, fuori);
-                                    s(fuori, "\"");
+                                    s(out, " title=\"");
+                                    escape_entities(title, false, out);
+                                    s(out, "\"");
                                 }
-                                s(fuori, ">");
-                                fuori.extend(corpo);
-                                s(fuori, "</a>");
+                                s(out, ">");
+                                out.extend(body);
+                                s(out, "</a>");
                             }
                         }
                     }
                 }
-                Tok::Image { href, title, text, tokens, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                Tok::Image {
+                    href,
+                    title,
+                    text,
+                    tokens,
+                    ..
+                } => {
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
                         let mut alt = U::new();
                         self.parse_inline(tokens, &mut alt, true)?;
-                        match pulisci_url(href) {
-                            None => escape_entita(&alt, false, fuori),
+                        match clean_url(href) {
+                            None => escape_entities(&alt, false, out),
                             Some(h) => {
-                                s(fuori, "<img src=\"");
-                                fuori.extend(h);
-                                s(fuori, "\" alt=\"");
-                                escape_entita(&alt, false, fuori);
-                                s(fuori, "\"");
+                                s(out, "<img src=\"");
+                                out.extend(h);
+                                s(out, "\" alt=\"");
+                                escape_entities(&alt, false, out);
+                                s(out, "\"");
                                 if !title.is_empty() {
-                                    s(fuori, " title=\"");
-                                    escape_entita(title, false, fuori);
-                                    s(fuori, "\"");
+                                    s(out, " title=\"");
+                                    escape_entities(title, false, out);
+                                    s(out, "\"");
                                 }
-                                s(fuori, ">");
+                                s(out, ">");
                             }
                         }
                     }
                 }
                 Tok::Checkbox { raw, checked, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(raw);
+                    if as_text {
+                        out.extend_from_slice(raw);
                     } else {
-                        self.checkbox(*checked, fuori);
+                        self.checkbox(*checked, out);
                     }
                 }
                 Tok::Strong { text, tokens, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        s(fuori, "<strong>");
-                        self.parse_inline(tokens, fuori, false)?;
-                        s(fuori, "</strong>");
+                        s(out, "<strong>");
+                        self.parse_inline(tokens, out, false)?;
+                        s(out, "</strong>");
                     }
                 }
                 Tok::Em { text, tokens, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        s(fuori, "<em>");
-                        self.parse_inline(tokens, fuori, false)?;
-                        s(fuori, "</em>");
+                        s(out, "<em>");
+                        self.parse_inline(tokens, out, false)?;
+                        s(out, "</em>");
                     }
                 }
                 Tok::Codespan { text, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        s(fuori, "<code>");
-                        escape_entita(text, true, fuori);
-                        s(fuori, "</code>");
+                        s(out, "<code>");
+                        escape_entities(text, true, out);
+                        s(out, "</code>");
                     }
                 }
                 Tok::Br { .. } => {
-                    if !testo {
-                        s(fuori, "<br>");
+                    if !as_text {
+                        s(out, "<br>");
                     }
                 }
                 Tok::Del { text, tokens, .. } => {
-                    if testo {
-                        fuori.extend_from_slice(text);
+                    if as_text {
+                        out.extend_from_slice(text);
                     } else {
-                        s(fuori, "<del>");
-                        self.parse_inline(tokens, fuori, false)?;
-                        s(fuori, "</del>");
+                        s(out, "<del>");
+                        self.parse_inline(tokens, out, false)?;
+                        s(out, "</del>");
                     }
                 }
-                altro => return Err(Errore::TokenSconosciuto(nome_token(altro))),
+                other => return Err(Error::UnknownToken(token_name(other))),
             }
         }
-        self.profondita -= 1;
+        self.depth -= 1;
         Ok(())
     }
 
-    /// `renderer.text(token)` di un token di blocco o in linea.
-    fn testo(&mut self, text: &[u16], tokens: Option<usize>, escaped: bool, fuori: &mut U) -> R<()> {
+    /// `renderer.text(token)` of a block or inline token.
+    fn text(&mut self, text: &[u16], tokens: Option<usize>, escaped: bool, out: &mut U) -> R<()> {
         match tokens {
             Some(id) => {
-                let liste = self.liste;
-                self.parse_inline(&liste[id], fuori, false)
+                let lists = self.lists;
+                self.parse_inline(&lists[id], out, false)
             }
             None => {
                 if escaped {
-                    fuori.extend_from_slice(text);
+                    out.extend_from_slice(text);
                 } else {
-                    escape_entita(text, false, fuori);
+                    escape_entities(text, false, out);
                 }
                 Ok(())
             }
         }
     }
 
-    fn checkbox(&self, checked: bool, fuori: &mut U) {
-        s(fuori, "<input ");
+    fn checkbox(&self, checked: bool, out: &mut U) {
+        s(out, "<input ");
         if checked {
-            s(fuori, "checked=\"\" ");
+            s(out, "checked=\"\" ");
         }
-        s(fuori, "disabled=\"\" type=\"checkbox\"> ");
+        s(out, "disabled=\"\" type=\"checkbox\"> ");
     }
 
-    /// `renderer.code` (con il rimpiazzo di Lettera per `mermaid`).
-    fn code(&self, text: &[u16], lang: Option<&[u16]>, fuori: &mut U) {
-        if lang.is_some_and(|l| js::uguale(l, "mermaid")) {
-            s(fuori, r#"<div data-type="mermaid-diagram" class="lettera-mermaid-diagram"><pre><code>"#);
-            escape_html(text, fuori);
-            s(fuori, "</code></pre></div>\n");
+    /// `renderer.code` (with Lettera's override for `mermaid`).
+    fn code(&self, text: &[u16], lang: Option<&[u16]>, out: &mut U) {
+        if lang.is_some_and(|l| js::equals(l, "mermaid")) {
+            s(
+                out,
+                r#"<div data-type="mermaid-diagram" class="lettera-mermaid-diagram"><pre><code>"#,
+            );
+            escape_html(text, out);
+            s(out, "</code></pre></div>\n");
             return;
         }
         // `(lang || '').match(/^\S*/)[0]`
-        let lingua: &[u16] = match lang {
-            Some(l) => &l[..l.iter().take_while(|&&c| !js::e_spazio(c)).count()],
+        let language: &[u16] = match lang {
+            Some(l) => &l[..l.iter().take_while(|&&c| !js::is_space(c)).count()],
             None => &[],
         };
-        let mut codice = js::rtrim_una_volta(text, 0x0a).to_vec();
-        codice.push(0x0a);
-        if lingua.is_empty() {
-            s(fuori, "<pre><code>");
+        let mut code = js::rtrim_once(text, 0x0a).to_vec();
+        code.push(0x0a);
+        if language.is_empty() {
+            s(out, "<pre><code>");
         } else {
-            s(fuori, "<pre><code class=\"language-");
-            escape_entita(lingua, false, fuori);
-            s(fuori, "\">");
+            s(out, "<pre><code class=\"language-");
+            escape_entities(language, false, out);
+            s(out, "\">");
         }
-        escape_entita(&codice, true, fuori);
-        s(fuori, "</code></pre>\n");
+        escape_entities(&code, true, out);
+        s(out, "</code></pre>\n");
     }
 
-    fn list(&mut self, ordinato: bool, inizio: u64, voci: &[Voce], fuori: &mut U) -> R<()> {
-        // Lettera: un elenco con una voce di attività è tutto un elenco di attività.
-        if voci.iter().any(|v| v.task) {
-            s(fuori, "<ul data-type=\"taskList\">\n");
-            for v in voci {
-                self.voce(v, fuori)?;
+    fn list(&mut self, ordered: bool, start: u64, items: &[ListItem], out: &mut U) -> R<()> {
+        // Lettera: a list with one task item is a task list as a whole.
+        if items.iter().any(|v| v.task) {
+            s(out, "<ul data-type=\"taskList\">\n");
+            for v in items {
+                self.list_item(v, out)?;
             }
-            s(fuori, "</ul>\n");
+            s(out, "</ul>\n");
             return Ok(());
         }
-        let tipo = if ordinato { "ol" } else { "ul" };
-        s(fuori, &format!("<{tipo}"));
-        if ordinato && inizio != 1 {
-            s(fuori, &format!(" start=\"{inizio}\""));
+        let tag = if ordered { "ol" } else { "ul" };
+        s(out, &format!("<{tag}"));
+        if ordered && start != 1 {
+            s(out, &format!(" start=\"{start}\""));
         }
-        s(fuori, ">\n");
-        for v in voci {
-            self.voce(v, fuori)?;
+        s(out, ">\n");
+        for v in items {
+            self.list_item(v, out)?;
         }
-        s(fuori, &format!("</{tipo}>\n"));
+        s(out, &format!("</{tag}>\n"));
         Ok(())
     }
 
-    /// `renderer.listitem(item)`, con il rimpiazzo di Lettera per le voci di attività.
-    fn voce(&mut self, v: &Voce, fuori: &mut U) -> R<()> {
-        let mut grezzo = U::new();
-        self.parse(&v.tokens, &mut grezzo)?;
+    /// `renderer.listitem(item)`, with Lettera's override for task items.
+    fn list_item(&mut self, v: &ListItem, out: &mut U) -> R<()> {
+        let mut raw = U::new();
+        self.parse(&v.tokens, &mut raw)?;
         if !v.task {
-            s(fuori, "<li>");
-            fuori.extend(grezzo);
-            s(fuori, "</li>\n");
+            s(out, "<li>");
+            out.extend(raw);
+            s(out, "</li>\n");
             return Ok(());
         }
-        // Marked ha già scritto la sua casella (spenta, senza stile): si toglie una volta sola,
-        // perché non compaia accanto a quella della voce.
-        let contenuto = match self.r.e_task_checkbox.cerca(&grezzo) {
-            Some(m) => [&grezzo[..m.inizio()], &grezzo[m.fine()..]].concat(),
-            None => grezzo,
+        // Marked has already written its own checkbox (disabled, unstyled): it is removed once,
+        // so that it does not show up next to the item's one.
+        let content = match self.r.ext_task_checkbox.search(&raw) {
+            Some(m) => [&raw[..m.start()], &raw[m.end()..]].concat(),
+            None => raw,
         };
-        let spuntata = v.checked == Some(true);
+        let checked = v.checked == Some(true);
         s(
-            fuori,
+            out,
             &format!(
                 "<li data-type=\"taskItem\" data-checked=\"{}\"><label><input type=\"checkbox\"{}><span></span></label><div>",
-                if spuntata { "true" } else { "false" },
-                if spuntata { " checked" } else { "" }
+                if checked { "true" } else { "false" },
+                if checked { " checked" } else { "" }
             ),
         );
-        fuori.extend(contenuto);
-        s(fuori, "</div></li>\n");
+        out.extend(content);
+        s(out, "</div></li>\n");
         Ok(())
     }
 
-    fn table(&mut self, header: &[Cella], rows: &[Vec<Cella>], fuori: &mut U) -> R<()> {
-        let mut intestazione = U::new();
+    fn table(&mut self, header: &[Cell], rows: &[Vec<Cell>], out: &mut U) -> R<()> {
+        let mut header_html = U::new();
         for c in header {
-            self.cella(c, &mut intestazione)?;
+            self.cell(c, &mut header_html)?;
         }
-        let mut corpo = U::new();
-        for riga in rows {
-            let mut celle = U::new();
-            for c in riga {
-                self.cella(c, &mut celle)?;
+        let mut body = U::new();
+        for row in rows {
+            let mut cells = U::new();
+            for c in row {
+                self.cell(c, &mut cells)?;
             }
-            s(&mut corpo, "<tr>\n");
-            corpo.extend(celle);
-            s(&mut corpo, "</tr>\n");
+            s(&mut body, "<tr>\n");
+            body.extend(cells);
+            s(&mut body, "</tr>\n");
         }
-        s(fuori, "<table>\n<thead>\n<tr>\n");
-        fuori.extend(intestazione);
-        s(fuori, "</tr>\n</thead>\n");
-        if !corpo.is_empty() {
-            s(fuori, "<tbody>");
-            fuori.extend(corpo);
-            s(fuori, "</tbody>");
+        s(out, "<table>\n<thead>\n<tr>\n");
+        out.extend(header_html);
+        s(out, "</tr>\n</thead>\n");
+        if !body.is_empty() {
+            s(out, "<tbody>");
+            out.extend(body);
+            s(out, "</tbody>");
         }
-        s(fuori, "</table>\n");
+        s(out, "</table>\n");
         Ok(())
     }
 
-    fn cella(&mut self, c: &Cella, fuori: &mut U) -> R<()> {
-        let tipo = if c.header { "th" } else { "td" };
+    fn cell(&mut self, c: &Cell, out: &mut U) -> R<()> {
+        let tag = if c.header { "th" } else { "td" };
         match c.align {
             Some(a) => {
                 let a = match a {
-                    Allineamento::Destra => "right",
-                    Allineamento::Centro => "center",
-                    Allineamento::Sinistra => "left",
+                    Alignment::Right => "right",
+                    Alignment::Center => "center",
+                    Alignment::Left => "left",
                 };
-                s(fuori, &format!("<{tipo} align=\"{a}\">"));
+                s(out, &format!("<{tag} align=\"{a}\">"));
             }
-            None => s(fuori, &format!("<{tipo}>")),
+            None => s(out, &format!("<{tag}>")),
         }
-        let liste = self.liste;
-        self.parse_inline(&liste[c.tokens], fuori, false)?;
-        s(fuori, &format!("</{tipo}>\n"));
+        let lists = self.lists;
+        self.parse_inline(&lists[c.tokens], out, false)?;
+        s(out, &format!("</{tag}>\n"));
         Ok(())
     }
 }
 
-/// Il nome del tipo del token, per l'errore.
-fn nome_token(t: &Tok) -> &'static str {
+/// The name of the token's type, for the error.
+fn token_name(t: &Tok) -> &'static str {
     match t {
         Tok::Space { .. } => "space",
         Tok::Code { .. } => "code",

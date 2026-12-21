@@ -4,13 +4,13 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.77.2"
 license = "MIT OR Apache-2.0"
-description = "I formati di file di Lettera, senza I/O: oggi la scrittura del Markdown dal modello del documento"
+description = "Lettera file formats, without I/O: today Markdown, written from the document model and read into HTML"
 publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
-# Espressioni regolari con la sintassi di ECMAScript (lookbehind, richiami, \\p{P}), che `regex` non ha: le regole di
-# marked sono scritte così. `utf16`: si cerca direttamente nelle stringhe di JavaScript, che sono UTF-16.
+# Regular expressions with ECMAScript syntax (lookbehind, backreferences, \\p{P}), which `regex` does not have: the
+# rules of marked are written that way. `utf16`: searches run directly on JavaScript strings, which are UTF-16.
 regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
 
 [lints]

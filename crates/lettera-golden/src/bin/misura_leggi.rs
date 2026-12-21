@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use lettera_formats::markdown::html_di_marked;
+use lettera_formats::markdown::to_unsanitized_html;
 
 fn main() {
     let nome = std::env::args().nth(1).unwrap_or_else(|| "romanzo-150k".to_owned());
@@ -20,13 +20,13 @@ fn main() {
     let md = std::fs::read_to_string(&percorso).unwrap_or_else(|e| panic!("{}: {e}", percorso.display()));
 
     let inizio = Instant::now();
-    let html = html_di_marked(&md).unwrap_or_else(|e| panic!("{e}"));
+    let html = to_unsanitized_html(&md).unwrap_or_else(|e| panic!("{e}"));
     let freddo = inizio.elapsed().as_secs_f64() * 1000.0;
 
     let mut tempi: Vec<f64> = Vec::with_capacity(giri);
     for _ in 0..giri {
         let inizio = Instant::now();
-        let h = html_di_marked(&md).unwrap_or_else(|e| panic!("{e}"));
+        let h = to_unsanitized_html(&md).unwrap_or_else(|e| panic!("{e}"));
         tempi.push(inizio.elapsed().as_secs_f64() * 1000.0);
         assert_eq!(h.len(), html.len());
     }

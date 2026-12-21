@@ -1,5 +1,5 @@
-//! Andata e ritorno sul corpus golden: ogni `tests/golden/*/attesi/doc.json` (il JSON che l'app
-//! di oggi scrive) deve tornare identico byte per byte, e rispettare lo schema.
+//! Round trip on the golden corpus: every `tests/golden/*/attesi/doc.json` (the JSON that today's
+//! app writes) must come back identical byte for byte, and follow the schema.
 
 #![allow(clippy::unwrap_used)]
 
@@ -8,132 +8,131 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use lettera_model::{a_json, da_json, schema, valida, Attrs, Node, NodeType};
+use lettera_model::{from_json, schema, to_json, validate, Attrs, Node, NodeType};
 
-fn radice_golden() -> PathBuf {
+fn golden_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
 }
 
-/// Tutti i `doc.json` del corpus, con il nome del documento.
+/// All the `doc.json` files of the corpus, with the name of the document.
 fn doc_json() -> Vec<(String, String)> {
-    let mut trovati = Vec::new();
-    for voce in fs::read_dir(radice_golden()).unwrap() {
-        let cartella = voce.unwrap().path();
-        let nome = cartella.file_name().unwrap().to_string_lossy().into_owned();
-        // `doc-assestato.json` c'è solo quando la prima transazione dell'editor cambia il
-        // documento (il paragrafo finale di TrailingNode): vedi tests/golden/README.md.
-        for (file, etichetta) in [
-            ("attesi/doc.json", nome.clone()),
-            ("attesi/doc-assestato.json", format!("{nome} (assestato)")),
+    let mut found = Vec::new();
+    for entry in fs::read_dir(golden_root()).unwrap() {
+        let dir = entry.unwrap().path();
+        let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+        // `doc-assestato.json` is there only when the editor's first transaction changes the
+        // document (the trailing paragraph of TrailingNode): see tests/golden/README.md.
+        for (file, label) in [
+            ("attesi/doc.json", name.clone()),
+            ("attesi/doc-assestato.json", format!("{name} (settled)")),
         ] {
-            let file = cartella.join(file);
+            let file = dir.join(file);
             if file.is_file() {
-                trovati.push((etichetta, fs::read_to_string(&file).unwrap()));
+                found.push((label, fs::read_to_string(&file).unwrap()));
             }
         }
     }
-    trovati.sort();
-    trovati
+    found.sort();
+    found
 }
 
 #[test]
-fn il_corpus_golden_c_e_tutto() {
+fn the_golden_corpus_is_complete() {
     let docs = doc_json();
     assert!(
         docs.len() >= 14,
-        "attesi almeno 14 doc.json, trovati {}",
+        "expected at least 14 doc.json files, found {}",
         docs.len()
     );
-    assert!(docs.iter().any(|(nome, _)| nome == "romanzo-150k"));
+    assert!(docs.iter().any(|(name, _)| name == "romanzo-150k"));
 }
 
 #[test]
-fn andata_e_ritorno_byte_per_byte_su_ogni_doc_json() {
+fn every_doc_json_round_trips_byte_for_byte() {
     let docs = doc_json();
-    for (nome, originale) in &docs {
-        let albero = da_json(originale).unwrap_or_else(|e| panic!("{nome}: {e}"));
-        // doc.json è `JSON.stringify(editor.getJSON(), null, 2) + "\n"`.
-        let riscritto = a_json(&albero) + "\n";
+    for (name, original) in &docs {
+        let tree = from_json(original).unwrap_or_else(|e| panic!("{name}: {e}"));
+        // doc.json is `JSON.stringify(editor.getJSON(), null, 2) + "\n"`.
+        let rewritten = to_json(&tree) + "\n";
         assert!(
-            riscritto == *originale,
-            "{nome}: il JSON riscritto differisce dall'originale"
+            rewritten == *original,
+            "{name}: the rewritten JSON differs from the original"
         );
     }
-    println!("andata e ritorno byte per byte: {} doc.json", docs.len());
+    println!("byte for byte round trip: {} doc.json files", docs.len());
 }
 
 #[test]
-fn ogni_doc_json_rispetta_lo_schema() {
-    for (nome, originale) in doc_json() {
-        let albero = da_json(&originale).unwrap();
-        assert_eq!(albero.kind, NodeType::Doc, "{nome}");
-        valida(&albero).unwrap_or_else(|e| panic!("{nome}: {e}"));
+fn every_doc_json_follows_the_schema() {
+    for (name, original) in doc_json() {
+        let tree = from_json(&original).unwrap();
+        assert_eq!(tree.kind, NodeType::Doc, "{name}");
+        validate(&tree).unwrap_or_else(|e| panic!("{name}: {e}"));
     }
 }
 
-/// Quanto tempo ci mette il romanzo (1,76 MB): lettura, scrittura, validazione. Il tempo vero
-/// è quello di `cargo test --release`; qui lo si stampa soltanto.
+/// How long the novel (1.76 MB) takes: reading, writing, validation. The real timing is that of
+/// `cargo test --release`; here it is only printed.
 #[test]
-fn romanzo_tempi() {
-    let originale =
-        fs::read_to_string(radice_golden().join("romanzo-150k/attesi/doc.json")).unwrap();
+fn novel_timings() {
+    let original = fs::read_to_string(golden_root().join("romanzo-150k/attesi/doc.json")).unwrap();
     let t0 = Instant::now();
-    let albero = da_json(&originale).unwrap();
-    let lettura = t0.elapsed();
+    let tree = from_json(&original).unwrap();
+    let read_time = t0.elapsed();
     let t1 = Instant::now();
-    let riscritto = a_json(&albero);
-    let scrittura = t1.elapsed();
+    let rewritten = to_json(&tree);
+    let write_time = t1.elapsed();
     let t2 = Instant::now();
-    valida(&albero).unwrap();
-    let validazione = t2.elapsed();
-    assert_eq!(riscritto.len() + 1, originale.len());
+    validate(&tree).unwrap();
+    let validate_time = t2.elapsed();
+    assert_eq!(rewritten.len() + 1, original.len());
     println!(
-        "romanzo ({} byte): da_json {lettura:?}, a_json {scrittura:?}, andata e ritorno {:?}, valida {validazione:?}",
-        originale.len(),
-        lettura + scrittura
+        "novel ({} bytes): from_json {read_time:?}, to_json {write_time:?}, round trip {:?}, validate {validate_time:?}",
+        original.len(),
+        read_time + write_time
     );
 }
 
-/// Tutti i nodi di un albero, in ordine.
-fn visita<'a>(nodo: &'a Node, fuori: &mut Vec<&'a Node>) {
-    fuori.push(nodo);
-    for figlio in &nodo.content {
-        visita(figlio, fuori);
+/// All the nodes of a tree, in order.
+fn visit<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    out.push(node);
+    for child in &node.content {
+        visit(child, out);
     }
 }
 
 #[test]
-fn lo_schema_non_ha_tipi_che_il_corpus_non_conosce_e_viceversa() {
-    // Ogni tipo che compare nel corpus è nello schema (lo dice già `valida`); qui si elencano
-    // i tipi dello schema che il corpus non usa mai, per non dimenticarli.
-    let mut visti = BTreeSet::new();
-    for (_, originale) in doc_json() {
-        let albero = da_json(&originale).unwrap();
-        let mut nodi = Vec::new();
-        visita(&albero, &mut nodi);
-        visti.extend(nodi.iter().map(|n| n.kind.nome().to_owned()));
+fn the_schema_has_no_types_unknown_to_the_corpus_and_vice_versa() {
+    // Every type that appears in the corpus is in the schema (`validate` already says so); here we
+    // list the schema types that the corpus never uses, so that we do not forget them.
+    let mut seen = BTreeSet::new();
+    for (_, original) in doc_json() {
+        let tree = from_json(&original).unwrap();
+        let mut nodes = Vec::new();
+        visit(&tree, &mut nodes);
+        seen.extend(nodes.iter().map(|n| n.kind.name().to_owned()));
     }
-    let mancanti: Vec<&str> = schema()
-        .nodi()
+    let missing: Vec<&str> = schema()
+        .nodes()
         .iter()
-        .map(|d| d.nome)
-        .filter(|n| !visti.contains(*n))
+        .map(|d| d.name)
+        .filter(|n| !seen.contains(*n))
         .collect();
     assert_eq!(
-        mancanti,
+        missing,
         ["footnoteRenumber"],
-        "nodi dello schema che nessun doc.json usa"
+        "schema nodes that no doc.json uses"
     );
 }
 
-fn chiavi(attrs: &Attrs) -> Vec<String> {
-    attrs.chiavi().map(str::to_owned).collect()
+fn keys(attrs: &Attrs) -> Vec<String> {
+    attrs.keys().map(str::to_owned).collect()
 }
 
 #[test]
-fn un_nodo_nuovo_ha_gli_attributi_nell_ordine_di_tiptap() {
-    // L'ordine che TipTap scrive, preso a mano dagli attributi del corpus.
-    let attesi: [(NodeType, &[&str]); 4] = [
+fn a_new_node_has_its_attributes_in_tiptap_order() {
+    // The order that TipTap writes, taken by hand from the attributes in the corpus.
+    let expected: [(NodeType, &[&str]); 4] = [
         (NodeType::Heading, &["textAlign", "level"]),
         (
             NodeType::Image,
@@ -168,42 +167,38 @@ fn un_nodo_nuovo_ha_gli_attributi_nell_ordine_di_tiptap() {
             &["colspan", "rowspan", "colwidth", "align", "backgroundColor"],
         ),
     ];
-    // Un nodo vero del corpus, per ciascun tipo: le sue chiavi sono quelle di un nodo nuovo.
-    let mut veri: Vec<(NodeType, Vec<String>)> = Vec::new();
-    for (_, originale) in doc_json() {
-        let albero = da_json(&originale).unwrap();
-        let mut nodi = Vec::new();
-        visita(&albero, &mut nodi);
-        for n in nodi {
-            if attesi.iter().any(|(t, _)| *t == n.kind) && !veri.iter().any(|(t, _)| *t == n.kind) {
-                veri.push((n.kind.clone(), chiavi(&n.attrs)));
+    // A real node from the corpus, for each type: its keys are those of a new node.
+    let mut real: Vec<(NodeType, Vec<String>)> = Vec::new();
+    for (_, original) in doc_json() {
+        let tree = from_json(&original).unwrap();
+        let mut nodes = Vec::new();
+        visit(&tree, &mut nodes);
+        for n in nodes {
+            if expected.iter().any(|(t, _)| *t == n.kind) && !real.iter().any(|(t, _)| *t == n.kind)
+            {
+                real.push((n.kind.clone(), keys(&n.attrs)));
             }
         }
     }
     assert_eq!(
-        veri.len(),
-        attesi.len(),
-        "il corpus ha almeno un nodo per tipo"
+        real.len(),
+        expected.len(),
+        "the corpus has at least one node of each type"
     );
 
-    for (tipo, ordine) in attesi {
-        let nuovo = Node::nuovo(tipo.clone());
-        assert_eq!(
-            chiavi(&nuovo.attrs),
-            ordine,
-            "{}: ordine dello schema",
-            tipo.nome()
-        );
-        let vero = veri
+    for (kind, order) in expected {
+        let fresh = Node::new(kind.clone());
+        assert_eq!(keys(&fresh.attrs), order, "{}: schema order", kind.name());
+        let real_keys = real
             .iter()
-            .find(|(t, _)| *t == tipo)
+            .find(|(t, _)| *t == kind)
             .map(|(_, k)| k)
             .unwrap();
         assert_eq!(
-            &chiavi(&nuovo.attrs),
-            vero,
-            "{}: ordine dei nodi veri del corpus",
-            tipo.nome()
+            &keys(&fresh.attrs),
+            real_keys,
+            "{}: order of the real nodes in the corpus",
+            kind.name()
         );
     }
 }

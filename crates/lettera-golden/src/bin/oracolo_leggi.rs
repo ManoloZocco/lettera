@@ -31,7 +31,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use lettera_formats::markdown::html_di_marked;
+use lettera_formats::markdown::to_unsanitized_html;
 use lettera_golden::genera_leggi::{da_frammenti, da_righe, da_scrivi, da_speciali, SPECIALI};
 use lettera_golden::oracolo::{a_lotti, chiedi};
 use serde_json::{json, Value};
@@ -71,7 +71,7 @@ fn uguali(ts: &Uscita, rust: &Result<String, String>) -> bool {
 }
 
 fn rust(md: &str) -> Result<String, String> {
-    html_di_marked(md).map_err(|e| e.to_string())
+    to_unsanitized_html(md).map_err(|e| e.to_string())
 }
 
 /// L'impronta FNV-1a a 64 bit (la stessa nel test di `lettera-formats`).

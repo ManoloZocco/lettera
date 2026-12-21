@@ -4,7 +4,7 @@ Part of `src/markdown/` is a Rust port of two JavaScript libraries, which keep t
 of the crate is available under MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - `src/markdown/marked/`: from [marked](https://github.com/markedjs/marked) 17.0.6;
-- `src/markdown/turndown.rs`, `src/markdown/regole.rs`: from [turndown](https://github.com/mixmark-io/turndown) 7.2.5.
+- `src/markdown/turndown.rs`, `src/markdown/rules.rs`: from [turndown](https://github.com/mixmark-io/turndown) 7.2.5.
 
 The two texts below are copied from the packages.
 

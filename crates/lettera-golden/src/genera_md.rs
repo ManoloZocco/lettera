@@ -5,7 +5,7 @@
 //! mark e le loro combinazioni ammesse, e un testo «cattivo»: caratteri che Markdown o turndown
 //! trattano in modo speciale, spazi di ogni tipo, tabulazioni, a capo, emoji, HTML, vuoti.
 
-use lettera_model::{valida, Mark, MarkType, Node, NodeType, Valore};
+use lettera_model::{validate, Mark, MarkType, Node, NodeType, Value};
 
 /// SplitMix64: piccolo, veloce, e lo stesso su ogni macchina.
 pub struct Rng(u64);
@@ -233,17 +233,17 @@ fn testo_pieno(r: &mut Rng, lunghezza: usize) -> String {
     }
 }
 
-fn t(s: &str) -> Valore {
-    Valore::Testo(s.to_owned())
+fn t(s: &str) -> Value {
+    Value::String(s.to_owned())
 }
 
-fn n(x: f64) -> Valore {
-    Valore::Numero(x)
+fn n(x: f64) -> Value {
+    Value::Number(x)
 }
 
 /// Un nodo con tutti gli attributi ai default e poi quelli dati.
-fn nodo(kind: NodeType, impostati: Vec<(&str, Valore)>, content: Vec<Node>) -> Node {
-    let mut nodo = Node::nuovo(kind);
+fn nodo(kind: NodeType, impostati: Vec<(&str, Value)>, content: Vec<Node>) -> Node {
+    let mut nodo = Node::new(kind);
     for (k, v) in impostati {
         nodo.attrs.insert(k, v);
     }
@@ -252,7 +252,7 @@ fn nodo(kind: NodeType, impostati: Vec<(&str, Valore)>, content: Vec<Node>) -> N
 }
 
 fn testo_con_mark(testo: String, marks: Vec<Mark>) -> Node {
-    let mut nodo = Node::testo(testo);
+    let mut nodo = Node::text(testo);
     nodo.marks = marks;
     nodo
 }
@@ -301,16 +301,16 @@ const TITOLI: &[&str] = &[
 ];
 
 fn mark_link(r: &mut Rng) -> Mark {
-    let mut m = Mark::nuovo(MarkType::Link);
+    let mut m = Mark::new(MarkType::Link);
     let href = if r.una_su(12) {
-        Valore::Null
+        Value::Null
     } else {
         t(r.scegli(HREF))
     };
     m.attrs.insert("href", href);
     if r.una_su(3) {
         let titolo = if r.una_su(4) {
-            Valore::Null
+            Value::Null
         } else {
             t(r.scegli(TITOLI))
         };
@@ -323,7 +323,7 @@ fn mark_di_tipo(r: &mut Rng, tipo: &MarkType) -> Mark {
     match tipo {
         MarkType::Link => mark_link(r),
         MarkType::Highlight => {
-            let mut m = Mark::nuovo(MarkType::Highlight);
+            let mut m = Mark::new(MarkType::Highlight);
             match r.fino_a(4) {
                 0 => m.attrs.insert("color", t("")),
                 1 => m.attrs.insert("color", t("#ffeb3b")),
@@ -332,13 +332,13 @@ fn mark_di_tipo(r: &mut Rng, tipo: &MarkType) -> Mark {
             m
         }
         MarkType::TextStyle => {
-            let mut m = Mark::nuovo(MarkType::TextStyle);
+            let mut m = Mark::new(MarkType::TextStyle);
             if r.una_su(2) {
                 m.attrs.insert("color", t("#ff0000"));
             }
             m
         }
-        altro => Mark::nuovo(altro.clone()),
+        altro => Mark::new(altro.clone()),
     }
 }
 
@@ -353,7 +353,7 @@ fn marks_a_caso(r: &mut Rng) -> Vec<Mark> {
         }
         let compatibile = scelti.iter().all(|&j| {
             let altro = &def[j];
-            !d.esclude.contains(&altro.tipo) && !altro.esclude.contains(&d.tipo)
+            !d.excludes.contains(&altro.kind) && !altro.excludes.contains(&d.kind)
         });
         if compatibile {
             scelti.push(i);
@@ -361,11 +361,11 @@ fn marks_a_caso(r: &mut Rng) -> Vec<Mark> {
     }
     scelti
         .into_iter()
-        .map(|i| mark_di_tipo(r, &def[i].tipo))
+        .map(|i| mark_di_tipo(r, &def[i].kind))
         .collect()
 }
 
-fn indice_nota(r: &mut Rng) -> Valore {
+fn indice_nota(r: &mut Rng) -> Value {
     match r.fino_a(10) {
         0 => n(0.0),
         1 => n(-1.0),
@@ -376,9 +376,9 @@ fn indice_nota(r: &mut Rng) -> Valore {
     }
 }
 
-fn chiave_variabile(r: &mut Rng) -> Valore {
+fn chiave_variabile(r: &mut Rng) -> Value {
     match r.fino_a(10) {
-        0 => Valore::Null,
+        0 => Value::Null,
         1 => t(""),
         2 => t("a b"),
         3 => t("a\"b"),
@@ -405,14 +405,14 @@ fn inline(r: &mut Rng, profondita_testo: usize) -> Vec<Node> {
         };
         let nuovo = match r.fino_a(20) {
             0 => {
-                let mut x = Node::nuovo(NodeType::HardBreak);
+                let mut x = Node::new(NodeType::HardBreak);
                 x.marks = marks_su_atomo(r);
                 x
             }
             1 => {
                 let mut x = nodo(NodeType::MathInline, vec![], Vec::new());
                 if !r.una_su(5) {
-                    x.content.push(Node::testo(testo_pieno(r, 3)));
+                    x.content.push(Node::text(testo_pieno(r, 3)));
                 }
                 x
             }
@@ -450,12 +450,12 @@ fn inline(r: &mut Rng, profondita_testo: usize) -> Vec<Node> {
     v
 }
 
-fn allineamento(r: &mut Rng) -> Valore {
+fn allineamento(r: &mut Rng) -> Value {
     match r.fino_a(8) {
         0 => t("center"),
         1 => t("right"),
         2 => t(""),
-        _ => Valore::Null,
+        _ => Value::Null,
     }
 }
 
@@ -491,22 +491,22 @@ fn testo_multiriga(r: &mut Rng) -> Vec<Node> {
     if s.is_empty() {
         Vec::new()
     } else {
-        vec![Node::testo(s)]
+        vec![Node::text(s)]
     }
 }
 
-fn titolo_immagine(r: &mut Rng) -> Valore {
+fn titolo_immagine(r: &mut Rng) -> Value {
     match r.fino_a(5) {
         0 => t(""),
         1 => t("titolo \"x\""),
-        2 => Valore::Null,
+        2 => Value::Null,
         _ => t(&testo_pieno(r, 2)),
     }
 }
 
 fn immagine(r: &mut Rng) -> Node {
     let src = match r.fino_a(8) {
-        0 => Valore::Null,
+        0 => Value::Null,
         1 => t(""),
         2 => t("data:image/png;base64,AAAA"),
         3 => t("localfile://localhost/x/a b.png"),
@@ -561,7 +561,7 @@ fn immagine(r: &mut Rng) -> Node {
         );
     }
     if r.una_su(4) {
-        x.attrs.insert("placeholder", Valore::Bool(true));
+        x.attrs.insert("placeholder", Value::Bool(true));
         if r.una_su(2) {
             x.attrs.insert("phWidth", n(r.scegli(&[400.0, 0.0, 33.5])));
         }
@@ -582,7 +582,7 @@ fn lista_di_voci(r: &mut Rng, profondita: usize, tipo_voce: NodeType, checked: b
                 figli.extend(blocchi(r, profondita + 1, quanti));
             }
             let impostati = if checked {
-                vec![("checked", Valore::Bool(r.una_su(2)))]
+                vec![("checked", Value::Bool(r.una_su(2)))]
             } else {
                 vec![]
             };
@@ -686,7 +686,7 @@ fn blocco(r: &mut Rng, profondita: usize) -> Node {
                 1 => t("a b"),
                 2 => t("language-x"),
                 3 => t("c++"),
-                4 => Valore::Null,
+                4 => Value::Null,
                 _ => t(r.scegli(&["js", "rust", "python", "mermaid"])),
             };
             nodo(
@@ -703,7 +703,7 @@ fn blocco(r: &mut Rng, profondita: usize) -> Node {
         27..=29 => {
             let tipo = match r.fino_a(12) {
                 0 => t(""),
-                1 => Valore::Null,
+                1 => Value::Null,
                 2 => t("strano"),
                 _ => t(r.scegli(&[
                     "note",
@@ -743,7 +743,7 @@ fn blocco(r: &mut Rng, profondita: usize) -> Node {
 fn colonna(r: &mut Rng, profondita: usize) -> Node {
     let larghezza = match r.fino_a(8) {
         0 => t(""),
-        1 => Valore::Null,
+        1 => Value::Null,
         2 => t("a\"b"),
         _ => t(r.scegli(&["50%", "30%", "70%"])),
     };
@@ -775,9 +775,9 @@ pub fn documento(seme: u64, indice: u64) -> (Node, Option<String>) {
     let quanti = 1 + r.fino_a(5);
     let doc = nodo(NodeType::Doc, vec![], blocchi(&mut r, 0, quanti));
     debug_assert!(
-        valida(&doc).is_ok(),
+        validate(&doc).is_ok(),
         "documento non valido: {:?}",
-        valida(&doc)
+        validate(&doc)
     );
     let fm = frontmatter(&mut r);
     (doc, fm)
@@ -795,9 +795,9 @@ mod test {
             assert_eq!(a, b);
             assert_eq!(fa, fb);
             assert!(
-                valida(&a).is_ok(),
+                validate(&a).is_ok(),
                 "documento {i} non valido: {:?}",
-                valida(&a)
+                validate(&a)
             );
         }
     }
@@ -820,9 +820,9 @@ mod test {
         }
         let schema = lettera_model::schema();
         let attesi_nodi = schema
-            .nodi()
+            .nodes()
             .iter()
-            .filter(|d| format!("{:?}", d.tipo) != "FootnoteRenumber")
+            .filter(|d| format!("{:?}", d.kind) != "FootnoteRenumber")
             .count();
         assert_eq!(nodi.len(), attesi_nodi, "nodi: {nodi:?}");
         assert_eq!(marks.len(), schema.marks().len(), "mark: {marks:?}");

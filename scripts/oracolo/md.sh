@@ -1,6 +1,6 @@
 #!/bin/sh
 # L'oracolo della scrittura del Markdown su documenti generati: li converte il TypeScript di oggi
-# (un processo vitest per lotto) e `lettera_formats::markdown::scrivi`, poi confronta.
+# (un processo vitest per lotto) e `lettera_formats::markdown::write`, poi confronta.
 # Senza argomenti: seme 1, 10000 documenti. Esempi:
 #   scripts/oracolo/md.sh --seme 2 --seme 3 --documenti 10000
 #   scripts/oracolo/md.sh --seme 1 --documenti 300 --riduci 3     # riduce le prime 3 differenze

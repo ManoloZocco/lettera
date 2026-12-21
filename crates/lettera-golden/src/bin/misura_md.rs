@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use lettera_formats::markdown::scrivi;
-use lettera_model::da_json;
+use lettera_formats::markdown::write;
+use lettera_model::from_json;
 
 fn main() {
     let nome = std::env::args()
@@ -24,15 +24,15 @@ fn main() {
         .iter()
         .find_map(|f| std::fs::read_to_string(attesi.join(f)).ok())
         .unwrap_or_else(|| panic!("nessun doc.json in {}", attesi.display()));
-    let doc = da_json(&json).unwrap_or_else(|e| panic!("{e}"));
+    let doc = from_json(&json).unwrap_or_else(|e| panic!("{e}"));
     let atteso = std::fs::read_to_string(attesi.join("documento.md")).unwrap_or_default();
 
     // Un giro a vuoto, poi i giri misurati.
-    let mut md = scrivi(&doc, None).unwrap_or_else(|e| panic!("{e}"));
+    let mut md = write(&doc, None).unwrap_or_else(|e| panic!("{e}"));
     let mut tempi: Vec<f64> = Vec::with_capacity(giri);
     for _ in 0..giri {
         let inizio = Instant::now();
-        md = scrivi(&doc, None).unwrap_or_else(|e| panic!("{e}"));
+        md = write(&doc, None).unwrap_or_else(|e| panic!("{e}"));
         tempi.push(inizio.elapsed().as_secs_f64() * 1000.0);
     }
     tempi.sort_by(f64::total_cmp);

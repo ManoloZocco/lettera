@@ -4,12 +4,12 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.77.2"
 license = "MIT OR Apache-2.0"
-description = "Modello del documento di Lettera: albero ProseMirror, schema e JSON di TipTap senza perdite"
+description = "The Lettera document model: ProseMirror-style tree, schema, and lossless TipTap JSON"
 
 [dependencies]
 serde = "1"
-# float_roundtrip: senza, serde_json legge alcuni f64 con un'unità di errore nell'ultima cifra, e il
-# JSON riscritto non sarebbe più quello di JavaScript.
+# float_roundtrip: without it, serde_json reads some f64 values with an error of one unit in the
+# last digit, and the rewritten JSON would no longer be the one JavaScript writes.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
 [dev-dependencies]

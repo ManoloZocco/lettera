@@ -1,7 +1,7 @@
 #!/bin/sh
 # L'oracolo della lettura del Markdown fino all'HTML: `marked.parse` con le estensioni di Lettera
 # (un processo vitest per lotto, `scripts/oracolo/leggi.run.ts`) contro
-# `lettera_formats::markdown::html_di_marked`, byte per byte.
+# `lettera_formats::markdown::to_unsanitized_html`, byte per byte.
 # Senza argomenti: seme 1, 10000 documenti per ciascuno dei tre generatori. Esempi:
 #   scripts/oracolo/leggi.sh --seme 2 --seme 3 --documenti 10000
 #   scripts/oracolo/leggi.sh --seme 1 --documenti 300 --riduci 3          # riduce le prime 3 differenze

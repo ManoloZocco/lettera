@@ -15,9 +15,9 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 | `Cargo.toml` | Workspace senza `[package]`. La versione dell'app sta in `src-tauri/Cargo.toml` e la riscrive la CI: non toccarla a mano. |
 | `src-tauri/` | Il backend Tauri dell'app di oggi (pacchetto `lettera`). |
 | `crates/sync-core/` | Sincronizzazione CRDT (automerge, iroh), senza Tauri. |
-| `crates/lettera-model/` | Modello del documento (albero ProseMirror, schema, JSON di TipTap senza perdite), senza I/O. Lo schema in `src/schema_generato.rs` si rigenera con `bun run modello:schema`. |
+| `crates/lettera-model/` | Modello del documento (albero ProseMirror, schema, JSON di TipTap senza perdite), senza I/O. Lo schema in `src/schema_generated.rs` si rigenera con `bun run modello:schema`. |
 | `crates/lettera-golden/` | Crate di sviluppo (non va nell'app): normalizzazione dei pacchetti DOCX/ODT portata 1:1 da `scripts/golden/normalizza.ts` e il comando `confronta <sorgente> <operazione>`, che lancia l'oracolo TS e la strada Rust e mostra la prima differenza. Le operazioni sono l'elenco `OPERAZIONI` in `src/confronto.rs`. I pacchetti grezzi dei test stanno in `tests/dati/` e si rigenerano con `bun run oracolo:zip`. |
-| `crates/lettera-formats/` | Formati di file dal modello del documento, senza I/O. Oggi la scrittura del Markdown (`markdown::scrivi`), uguale byte per byte a quella di oggi. Il generatore e l'oracolo su documenti casuali stanno in `crates/lettera-golden` (`scripts/oracolo/md.sh`). |
+| `crates/lettera-formats/` | Formati di file dal modello del documento, senza I/O. Oggi la scrittura del Markdown (`markdown::write`), uguale byte per byte a quella di oggi. Il generatore e l'oracolo su documenti casuali stanno in `crates/lettera-golden` (`scripts/oracolo/md.sh`). |
 | `crates/sync-peer/` | Peer di prova senza interfaccia. **Fuori dal workspace**, con il suo `Cargo.lock`. |
 | `src/` | Frontend React/TipTap e logica TS, con i test vitest. |
 | `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |

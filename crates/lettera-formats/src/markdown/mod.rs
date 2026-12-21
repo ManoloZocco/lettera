@@ -1,71 +1,71 @@
-//! Scrittura del Markdown: dal modello del documento al file `.md`, byte per byte come l'app
-//! TypeScript (`htmlToMarkdown` e `composeMarkdownFile` di `src/lib/markdown.ts`), difetti compresi.
+//! Markdown, in both directions. This module is the writer: from the document model to the `.md` file, byte for byte like the TypeScript
+//! app (`htmlToMarkdown` and `composeMarkdownFile` of `src/lib/markdown.ts`), bugs included.
 //!
-//! La strada di oggi è JSON → HTML (`editor.getHTML()`) → DOM → turndown. Qui si va dal modello
-//! al Markdown senza HTML: `da_modello` costruisce l'albero di elementi che l'HTML avrebbe,
-//! `turndown` e `regole` sono il porting di turndown 7.2.5 e delle regole dell'app, `tab` è il
-//! giro dei segnaposto per le tabulazioni.
+//! Today's path is JSON → HTML (`editor.getHTML()`) → DOM → turndown. Here the model goes straight
+//! to Markdown without HTML: `from_model` builds the element tree the HTML would have,
+//! `turndown` and `rules` are the port of turndown 7.2.5 and of the app's rules, `tab` is the
+//! placeholder round trip for tabs.
 
-mod albero;
-mod da_modello;
+mod from_model;
 mod js;
 mod marked;
-mod regole;
+mod rules;
 mod tab;
+mod tree;
 mod turndown;
 
 use std::fmt;
 
-pub use marked::{html_di_marked, Errore as ErroreMarked};
+pub use marked::{to_unsanitized_html, Error as MarkedError};
 
 use lettera_model::Node;
 
-/// Perché un documento non si può scrivere.
+/// Why a document cannot be written.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Errore {
-    /// La radice non è un nodo `doc`.
-    RadiceNonDoc(String),
-    /// Un tipo di nodo che non ha un `renderHTML` (`footnoteRenumber`, `doc` dentro il documento) o
-    /// che lo schema non conosce.
-    NodoNonScrivibile(String),
-    /// Un tipo di mark che lo schema non conosce.
-    MarkSconosciuto(String),
-    /// Un nodo `text` senza testo.
-    TestoMancante,
+pub enum Error {
+    /// The root is not a `doc` node.
+    RootNotDoc(String),
+    /// A node type that has no `renderHTML` (`footnoteRenumber`, `doc` inside the document) or
+    /// that the schema does not know.
+    UnwritableNode(String),
+    /// A mark type the schema does not know.
+    UnknownMark(String),
+    /// A `text` node without text.
+    MissingText,
 }
 
-impl fmt::Display for Errore {
+impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Errore::RadiceNonDoc(t) => write!(f, "la radice è «{t}», non «doc»"),
-            Errore::NodoNonScrivibile(t) => {
-                write!(f, "il nodo «{t}» non si può scrivere in Markdown")
+            Error::RootNotDoc(t) => write!(f, "the root is \"{t}\", not \"doc\""),
+            Error::UnwritableNode(t) => {
+                write!(f, "node \"{t}\" cannot be written to Markdown")
             }
-            Errore::MarkSconosciuto(t) => write!(f, "il mark «{t}» non è nello schema"),
-            Errore::TestoMancante => f.write_str("un nodo di testo non ha testo"),
+            Error::UnknownMark(t) => write!(f, "mark \"{t}\" is not in the schema"),
+            Error::MissingText => f.write_str("a text node has no text"),
         }
     }
 }
 
-impl std::error::Error for Errore {}
+impl std::error::Error for Error {}
 
-/// Il file Markdown di un documento: il corpo, preceduto dal frontmatter se c'è
+/// Returns the Markdown file of a document: the body, preceded by the frontmatter if there is one
 /// (`composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter)`).
 ///
-/// `doc` è il nodo radice (`doc`) del modello, come lo dà `lettera_model::da_json`. Non si
-/// controlla che rispetti lo schema (lo fa `lettera_model::valida`): un documento che
-/// l'editor non può produrre può dare un'uscita qualsiasi.
+/// `doc` is the root node (`doc`) of the model, as `lettera_model::from_json` returns it. Schema
+/// conformance is not checked (`lettera_model::validate` does that): a document the editor cannot
+/// produce may give any output.
 ///
-/// Il frontmatter è il YAML grezzo, con i `---`, com'è nella scheda (`Tab.frontmatter`): un
-/// frontmatter vuoto vale «nessuno», come nel TypeScript.
-pub fn scrivi(doc: &Node, frontmatter: Option<&str>) -> Result<String, Errore> {
-    let mut costruito = da_modello::costruisci(doc)?;
-    if costruito.ha_tab {
-        tab::proteggi(&mut costruito.albero, costruito.radice);
+/// The frontmatter is the raw YAML, with the `---` lines, as it is in the tab (`Tab.frontmatter`):
+/// an empty frontmatter means "none", as in the TypeScript code.
+pub fn write(doc: &Node, frontmatter: Option<&str>) -> Result<String, Error> {
+    let mut built = from_model::build(doc)?;
+    if built.has_tab {
+        tab::protect(&mut built.tree, built.root);
     }
-    let corpo = tab::ripristina(&turndown::converti(costruito.albero, costruito.radice));
+    let body = tab::restore(&turndown::convert(built.tree, built.root));
     Ok(match frontmatter {
-        Some(f) if !f.is_empty() => format!("{f}\n\n{corpo}"),
-        _ => corpo,
+        Some(f) if !f.is_empty() => format!("{f}\n\n{body}"),
+        _ => body,
     })
 }

@@ -1,17 +1,17 @@
-//! La scrittura dei numeri e delle stringhe è quella di `JSON.stringify`: i casi in
-//! `tests/dati/js-json.json` li ha scritti Bun (`scripts/modello/fixture-json.ts`).
+//! Numbers and strings are written like `JSON.stringify` does: the cases in
+//! `tests/dati/js-json.json` were written by Bun (`scripts/modello/fixture-json.ts`).
 
 #![allow(clippy::unwrap_used)]
 
-use lettera_model::{a_json, da_json, Errore, Valore};
+use lettera_model::{from_json, to_json, Error, Value};
 
 fn fixture() -> serde_json::Value {
-    let testo = include_str!("dati/js-json.json");
-    serde_json::from_str(testo).unwrap()
+    let text = include_str!("dati/js-json.json");
+    serde_json::from_str(text).unwrap()
 }
 
-fn voci(fixture: &serde_json::Value, sezione: &str, a: &str, b: &str) -> Vec<(String, String)> {
-    fixture[sezione]
+fn entries(fixture: &serde_json::Value, section: &str, a: &str, b: &str) -> Vec<(String, String)> {
+    fixture[section]
         .as_array()
         .unwrap()
         .iter()
@@ -25,65 +25,65 @@ fn voci(fixture: &serde_json::Value, sezione: &str, a: &str, b: &str) -> Vec<(St
 }
 
 #[test]
-fn i_numeri_si_scrivono_come_javascript() {
-    let casi = voci(&fixture(), "numeri", "ingresso", "atteso");
-    assert!(casi.len() > 3000);
-    for (ingresso, atteso) in &casi {
-        let doc = da_json(&format!(r#"{{"type":"x","attrs":{{"n":{ingresso}}}}}"#)).unwrap();
-        let scritto = a_json(&doc);
-        let riga = format!("    \"n\": {atteso}\n");
+fn numbers_are_written_like_javascript() {
+    let cases = entries(&fixture(), "numeri", "ingresso", "atteso");
+    assert!(cases.len() > 3000);
+    for (input, expected) in &cases {
+        let doc = from_json(&format!(r#"{{"type":"x","attrs":{{"n":{input}}}}}"#)).unwrap();
+        let written = to_json(&doc);
+        let line = format!("    \"n\": {expected}\n");
         assert!(
-            scritto.contains(&riga),
-            "ingresso {ingresso}: atteso {atteso}, scritto {}",
-            scritto.lines().nth(3).unwrap_or("")
+            written.contains(&line),
+            "input {input}: expected {expected}, written {}",
+            written.lines().nth(3).unwrap_or("")
         );
-        // E quello che JavaScript scrive si rilegge identico: il ritorno non cambia niente.
+        // And what JavaScript writes is read back identical: going back changes nothing.
         assert_eq!(
-            a_json(&da_json(&scritto).unwrap()),
-            scritto,
-            "ingresso {ingresso}"
+            to_json(&from_json(&written).unwrap()),
+            written,
+            "input {input}"
         );
     }
 }
 
 #[test]
-fn le_stringhe_si_scrivono_come_javascript() {
-    let casi = voci(&fixture(), "stringhe", "testo", "atteso");
-    assert!(casi.len() > 130);
-    for (testo, atteso) in &casi {
-        let json = format!("{{\n  \"type\": \"text\",\n  \"text\": {atteso}\n}}");
-        let nodo = da_json(&json).unwrap();
+fn strings_are_written_like_javascript() {
+    let cases = entries(&fixture(), "stringhe", "testo", "atteso");
+    assert!(cases.len() > 130);
+    for (text, expected) in &cases {
+        let json = format!("{{\n  \"type\": \"text\",\n  \"text\": {expected}\n}}");
+        let node = from_json(&json).unwrap();
         assert_eq!(
-            nodo.text.as_deref(),
-            Some(testo.as_str()),
-            "lettura di {atteso}"
+            node.text.as_deref(),
+            Some(text.as_str()),
+            "reading {expected}"
         );
-        assert_eq!(a_json(&nodo), json, "scrittura di {testo:?}");
+        assert_eq!(to_json(&node), json, "writing {text:?}");
     }
 }
 
 #[test]
-fn numeri_fuori_scala() {
-    let scrivi = |n: f64| {
-        let mut doc = da_json(r#"{"type":"x"}"#).unwrap();
-        doc.attrs.insert("n", Valore::Numero(n));
-        a_json(&doc)
+fn out_of_range_numbers() {
+    let write = |n: f64| {
+        let mut doc = from_json(r#"{"type":"x"}"#).unwrap();
+        doc.attrs.insert("n", Value::Number(n));
+        to_json(&doc)
     };
-    assert!(scrivi(-0.0).contains("\"n\": 0\n"));
-    assert!(scrivi(1.0).contains("\"n\": 1\n"));
-    assert!(scrivi(1e21).contains("\"n\": 1e+21\n"));
-    assert!(scrivi(1e-7).contains("\"n\": 1e-7\n"));
-    // Come JSON.stringify: i valori non finiti diventano null.
-    assert!(scrivi(f64::NAN).contains("\"n\": null\n"));
-    assert!(scrivi(f64::INFINITY).contains("\"n\": null\n"));
+    assert!(write(-0.0).contains("\"n\": 0\n"));
+    assert!(write(1.0).contains("\"n\": 1\n"));
+    assert!(write(1e21).contains("\"n\": 1e+21\n"));
+    assert!(write(1e-7).contains("\"n\": 1e-7\n"));
+    // Like JSON.stringify: non-finite values become null.
+    assert!(write(f64::NAN).contains("\"n\": null\n"));
+    assert!(write(f64::INFINITY).contains("\"n\": null\n"));
 }
 
 #[test]
-fn una_meta_di_coppia_surrogata_e_un_errore() {
-    // JavaScript la scrive come \ud83d: una String di Rust non può contenerla.
-    let errore = da_json(r#"{"type":"text","text":"\ud83d"}"#).unwrap_err();
-    assert!(matches!(errore, Errore::Json { riga: 1, .. }), "{errore}");
-    // La coppia intera, scritta come escape, è l'emoji.
-    let nodo = da_json(r#"{"type":"text","text":"\ud83d\ude00"}"#).unwrap();
-    assert_eq!(nodo.text.as_deref(), Some("😀"));
+fn a_lone_surrogate_is_an_error() {
+    // JavaScript writes it as \ud83d: a Rust String cannot hold it.
+    let error = from_json(r#"{"type":"text","text":"\ud83d"}"#).unwrap_err();
+    assert!(matches!(error, Error::Json { line: 1, .. }), "{error}");
+    // The whole pair, written as an escape, is the emoji.
+    let node = from_json(r#"{"type":"text","text":"\ud83d\ude00"}"#).unwrap();
+    assert_eq!(node.text.as_deref(), Some("😀"));
 }

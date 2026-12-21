@@ -1,200 +1,200 @@
-//! Lo schema del documento, come dato.
+//! The document schema, as data.
 //!
-//! Le tabelle stanno in `schema_generato.rs`, che lo script `scripts/modello/schema.run.ts`
-//! ricava dall'editor vero (`createDocumentExtensions`): non si scrivono a mano.
+//! The tables live in `schema_generated.rs`, which the script `scripts/modello/schema.run.ts`
+//! derives from the real editor (`createDocumentExtensions`): they are not written by hand.
 
-use crate::schema_generato::{MARK, NODI, NODO_RADICE};
-use crate::valore::{Attrs, Valore};
+use crate::schema_generated::{MARKS, NODES, ROOT_NODE};
+use crate::value::{Attrs, Value};
 use crate::{MarkType, NodeType};
 
-/// Lo schema: quali nodi e mark esistono, con quali attributi e dove possono stare.
+/// The schema: which nodes and marks exist, with which attributes and where they can go.
 #[derive(Debug)]
 pub struct Schema {
-    radice: NodeType,
-    nodi: &'static [DefNodo],
-    mark: &'static [DefMark],
+    root: NodeType,
+    nodes: &'static [NodeDef],
+    marks: &'static [MarkDef],
 }
 
 static SCHEMA: Schema = Schema {
-    radice: NODO_RADICE,
-    nodi: NODI,
-    mark: MARK,
+    root: ROOT_NODE,
+    nodes: NODES,
+    marks: MARKS,
 };
 
-/// Lo schema dell'editor di Lettera.
+/// The schema of the Lettera editor.
 pub fn schema() -> &'static Schema {
     &SCHEMA
 }
 
 impl Schema {
-    /// Il tipo del nodo radice (`doc`).
-    pub fn radice(&self) -> &NodeType {
-        &self.radice
+    /// The type of the root node (`doc`).
+    pub fn root(&self) -> &NodeType {
+        &self.root
     }
 
-    /// Tutti i tipi di nodo, nell'ordine dello schema ProseMirror.
-    pub fn nodi(&self) -> &'static [DefNodo] {
-        self.nodi
+    /// All the node types, in the order of the ProseMirror schema.
+    pub fn nodes(&self) -> &'static [NodeDef] {
+        self.nodes
     }
 
-    /// Tutti i tipi di mark, nell'ordine dello schema (che è l'ordine in cui compaiono in un
-    /// nodo).
-    pub fn marks(&self) -> &'static [DefMark] {
-        self.mark
+    /// All the mark types, in the order of the schema (which is the order in which they appear
+    /// on a node).
+    pub fn marks(&self) -> &'static [MarkDef] {
+        self.marks
     }
 
-    /// La definizione di un tipo di nodo; `None` per `Altro`.
-    pub fn nodo(&self, tipo: &NodeType) -> Option<&'static DefNodo> {
-        self.nodi.iter().find(|d| d.tipo == *tipo)
+    /// The definition of a node type; `None` for `Other`.
+    pub fn node(&self, kind: &NodeType) -> Option<&'static NodeDef> {
+        self.nodes.iter().find(|d| d.kind == *kind)
     }
 
-    /// La definizione di un tipo di mark; `None` per `Altro`.
-    pub fn mark(&self, tipo: &MarkType) -> Option<&'static DefMark> {
-        self.mark.iter().find(|d| d.tipo == *tipo)
+    /// The definition of a mark type; `None` for `Other`.
+    pub fn mark(&self, kind: &MarkType) -> Option<&'static MarkDef> {
+        self.marks.iter().find(|d| d.kind == *kind)
     }
 
-    /// La posizione di un mark nello schema: i mark di un nodo stanno in quest'ordine.
-    pub(crate) fn rango_mark(&self, tipo: &MarkType) -> Option<usize> {
-        self.mark.iter().position(|d| d.tipo == *tipo)
+    /// The position of a mark in the schema: the marks of a node are in this order.
+    pub(crate) fn mark_rank(&self, kind: &MarkType) -> Option<usize> {
+        self.marks.iter().position(|d| d.kind == *kind)
     }
 }
 
-/// La definizione di un tipo di nodo.
+/// The definition of a node type.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct DefNodo {
-    /// Il tipo.
-    pub tipo: NodeType,
-    /// Il nome nel JSON.
-    pub nome: &'static str,
-    /// I gruppi a cui appartiene (`block`, `inline`, `list`, ...).
-    pub gruppi: &'static [&'static str],
-    /// L'espressione di contenuto di ProseMirror, per esempio `block+`. Vuota per le foglie.
-    pub contenuto: &'static str,
-    /// Vero se il contenuto è inline (testo e nodi inline).
-    pub contenuto_inline: bool,
-    /// Vero se il nodo sta dentro una riga di testo.
+pub struct NodeDef {
+    /// The type.
+    pub kind: NodeType,
+    /// The name in the JSON.
+    pub name: &'static str,
+    /// The groups it belongs to (`block`, `inline`, `list`, ...).
+    pub groups: &'static [&'static str],
+    /// The ProseMirror content expression, for example `block+`. Empty for leaves.
+    pub content: &'static str,
+    /// True if the content is inline (text and inline nodes).
+    pub inline_content: bool,
+    /// True if the node sits inside a line of text.
     pub inline: bool,
-    /// Vero se è una foglia che non si può modificare dentro.
+    /// True if it is a leaf that cannot be edited inside.
     pub atom: bool,
-    /// Vero se contiene codice (niente mark, niente formattazione).
-    pub codice: bool,
-    /// Vero se il cursore non lo attraversa (celle di tabella).
-    pub isolante: bool,
-    /// Vero se mantiene la propria forma quando si sostituisce il contenuto.
-    pub definente: bool,
-    /// I mark ammessi sui figli; `None` se tutti.
-    pub mark: Option<&'static [MarkType]>,
-    /// Gli attributi, nell'ordine in cui TipTap li scrive.
-    pub attrs: &'static [DefAttr],
-    /// L'automa del contenuto; lo stato 0 è l'inizio.
-    pub(crate) stati: &'static [Stato],
+    /// True if it contains code (no marks, no formatting).
+    pub code: bool,
+    /// True if the cursor does not cross it (table cells).
+    pub isolating: bool,
+    /// True if it keeps its own shape when the content is replaced.
+    pub defining: bool,
+    /// The marks allowed on the children; `None` if all.
+    pub marks: Option<&'static [MarkType]>,
+    /// The attributes, in the order in which TipTap writes them.
+    pub attrs: &'static [AttrDef],
+    /// The content automaton; state 0 is the start.
+    pub(crate) states: &'static [State],
 }
 
-/// La definizione di un tipo di mark.
+/// The definition of a mark type.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct DefMark {
-    /// Il tipo.
-    pub tipo: MarkType,
-    /// Il nome nel JSON.
-    pub nome: &'static str,
-    /// I mark che questo esclude. Comprende sé stesso, salvo che lo schema dica il contrario.
-    pub esclude: &'static [MarkType],
-    /// Gli attributi, nell'ordine in cui TipTap li scrive.
-    pub attrs: &'static [DefAttr],
+pub struct MarkDef {
+    /// The type.
+    pub kind: MarkType,
+    /// The name in the JSON.
+    pub name: &'static str,
+    /// The marks that this one excludes. It includes itself, unless the schema says otherwise.
+    pub excludes: &'static [MarkType],
+    /// The attributes, in the order in which TipTap writes them.
+    pub attrs: &'static [AttrDef],
 }
 
-/// Un attributo di un nodo o di un mark.
+/// An attribute of a node or a mark.
 #[derive(Debug)]
 #[non_exhaustive]
-pub struct DefAttr {
-    /// Il nome.
-    pub nome: &'static str,
-    /// Il valore di default.
-    pub predefinito: Predefinito,
+pub struct AttrDef {
+    /// The name.
+    pub name: &'static str,
+    /// The default value.
+    pub default: DefaultValue,
 }
 
-/// Il valore di default di un attributo. Sono solo valori semplici: lo script che genera lo
-/// schema si ferma davanti a un default che non lo è.
+/// The default value of an attribute. Only simple values are allowed: the script that
+/// generates the schema stops at a default that is not one.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum Predefinito {
+pub enum DefaultValue {
     /// `null`.
     Null,
-    /// Un booleano.
+    /// A boolean.
     Bool(bool),
-    /// Un numero intero.
-    Intero(i64),
-    /// Un numero con la virgola.
-    Decimale(f64),
-    /// Una stringa.
-    Testo(&'static str),
+    /// An integer.
+    Integer(i64),
+    /// A number with a decimal part.
+    Decimal(f64),
+    /// A string.
+    Text(&'static str),
 }
 
-/// Uno stato dell'automa del contenuto: ProseMirror lo ricava dall'espressione di contenuto.
+/// A state of the content automaton: ProseMirror derives it from the content expression.
 #[derive(Debug)]
-pub(crate) struct Stato {
-    /// Vero se i figli possono finire qui.
-    pub(crate) valido_in_fine: bool,
-    /// Per ogni tipo di figlio ammesso in questo stato, lo stato in cui si passa.
-    pub(crate) archi: &'static [(NodeType, usize)],
+pub(crate) struct State {
+    /// True if the children can end here.
+    pub(crate) valid_end: bool,
+    /// For each child type allowed in this state, the state it moves to.
+    pub(crate) edges: &'static [(NodeType, usize)],
 }
 
-impl Predefinito {
-    /// Il valore come `Valore`.
-    pub fn a_valore(&self) -> Valore {
+impl DefaultValue {
+    /// The value as a `Value`.
+    pub fn to_value(&self) -> Value {
         match *self {
-            Predefinito::Null => Valore::Null,
-            Predefinito::Bool(b) => Valore::Bool(b),
-            Predefinito::Intero(n) => Valore::Numero(n as f64),
-            Predefinito::Decimale(n) => Valore::Numero(n),
-            Predefinito::Testo(t) => Valore::Testo(t.to_owned()),
+            DefaultValue::Null => Value::Null,
+            DefaultValue::Bool(b) => Value::Bool(b),
+            DefaultValue::Integer(n) => Value::Number(n as f64),
+            DefaultValue::Decimal(n) => Value::Number(n),
+            DefaultValue::Text(t) => Value::String(t.to_owned()),
         }
     }
 }
 
-fn predefiniti(attrs: &[DefAttr]) -> Attrs {
-    let mut mappa = Attrs::new();
+fn defaults(attrs: &[AttrDef]) -> Attrs {
+    let mut map = Attrs::new();
     for a in attrs {
-        mappa.insert(a.nome, a.predefinito.a_valore());
+        map.insert(a.name, a.default.to_value());
     }
-    mappa
+    map
 }
 
-impl DefNodo {
-    /// Tutti gli attributi ai loro default, nell'ordine in cui li scrive TipTap.
-    pub fn attrs_predefiniti(&self) -> Attrs {
-        predefiniti(self.attrs)
+impl NodeDef {
+    /// All the attributes at their defaults, in the order in which TipTap writes them.
+    pub fn default_attrs(&self) -> Attrs {
+        defaults(self.attrs)
     }
 
-    /// Lo stato dell'automa in cui si arriva leggendo un figlio, o `None` se non può stare qui.
-    pub(crate) fn passo(&self, stato: usize, figlio: &NodeType) -> Option<usize> {
-        let s = self.stati.get(stato)?;
-        s.archi
+    /// The automaton state reached by reading a child, or `None` if it cannot be here.
+    pub(crate) fn step(&self, state: usize, child: &NodeType) -> Option<usize> {
+        let s = self.states.get(state)?;
+        s.edges
             .iter()
-            .find(|(t, _)| t == figlio)
-            .map(|&(_, dopo)| dopo)
+            .find(|(t, _)| t == child)
+            .map(|&(_, next)| next)
     }
 
-    /// Vero se i figli possono finire nello stato dato.
-    pub(crate) fn valido_in_fine(&self, stato: usize) -> bool {
-        self.stati.get(stato).is_some_and(|s| s.valido_in_fine)
+    /// True if the children can end in the given state.
+    pub(crate) fn valid_end(&self, state: usize) -> bool {
+        self.states.get(state).is_some_and(|s| s.valid_end)
     }
 
-    /// Il nodo ammette questo mark sui figli?
-    pub(crate) fn ammette_mark(&self, tipo: &MarkType) -> bool {
-        self.mark.map_or(true, |ammessi| ammessi.contains(tipo))
+    /// Does the node allow this mark on its children?
+    pub(crate) fn allows_mark(&self, kind: &MarkType) -> bool {
+        self.marks.map_or(true, |allowed| allowed.contains(kind))
     }
 
-    /// Vero se il nodo appartiene al gruppo.
-    pub fn nel_gruppo(&self, gruppo: &str) -> bool {
-        self.gruppi.contains(&gruppo)
+    /// True if the node belongs to the group.
+    pub fn in_group(&self, group: &str) -> bool {
+        self.groups.contains(&group)
     }
 }
 
-impl DefMark {
-    /// Tutti gli attributi ai loro default, nell'ordine in cui li scrive TipTap.
-    pub fn attrs_predefiniti(&self) -> Attrs {
-        predefiniti(self.attrs)
+impl MarkDef {
+    /// All the attributes at their defaults, in the order in which TipTap writes them.
+    pub fn default_attrs(&self) -> Attrs {
+        defaults(self.attrs)
     }
 }

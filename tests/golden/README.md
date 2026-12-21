@@ -85,16 +85,16 @@ attesi.
 Oltre al corpus, la scrittura del Markdown in Rust (`crates/lettera-formats`) ha un oracolo su
 documenti generati: `scripts/oracolo/md.sh [--seme N]... [--documenti N]` genera documenti validi per lo schema
 (`crates/lettera-golden/src/genera_md.rs`), li fa convertire in un colpo solo dal TypeScript di oggi
-(`bun run oracolo:md`) e da `scrivi`, e confronta; `--riduci K` riduce le prime differenze al caso
+(`bun run oracolo:md`) e da `write`, e confronta; `--riduci K` riduce le prime differenze al caso
 minimo e `--fixture FILE` rifà `crates/lettera-formats/tests/dati/oracolo-md.json`, che il test
 veloce di `lettera-formats` legge senza bun.
 
-Lo stesso schema vale per la lettura, da Markdown a HTML (`markdown::html_di_marked`, il porting di
+Lo stesso schema vale per la lettura, da Markdown a HTML (`markdown::to_unsanitized_html`, il porting di
 marked): `scripts/oracolo/leggi.sh` fa convertire i documenti generati (`genera_leggi.rs`), le cartelle
 di `.md` (`--cartella`) e gli esempi di spec in JSON (`--json`) dal TypeScript (`bun run oracolo:leggi`,
 `scripts/oracolo/leggi.run.ts`) e da Rust, e confronta l'HTML byte per byte. `--fixture FILE` rifà i
 dati congelati `oracolo-leggi.json` e `oracolo-leggi-golden.json` (HTML dei `.md` di questo corpus), che il
-test `crates/lettera-formats/tests/leggi.rs` legge senza bun. Le regole di marked si rigenerano con
+test `crates/lettera-formats/tests/read.rs` legge senza bun. Le regole di marked si rigenerano con
 `bun run marked:regole`.
 
 ## Cosa normalizza `scripts/golden/normalizza.ts`

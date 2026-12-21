@@ -19,7 +19,7 @@ use crate::genera_md::{documento, Rng};
 /// Il Markdown di un documento di `genera_md`, senza frontmatter.
 pub fn da_scrivi(seme: u64, indice: u64) -> String {
     let (doc, _) = documento(seme, indice);
-    lettera_formats::markdown::scrivi(&doc, None).unwrap_or_default()
+    lettera_formats::markdown::write(&doc, None).unwrap_or_default()
 }
 
 const PAROLE: &[&str] = &[

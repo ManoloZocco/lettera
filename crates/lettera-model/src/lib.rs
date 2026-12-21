@@ -1,34 +1,34 @@
-//! Il modello del documento di Lettera.
+//! The document model of Lettera.
 //!
-//! Un albero generico sul modello di ProseMirror (`Node`, `Mark`), lo schema dell'editor come
-//! dato, e la lettura e la scrittura del JSON di TipTap (`editor.getJSON()`) **senza perdite**:
-//! `da_json` seguito da `a_json` riproduce byte per byte il `doc.json` che l'app di oggi scrive.
+//! A generic tree modelled on ProseMirror (`Node`, `Mark`), the editor schema as data, and
+//! reading and writing of TipTap JSON (`editor.getJSON()`) **without loss**: `from_json`
+//! followed by `to_json` reproduces, byte for byte, the `doc.json` that today's app writes.
 //!
-//! Il crate è puro: non legge file, non usa thread né orologio, non dipende da Tauri.
+//! The crate is pure: it reads no files, uses no threads or clock, and does not depend on Tauri.
 //!
 //! ```
-//! use lettera_model::{a_json, da_json, valida};
+//! use lettera_model::{from_json, to_json, validate};
 //!
-//! let testo = "{\n  \"type\": \"doc\",\n  \"content\": [\n    {\n      \"type\": \"paragraph\",\n      \"attrs\": {\n        \"textAlign\": null\n      }\n    }\n  ]\n}";
-//! let doc = da_json(testo).unwrap();
-//! valida(&doc).unwrap();
-//! assert_eq!(a_json(&doc), testo);
+//! let text = "{\n  \"type\": \"doc\",\n  \"content\": [\n    {\n      \"type\": \"paragraph\",\n      \"attrs\": {\n        \"textAlign\": null\n      }\n    }\n  ]\n}";
+//! let doc = from_json(text).unwrap();
+//! validate(&doc).unwrap();
+//! assert_eq!(to_json(&doc), text);
 //! ```
 //!
-//! Le tabelle dello schema stanno in `schema_generato.rs`, che si rigenera dall'editor con
+//! The schema tables live in `schema_generated.rs`, which is regenerated from the editor with
 //! `bun run modello:schema`.
 
-mod errore;
+mod error;
 mod json;
 mod schema;
-mod schema_generato;
-mod tipi;
-mod valida;
-mod valore;
+mod schema_generated;
+mod types;
+mod validate;
+mod value;
 
-pub use errore::{Errore, Motivo};
-pub use json::{a_json, da_json, numero_js, stringa_json};
-pub use schema::{schema, DefAttr, DefMark, DefNodo, Predefinito, Schema};
-pub use tipi::{Mark, MarkType, Node, NodeType};
-pub use valida::valida;
-pub use valore::{Attrs, Valore};
+pub use error::{Error, Reason};
+pub use json::{from_json, js_number, json_string, to_json};
+pub use schema::{schema, AttrDef, DefaultValue, MarkDef, NodeDef, Schema};
+pub use types::{Mark, MarkType, Node, NodeType};
+pub use validate::validate;
+pub use value::{Attrs, Value};

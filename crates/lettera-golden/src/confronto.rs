@@ -6,8 +6,8 @@
 //! confrontano (per prefisso del percorso). Quando arriva una strada Rust per un formato
 //! (task 4-9 della Fase 1) si aggiunge una riga qui, senza toccare il resto.
 
-use lettera_formats::markdown::scrivi;
-use lettera_model::{a_json, da_json};
+use lettera_formats::markdown::write;
+use lettera_model::{from_json, to_json};
 
 use crate::normalizza::normalizza_pacchetto;
 
@@ -89,10 +89,10 @@ fn json(ingresso: &Ingresso) -> Result<Vec<File>, String> {
 
 fn andata_e_ritorno(originale: &File) -> Result<File, String> {
     let testo = std::str::from_utf8(&originale.contenuto).map_err(|e| e.to_string())?;
-    let albero = da_json(testo).map_err(|e| e.to_string())?;
+    let albero = from_json(testo).map_err(|e| e.to_string())?;
     Ok(File {
         percorso: originale.percorso.clone(),
-        contenuto: (a_json(&albero) + "\n").into_bytes(),
+        contenuto: (to_json(&albero) + "\n").into_bytes(),
     })
 }
 
@@ -100,12 +100,12 @@ fn andata_e_ritorno(originale: &File) -> Result<File, String> {
 fn scrivi_md(ingresso: &Ingresso) -> Result<Vec<File>, String> {
     let json = ingresso.file("ingresso.json")?;
     let testo = std::str::from_utf8(&json.contenuto).map_err(|e| e.to_string())?;
-    let albero = da_json(testo).map_err(|e| e.to_string())?;
+    let albero = from_json(testo).map_err(|e| e.to_string())?;
     let frontmatter = match ingresso.file("frontmatter.txt") {
         Ok(f) => Some(String::from_utf8(f.contenuto.clone()).map_err(|e| e.to_string())?),
         Err(_) => None,
     };
-    let md = scrivi(&albero, frontmatter.as_deref()).map_err(|e| e.to_string())?;
+    let md = write(&albero, frontmatter.as_deref()).map_err(|e| e.to_string())?;
     Ok(vec![File {
         percorso: "documento.md".to_owned(),
         contenuto: md.into_bytes(),

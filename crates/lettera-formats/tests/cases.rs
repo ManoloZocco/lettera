@@ -1,18 +1,18 @@
-//! Casi piccoli e scelti a mano, con il Markdown atteso preso dal TypeScript di oggi (`htmlToMarkdown`
-//! e `composeMarkdownFile`, lanciati con `bun run oracolo:md`), difetti compresi. Ogni funzione è un
-//! comportamento che la matrice di parità (`specs/parity-matrix.toml`) nomina.
+//! Small hand-picked cases, with the expected Markdown taken from today's TypeScript (`htmlToMarkdown`
+//! and `composeMarkdownFile`, run with `bun run oracolo:md`), defects included. Each function is a
+//! behavior named by the parity matrix (`specs/parity-matrix.toml`).
 
 #![allow(clippy::unwrap_used)]
 
-use lettera_formats::markdown::scrivi;
-use lettera_model::da_json;
+use lettera_formats::markdown::write;
+use lettera_model::from_json;
 
 fn md(doc: &str) -> String {
-    scrivi(&da_json(doc).unwrap(), None).unwrap()
+    write(&from_json(doc).unwrap(), None).unwrap()
 }
 
 #[test]
-fn escape_inizio_riga() {
+fn markdown_characters_are_escaped_at_the_start_of_a_line() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"# titolo * _ ` [x] 1. a"}]}]}"##
@@ -22,7 +22,7 @@ fn escape_inizio_riga() {
 }
 
 #[test]
-fn grassetto_con_spazi() {
+fn spaces_around_bold_text_stay_outside_the_delimiters() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a "},{"type":"text","text":" b ","marks":[{"type":"bold"}]},{"type":"text","text":" c"}]}]}"##
@@ -32,7 +32,7 @@ fn grassetto_con_spazi() {
 }
 
 #[test]
-fn marks_annidati() {
+fn nested_marks_open_and_close_in_order() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"bold"},{"type":"italic"},{"type":"strike"}]},{"type":"text","text":"y","marks":[{"type":"italic"}]},{"type":"text","text":"z","marks":[{"type":"bold"}]}]}]}"##
@@ -42,7 +42,7 @@ fn marks_annidati() {
 }
 
 #[test]
-fn codice_in_linea_spazi() {
+fn inline_code_collapses_whitespace() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a  b\n c","marks":[{"type":"code"}]}]}]}"##
@@ -52,7 +52,7 @@ fn codice_in_linea_spazi() {
 }
 
 #[test]
-fn link_con_titolo() {
+fn link_with_title_and_spaces_in_the_url() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"v","marks":[{"type":"link","attrs":{"href":"https://a.b/c d","title":"t \"x\""}}]}]}]}"##
@@ -62,7 +62,7 @@ fn link_con_titolo() {
 }
 
 #[test]
-fn link_javascript() {
+fn javascript_link_keeps_only_the_text() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"v","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}"##
@@ -72,7 +72,7 @@ fn link_javascript() {
 }
 
 #[test]
-fn codice_vuoto_sparisce() {
+fn empty_code_block_disappears() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"codeBlock","attrs":{"language":"js"}},{"type":"paragraph","content":[{"type":"text","text":"b"}]}]}"##
@@ -82,7 +82,7 @@ fn codice_vuoto_sparisce() {
 }
 
 #[test]
-fn recinto_nel_codice() {
+fn fence_grows_when_the_code_contains_one() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"codeBlock","content":[{"type":"text","text":"a\n```\nb"}]}]}"##
@@ -92,7 +92,7 @@ fn recinto_nel_codice() {
 }
 
 #[test]
-fn tabulazioni() {
+fn tabs_survive_in_paragraphs_and_code_blocks() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a\tb"}]},{"type":"codeBlock","content":[{"type":"text","text":"\tx\ty"}]}]}"##
@@ -102,7 +102,7 @@ fn tabulazioni() {
 }
 
 #[test]
-fn a_capo_forzato() {
+fn hard_break_is_two_spaces_and_a_newline() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a"},{"type":"hardBreak"},{"type":"text","text":"b"}]}]}"##
@@ -112,7 +112,7 @@ fn a_capo_forzato() {
 }
 
 #[test]
-fn lista_numerata_da_5() {
+fn ordered_list_can_start_at_5() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"orderedList","attrs":{"start":5},"content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"b"}]}]}]}]}"##
@@ -122,7 +122,7 @@ fn lista_numerata_da_5() {
 }
 
 #[test]
-fn attivita() {
+fn task_list_writes_checkboxes() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"fatto"}]}]},{"type":"taskItem","content":[{"type":"paragraph","content":[{"type":"text","text":"da fare"}]}]}]}]}"##
@@ -132,7 +132,7 @@ fn attivita() {
 }
 
 #[test]
-fn immagini_attaccate() {
+fn adjacent_images_are_written_without_a_separator() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"image","attrs":{"src":"a.png"}},{"type":"image","attrs":{"src":"b.png","alt":"B","title":"T"}}]}"##
@@ -142,7 +142,7 @@ fn immagini_attaccate() {
 }
 
 #[test]
-fn tabella_unita() {
+fn merged_table_cells_are_padded_with_empty_cells() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","attrs":{"colspan":2},"content":[{"type":"paragraph","content":[{"type":"text","text":"H"}]}]}]},{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"a|b"}]}]},{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"c"}]}]}]}]}]}"##
@@ -152,7 +152,7 @@ fn tabella_unita() {
 }
 
 #[test]
-fn variabile_senza_chiave() {
+fn variable_without_a_key_is_written_empty() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a "},{"type":"variable"},{"type":"text","text":" b"},{"type":"variable","attrs":{"key":"nome"}}]}]}"##
@@ -162,7 +162,7 @@ fn variabile_senza_chiave() {
 }
 
 #[test]
-fn nota_a_pie() {
+fn footnote_reference_and_content() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"t"},{"type":"footnoteRef","attrs":{"id":"fn-1","index":1}}]},{"type":"footnoteContent","attrs":{"id":"fn-1","index":1},"content":[{"type":"text","text":"nota ","marks":[{"type":"italic"}]},{"type":"text","text":"x"}]}]}"##
@@ -172,7 +172,7 @@ fn nota_a_pie() {
 }
 
 #[test]
-fn formula() {
+fn math_is_written_between_dollar_signs() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a "},{"type":"mathInline","content":[{"type":"text","text":"x^2"}]}]},{"type":"mathBlock","content":[{"type":"text","text":"\\frac{a}{b}"}]}]}"##
@@ -182,7 +182,7 @@ fn formula() {
 }
 
 #[test]
-fn callout_e_colonne() {
+fn callout_followed_by_layout_columns() {
     assert_eq!(
         md(r##"{"type":"doc","content":[{"type":"callout","attrs":{"type":"warning"},"content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]}]},{"type":"layoutRow","content":[{"type":"layoutColumn","attrs":{"width":"30%"},"content":[{"type":"paragraph","content":[{"type":"text","text":"c1"}]}]},{"type":"layoutColumn","content":[{"type":"paragraph","content":[{"type":"text","text":"c2"}]}]}]}]}"##),
         "> [!warning]\n> a\n\n::: layout-row\n::: layout-column {width=\"30%\"}\nc1\n:::\n\n::: layout-column {width=\"50%\"}\nc2\n:::\n:::"
@@ -190,7 +190,7 @@ fn callout_e_colonne() {
 }
 
 #[test]
-fn titolo_livello_fuori() {
+fn out_of_range_heading_level_becomes_level_1() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"heading","attrs":{"level":9},"content":[{"type":"text","text":"x"}]},{"type":"horizontalRule"}]}"##
@@ -200,7 +200,7 @@ fn titolo_livello_fuori() {
 }
 
 #[test]
-fn mermaid() {
+fn mermaid_diagram_is_a_mermaid_code_block() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"mermaidDiagram","content":[{"type":"text","text":"graph TD\nA-->B"}]}]}"##
@@ -210,7 +210,7 @@ fn mermaid() {
 }
 
 #[test]
-fn citazione_annidata() {
+fn nested_blockquote() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"a"}]},{"type":"blockquote","content":[{"type":"paragraph","content":[{"type":"text","text":"b"}]}]}]}]}"##
@@ -220,7 +220,7 @@ fn citazione_annidata() {
 }
 
 #[test]
-fn sottolineato_evidenziato() {
+fn underline_highlight_superscript_and_subscript() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a","marks":[{"type":"underline"}]},{"type":"text","text":"b","marks":[{"type":"highlight","attrs":{"color":"#ff0"}}]},{"type":"text","text":"c","marks":[{"type":"superscript"}]},{"type":"text","text":"d","marks":[{"type":"subscript"}]}]}]}"##
@@ -230,7 +230,7 @@ fn sottolineato_evidenziato() {
 }
 
 #[test]
-fn variabile_in_una_frase() {
+fn variable_inside_a_sentence() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Ciao "},{"type":"variable","attrs":{"key":"nome"}},{"type":"text","text":", come stai?"}]}]}"##
@@ -240,7 +240,7 @@ fn variabile_in_una_frase() {
 }
 
 #[test]
-fn colonne_al_40_e_al_60() {
+fn layout_columns_at_40_and_60_percent() {
     assert_eq!(
         md(r##"{"type":"doc","content":[{"type":"layoutRow","content":[{"type":"layoutColumn","attrs":{"width":"40%"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Col A"}]}]},{"type":"layoutColumn","attrs":{"width":"60%"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Col B"}]}]}]}]}"##),
         "::: layout-row\n::: layout-column {width=\"40%\"}\nCol A\n:::\n\n::: layout-column {width=\"60%\"}\nCol B\n:::\n:::"
@@ -248,7 +248,7 @@ fn colonne_al_40_e_al_60() {
 }
 
 #[test]
-fn immagine_segnaposto() {
+fn placeholder_image_keeps_its_size_in_a_comment() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"image","attrs":{"src":"","alt":"","placeholder":true,"phWidth":800,"phHeight":450}}]}"##
@@ -258,7 +258,7 @@ fn immagine_segnaposto() {
 }
 
 #[test]
-fn tab_tra_due_parole() {
+fn tabs_between_words_stay_literal() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a\tb"}]},{"type":"paragraph","content":[{"type":"text","text":"a\t\tb"}]}]}"##
@@ -268,7 +268,7 @@ fn tab_tra_due_parole() {
 }
 
 #[test]
-fn tab_a_inizio_riga() {
+fn tab_at_the_start_of_a_line_becomes_an_entity() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"\trientro"}]}]}"##
@@ -278,7 +278,7 @@ fn tab_a_inizio_riga() {
 }
 
 #[test]
-fn tab_a_fine_riga() {
+fn tab_at_the_end_of_a_line_becomes_an_entity() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"fine\t"}]}]}"##
@@ -288,7 +288,7 @@ fn tab_a_fine_riga() {
 }
 
 #[test]
-fn tab_accanto_a_uno_spazio() {
+fn tab_next_to_a_space_becomes_an_entity() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"a \tb"}]}]}"##
@@ -298,7 +298,7 @@ fn tab_accanto_a_uno_spazio() {
 }
 
 #[test]
-fn tab_in_una_voce_di_elenco() {
+fn tab_in_a_list_item_becomes_an_entity() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"voce\ttre"}]}]}]}]}"##
@@ -308,7 +308,7 @@ fn tab_in_una_voce_di_elenco() {
 }
 
 #[test]
-fn tab_in_un_blocco_di_codice() {
+fn tab_in_a_code_block_stays_literal() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"codeBlock","content":[{"type":"text","text":"if x:\n\treturn"}]}]}"##
@@ -318,7 +318,7 @@ fn tab_in_un_blocco_di_codice() {
 }
 
 #[test]
-fn tab_nel_codice_in_linea() {
+fn tab_in_inline_code_stays_literal() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"usa "},{"type":"text","text":"a \tx","marks":[{"type":"code"}]}]}]}"##
@@ -328,7 +328,7 @@ fn tab_nel_codice_in_linea() {
 }
 
 #[test]
-fn formula_a_blocco_su_piu_righe() {
+fn math_block_can_span_multiple_lines() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"mathBlock","content":[{"type":"text","text":"\\begin{aligned}\na &= b \\\\\nc &= d\n\\end{aligned}"}]}]}"##
@@ -338,7 +338,7 @@ fn formula_a_blocco_su_piu_righe() {
 }
 
 #[test]
-fn barra_verticale_in_una_cella() {
+fn pipe_in_a_table_cell_is_escaped() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"table","content":[{"type":"tableRow","content":[{"type":"tableHeader","content":[{"type":"paragraph","content":[{"type":"text","text":"A"}]}]},{"type":"tableHeader","content":[{"type":"paragraph","content":[{"type":"text","text":"B"}]}]}]},{"type":"tableRow","content":[{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"uno | due"}]}]},{"type":"tableCell","content":[{"type":"paragraph","content":[{"type":"text","text":"tre"}]}]}]}]}]}"##
@@ -348,7 +348,7 @@ fn barra_verticale_in_una_cella() {
 }
 
 #[test]
-fn variabile_unico_contenuto_di_un_mark() {
+fn variable_can_be_the_only_content_of_a_mark() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"In grassetto: "},{"type":"variable","attrs":{"key":"titolo"},"marks":[{"type":"bold"}]},{"type":"text","text":"."}]}]}"##
@@ -358,7 +358,7 @@ fn variabile_unico_contenuto_di_un_mark() {
 }
 
 #[test]
-fn attivita_annidate() {
+fn nested_task_lists() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"taskList","content":[{"type":"taskItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Principale"}]},{"type":"taskList","content":[{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"Figlia"}]},{"type":"taskList","content":[{"type":"taskItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Nipote"}]}]}]}]}]}]},{"type":"taskItem","attrs":{"checked":true},"content":[{"type":"paragraph","content":[{"type":"text","text":"Seconda"}]}]}]}]}"##
@@ -368,7 +368,7 @@ fn attivita_annidate() {
 }
 
 #[test]
-fn callout_con_titolo_in_grassetto() {
+fn callout_with_a_bold_title_and_a_list() {
     assert_eq!(
         md(
             r##"{"type":"doc","content":[{"type":"callout","attrs":{"type":"tip"},"content":[{"type":"paragraph","content":[{"type":"text","text":"Consiglio","marks":[{"type":"bold"}]}]},{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"uno"}]}]},{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"due"}]}]}]}]}]}"##

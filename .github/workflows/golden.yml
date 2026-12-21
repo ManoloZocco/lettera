@@ -1,6 +1,6 @@
 name: Golden
 
-# Il corpus golden (tests/golden) e lo schema del modello Rust (schema_generato.rs) sono
+# Il corpus golden (tests/golden) e lo schema del modello Rust (schema_generated.rs) sono
 # generati dall'app TypeScript. Se una modifica TS cambia un'uscita, gli attesi devono
 # cambiare nello stesso commit: qui si rigenera tutto e si controlla che git non veda differenze.
 
@@ -11,7 +11,7 @@ on:
       - "scripts/golden/**"
       - "scripts/modello/**"
       - "tests/golden/**"
-      - "crates/lettera-model/src/schema_generato.rs"
+      - "crates/lettera-model/src/schema_generated.rs"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/golden.yml"
@@ -21,7 +21,7 @@ on:
       - "scripts/golden/**"
       - "scripts/modello/**"
       - "tests/golden/**"
-      - "crates/lettera-model/src/schema_generato.rs"
+      - "crates/lettera-model/src/schema_generated.rs"
       - "package.json"
       - "bun.lock"
       - ".github/workflows/golden.yml"
