@@ -1,6 +1,6 @@
 /**
  * Rigenera i pacchetti grezzi (DOCX e ODT, non normalizzati) che il test Rust della
- * normalizzazione legge: `crates/lettera-golden/tests/dati/<nome>/documento[-moderno]-{docx,odt}.zip`.
+ * normalizzazione legge: `crates/lettera-golden/tests/data/<nome>/documento[-moderno]-{docx,odt}.zip`.
  * Si lancia con `bun run oracolo:zip`. Gli zip portano date e identificativi diversi a ogni
  * esportazione: rigenerarli cambia i file, ma non il risultato della normalizzazione. Il
  * romanzo si salta se i suoi pacchetti superano il tetto (`TETTO_BYTE`).
@@ -12,7 +12,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { elencaDocumenti, preparaAmbiente } from "../golden/congela";
 import { zipGrezzi } from "./oracolo";
 
-const DATI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../crates/lettera-golden/tests/dati");
+const DATI = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../crates/lettera-golden/tests/data");
 const ANCHE_MODERNO = new Set(["testo-italiano"]);
 /** Un pacchetto più grande di così non entra nel repository. */
 const TETTO_BYTE = 1_000_000;

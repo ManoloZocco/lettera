@@ -1,6 +1,6 @@
 //! HTML to document, tested against what the app does today.
 //!
-//! - `tests/dati/oracle-html.json` holds frozen cases: an input (`k` its kind, `t` the text, `c` the
+//! - `tests/data/oracle-html.json` holds frozen cases: an input (`k` its kind, `t` the text, `c` the
 //!   folder of the document) and what the TypeScript of the app gave in WebKit: the document `d`, the
 //!   sanitized HTML `s` for `sanitize` (the attacks are those of DOMPurify's own tests), or `error`. The
 //!   test needs no WebKit. `scripts/oracolo/html.sh --fixture <file>` asks for the outputs again; the
@@ -19,7 +19,7 @@ use lettera_model::{to_json, validate, Node, NodeType};
 use serde_json::Value;
 
 fn data(name: &str) -> Value {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/dati").join(name);
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name);
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }
 

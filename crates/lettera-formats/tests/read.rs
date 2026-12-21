@@ -2,10 +2,10 @@
 //! Lettera's extensions) is the same, byte for byte, as in today's app.
 //!
 //! The data is frozen, so the test does not need bun:
-//! - `tests/dati/oracolo-leggi.json`: 226 documents (46 cases written by hand, one for each corner
+//! - `tests/data/oracle-read.json`: 226 documents (46 cases written by hand, one for each corner
 //!   the port imitates; the rest from the three generators of `lettera-golden`) with the HTML that
 //!   `marked.parse` gives in `src/lib/markdown.ts`;
-//! - `tests/dati/oracolo-leggi-golden.json`: the HTML of the `.md` files of the `tests/golden/`
+//! - `tests/data/oracle-read-golden.json`: the HTML of the `.md` files of the `tests/golden/`
 //!   corpus (for files larger than 100 KB, the novel, only length and FNV-1a fingerprint).
 //!
 //! To regenerate them and to try ten thousand documents per seed: `scripts/oracolo/leggi.sh` (see
@@ -25,13 +25,13 @@ fn root() -> PathBuf {
 
 fn load(name: &str) -> Vec<Value> {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/dati")
+        .join("tests/data")
         .join(name);
     let v: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     v.as_array().unwrap().clone()
 }
 
-/// The 64-bit FNV-1a fingerprint (the same as in `oracolo_leggi`).
+/// The 64-bit FNV-1a fingerprint (the same as in `oracle_read`).
 fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| {
         (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
@@ -40,7 +40,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 #[test]
 fn frozen_cases_produce_the_same_html_as_typescript() {
-    let entries = load("oracolo-leggi.json");
+    let entries = load("oracle-read.json");
     assert!(
         entries.len() >= 200,
         "at least 200 cases are required, there are {}",
@@ -63,7 +63,7 @@ fn frozen_cases_produce_the_same_html_as_typescript() {
 
 #[test]
 fn golden_corpus_documents_produce_the_same_html_as_typescript() {
-    let entries = load("oracolo-leggi-golden.json");
+    let entries = load("oracle-read-golden.json");
     assert!(entries.len() >= 14, "the corpus has at least 14 documents");
     let mut different = Vec::new();
     for v in &entries {
@@ -168,7 +168,7 @@ fn invalid_unicode_becomes_the_replacement_character_without_errors() {
 
 #[test]
 fn the_novel_converts_in_reasonable_time() {
-    // The real cap (50 ms, in release) is measured by `misura_leggi`; here it is enough that one
+    // The real cap (50 ms, in release) is measured by `measure_read`; here it is enough that one
     // pass is not quadratic, even in debug: a wide margin, only to notice it.
     let md = fs::read_to_string(root().join("tests/golden/romanzo-150k/sorgente.md")).unwrap();
     let start = std::time::Instant::now();

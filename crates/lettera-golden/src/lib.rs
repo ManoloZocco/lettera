@@ -1,16 +1,16 @@
-//! Strumenti di sviluppo per il corpus golden (non fanno parte dell'app).
+//! Development tools for the golden corpus (they are not part of the app).
 //!
-//! - [`confronto`]: le operazioni di `confronta` (strada Rust contro oracolo TS);
-//! - [`genera_md`]: documenti casuali per l'oracolo della scrittura del Markdown;
+//! - [`compare`]: the operations of `compare` (Rust side against TS oracle);
+//! - [`generate_md`]: random documents for the oracle of Markdown writing;
 //! - [`generate_html`]: random raw HTML for the HTML-to-document oracle;
-//! - [`genera_leggi`]: Markdown casuale per l'oracolo della lettura (fino all'HTML);
-//! - [`oracolo`]: come si interroga il TypeScript, a lotti;
-//! - [`normalizza`]: la normalizzazione dei pacchetti DOCX/ODT, portata 1:1 da
+//! - [`generate_read`]: random Markdown for the oracle of reading (up to the HTML);
+//! - [`oracle`]: how the TypeScript is queried, in batches;
+//! - [`normalize`]: the normalization of the DOCX/ODT packages, a 1:1 port of
 //!   `scripts/golden/normalizza.ts`.
 
-pub mod confronto;
+pub mod compare;
 pub mod generate_html;
-pub mod genera_leggi;
-pub mod genera_md;
-pub mod normalizza;
-pub mod oracolo;
+pub mod generate_md;
+pub mod generate_read;
+pub mod normalize;
+pub mod oracle;

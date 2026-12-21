@@ -1,6 +1,6 @@
 //! The Markdown written by the Rust code is the same as the TypeScript writes for generated documents.
 //!
-//! `tests/dati/oracolo-md.json` has 150 random documents (valid for the schema, with "nasty" text:
+//! `tests/data/oracle-md.json` has 150 random documents (valid for the schema, with "nasty" text:
 //! special characters, whitespace of every kind, tabs, newlines, emoji, HTML) and, for each one,
 //! the Markdown that today's app gets from it (`htmlToMarkdown` and `composeMarkdownFile`). The
 //! test does not need bun. To regenerate the file and to run the oracle on ten thousand documents:
@@ -17,7 +17,7 @@ use serde_json::Value;
 
 #[test]
 fn markdown_of_generated_documents_matches_typescript() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/dati/oracolo-md.json");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/oracle-md.json");
     let entries: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     let entries = entries.as_array().unwrap();
     assert!(

@@ -83,17 +83,17 @@ scrive date e identificativi diversi a ogni esecuzione, quindi rigenerarli cambi
 attesi.
 
 Oltre al corpus, la scrittura del Markdown in Rust (`crates/lettera-formats`) ha un oracolo su
-documenti generati: `scripts/oracolo/md.sh [--seme N]... [--documenti N]` genera documenti validi per lo schema
-(`crates/lettera-golden/src/genera_md.rs`), li fa convertire in un colpo solo dal TypeScript di oggi
-(`bun run oracolo:md`) e da `write`, e confronta; `--riduci K` riduce le prime differenze al caso
-minimo e `--fixture FILE` rifà `crates/lettera-formats/tests/dati/oracolo-md.json`, che il test
+documenti generati: `scripts/oracolo/md.sh [--seed N]... [--documents N]` genera documenti validi per lo schema
+(`crates/lettera-golden/src/generate_md.rs`), li fa convertire in un colpo solo dal TypeScript di oggi
+(`bun run oracolo:md`) e da `write`, e confronta; `--reduce K` riduce le prime differenze al caso
+minimo e `--fixture FILE` rifà `crates/lettera-formats/tests/data/oracle-md.json`, che il test
 veloce di `lettera-formats` legge senza bun.
 
 Lo stesso schema vale per la lettura, da Markdown a HTML (`markdown::to_unsanitized_html`, il porting di
-marked): `scripts/oracolo/leggi.sh` fa convertire i documenti generati (`genera_leggi.rs`), le cartelle
-di `.md` (`--cartella`) e gli esempi di spec in JSON (`--json`) dal TypeScript (`bun run oracolo:leggi`,
+marked): `scripts/oracolo/leggi.sh` fa convertire i documenti generati (`generate_read.rs`), le cartelle
+di `.md` (`--dir`) e gli esempi di spec in JSON (`--json`) dal TypeScript (`bun run oracolo:leggi`,
 `scripts/oracolo/leggi.run.ts`) e da Rust, e confronta l'HTML byte per byte. `--fixture FILE` rifà i
-dati congelati `oracolo-leggi.json` e `oracolo-leggi-golden.json` (HTML dei `.md` di questo corpus), che il
+dati congelati `oracle-read.json` e `oracle-read-golden.json` (HTML dei `.md` di questo corpus), che il
 test `crates/lettera-formats/tests/read.rs` legge senza bun. Le regole di marked si rigenerano con
 `bun run marked:regole`.
 

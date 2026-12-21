@@ -5,7 +5,7 @@
  *  - `ORACOLO_OPERAZIONE`: una di `OPERAZIONI` (oracolo.ts);
  *  - `ORACOLO_USCITA`: cartella dove scrivere l'uscita (si svuota prima);
  *  - `ORACOLO_STILE`: `classic` (predefinito) o `modern`, per le esportazioni Word e OpenDocument.
- * Di solito lo lancia `confronta` (crates/lettera-golden), non a mano.
+ * Di solito lo lancia `compare` (crates/lettera-golden), non a mano.
  */
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";

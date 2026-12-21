@@ -14,7 +14,7 @@
 //!
 //! - `--kind`: the path: `md` (a Markdown file), `html` (raw HTML as an importer would give it),
 //!   `saved` (HTML of a saved document), `sanitize` (DOMPurify only). Default: `md`, `html`, `saved`;
-//! - `--generator G`: for `md` `write`, `fragments`, `lines`, `special` (as in `oracolo_leggi`);
+//! - `--generator G`: for `md` `write`, `fragments`, `lines`, `special` (as in `oracle_read`);
 //!   for the others `soup`, `tree`, `special`, `styles`, `deep`. Default: all but `special` and `deep`,
 //!   and `styles` only for `html`;
 //! - `--dir DIR`: for `md`, every `.md` of a folder; `--payload FILE`: for the other kinds, a JSON
@@ -51,8 +51,8 @@ use std::process::ExitCode;
 
 use lettera_formats::html::{self, Source};
 use lettera_golden::generate_html::{from_deep, from_soup, from_tree, special as html_special, styled, SPECIAL as HTML_SPECIAL};
-use lettera_golden::genera_leggi::{da_frammenti, da_righe, da_scrivi, da_speciali as md_special, SPECIALI as MD_SPECIAL};
-use lettera_golden::oracolo::{a_lotti, chiedi, md_di_cartella};
+use lettera_golden::generate_read::{from_fragments, from_lines, from_write, special as md_special, SPECIAL as MD_SPECIAL};
+use lettera_golden::oracle::{ask, in_batches, md_in_folder};
 use lettera_model::to_json;
 use serde_json::{json, Value};
 
@@ -71,10 +71,10 @@ const BATCH: usize = 2500;
 const BATCHES_AT_ONCE: usize = 2;
 
 fn ts_side(inputs: &[Input], label: &str) -> Result<Vec<Output>, String> {
-    a_lotti(inputs, BATCH, BATCHES_AT_ONCE, label, |batch, label| {
+    in_batches(inputs, BATCH, BATCHES_AT_ONCE, label, |batch, label| {
         let entries: Vec<Value> = batch.iter().map(|i| json!({ "k": i.kind, "t": i.text, "c": i.dir })).collect();
         let input = serde_json::to_string(&entries).map_err(|e| e.to_string())?;
-        let answers = chiedi("html", &input, &[], label)?;
+        let answers = ask("html", &input, &[], label)?;
         Ok(answers
             .iter()
             .map(|v| match v.get("error").and_then(Value::as_str) {
@@ -258,9 +258,9 @@ fn dir_for(i: u64) -> Option<String> {
 /// Input `i` of generator `g` for kind `k`.
 fn generate(k: &str, g: &str, seed: u64, i: u64) -> Option<String> {
     Some(match (k, g) {
-        ("md", "write") => da_scrivi(seed, i),
-        ("md", "fragments") => da_frammenti(seed, i),
-        ("md", "lines") => da_righe(seed, i),
+        ("md", "write") => from_write(seed, i),
+        ("md", "fragments") => from_fragments(seed, i),
+        ("md", "lines") => from_lines(seed, i),
         ("md", "special") => md_special(i),
         ("md", _) => return None,
         (_, "soup") => from_soup(seed, i),
@@ -293,7 +293,7 @@ fn execute(args: &[String]) -> Result<bool, String> {
         let mut names: Vec<String> = Vec::new();
         for d in &o.dirs {
             let mut found = Vec::new();
-            md_di_cartella(Path::new(d), &mut found)?;
+            md_in_folder(Path::new(d), &mut found)?;
             for (n, text) in found {
                 let dir = dir_for(inputs.len() as u64);
                 inputs.push(Input { kind: "md".into(), text, dir });

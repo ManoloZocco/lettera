@@ -1,5 +1,5 @@
 /**
- * Scrive `crates/lettera-model/tests/dati/js-json.json`: coppie «ingresso → quello che scrive
+ * Scrive `crates/lettera-model/tests/data/js-json.json`: coppie «ingresso → quello che scrive
  * `JSON.stringify`» per numeri e stringhe, che il crate Rust usa per provare di scrivere come
  * JavaScript. I numeri casuali vengono da un generatore con seme fisso: il file non cambia
  * fra un'esecuzione e l'altra.
@@ -61,6 +61,6 @@ const sezioni = [
   `"numeri": ${voci(numeri)}`,
   `"stringhe": ${voci(stringhe.map((testo) => ({ testo, atteso: JSON.stringify(testo) })))}`,
 ];
-const file = path.join(import.meta.dir, "../../crates/lettera-model/tests/dati/js-json.json");
+const file = path.join(import.meta.dir, "../../crates/lettera-model/tests/data/js-json.json");
 writeFileSync(file, `{\n${sezioni.join(",\n")}\n}\n`);
 console.log(`${numeri.length} numeri, ${stringhe.length} stringhe → ${file}`);

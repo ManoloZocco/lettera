@@ -1,12 +1,12 @@
 //! Numbers and strings are written like `JSON.stringify` does: the cases in
-//! `tests/dati/js-json.json` were written by Bun (`scripts/modello/fixture-json.ts`).
+//! `tests/data/js-json.json` were written by Bun (`scripts/modello/fixture-json.ts`).
 
 #![allow(clippy::unwrap_used)]
 
 use lettera_model::{from_json, to_json, Error, Value};
 
 fn fixture() -> serde_json::Value {
-    let text = include_str!("dati/js-json.json");
+    let text = include_str!("data/js-json.json");
     serde_json::from_str(text).unwrap()
 }
 

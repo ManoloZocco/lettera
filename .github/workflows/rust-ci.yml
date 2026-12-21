@@ -12,7 +12,7 @@ on:
       - ".github/workflows/rust-ci.yml"
       # i test di lettera-model leggono il corpus golden e i loro dati byte per byte
       - "tests/golden/**"
-      - "crates/*/tests/dati/**"
+      - "crates/*/tests/data/**"
       # le regole copiate in Rust si confrontano con l'originale
       - "src/lib/markdown.ts"
       - "src/components/editor/extensions/Callout.ts"
@@ -28,7 +28,7 @@ on:
       - ".github/workflows/rust-ci.yml"
       # i test di lettera-model leggono il corpus golden e i loro dati byte per byte
       - "tests/golden/**"
-      - "crates/*/tests/dati/**"
+      - "crates/*/tests/data/**"
       # le regole copiate in Rust si confrontano con l'originale
       - "src/lib/markdown.ts"
       - "src/components/editor/extensions/Callout.ts"

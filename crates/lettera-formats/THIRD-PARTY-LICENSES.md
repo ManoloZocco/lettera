@@ -92,7 +92,7 @@ Each keeps its own license, and the texts below are copied from the packages in 
 - `src/html/purify.rs`, `src/html/purify_tags.rs`: from [DOMPurify](https://github.com/cure53/DOMPurify) 3.5.0, taken under
   the Apache License 2.0 (DOMPurify is available under Apache-2.0 or MPL-2.0, at your option). The tag and attribute
   lists are copied from its source.
-- `tests/dati/oracle-html.json`: the texts of the `sanitize` cases are the attacks of DOMPurify's own tests
+- `tests/data/oracle-html.json`: the texts of the `sanitize` cases are the attacks of DOMPurify's own tests
   (`test/fixtures/expect.mjs`), under the same license.
 - `src/html/dom_parser/`: from [prosemirror-model](https://github.com/ProseMirror/prosemirror-model) 1.25.13 (`from_dom.ts`
   and `content.ts`), under the MIT license, with the same names.

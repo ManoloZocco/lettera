@@ -15,7 +15,7 @@
 //! no text file has it); `name="body"`: in WebKit such an `<img>` takes the place of `document.body`, and
 //! the app loses the document if it starts with white space, a defect that the Rust side does not copy.
 
-use crate::genera_md::Rng;
+use crate::generate_md::Rng;
 
 const TAGS_ALLOWED: &[&str] = &[
     "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "p", "a", "ul", "ol", "nl", "li", "b", "i", "strong", "em",
@@ -88,50 +88,50 @@ const COMMENTS: &[&str] = &[
 
 fn attributes(r: &mut Rng) -> String {
     let mut s = String::new();
-    let count = match r.fino_a(10) {
+    let count = match r.up_to(10) {
         0..=3 => 0,
         4..=6 => 1,
         7..=8 => 2,
-        _ => 3 + r.fino_a(3),
+        _ => 3 + r.up_to(3),
     };
     for _ in 0..count {
         s.push(' ');
-        s.push_str(r.scegli(ATTRIBUTES));
+        s.push_str(r.pick(ATTRIBUTES));
     }
     s
 }
 
 fn text(r: &mut Rng) -> String {
     let mut s = String::new();
-    for _ in 0..(1 + r.fino_a(3)) {
-        s.push_str(r.scegli(TEXTS));
+    for _ in 0..(1 + r.up_to(3)) {
+        s.push_str(r.pick(TEXTS));
     }
     s
 }
 
 fn tag_name(r: &mut Rng) -> &'static str {
-    match r.fino_a(10) {
-        0 => r.scegli(TAGS_ODD),
-        1 => r.scegli(TAGS_FOREIGN),
-        _ => r.scegli(TAGS_ALLOWED),
+    match r.up_to(10) {
+        0 => r.pick(TAGS_ODD),
+        1 => r.pick(TAGS_FOREIGN),
+        _ => r.pick(TAGS_ALLOWED),
     }
 }
 
 /// A sequence of random markers.
 pub fn from_soup(seed: u64, index: u64) -> String {
-    let mut r = Rng::nuovo(seed.wrapping_add(0x2B3D_9A1F) ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    r.prossimo();
+    let mut r = Rng::new(seed.wrapping_add(0x2B3D_9A1F) ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    r.next_u64();
     let mut s = String::new();
-    let count = 1 + r.fino_a(30);
+    let count = 1 + r.up_to(30);
     let mut open: Vec<&'static str> = Vec::new();
     for _ in 0..count {
-        match r.fino_a(14) {
+        match r.up_to(14) {
             0..=4 => {
                 let t = tag_name(&mut r);
                 s.push('<');
                 s.push_str(t);
                 s.push_str(&attributes(&mut r));
-                s.push_str(match r.fino_a(12) {
+                s.push_str(match r.up_to(12) {
                     0 => "/>",
                     1 => " />",
                     _ => ">",
@@ -139,24 +139,24 @@ pub fn from_soup(seed: u64, index: u64) -> String {
                 open.push(t);
             }
             5..=7 => {
-                let t = if !open.is_empty() && !r.una_su(3) { open.remove(r.fino_a(open.len())) } else { tag_name(&mut r) };
+                let t = if !open.is_empty() && !r.one_in(3) { open.remove(r.up_to(open.len())) } else { tag_name(&mut r) };
                 s.push_str("</");
                 s.push_str(t);
-                s.push_str(r.scegli(&[">", ">", ">", " >", "\n>", " x>"]));
+                s.push_str(r.pick(&[">", ">", ">", " >", "\n>", " x>"]));
             }
             8..=10 => s.push_str(&text(&mut r)),
-            11 => s.push_str(r.scegli(COMMENTS)),
+            11 => s.push_str(r.pick(COMMENTS)),
             12 => {
-                let t = r.scegli(TAGS_ALLOWED);
+                let t = r.pick(TAGS_ALLOWED);
                 s.push_str(&format!("<{t}{}>{}</{t}>", attributes(&mut r), text(&mut r)));
             }
-            _ => s.push_str(r.scegli(&["\n", "\r\n", "\t", "  ", "<br>", "<br/>", "<hr>", "</p>", "<p>", "<table>", "</table>", "<tr>", "<td>", "<li>", "<ul>", "</ul>"])),
+            _ => s.push_str(r.pick(&["\n", "\r\n", "\t", "  ", "<br>", "<br/>", "<hr>", "</p>", "<p>", "<table>", "</table>", "<tr>", "<td>", "<li>", "<ul>", "</ul>"])),
         }
     }
     // Usually some closing tags, sometimes none.
-    if r.una_su(2) {
+    if r.one_in(2) {
         while let Some(t) = open.pop() {
-            if r.una_su(4) {
+            if r.one_in(4) {
                 continue;
             }
             s.push_str(&format!("</{t}>"));
@@ -166,14 +166,14 @@ pub fn from_soup(seed: u64, index: u64) -> String {
 }
 
 fn tree(r: &mut Rng, depth: usize, s: &mut String) {
-    let kids = 1 + r.fino_a(4);
+    let kids = 1 + r.up_to(4);
     for _ in 0..kids {
-        match r.fino_a(12) {
+        match r.up_to(12) {
             0..=3 => s.push_str(&text(r)),
-            4 => s.push_str(r.scegli(COMMENTS)),
+            4 => s.push_str(r.pick(COMMENTS)),
             5 if depth > 0 => {
                 // Blocks as `marked` writes them: tables, lists, quotes.
-                let block = r.scegli(&[
+                let block = r.pick(&[
                     "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>",
                     "<table><tr><td>1</td></tr></table>",
                     "<ul><li>a</li><li>b</li></ul>",
@@ -197,19 +197,19 @@ fn tree(r: &mut Rng, depth: usize, s: &mut String) {
                 s.push_str(block);
             }
             _ => {
-                let t = if r.una_su(8) { tag_name(r) } else { r.scegli(&TAGS_ALLOWED[..30]) };
+                let t = if r.one_in(8) { tag_name(r) } else { r.pick(&TAGS_ALLOWED[..30]) };
                 let is_void = matches!(t, "br" | "hr" | "img" | "input" | "col");
                 s.push('<');
                 s.push_str(t);
                 s.push_str(&attributes(r));
                 s.push('>');
                 if !is_void {
-                    if depth > 0 && !r.una_su(3) {
+                    if depth > 0 && !r.one_in(3) {
                         tree(r, depth - 1, s);
                     } else {
                         s.push_str(&text(r));
                     }
-                    if !r.una_su(10) {
+                    if !r.one_in(10) {
                         s.push_str(&format!("</{t}>"));
                     }
                 }
@@ -220,12 +220,12 @@ fn tree(r: &mut Rng, depth: usize, s: &mut String) {
 
 /// A mostly well-formed tree with a bit of everything.
 pub fn from_tree(seed: u64, index: u64) -> String {
-    let mut r = Rng::nuovo(seed.wrapping_add(0xA17E_5EED) ^ index.wrapping_mul(0xD1B5_4A32_D192_ED03));
-    r.prossimo();
+    let mut r = Rng::new(seed.wrapping_add(0xA17E_5EED) ^ index.wrapping_mul(0xD1B5_4A32_D192_ED03));
+    r.next_u64();
     let mut s = String::new();
-    let depth = 1 + r.fino_a(4);
+    let depth = 1 + r.up_to(4);
     tree(&mut r, depth, &mut s);
-    if r.una_su(6) {
+    if r.one_in(6) {
         s.push('\n');
     }
     s
@@ -235,28 +235,28 @@ pub fn from_tree(seed: u64, index: u64) -> String {
 /// them are closed, with more text and shallow elements after. Without `b` and `li` among the nested
 /// tags: beyond the limit they are the known differences of `bin/oracle_html.rs`.
 pub fn from_deep(seed: u64, index: u64) -> String {
-    let mut r = Rng::nuovo(seed.wrapping_add(0xDEE9_0512) ^ index.wrapping_mul(0x9E6C_63D0_876A_68E5));
-    r.prossimo();
+    let mut r = Rng::new(seed.wrapping_add(0xDEE9_0512) ^ index.wrapping_mul(0x9E6C_63D0_876A_68E5));
+    r.next_u64();
     // Few kinds of tags in each document, so the levels add up in the document too.
     let kinds: Vec<&str> =
-        (0..1 + r.fino_a(3)).map(|_| r.scegli(&["blockquote", "blockquote", "div", "ul", "span", "section", "sup", "svg"])).collect();
+        (0..1 + r.up_to(3)).map(|_| r.pick(&["blockquote", "blockquote", "div", "ul", "span", "section", "sup", "svg"])).collect();
     let mut s = String::new();
     let mut open = Vec::new();
-    for _ in 0..430 + r.fino_a(200) {
-        let t = r.scegli(&kinds);
+    for _ in 0..430 + r.up_to(200) {
+        let t = r.pick(&kinds);
         s.push_str(&format!("<{t}>"));
-        if r.una_su(40) {
-            s.push_str(r.scegli(&["x", "<p>x</p>", "<br>", "<b>y</b>", "<!-- c -->", " "]));
+        if r.one_in(40) {
+            s.push_str(r.pick(&["x", "<p>x</p>", "<br>", "<b>y</b>", "<!-- c -->", " "]));
         }
         open.push(t);
     }
-    s.push_str(r.scegli(&["x", "<p>x", "<ul><li>x</li></ul>", ""]));
-    for _ in 0..r.fino_a(open.len()) {
+    s.push_str(r.pick(&["x", "<p>x", "<ul><li>x</li></ul>", ""]));
+    for _ in 0..r.up_to(open.len()) {
         if let Some(t) = open.pop() {
             s.push_str(&format!("</{t}>"));
         }
-        if r.una_su(20) {
-            s.push_str(r.scegli(&["z", "<p>z</p>", "<hr>", "<blockquote>z</blockquote>", "<ul><li>z</li></ul>"]));
+        if r.one_in(20) {
+            s.push_str(r.pick(&["z", "<p>z</p>", "<hr>", "<blockquote>z</blockquote>", "<ul><li>z</li></ul>"]));
         }
     }
     s
@@ -314,27 +314,27 @@ pub fn styled(seed: u64, index: u64) -> String {
 /// The value of a `style` attribute: one to four declarations, with capitals, extra spaces and
 /// semicolons, comments.
 fn style_value(seed: u64, index: u64) -> String {
-    let mut r = Rng::nuovo(seed.wrapping_add(0xC55_0F57) ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    r.prossimo();
+    let mut r = Rng::new(seed.wrapping_add(0xC55_0F57) ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    r.next_u64();
     let mut s = String::new();
-    for i in 0..(1 + r.fino_a(4)) {
+    for i in 0..(1 + r.up_to(4)) {
         if i > 0 {
-            s.push_str(r.scegli(&[";", "; ", ";;", " ; ", ";\n", ";\t"]));
+            s.push_str(r.pick(&[";", "; ", ";;", " ; ", ";\n", ";\t"]));
         }
-        let (name, values) = STYLE_VALUES[r.fino_a(STYLE_VALUES.len())];
-        let value = r.scegli(values);
-        let separator = r.scegli(&[": ", ":", " : ", ":  ", ":\t"]);
-        match r.fino_a(30) {
+        let (name, values) = STYLE_VALUES[r.up_to(STYLE_VALUES.len())];
+        let value = r.pick(values);
+        let separator = r.pick(&[": ", ":", " : ", ":  ", ":\t"]);
+        match r.up_to(30) {
             0 => s.push_str(&format!("/* c */{name}{separator}{value}")),
             1 => s.push_str(&format!("{name}{separator}{value} /* c */")),
-            2 => s.push_str(&format!("{name}{separator}{value};{name}{separator}{}", r.scegli(values))),
+            2 => s.push_str(&format!("{name}{separator}{value};{name}{separator}{}", r.pick(values))),
             3 => s.push_str(name),
             4 => s.push_str(&format!("{name}{separator}")),
             5 => s.push_str(&format!("{separator}{value}")),
             _ => s.push_str(&format!("{name}{separator}{value}")),
         }
     }
-    if r.una_su(4) {
+    if r.one_in(4) {
         s.push(';');
     }
     s

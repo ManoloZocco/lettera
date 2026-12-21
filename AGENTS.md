@@ -16,8 +16,8 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 | `src-tauri/` | Il backend Tauri dell'app di oggi (pacchetto `lettera`). |
 | `crates/sync-core/` | Sincronizzazione CRDT (automerge, iroh), senza Tauri. |
 | `crates/lettera-model/` | Modello del documento (albero ProseMirror, schema, JSON di TipTap senza perdite), senza I/O. Lo schema in `src/schema_generated.rs` si rigenera con `bun run modello:schema`. |
-| `crates/lettera-golden/` | Crate di sviluppo (non va nell'app): normalizzazione dei pacchetti DOCX/ODT portata 1:1 da `scripts/golden/normalizza.ts` e il comando `confronta <sorgente> <operazione>`, che lancia l'oracolo TS e la strada Rust e mostra la prima differenza. Le operazioni sono l'elenco `OPERAZIONI` in `src/confronto.rs`. I pacchetti grezzi dei test stanno in `tests/dati/` e si rigenerano con `bun run oracolo:zip`. |
-| `crates/lettera-formats/` | Formati di file dal modello del documento, senza I/O. Oggi la scrittura del Markdown (`markdown::write`), uguale byte per byte a quella di oggi. Il generatore e l'oracolo su documenti casuali stanno in `crates/lettera-golden` (`scripts/oracolo/md.sh`). |
+| `crates/lettera-golden/` | Crate di sviluppo (non va nell'app): normalizzazione dei pacchetti DOCX/ODT portata 1:1 da `scripts/golden/normalizza.ts` e il comando `compare <sorgente> <operazione>`, che lancia l'oracolo TS e la strada Rust e mostra la prima differenza. Le operazioni sono l'elenco `OPERATIONS` in `src/compare.rs`. I pacchetti grezzi dei test stanno in `tests/data/` e si rigenerano con `bun run oracolo:zip`. |
+| `crates/lettera-formats/` | Formati di file dal modello del documento, senza I/O. Oggi il Markdown in scrittura (`markdown::write`) e in lettura (`markdown::read`) e l'HTML in lettura (`html::to_document`), con gli stessi risultati dell'app. I generatori di documenti casuali e gli oracoli stanno in `crates/lettera-golden` (`scripts/oracolo/{md,leggi,html}.sh`); quello dell'HTML interroga il WebKit di sistema e gira solo su macOS. |
 | `crates/sync-peer/` | Peer di prova senza interfaccia. **Fuori dal workspace**, con il suo `Cargo.lock`. |
 | `src/` | Frontend React/TipTap e logica TS, con i test vitest. |
 | `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |
@@ -43,8 +43,9 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
   entra codice preso da progetti GPL o LGPL, nemmeno tradotto. Chi porta codice di altri aggiunge la
   licenza in `THIRD-PARTY-LICENSES.md` del crate.
 - **Il motore è in inglese** (dal 21/12/2026): nomi, commenti, documentazione, messaggi d'errore e
-  nomi dei test, perché un giorno si possa pubblicare a parte. Restano in italiano commit, matrice di
-  parità, documenti di prova e i crate di servizio non ancora tradotti (`lettera-golden`).
+  nomi dei test, perché un giorno si possa pubblicare a parte. È in inglese anche
+  `lettera-golden`, il crate delle prove. Restano in italiano commit, matrice di parità, documenti di prova e
+  gli script in `scripts/`.
 - **Il motore non conosce l'app:** nessun crate del motore dipende da Tauri, dalla shell, da schede,
   impostazioni o file su disco.
 - **API pre-1.0** (GPUI e simili): si leggono nei sorgenti in `~/.cargo/registry/src/` alla

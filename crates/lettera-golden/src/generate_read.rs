@@ -1,28 +1,28 @@
-//! Due generatori di Markdown per l'oracolo della lettura (`bin/oracolo_leggi.rs`). Con lo stesso
-//! seme danno gli stessi documenti.
+//! Two Markdown generators for the oracle of reading (`bin/oracle_read.rs`). With the same
+//! seed they give the same documents.
 //!
-//! - [`da_scrivi`]: il Markdown che scrive `markdown::scrivi` sui documenti di `genera_md`, cioè
-//!   quello che l'app rilegge dopo un salvataggio;
-//! - [`da_frammenti`]: il Markdown come lo scrive una persona o un altro editor: combina
-//!   frammenti di ogni costrutto (elenchi storti, tabelle attaccate, HTML grezzo, CRLF,
-//!   tabulazioni, emoji, enfasi annidate, note, `:::`, callout dentro callout), li annida in
-//!   citazioni ed elenchi, e a volte li storpia con un carattere in più o in meno. Il secondo
-//!   trova più difetti: va tenuto ricco.
+//! - [`from_write`]: the Markdown that `markdown::write` writes for the documents of `generate_md`,
+//!   that is what the app reads back after a save;
+//! - [`from_fragments`]: the Markdown as a person or another editor writes it: it combines
+//!   fragments of every construct (crooked lists, tables stuck together, raw HTML, CRLF, tabs,
+//!   emoji, nested emphasis, footnotes, `:::`, callouts inside callouts), nests them in
+//!   blockquotes and lists, and sometimes mangles them with one character more or less. The
+//!   second finds more defects: it must be kept rich.
 //!
-//! Non coprono: la lingua parlata (testo lungo e regolare, per questo c'è il romanzo del golden),
-//! gli annidamenti oltre qualche livello (il limite di profondità ha un test suo), il testo
-//! con mezzi surrogati (un `&str` non può averli), l'HTML grezzo sofisticato (attributi con
-//! virgolette strane, `<svg>`) oltre ai pochi casi elencati.
+//! They do not cover: spoken language (long, regular text; that is why the golden novel exists),
+//! nesting beyond a few levels (the depth limit has a test of its own), text with lone
+//! surrogates (a `&str` cannot hold them), sophisticated raw HTML (attributes with strange
+//! quotes, `<svg>`) beyond the few cases listed.
 
-use crate::genera_md::{documento, Rng};
+use crate::generate_md::{document, Rng};
 
-/// Il Markdown di un documento di `genera_md`, senza frontmatter.
-pub fn da_scrivi(seme: u64, indice: u64) -> String {
-    let (doc, _) = documento(seme, indice);
+/// The Markdown of a document of `generate_md`, without frontmatter.
+pub fn from_write(seed: u64, index: u64) -> String {
+    let (doc, _) = document(seed, index);
     lettera_formats::markdown::write(&doc, None).unwrap_or_default()
 }
 
-const PAROLE: &[&str] = &[
+const WORDS: &[&str] = &[
     "casa", "Giulia", "lago", "è", "più", "x", "a", "b", "uno", "due", "foo", "bar", "il", "la", "di", "e", "che",
     "città", "naïve", "日本語", "Привет", "שלום", "مرحبا", "ünï", "re", "m", "n", "q", "2024", "3,14", "caffè",
     "don't", "l'amore", "foo_bar", "snake_case_name", "a.b", "e.g.", "x2", "É", "ß", "ǅ", "İ", "ſ", "K",
@@ -55,7 +55,7 @@ const INLINE: &[&str] = &[
     "«a»", "¿*a*?", "¡_a_!", "“*a*”", "*a*。", "「*a*」", "*日本*語", "日*本*語", "𝒳*a*", "*a*𝒳",
 ];
 
-const INIZI_RIGA: &[&str] = &[
+const LINE_STARTS: &[&str] = &[
     "", "", "", "", "", "- ", "* ", "+ ", "1. ", "2) ", "10. ", "123456789. ", "1234567890. ", "0. ", "-", "*", "+", "1.", "- [ ] ", "- [x] ",
     "- [X] ", "* [ ] ", "1. [ ] ", "- [] ", "- [ ]x", "- [  ] ", "> ", ">", "> > ", "# ", "## ", "### ", "#### ", "##### ", "###### ", "####### ", "#",
     "#\t", "    ", "\t", "  ", "   ", " ", "     ", "\u{a0}", "    - ", "  - ", "   - ", "- - ", "> - ", "> 1. ", "- > ", "1. > ", "- # ", "```",
@@ -64,7 +64,7 @@ const INIZI_RIGA: &[&str] = &[
     "[^a]: ", "[r]: ", "[r]: http://a.b ", "<div>", "</div>", "<!--", "-->", "<pre>", "</pre>", "<table>", "<details>", "<p>", "<b>", "<hr>", "<?x", "<br>",
 ];
 
-const RIGHE_SPECIALI: &[&str] = &[
+const SPECIAL_LINES: &[&str] = &[
     "---", "***", "___", "- - -", "* * *", "_ _ _", "--", "==", "===", "-", "=", "- ", "  ---", "    ---", "---  ", "***a", "-a", "--- a",
     "|a|b|", "|---|---|", "| a | b |", "| --- | :---: |", "|:-:|--:|", "a|b", "---|---", ":--|--:", "|", "||", "| a |", "|a|b|c|", "| \\| | x |",
     "a | b\n--|--\nc | d", "> a", ">a", "> ", ">", ">>", "> > a", "$$", "$$\nx\n$$", "$$\n\\frac{a}{b}\n$$", "$$x$$", ":::", "::: layout-row\na\n:::",
@@ -95,33 +95,33 @@ const RIGHE_SPECIALI: &[&str] = &[
     "*a*\n\n**b**", "*\ta*", "* a", "** a**", "a**", "***", "****", "* * *\n- - -", "_a_\n_b_", "**a\nb**", "*a\n\nb*", "*a\n*b*", "**a *b* c**", "**a*b*c**", "*a**b**c*",
 ];
 
-fn parola(r: &mut Rng) -> String {
-    match r.fino_a(14) {
-        0 => r.scegli(EMOJI).to_owned(),
-        1 => r.scegli(INLINE).to_owned(),
-        _ => r.scegli(PAROLE).to_owned(),
+fn word(r: &mut Rng) -> String {
+    match r.up_to(14) {
+        0 => r.pick(EMOJI).to_owned(),
+        1 => r.pick(INLINE).to_owned(),
+        _ => r.pick(WORDS).to_owned(),
     }
 }
 
-/// Una riga di testo: parole, inline e qualche emoji accanto alle enfasi.
-fn riga_di_testo(r: &mut Rng) -> String {
+/// A line of text: words, inline fragments and some emoji next to the emphasis.
+fn text_line(r: &mut Rng) -> String {
     let mut s = String::new();
-    for i in 0..(1 + r.fino_a(7)) {
+    for i in 0..(1 + r.up_to(7)) {
         if i > 0 {
-            s.push_str(match r.fino_a(12) {
+            s.push_str(match r.up_to(12) {
                 0 => "",
                 1 => "  ",
                 2 => "\t",
                 _ => " ",
             });
         }
-        s.push_str(&parola(r));
+        s.push_str(&word(r));
     }
     s
 }
 
-fn a_capo(r: &mut Rng) -> &'static str {
-    match r.fino_a(40) {
+fn newline(r: &mut Rng) -> &'static str {
+    match r.up_to(40) {
         0 => "\r\n",
         1 => "\n\n",
         2 => "\n \n",
@@ -132,177 +132,179 @@ fn a_capo(r: &mut Rng) -> &'static str {
     }
 }
 
-/// Un blocco: una riga di testo con un inizio, un frammento fisso, o righe di testo di un
-/// elenco o di una citazione.
-fn blocco(r: &mut Rng) -> String {
-    match r.fino_a(10) {
-        0..=2 => format!("{}{}", r.scegli(INIZI_RIGA), riga_di_testo(r)),
-        3..=5 => r.scegli(RIGHE_SPECIALI).to_owned(),
+/// A block: a line of text with a start, a fixed fragment, or lines of text of a list or a
+/// blockquote.
+fn block(r: &mut Rng) -> String {
+    match r.up_to(10) {
+        0..=2 => format!("{}{}", r.pick(LINE_STARTS), text_line(r)),
+        3..=5 => r.pick(SPECIAL_LINES).to_owned(),
         6 => {
-            // un elenco o una citazione di più righe, con un rientro
-            let inizio = r.scegli(INIZI_RIGA);
+            // a list or a blockquote of several lines, with an indent
+            let start = r.pick(LINE_STARTS);
             let mut s = String::new();
-            for i in 0..(1 + r.fino_a(4)) {
+            for i in 0..(1 + r.up_to(4)) {
                 if i > 0 {
-                    s.push_str(a_capo(r));
+                    s.push_str(newline(r));
                 }
-                let rientro = r.scegli(&["", "", "  ", "   ", "    ", "\t", " ", "      "]);
-                s.push_str(&format!("{rientro}{inizio}{}", riga_di_testo(r)));
+                let indent = r.pick(&["", "", "  ", "   ", "    ", "\t", " ", "      "]);
+                s.push_str(&format!("{indent}{start}{}", text_line(r)));
             }
             s
         }
         7 => {
-            // un paragrafo di righe a capo
+            // a paragraph of lines separated by newlines
             let mut s = String::new();
-            for i in 0..(1 + r.fino_a(4)) {
+            for i in 0..(1 + r.up_to(4)) {
                 if i > 0 {
                     s.push('\n');
                 }
-                s.push_str(&riga_di_testo(r));
+                s.push_str(&text_line(r));
             }
             s
         }
         8 => {
-            // un blocco di righe speciali messe una dopo l'altra
+            // a block of special lines put one after the other
             let mut s = String::new();
-            for i in 0..(2 + r.fino_a(4)) {
+            for i in 0..(2 + r.up_to(4)) {
                 if i > 0 {
                     s.push('\n');
                 }
-                s.push_str(r.scegli(RIGHE_SPECIALI));
+                s.push_str(r.pick(SPECIAL_LINES));
             }
             s
         }
         _ => {
-            // una tabella
-            let colonne = 1 + r.fino_a(4);
-            let riga = |r: &mut Rng, n: usize| {
-                let celle: Vec<String> = (0..n).map(|_| parola(r)).collect();
-                match r.fino_a(4) {
-                    0 => celle.join(" | "),
-                    1 => format!("|{}|", celle.join("|")),
-                    _ => format!("| {} |", celle.join(" | ")),
+            // a table
+            let columns = 1 + r.up_to(4);
+            let line = |r: &mut Rng, n: usize| {
+                let cells: Vec<String> = (0..n).map(|_| word(r)).collect();
+                match r.up_to(4) {
+                    0 => cells.join(" | "),
+                    1 => format!("|{}|", cells.join("|")),
+                    _ => format!("| {} |", cells.join(" | ")),
                 }
             };
-            let allineamenti = ["---", ":--", "--:", ":-:", "-", ":-", " --- ", "----"];
-            let sep: Vec<&str> = (0..colonne + r.fino_a(2)).map(|_| r.scegli(&allineamenti)).collect();
-            let sep = match r.fino_a(3) {
+            let alignments = ["---", ":--", "--:", ":-:", "-", ":-", " --- ", "----"];
+            let sep: Vec<&str> = (0..columns + r.up_to(2)).map(|_| r.pick(&alignments)).collect();
+            let sep = match r.up_to(3) {
                 0 => sep.join("|"),
                 _ => format!("|{}|", sep.join("|")),
             };
-            let mut s = riga(r, colonne);
+            let mut s = line(r, columns);
             s.push('\n');
             s.push_str(&sep);
-            for _ in 0..r.fino_a(4) {
+            for _ in 0..r.up_to(4) {
                 s.push('\n');
-                let n = colonne + r.fino_a(3) - r.fino_a(2).min(colonne.saturating_sub(1));
-                s.push_str(&riga(r, n));
+                let n = columns + r.up_to(3) - r.up_to(2).min(columns.saturating_sub(1));
+                s.push_str(&line(r, n));
             }
             s
         }
     }
 }
 
-/// Mette un prefisso a ogni riga (annidare in una citazione o in un elenco).
-fn prefissa(blocco: &str, primo: &str, altri: &str) -> String {
-    blocco
+/// Puts a prefix on every line (to nest in a blockquote or a list).
+fn prefix_lines(block: &str, first: &str, rest: &str) -> String {
+    block
         .split('\n')
         .enumerate()
-        .map(|(i, riga)| format!("{}{riga}", if i == 0 { primo } else { altri }))
+        .map(|(i, line)| format!("{}{line}", if i == 0 { first } else { rest }))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-fn annida(r: &mut Rng, b: String) -> String {
-    match r.fino_a(14) {
-        0 => prefissa(&b, "> ", "> "),
-        1 => prefissa(&b, "> ", ">"),
-        2 => prefissa(&b, "> ", ""), // continuazione pigra
-        3 => prefissa(&b, "- ", "  "),
-        4 => prefissa(&b, "1. ", "   "),
-        5 => prefissa(&b, "- ", "    "),
-        6 => prefissa(&b, "* ", " "),
-        7 => prefissa(&b, "- [ ] ", "  "),
-        8 => prefissa(&b, "> > ", "> > "),
-        9 => prefissa(&b, "    ", "    "),
-        10 => prefissa(&b, "> [!note]\n> ", "> "),
+fn nest(r: &mut Rng, b: String) -> String {
+    match r.up_to(14) {
+        0 => prefix_lines(&b, "> ", "> "),
+        1 => prefix_lines(&b, "> ", ">"),
+        2 => prefix_lines(&b, "> ", ""), // lazy continuation
+        3 => prefix_lines(&b, "- ", "  "),
+        4 => prefix_lines(&b, "1. ", "   "),
+        5 => prefix_lines(&b, "- ", "    "),
+        6 => prefix_lines(&b, "* ", " "),
+        7 => prefix_lines(&b, "- [ ] ", "  "),
+        8 => prefix_lines(&b, "> > ", "> > "),
+        9 => prefix_lines(&b, "    ", "    "),
+        10 => prefix_lines(&b, "> [!note]\n> ", "> "),
         11 => format!("::: layout-row\n::: layout-column\n{b}\n:::\n:::"),
         _ => b,
     }
 }
 
-/// Un piccolo guasto: un carattere speciale in più, o uno in meno.
-fn storpia(r: &mut Rng, mut s: String) -> String {
-    for _ in 0..r.fino_a(3) {
-        let caratteri: Vec<char> = s.chars().collect();
-        if caratteri.is_empty() {
+/// A small fault: one special character more, or one less.
+fn mangle(r: &mut Rng, mut s: String) -> String {
+    for _ in 0..r.up_to(3) {
+        let chars: Vec<char> = s.chars().collect();
+        if chars.is_empty() {
             break;
         }
-        let i = r.fino_a(caratteri.len());
-        let speciali = ['*', '_', '`', '[', ']', '(', ')', '<', '>', '!', '\\', '|', '#', '-', ' ', '\n', '\t', '~', '=', '$', ':', '{', '}', '^', '&', '"', '\'', '+'];
-        if r.una_su(2) {
-            s = caratteri[..i].iter().collect::<String>() + &speciali[r.fino_a(speciali.len())].to_string() + &caratteri[i..].iter().collect::<String>();
+        let i = r.up_to(chars.len());
+        let specials = ['*', '_', '`', '[', ']', '(', ')', '<', '>', '!', '\\', '|', '#', '-', ' ', '\n', '\t', '~', '=', '$', ':', '{', '}', '^', '&', '"', '\'', '+'];
+        if r.one_in(2) {
+            s = chars[..i].iter().collect::<String>() + &specials[r.up_to(specials.len())].to_string() + &chars[i..].iter().collect::<String>();
         } else {
-            s = caratteri[..i].iter().collect::<String>() + &caratteri[i + 1..].iter().collect::<String>();
+            s = chars[..i].iter().collect::<String>() + &chars[i + 1..].iter().collect::<String>();
         }
     }
     s
 }
 
-/// Un documento: blocchi annidati e storpiati, separati in vari modi.
-pub fn da_frammenti(seme: u64, indice: u64) -> String {
-    let mut r = Rng::nuovo(seme.wrapping_add(0x51ED_27A5) ^ indice.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-    r.prossimo();
+/// A document: nested and mangled blocks, separated in various ways.
+pub fn from_fragments(seed: u64, index: u64) -> String {
+    let mut r = Rng::new(seed.wrapping_add(0x51ED_27A5) ^ index.wrapping_mul(0x9E37_79B9_7F4A_7C15));
+    r.next_u64();
     let mut s = String::new();
-    let quanti = 1 + r.fino_a(10);
-    for i in 0..quanti {
+    let count = 1 + r.up_to(10);
+    for i in 0..count {
         if i > 0 {
-            s.push_str(a_capo(&mut r));
-            if r.una_su(5) {
-                s.push_str(r.scegli(&["\n", "\n\n", "  \n", "\t\n"]));
+            s.push_str(newline(&mut r));
+            if r.one_in(5) {
+                s.push_str(r.pick(&["\n", "\n\n", "  \n", "\t\n"]));
             }
         }
-        let b = blocco(&mut r);
-        let b = if r.una_su(3) { annida(&mut r, b) } else { b };
-        let b = if r.una_su(8) { annida(&mut r, b) } else { b };
-        let b = if r.una_su(4) { storpia(&mut r, b) } else { b };
+        let b = block(&mut r);
+        let b = if r.one_in(3) { nest(&mut r, b) } else { b };
+        let b = if r.one_in(8) { nest(&mut r, b) } else { b };
+        let b = if r.one_in(4) { mangle(&mut r, b) } else { b };
         s.push_str(&b);
     }
-    // Una definizione di riferimento, per `[a][r]` e per la maschera dei collegamenti in `inline`.
-    if r.una_su(4) {
-        if r.una_su(2) {
-            let riga = r.scegli(&["*a [b*][r] c*", "**a [b**][r] c**", "_a [b_][r] c_", "~~a [b~~][r] c~~", "x [a][r] y [b][R]", "[r] e [r][] e ![r]"]);
-            s = format!("{riga}\n\n{s}");
+    // A reference definition, for `[a][r]` and for the link mask in `inline`.
+    if r.one_in(4) {
+        if r.one_in(2) {
+            let line = r.pick(&["*a [b*][r] c*", "**a [b**][r] c**", "_a [b_][r] c_", "~~a [b~~][r] c~~", "x [a][r] y [b][R]", "[r] e [r][] e ![r]"]);
+            s = format!("{line}\n\n{s}");
         }
-        s.push_str(r.scegli(&["\n\n[r]: /u", "\n[r]: <u v> \"t\"", "\n\n[R]: http://a.b 'x'", "\n\n   [r]:\n   /u\n"]));
+        s.push_str(r.pick(&["\n\n[r]: /u", "\n[r]: <u v> \"t\"", "\n\n[R]: http://a.b 'x'", "\n\n   [r]:\n   /u\n"]));
     }
-    if r.una_su(6) {
+    if r.one_in(6) {
         s.push('\n');
     }
-    if r.una_su(30) {
+    if r.one_in(30) {
         s = s.replace('\n', "\r\n");
     }
     s
 }
 
-/// Righe prese a caso da un piccolo vocabolario: mette alla prova l'ordine di prova dei tokenizer.
-pub fn da_righe(seme: u64, indice: u64) -> String {
-    let mut r = Rng::nuovo(seme.wrapping_add(0xB105_F00D) ^ indice.wrapping_mul(0xD1B5_4A32_D192_ED03));
-    r.prossimo();
-    let righe = 1 + r.fino_a(14);
-    (0..righe)
-        .map(|_| match r.fino_a(5) {
-            0 => r.scegli(RIGHE_SPECIALI).to_owned(),
+/// Lines taken at random from a small vocabulary: it tests the order in which the tokenizers try
+/// their rules.
+pub fn from_lines(seed: u64, index: u64) -> String {
+    let mut r = Rng::new(seed.wrapping_add(0xB105_F00D) ^ index.wrapping_mul(0xD1B5_4A32_D192_ED03));
+    r.next_u64();
+    let lines = 1 + r.up_to(14);
+    (0..lines)
+        .map(|_| match r.up_to(5) {
+            0 => r.pick(SPECIAL_LINES).to_owned(),
             1 => String::new(),
-            _ => format!("{}{}", r.scegli(INIZI_RIGA), if r.una_su(3) { String::new() } else { riga_di_testo(&mut r) }),
+            _ => format!("{}{}", r.pick(LINE_STARTS), if r.one_in(3) { String::new() } else { text_line(&mut r) }),
         })
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// Casi scritti a mano, uno per ogni angolo che il porting ha dovuto imitare (il seme non conta:
-/// `indice` sceglie il caso, e oltre l'ultimo si ricomincia). Si congelano insieme agli altri.
-pub const SPECIALI: &[&str] = &[
+/// Hand-written cases, one for each corner the port had to imitate (the seed does not matter:
+/// `index` picks the case, and after the last one it starts over). They are frozen together with
+/// the others.
+pub const SPECIAL: &[&str] = &[
     "",
     "\n",
     "   \n\t\n",
@@ -353,27 +355,27 @@ pub const SPECIALI: &[&str] = &[
     "*a `b*` c*\n\n*a <b*> c*\n\n*a [b*](u) c*\n\n_a [b_](u) c_\n\n*a \\* c*\n\n~~a `b~~` c~~",
 ];
 
-/// Un caso scritto a mano, scelto da `indice`.
-pub fn da_speciali(indice: u64) -> String {
-    SPECIALI[usize::try_from(indice).unwrap_or(0) % SPECIALI.len()].to_owned()
+/// A hand-written case, picked by `index`.
+pub fn special(index: u64) -> String {
+    SPECIAL[usize::try_from(index).unwrap_or(0) % SPECIAL.len()].to_owned()
 }
 
 #[cfg(test)]
-mod prove {
+mod tests {
     use super::*;
 
     #[test]
-    fn gli_stessi_semi_danno_gli_stessi_documenti() {
+    fn same_seeds_give_same_documents() {
         for i in 0..200 {
-            assert_eq!(da_frammenti(3, i), da_frammenti(3, i));
-            assert_eq!(da_righe(3, i), da_righe(3, i));
-            assert_eq!(da_scrivi(3, i), da_scrivi(3, i));
+            assert_eq!(from_fragments(3, i), from_fragments(3, i));
+            assert_eq!(from_lines(3, i), from_lines(3, i));
+            assert_eq!(from_write(3, i), from_write(3, i));
         }
     }
 
     #[test]
-    fn i_documenti_non_sono_tutti_uguali() {
-        let v: std::collections::BTreeSet<String> = (0..200).map(|i| da_frammenti(1, i)).collect();
+    fn documents_are_not_all_equal() {
+        let v: std::collections::BTreeSet<String> = (0..200).map(|i| from_fragments(1, i)).collect();
         assert!(v.len() > 190);
     }
 }
