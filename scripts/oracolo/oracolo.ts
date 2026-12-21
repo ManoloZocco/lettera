@@ -13,8 +13,8 @@
  *  - `esporta-html`: `documento.html`;
  *  - `esporta-docx`, `esporta-odt`: `documento.zip` (il pacchetto grezzo, com'esce da
  *    `exportDocx`/`exportOdt`) e `normalizzato/…` (lo stesso, normalizzato da `normalizza.ts`);
- *    `esporta-odt` dà anche quello che serve alla strada Rust per rifarlo: `ingresso.json` e
- *    `opzioni.json` (le opzioni dell'esportazione, con le immagini già lette).
+ *    danno anche quello che serve alla strada Rust per rifarli: `ingresso.json` e `opzioni.json`
+ *    (le opzioni dell'esportazione, con le immagini già lette).
  */
 import type { Editor } from "@tiptap/core";
 import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
@@ -29,8 +29,8 @@ import { normalizzaPacchetto } from "../golden/normalizza";
 export const OPERAZIONI = ["apri", "salva-md", "esporta-html", "esporta-docx", "esporta-odt"] as const;
 export type Operazione = (typeof OPERAZIONI)[number];
 
-/** Le opzioni che `exportOdt` passa a `buildOdt`, in JSON, con le immagini in esadecimale. */
-async function opzioniOdt(editor: Editor, titolo: string, stile: DocxStyle): Promise<string> {
+/** Le opzioni che `exportDocx` ed `exportOdt` passano ai loro writer, in JSON, con le immagini in esadecimale. */
+async function opzioniUfficio(editor: Editor, titolo: string, stile: DocxStyle): Promise<string> {
   const { settings, projectManifest } = useAppStore.getState();
   const images = Object.fromEntries(
     [...(await loadExportImages(editor.getJSON() as DocNode))].map(([src, i]) => [
@@ -69,13 +69,10 @@ export async function eseguiOperazione(nome: string, operazione: Operazione, sti
       case "esporta-odt": {
         const zip = operazione === "esporta-docx" ? await exportDocx(editor, nome, stile) : await exportOdt(editor, nome, stile);
         const normalizzato = (await normalizzaPacchetto(zip)).map((v) => ({ percorso: `normalizzato/${v.percorso}`, contenuto: v.contenuto }));
-        const rifacimento =
-          operazione === "esporta-odt"
-            ? [
-                { percorso: "ingresso.json", contenuto: jsonDi(editor) },
-                { percorso: "opzioni.json", contenuto: await opzioniOdt(editor, nome, stile) },
-              ]
-            : [];
+        const rifacimento = [
+          { percorso: "ingresso.json", contenuto: jsonDi(editor) },
+          { percorso: "opzioni.json", contenuto: await opzioniUfficio(editor, nome, stile) },
+        ];
         return [{ percorso: "documento.zip", contenuto: zip }, ...normalizzato, ...rifacimento];
       }
     }

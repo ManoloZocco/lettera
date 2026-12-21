@@ -18,6 +18,7 @@
     "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts",
     "oracolo:md": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/md.run.ts",
     "oracolo:odt": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/odt.run.ts",
+    "oracolo:docx": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/docx.run.ts",
     "oracolo:leggi": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/leggi.run.ts",
     "oracolo:html": "sh -c 'exec target/oracolo-html/webkit target/oracolo-html/page readInputs \"$ORACOLO_HTML_INGRESSO\" \"$ORACOLO_HTML_USCITA\"'",
     "marked:regole": "bun scripts/marked/regole.ts"

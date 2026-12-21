@@ -192,6 +192,11 @@ pub(crate) fn math_round(x: f64) -> f64 {
     }
 }
 
+/// `values.reduce((a, b) => a + b, 0)`: added one at a time, from zero.
+pub fn sum(values: &[f64]) -> f64 {
+    values.iter().fold(0.0, |a, b| a + b)
+}
+
 /// `Math.max` of two numbers: `NaN` wins (`f64::max` ignores it).
 pub(crate) fn math_max(a: f64, b: f64) -> f64 {
     if a.is_nan() || b.is_nan() {

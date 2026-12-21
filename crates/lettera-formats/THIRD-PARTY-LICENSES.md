@@ -1,7 +1,8 @@
 # Licenses of the code ported into this crate
 
 Part of `src/markdown/` is a Rust port of two JavaScript libraries, and `src/rtf/`, `src/odt/reader/` and part of
-`src/import/` are a port of the RTF and ODF readers of another Rust crate; they keep their own licenses. The rest of the crate is available under
+`src/import/` are a port of the RTF and ODF readers of another Rust crate; `src/docx/` writes what a JavaScript library
+writes; they keep their own licenses. The rest of the crate is available under
 MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - `src/markdown/marked/`: from [marked](https://github.com/markedjs/marked) 17.0.6;
@@ -16,6 +17,8 @@ MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
   with bounded recursion: `formats/odf/mod.rs` and `formats/odf/text.rs` (in `odt/reader/mod.rs` and
   `odt/reader/text.rs`), `formats/odf/styles.rs` (in `odt/reader/styles.rs`), `formats/odf/table.rs` (in
   `odt/reader/table.rs`), `package/archive.rs`, `package/limits.rs` and `package/xml.rs` (in `import/package.rs`).
+- `src/docx/`: the XML of [docx](https://github.com/dolanmiu/docx) 9.16.1 (MIT): the parts that never change are in
+  `docx/fixed/`, as the library writes them, and the rest is composed in the same form.
 
 The texts below are copied from the packages.
 
@@ -371,6 +374,30 @@ SOFTWARE.
 MIT License
 
 Copyright (c) 2026 Sideguide Technologies Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## docx
+
+Copyright (c) 2016 Dolan
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

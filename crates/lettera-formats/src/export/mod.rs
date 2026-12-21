@@ -5,6 +5,8 @@
 
 mod footnotes;
 mod images;
+mod nodes;
+mod package;
 
 use std::collections::HashMap;
 
@@ -14,6 +16,12 @@ use crate::js::{self, math_max, math_min, math_round};
 
 pub use footnotes::{footnote_paragraphs, FootnotePlan, NoteReference};
 pub use images::{image_sources, probe_image, ExportImage, ImageType, Probe};
+pub(crate) use nodes::{
+    cells_of, column_pixels, heading_level, image_of, is_header_row, link_target, list_kind, orphan_note_label,
+    reference_label, shared_widths, span_of, task_checkbox, text_align, variable_key, Align, ListKind, BULLETS,
+    MAX_TABLE_CELLS,
+};
+pub(crate) use package::{Package, PackageError};
 
 /// The style preset of the exported file.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -141,6 +149,16 @@ pub struct ExportOptions {
     pub images: HashMap<String, ExportImage>,
     /// Creation date, UTC, as `YYYY-MM-DDTHH:MM:SS`.
     pub created: String,
+}
+
+impl ExportOptions {
+    pub(crate) fn body_font(&self) -> &str {
+        self.body_font.as_deref().unwrap_or(self.style.preset().body_font)
+    }
+
+    pub(crate) fn font_size(&self) -> f64 {
+        self.font_size_pt.unwrap_or(11.0)
+    }
 }
 
 /// Colour of a callout of a given `type` attribute, as the TypeScript looks it up in a plain object: a

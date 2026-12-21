@@ -98,7 +98,7 @@ pub(super) fn start_attribute(out: &mut String, start: Option<f64>) {
 
 fn font_faces(options: &ExportOptions) -> String {
     let preset = options.style.preset();
-    let body = options.body_font.as_deref().unwrap_or(preset.body_font);
+    let body = options.body_font();
     let fixed = " style:font-pitch=\"fixed\"";
     [("Body", body, ""), ("Heading", preset.heading_font, ""), ("Mono", preset.mono_font, fixed)]
         .iter()
@@ -155,7 +155,7 @@ fn common_styles(options: &ExportOptions) -> String {
         let (language, country) = l.tag();
         format!(" fo:language=\"{language}\" fo:country=\"{country}\"")
     });
-    let size = options.font_size_pt.unwrap_or(11.0);
+    let size = options.font_size();
     let number = js::number_to_string;
     let line_height = number(math_round(line_height_factor(options.line_spacing) * 100.0));
     let color = options.style.preset().heading_color;

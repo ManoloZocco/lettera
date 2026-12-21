@@ -19,7 +19,7 @@ use std::fmt;
 
 use lettera_model::Node;
 
-use crate::export::ExportOptions;
+use crate::export::{ExportOptions, PackageError};
 
 pub use self::reader::read;
 
@@ -45,6 +45,12 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<PackageError> for Error {
+    fn from(e: PackageError) -> Self {
+        Error::Package(e.0)
+    }
+}
 
 /// Writes a document as an `.odt` package.
 pub fn write(doc: &Node, options: &ExportOptions) -> Result<Vec<u8>, Error> {

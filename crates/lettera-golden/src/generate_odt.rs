@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value as Json};
 use crate::generate_md::{document, nasty_text, Rng};
 use crate::odt::to_hex;
 
-fn text(s: &str) -> Value {
+pub(crate) fn text(s: &str) -> Value {
     Value::String(s.to_owned())
 }
 
@@ -228,7 +228,7 @@ fn holds_blocks(kind: &NodeType) -> bool {
     )
 }
 
-fn with(kind: NodeType, content: Vec<Node>) -> Node {
+pub(crate) fn with(kind: NodeType, content: Vec<Node>) -> Node {
     let mut node = Node::new(kind);
     node.content = content;
     node

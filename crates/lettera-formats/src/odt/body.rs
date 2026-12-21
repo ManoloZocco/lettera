@@ -9,8 +9,11 @@ use std::collections::{HashMap, HashSet};
 use lettera_model::{MarkType, Node, NodeType, Value};
 
 use crate::export::{
-    callout_color, content_width_twips, footnote_paragraphs, image_display_size, image_placeholder, is_object_member,
-    parse_css_color, px_to_cm, text_of, twips_to_cm, ExportImage, ExportOptions, FootnotePlan,
+    callout_color, cells_of, column_pixels, content_width_twips, footnote_paragraphs, heading_level,
+    image_display_size, image_of, image_placeholder, is_header_row, is_object_member, link_target, list_kind,
+    orphan_note_label, parse_css_color, px_to_cm, reference_label, shared_widths, span_of, task_checkbox, text_align,
+    text_of, twips_to_cm, variable_key, Align, ExportImage, ExportOptions, FootnotePlan, ListKind, BULLETS,
+    MAX_TABLE_CELLS,
 };
 use crate::js::{self, math_max, math_min};
 
@@ -21,25 +24,14 @@ use super::Error;
 const LIST_STEP_CM: f64 = 0.635;
 const QUOTE_INDENT_CM: f64 = 1.0;
 const MAX_LIST_LEVEL: usize = 10;
-const BULLETS: [&str; 3] = ["•", "◦", "▪"];
 const ORDERED_FORMATS: [&str; 3] = ["1", "a", "i"];
-/// Above this many cells a table is refused: the TypeScript runs out of memory long before writing it.
-const MAX_TABLE_CELLS: f64 = 4_000_000.0;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ListKind {
-    Bullet,
-    Ordered,
-    Task,
-}
-
-fn list_kind(node: &Node) -> Option<ListKind> {
-    match node.kind {
-        NodeType::BulletList => Some(ListKind::Bullet),
-        NodeType::OrderedList => Some(ListKind::Ordered),
-        NodeType::TaskList => Some(ListKind::Task),
-        _ => None,
-    }
+fn align(value: Option<&Value>) -> Option<&'static str> {
+    text_align(value).map(|a| match a {
+        Align::Center => "center",
+        Align::Right => "end",
+        Align::Justify => "justify",
+    })
 }
 
 /// What the surrounding blocks decide for a block.
@@ -113,18 +105,6 @@ pub(super) fn write<'a>(doc: &'a Node, options: &'a ExportOptions) -> Result<Wri
     Ok(Written { body: w.out, automatic_styles, pictures: w.pictures })
 }
 
-fn align(value: Option<&Value>) -> Option<&'static str> {
-    match value {
-        Some(Value::String(v)) => match v.as_str() {
-            "center" => Some("center"),
-            "right" => Some("end"),
-            "justify" => Some("justify"),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
 /// What a quotation or a callout decides for its blocks.
 #[inline(never)]
 fn frame_env(node: &Node, env: &Env) -> Env {
@@ -140,21 +120,6 @@ fn frame_env(node: &Node, env: &Env) -> Env {
         width_cm: env.width_cm - QUOTE_INDENT_CM,
         ..*env
     }
-}
-
-/// The cells of a row, whatever else is in it.
-fn cells_of(row: &Node) -> impl Iterator<Item = &Node> {
-    row.content.iter().filter(|c| matches!(c.kind, NodeType::TableCell | NodeType::TableHeader))
-}
-
-fn is_header_row(row: &Node) -> bool {
-    cells_of(row).next().is_some() && cells_of(row).all(|c| c.kind == NodeType::TableHeader)
-}
-
-/// `Math.max(1, Number(value) || 1)`: the span of a cell, which may be any number.
-fn span_of(value: Option<&Value>) -> f64 {
-    let n = js::to_number(value);
-    math_max(1.0, if n == 0.0 || n.is_nan() { 1.0 } else { n })
 }
 
 /// A non-empty string value of an attribute that the export writes as text: any other truthy value makes
@@ -304,9 +269,7 @@ impl<'a> Writer<'a> {
 
     #[inline(never)]
     fn heading(&mut self, node: &'a Node, env: &Env) -> Result<(), Error> {
-        let level = js::to_number(node.attrs.get("level"));
-        let level = if level == 0.0 || level.is_nan() { 1.0 } else { level };
-        let level = js::number_to_string(math_min(math_max(level, 1.0), 6.0));
+        let level = js::number_to_string(heading_level(node));
         let parent = format!("Heading_20_{level}");
         let props = ParaProps { align: align(node.attrs.get("textAlign")), ..ParaProps::new(&parent) };
         let style = self.p_style(props, env);
@@ -339,12 +302,10 @@ impl<'a> Writer<'a> {
     /// A note that nothing references stays in the body, with its number in front.
     #[inline(never)]
     fn loose_note(&mut self, node: &'a Node, env: &Env) -> Result<(), Error> {
-        let index = js::to_number(node.attrs.get("index"));
-        let index = if index == 0.0 || index.is_nan() { 1.0 } else { index };
         for (i, inline) in footnote_paragraphs(node).into_iter().enumerate() {
             self.paragraph_open("text:p", ParaProps::new("Text_20_body"), env);
             if i == 0 {
-                let label = format!("{}. ", js::number_to_string(index));
+                let label = orphan_note_label(node);
                 self.span(&label, TextProps::of([TextProp::Position("super")]));
             }
             self.inline(inline, env, false)?;
@@ -389,11 +350,10 @@ impl<'a> Writer<'a> {
                 if list_kind(child).is_some() {
                     self.list(child, &item_env, true)?;
                 } else if child.kind == NodeType::Paragraph && first && node.kind == NodeType::TaskList {
-                    let checked = item.attrs.get("checked") == Some(&Value::Bool(true));
                     let align = align(child.attrs.get("textAlign"));
                     let props = ParaProps { align, ..ParaProps::new("Text_20_body") };
                     self.paragraph_open("text:p", props, &item_env);
-                    self.out.push_str(if checked { "☑ " } else { "☐ " });
+                    self.out.push_str(task_checkbox(item));
                     self.inline(&child.content, &item_env, false)?;
                     self.out.push_str("</text:p>");
                 } else {
@@ -426,23 +386,7 @@ impl<'a> Writer<'a> {
         let name = format!("Table{}", self.table_count);
 
         // Column widths, as in the DOCX writer: TipTap pixel widths scaled to the column.
-        let mut pixel_widths: Vec<Option<f64>> = Vec::new();
-        for cell in &first_row.content {
-            let span = span_of(cell.attrs.get("colspan"));
-            if pixel_widths.len() as f64 + span > MAX_TABLE_CELLS {
-                return Err(Error::TableTooLarge);
-            }
-            let widths = match cell.attrs.get("colwidth") {
-                Some(Value::Array(w)) => w.as_slice(),
-                _ => &[],
-            };
-            let mut i = 0;
-            while (i as f64) < span {
-                let w = widths.get(i).map_or(f64::NAN, |v| js::to_number(Some(v)));
-                pixel_widths.push((w.is_finite() && w > 0.0).then_some(w));
-                i += 1;
-            }
-        }
+        let mut pixel_widths = column_pixels(first_row).ok_or(Error::TableTooLarge)?;
         // Rows may be wider than the first one; the grid must fit the widest.
         let mut columns = pixel_widths.len() as f64;
         for row in &rows {
@@ -458,10 +402,7 @@ impl<'a> Writer<'a> {
             return Err(Error::InvalidAttribute("colspan"));
         }
         pixel_widths.resize(columns as usize, None);
-        let known: Vec<f64> = pixel_widths.iter().copied().flatten().collect();
-        let fallback = if known.is_empty() { 1.0 } else { sum(&known) / known.len() as f64 };
-        let raw: Vec<f64> = pixel_widths.iter().map(|w| w.unwrap_or(fallback)).collect();
-        let total = sum(&raw);
+        let (raw, total) = shared_widths(&pixel_widths);
         let table_width = math_max(2.5, env.width_cm);
         let widths: Vec<f64> = raw.iter().map(|w| (w / total) * table_width).collect();
 
@@ -537,7 +478,7 @@ impl<'a> Writer<'a> {
                 let is_head = cell.kind == NodeType::TableHeader;
                 let from = (col as usize).min(widths.len());
                 let to = ((col + colspan) as usize).clamp(from, widths.len());
-                let cell_width = sum(&widths[from..to]);
+                let cell_width = js::sum(&widths[from..to]);
                 let env = Env { width_cm: math_max(1.0, cell_width - 0.2), bold: is_head, ..Env::default() };
                 let style = if is_head { "CellHead" } else { "Cell" };
                 self.out.extend([
@@ -585,12 +526,7 @@ impl<'a> Writer<'a> {
 
     #[inline(never)]
     fn image(&mut self, node: &'a Node, env: &Env) -> Result<(), Error> {
-        let found = match node.attrs.get("src") {
-            Some(Value::String(src)) if !src.is_empty() => {
-                self.options.images.get_key_value(src).map(|(k, v)| (k.as_str(), v))
-            }
-            _ => None,
-        };
+        let found = image_of(node, self.options);
         let centred = |parent| ParaProps { align: Some("center"), ..ParaProps::new(parent) };
         let Some((src, image)) = found else {
             self.paragraph_open("text:p", centred("Text_20_body"), env);
@@ -646,11 +582,7 @@ impl<'a> Writer<'a> {
     fn inline(&mut self, nodes: &'a [Node], env: &Env, in_note: bool) -> Result<(), Error> {
         let mut link: Option<&str> = None;
         for node in nodes {
-            let href = node.marks.iter().find(|m| m.kind == MarkType::Link).and_then(|m| m.attrs.get("href"));
-            let target = match href {
-                Some(Value::String(h)) if !h.is_empty() && !h.starts_with('#') => Some(h.as_str()),
-                _ => None,
-            };
+            let target = link_target(node);
             if link.is_some() && target != link {
                 self.out.push_str("</text:a>");
                 link = None;
@@ -681,10 +613,7 @@ impl<'a> Writer<'a> {
             }
             NodeType::HardBreak => self.out.push_str("<text:line-break/>"),
             NodeType::Variable => {
-                let key = match node.attrs.get("key") {
-                    Some(v) if js::is_truthy(v) => js::to_js_string(v),
-                    _ => String::new(),
-                };
+                let key = variable_key(node);
                 let variables = self.options.variables.as_ref();
                 let value = match variables.and_then(|v| v.get(&key)) {
                     Some(value) => Cow::Borrowed(value.as_str()),
@@ -706,11 +635,7 @@ impl<'a> Writer<'a> {
         let superscript = || TextProps::of([TextProp::Position("super")]);
         let note = if in_note { None } else { self.footnotes.take(node) };
         let Some(note) = note else {
-            let index = match node.attrs.get("index") {
-                None | Some(Value::Null) => String::new(),
-                Some(v) => js::to_js_string(v),
-            };
-            self.span(&index, superscript());
+            self.span(&reference_label(node), superscript());
             return Ok(());
         };
         let number = note.number.map_or_else(|| "undefined".to_owned(), |n| n.to_string());
@@ -757,9 +682,4 @@ impl<'a> Writer<'a> {
         }
         t
     }
-}
-
-/// `values.reduce((a, b) => a + b, 0)`: added one at a time, from zero.
-fn sum(values: &[f64]) -> f64 {
-    values.iter().fold(0.0, |a, b| a + b)
 }

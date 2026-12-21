@@ -6,9 +6,10 @@
 //! compared (by path prefix). When a Rust side arrives for a format (tasks 4-9 of Phase 1)
 //! a line is added here, without touching the rest.
 
+use lettera_formats::export::ExportOptions;
 use lettera_formats::markdown::write;
-use lettera_formats::odt;
-use lettera_model::{from_json, to_json};
+use lettera_formats::{docx, odt};
+use lettera_model::{from_json, to_json, Node};
 
 use crate::normalize::normalize_package;
 use crate::odt::options_from_json;
@@ -60,6 +61,12 @@ pub const OPERATIONS: &[Operation] = &[
         ts_oracle: "salva-md",
         prefix: "documento.md",
         rust: write_md,
+    },
+    Operation {
+        name: "scrivi-docx",
+        ts_oracle: "esporta-docx",
+        prefix: "normalizzato/",
+        rust: write_docx,
     },
     Operation {
         name: "scrivi-odt",
@@ -126,16 +133,27 @@ fn normalize(input: &Input) -> Result<Vec<File>, String> {
     normalized(&zip.content)
 }
 
-/// Writes the ODT in Rust from the editor JSON (`ingresso.json`) and the options (`opzioni.json`).
+/// Writes the DOCX in Rust from the editor JSON and the options.
+fn write_docx(input: &Input) -> Result<Vec<File>, String> {
+    let (tree, options) = office_input(input)?;
+    normalized(&docx::write(&tree, &options).map_err(|e| e.to_string())?)
+}
+
+/// Writes the ODT in Rust from the editor JSON and the options.
 fn write_odt(input: &Input) -> Result<Vec<File>, String> {
+    let (tree, options) = office_input(input)?;
+    normalized(&odt::write(&tree, &options).map_err(|e| e.to_string())?)
+}
+
+/// What an office export of the TS oracle started from: `ingresso.json` and `opzioni.json`.
+fn office_input(input: &Input) -> Result<(Node, ExportOptions), String> {
     let text = |path| std::str::from_utf8(&input.file(path)?.content).map_err(|e| e.to_string());
     let tree = from_json(text("ingresso.json")?).map_err(|e| e.to_string())?;
     let options = serde_json::from_str(text("opzioni.json")?).map_err(|e| e.to_string())?;
     let mut options = options_from_json(&options)?;
     // The date is that of the export: the normalization replaces it, but it must be there.
     options.created = "2000-01-01T00:00:00".to_owned();
-    let zip = odt::write(&tree, &options).map_err(|e| e.to_string())?;
-    normalized(&zip)
+    Ok((tree, options))
 }
 
 fn normalized(zip: &[u8]) -> Result<Vec<File>, String> {
