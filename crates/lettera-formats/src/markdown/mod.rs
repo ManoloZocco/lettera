@@ -9,11 +9,14 @@
 mod albero;
 mod da_modello;
 mod js;
+mod marked;
 mod regole;
 mod tab;
 mod turndown;
 
 use std::fmt;
+
+pub use marked::{html_di_marked, Errore as ErroreMarked};
 
 use lettera_model::Node;
 

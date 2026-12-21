@@ -9,6 +9,9 @@ publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
+# Espressioni regolari con la sintassi di ECMAScript (lookbehind, richiami, \\p{P}), che `regex` non ha: le regole di
+# marked sono scritte così. `utf16`: si cerca direttamente nelle stringhe di JavaScript, che sono UTF-16.
+regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
 
 [lints]
 workspace = true

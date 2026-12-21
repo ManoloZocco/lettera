@@ -18,19 +18,15 @@
 //! Esce con 0 se non ci sono differenze, 1 se ce ne sono, 2 se qualcosa non va.
 
 use std::fs;
-use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 use lettera_formats::markdown::scrivi;
 use lettera_golden::genera_md::documento;
+use lettera_golden::oracolo::{a_lotti, chiedi};
 use lettera_model::{a_json, valida, Node};
 use serde_json::{json, Value};
 
 type Caso = (Node, Option<String>);
-
-fn radice() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
 
 /// L'uscita dell'oracolo TS per un documento.
 enum Uscita {
@@ -46,41 +42,13 @@ const LOTTI_INSIEME: usize = 3;
 
 /// Fa convertire `casi` al TypeScript, a lotti di [`LOTTO`] documenti.
 fn oracolo_ts(casi: &[Caso], con_html: bool, etichetta: &str) -> Result<Vec<Uscita>, String> {
-    let lotti: Vec<&[Caso]> = casi.chunks(LOTTO).collect();
-    let mut fuori = Vec::with_capacity(casi.len());
-    for gruppo in lotti.chunks(LOTTI_INSIEME) {
-        let risultati: Vec<Result<Vec<Uscita>, String>> = std::thread::scope(|s| {
-            let thread: Vec<_> = gruppo
-                .iter()
-                .enumerate()
-                .map(|(k, lotto)| {
-                    s.spawn(move || un_lotto(lotto, con_html, &format!("{etichetta}-l{k}")))
-                })
-                .collect();
-            thread
-                .into_iter()
-                .map(|t| {
-                    t.join()
-                        .unwrap_or_else(|_| Err("thread in panico".to_owned()))
-                })
-                .collect()
-        });
-        for r in risultati {
-            fuori.extend(r?);
-        }
-    }
-    Ok(fuori)
+    a_lotti(casi, LOTTO, LOTTI_INSIEME, etichetta, |lotto, etichetta| {
+        un_lotto(lotto, con_html, etichetta)
+    })
 }
 
 /// Un lotto: un processo vitest.
 fn un_lotto(casi: &[Caso], con_html: bool, etichetta: &str) -> Result<Vec<Uscita>, String> {
-    let cartella = std::env::temp_dir().join(format!(
-        "lettera-oracolo_md-{}-{etichetta}",
-        std::process::id()
-    ));
-    fs::create_dir_all(&cartella).map_err(|e| e.to_string())?;
-    let ingresso = cartella.join("ingresso.json");
-    let uscita = cartella.join("uscita.json");
     let mut testo = String::from("[");
     for (i, (doc, fm)) in casi.iter().enumerate() {
         if i > 0 {
@@ -94,28 +62,8 @@ fn un_lotto(casi: &[Caso], con_html: bool, etichetta: &str) -> Result<Vec<Uscita
         testo.push_str(&voce.to_string());
     }
     testo.push(']');
-    fs::write(&ingresso, testo).map_err(|e| e.to_string())?;
-
-    let stato = Command::new("bun")
-        .args(["run", "oracolo:md"])
-        .current_dir(radice())
-        .env("ORACOLO_MD_INGRESSO", &ingresso)
-        .env("ORACOLO_MD_USCITA", &uscita)
-        .env("ORACOLO_MD_HTML", if con_html { "1" } else { "0" })
-        .output()
-        .map_err(|e| format!("non riesco a lanciare bun: {e}"))?;
-    if !stato.status.success() {
-        return Err(format!(
-            "l'oracolo TS è fallito:\n{}{}",
-            String::from_utf8_lossy(&stato.stdout),
-            String::from_utf8_lossy(&stato.stderr)
-        ));
-    }
-    let letto: Value =
-        serde_json::from_str(&fs::read_to_string(&uscita).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
-    let _ = fs::remove_dir_all(&cartella);
-    let voci = letto.as_array().ok_or("l'uscita TS non è un array")?;
+    let html = if con_html { "1" } else { "0" };
+    let voci = chiedi("md", &testo, &[("ORACOLO_MD_HTML", html)], etichetta)?;
     Ok(voci
         .iter()
         .map(|v| match v.get("errore").and_then(Value::as_str) {

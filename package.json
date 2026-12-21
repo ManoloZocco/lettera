@@ -15,7 +15,9 @@
     "modello:schema": "vitest run --config scripts/modello/vitest.config.ts",
     "oracolo:ts": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/ts.run.ts",
     "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts",
-    "oracolo:md": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/md.run.ts"
+    "oracolo:md": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/md.run.ts",
+    "oracolo:leggi": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/leggi.run.ts",
+    "marked:regole": "bun scripts/marked/regole.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

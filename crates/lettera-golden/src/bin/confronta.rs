@@ -8,14 +8,11 @@
 //! Per usarlo: `cargo run -p lettera-golden --bin confronta -- tests/golden/tabelle/sorgente.md json`
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 use lettera_golden::confronto::{operazione, prima_differenza, File, Ingresso, OPERAZIONI};
-
-fn radice() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+use lettera_golden::oracolo::radice;
 
 fn uso() -> String {
     let nomi: Vec<&str> = OPERAZIONI.iter().map(|o| o.nome).collect();
