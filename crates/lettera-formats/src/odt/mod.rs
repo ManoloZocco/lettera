@@ -1,4 +1,6 @@
-//! The document model to OpenDocument Text (`.odt`), for LibreOffice, Collabora, OnlyOffice and any editor
+//! OpenDocument Text (`.odt`): [`write`] makes it from the document model and [`read`] reads it into one.
+//!
+//! The writer: the document model to OpenDocument Text, for LibreOffice, Collabora, OnlyOffice and any editor
 //! that follows the ISO standard.
 //!
 //! A port of `src/lib/export-odt.ts`: the XML is composed as text and is the same, byte for byte. The
@@ -10,6 +12,7 @@
 mod body;
 mod package;
 mod parts;
+mod reader;
 mod styles;
 
 use std::fmt;
@@ -17,6 +20,8 @@ use std::fmt;
 use lettera_model::Node;
 
 use crate::export::ExportOptions;
+
+pub use self::reader::read;
 
 /// Why a document cannot be written. These are the cases in which the TypeScript export fails too.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -168,6 +168,8 @@ pub(crate) enum ListSource {
     Unnumbered,
     /// None: the paragraph has only the label of an item.
     LabelOnly,
+    /// The numbering of the headings.
+    Outline,
 }
 
 /// The numbers of the items, for each list of the file. A level starts again when a shallower one advances.

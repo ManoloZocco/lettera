@@ -19,10 +19,10 @@ use std::rc::Rc;
 use self::lexer::{Lexer, Token};
 use self::prelude::{parse_prelude, Prelude};
 use self::table::TableState;
-use self::text::{clean_text, codepage_encoding, TextDecoder};
+use self::text::{codepage_encoding, TextDecoder};
 use crate::import::fields::hyperlink_target;
 use crate::import::flow::{Align, BlockStyle, Flow, Kind, ListKey, Paragraph};
-use crate::import::inline::{inlines_are_empty, push_text, Inline, Style};
+use crate::import::inline::{clean_text, inlines_are_empty, push_text, Inline, Style};
 use crate::import::numbering::{Counters, ListSource, MarkerKind, LIST_LEVELS};
 use crate::import::{Error, Import, Imported};
 
@@ -798,7 +798,8 @@ impl<'a> Parser<'a> {
         let Some(pict) = self.dest.pict.take() else { return };
         let data = pict.binary.unwrap_or(pict.data);
         if !data.is_empty() {
-            let picture = self.import.picture(data, &pict.alt);
+            let in_note = !self.dest.note_frames.is_empty();
+            let picture = if in_note { Some(Import::note_picture()) } else { self.import.picture(data, &pict.alt) };
             self.inlines.extend(picture);
         }
     }

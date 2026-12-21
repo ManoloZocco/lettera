@@ -1,0 +1,75 @@
+doc
+  bulletList
+    listItem
+      paragraph
+        "a punti uno"
+    listItem
+      paragraph
+        "a punti due"
+  orderedList type="A"
+    listItem
+      paragraph
+        "num uno"
+    listItem
+      paragraph
+        "num due"
+  paragraph
+    "in mezzo"
+  orderedList start=3 type="A"
+    listItem
+      paragraph
+        "num tre da stile"
+  paragraph
+    "dopo"
+  orderedList
+    listItem
+      paragraph
+        "n1"
+      orderedList
+        listItem
+          paragraph
+            "n1a"
+        listItem
+          paragraph
+            "n1b"
+          orderedList
+            listItem
+              paragraph
+                "n1b1"
+    listItem
+      paragraph
+        "n2"
+    listItem
+      paragraph
+        "n3"
+    listItem
+      paragraph
+        "interruzione"
+    listItem
+      paragraph
+        "n4 continua"
+      orderedList
+        listItem
+          paragraph
+            "n4 figlio"
+    listItem
+      paragraph
+        "interruzione 2"
+    listItem
+      paragraph
+        "riparte da sette"
+    listItem
+      paragraph
+        "otto"
+      paragraph
+        "senza numero"
+    listItem
+      paragraph
+        "nove"
+      bulletList
+        listItem
+          paragraph
+          bulletList
+            listItem
+              paragraph
+                "solo profondo"

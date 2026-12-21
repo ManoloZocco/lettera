@@ -19,8 +19,11 @@ encoding_rs = "0.8.35"
 # The HTML parser, in the version that `Cargo.lock` already had for the app (through wry).
 html5ever = "0.40.1"
 
-# The ODT package, with the same line as `lettera-golden`: `deflate` would bring in zopfli and move the lock.
+# The ODT package, written and read, with the same line as `lettera-golden`: `deflate` would bring in zopfli and move the lock.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# The XML of the ODT files that are read, in the version that `Cargo.lock` already had.
+quick-xml = "0.41"
 
 [lints]
 workspace = true

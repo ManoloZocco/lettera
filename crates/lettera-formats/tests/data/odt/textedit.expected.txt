@@ -1,0 +1,78 @@
+doc
+  paragraph
+    "Lettera di prova" {bold}
+  paragraph
+    "Cara Marta, ti scrivo dall'isola: l’aria è più dolce di quanto credessi. «Venite presto», dice la gente del posto, «prima che arrivi l’inverno»."
+  paragraph
+    "Cosa porto" {bold}
+  paragraph
+    "Un testo in "
+    "grassetto" {bold}
+    ", uno in "
+    "corsivo" {italic}
+    ", uno "
+    "sottolineato" {underline}
+    ", uno "
+    "barrato" {strike}
+    ", e un "
+    "collegamento" {link(https://example.com/isola?a=1&b=2)}
+    ". Poi H"
+    "2" {subscript}
+    "O e x"
+    "2" {superscript}
+    "."
+  bulletList
+    listItem
+      paragraph
+        "pane e olio"
+      bulletList
+        listItem
+          paragraph
+            "di oliva"
+        listItem
+          paragraph
+            "di semi"
+    listItem
+      paragraph
+        "una coperta"
+  orderedList
+    listItem
+      paragraph
+        "partenza alle sei"
+    listItem
+      paragraph
+        "arrivo a mezzogiorno"
+  paragraph
+    "Il programma" {bold}
+  table
+    tableRow
+      tableHeader
+        paragraph textAlign="center"
+          "Giorno"
+      tableHeader
+        paragraph textAlign="center"
+          "Attività"
+    tableRow
+      tableCell
+        paragraph
+          "Lunedì"
+      tableCell
+        paragraph
+          "Passeggiata"
+    tableRow
+      tableCell
+        paragraph
+          "Martedì"
+      tableCell
+        paragraph
+          "Barca"
+  paragraph
+    "Una fotografia del tramonto:"
+  paragraph
+    "Chi ben comincia è a metà dell’opera."
+  paragraph textAlign="center"
+    "Un saluto al centro."
+  paragraph
+    "Un abbraccio,"
+    hardBreak
+    "Giulia"

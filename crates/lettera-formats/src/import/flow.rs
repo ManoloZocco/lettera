@@ -131,13 +131,7 @@ impl Flow {
             }
             _ if empty => self.close(),
             Kind::Item { level, key, number } => {
-                if !matches!(self.open, Open::List(_)) {
-                    self.close();
-                    self.open = Open::List(Vec::new());
-                }
-                if let Open::List(entries) = &mut self.open {
-                    entries.push(ListEntry { level, key, number, blocks: blocks_from_inlines(inlines, None, align) });
-                }
+                self.entry(ListEntry { level, key, number, blocks: blocks_from_inlines(inlines, None, align) });
             }
             Kind::Heading { level, base, number } => {
                 self.close();
@@ -151,6 +145,34 @@ impl Flow {
                 self.close();
                 self.blocks.extend(blocks_from_inlines(inlines, None, align));
             }
+        }
+    }
+
+    /// Adds an item whose content is already made of blocks, its nested lists among them. An item with no
+    /// number of its own only holds deeper lists: they go in the item before it, or if there is none in an
+    /// item with nothing else, which does not count among the numbered ones.
+    pub(crate) fn item(&mut self, key: ListKey, number: Option<u64>, blocks: Vec<Node>) {
+        match (number, &mut self.open) {
+            (Some(number), _) => self.entry(ListEntry { level: 0, key, number, blocks }),
+            (None, Open::List(entries)) if !entries.is_empty() => {
+                if let Some(entry) = entries.last_mut() {
+                    entry.blocks.extend(blocks);
+                }
+            }
+            (None, _) => {
+                let key = ListKey { marker: MarkerKind::Bullet, ..key };
+                self.entry(ListEntry { level: 0, key, number: 0, blocks });
+            }
+        }
+    }
+
+    /// Adds an entry to the list that is open, or opens one.
+    fn entry(&mut self, entry: ListEntry) {
+        if let Open::List(entries) = &mut self.open {
+            entries.push(entry);
+        } else {
+            self.close();
+            self.open = Open::List(vec![entry]);
         }
     }
 

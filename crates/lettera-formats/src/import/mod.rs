@@ -8,6 +8,7 @@ pub(crate) mod fields;
 pub(crate) mod flow;
 pub(crate) mod inline;
 pub(crate) mod numbering;
+pub(crate) mod package;
 pub(crate) mod table;
 
 use std::fmt;
@@ -25,6 +26,10 @@ use crate::link::is_allowed_uri;
 pub enum Error {
     /// The file is not in the format that the reader reads (its name: `RTF`).
     WrongFormat(&'static str),
+    /// The file is in that format, but too damaged for anything to be read.
+    Damaged(&'static str),
+    /// The file is protected by a password.
+    Encrypted,
     /// The reader built a document that does not respect the schema. It is a defect of the reader.
     Invalid(lettera_model::Error),
 }
@@ -33,6 +38,8 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::WrongFormat(name) => write!(f, "not a file in the {name} format"),
+            Error::Damaged(name) => write!(f, "the {name} file is too damaged to be read"),
+            Error::Encrypted => f.write_str("the file is protected by a password"),
             Error::Invalid(e) => write!(f, "the imported document is not valid: {e}"),
         }
     }
@@ -111,6 +118,11 @@ impl Losses {
         }
     }
 
+    /// A picture that the file names and that cannot be a file of the document.
+    pub(crate) fn picture_left_out(&mut self) {
+        self.pictures += 1;
+    }
+
     fn warnings(&self) -> Vec<Warning> {
         [
             self.damaged.then_some(Warning::Damaged),
@@ -122,6 +134,17 @@ impl Losses {
         .into_iter()
         .flatten()
         .collect()
+    }
+}
+
+/// The extension of a picture that the document can have: a PNG or a JPEG.
+pub(crate) fn picture_extension(data: &[u8]) -> Option<&'static str> {
+    if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("png")
+    } else if data.starts_with(b"\xFF\xD8\xFF") {
+        Some("jpeg")
+    } else {
+        None
     }
 }
 
@@ -142,12 +165,8 @@ impl Import {
 
     /// A picture of the text: a file of the document, if it is a PNG or a JPEG.
     pub(crate) fn picture(&mut self, data: Vec<u8>, alt: &str) -> Option<Inline> {
-        let extension = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
-            "png"
-        } else if data.starts_with(b"\xFF\xD8\xFF") {
-            "jpeg"
-        } else {
-            self.losses.pictures += 1;
+        let Some(extension) = picture_extension(&data) else {
+            self.losses.picture_left_out();
             return None;
         };
         let name = format!("img{:03}.{extension}", self.images.len() + 1);
@@ -157,6 +176,11 @@ impl Import {
         image.attrs.insert("src", Value::String(src));
         image.attrs.insert("alt", Value::String(alt.trim().to_owned()));
         Some(Inline::Image(image))
+    }
+
+    /// Stands for a picture in a footnote, which `finish` takes out: it is not to be a file.
+    pub(crate) fn note_picture() -> Inline {
+        Inline::Image(Node::new(NodeType::Image))
     }
 
     /// A footnote with this content; its reference goes in the text.

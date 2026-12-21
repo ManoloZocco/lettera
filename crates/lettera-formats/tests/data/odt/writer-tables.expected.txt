@@ -1,0 +1,75 @@
+doc
+  table
+    tableRow
+      tableHeader colspan=2
+        paragraph textAlign="center"
+          "A1"
+        paragraph textAlign="center"
+          "B1"
+      tableHeader
+        paragraph textAlign="center"
+          "C1"
+      tableHeader
+        paragraph textAlign="center"
+          "D1"
+    tableRow
+      tableCell
+        paragraph
+          "A2"
+      tableCell
+        paragraph
+          "B2"
+      tableCell rowspan=2
+        paragraph
+          "C2"
+        paragraph
+          "C3"
+      tableCell
+        paragraph
+          "D2"
+    tableRow
+      tableCell rowspan=2
+        paragraph
+          "A3"
+        paragraph
+          "A4"
+      tableCell
+        paragraph
+          "B3"
+      tableCell
+        paragraph
+          "D3"
+    tableRow
+      tableCell
+        paragraph
+          "B4"
+      tableCell
+        paragraph
+          "C4"
+      tableCell
+        paragraph
+          "D4"
+  paragraph
+    "dopo la tabella"
+  table
+    tableRow
+      tableHeader colspan=2
+        paragraph textAlign="center"
+          "x"
+      tableHeader
+        paragraph
+    tableRow
+      tableCell
+        paragraph
+          "A2"
+      tableCell
+        paragraph
+      tableCell
+        table
+          tableRow
+            tableHeader
+              paragraph
+                "dentro 1"
+            tableHeader
+              paragraph
+                "dentro 2"

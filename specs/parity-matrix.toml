@@ -15007,3 +15007,20 @@ stato = "aperta"
 motivo = "rtf::read restituisce il documento, le immagini (img001.png, img002.jpeg) e gli avvisi in Imported; manca il collegamento a src/lib/import.ts e il modo di far vedere gli avvisi all'utente; EMF e WMF non si leggono e le equazioni di Word escono come testo"
 classificato_da = "persona"
 
+[[voce]]
+id = "importazione:odt-in-lettura"
+gruppo = "A"
+origine = "l'importazione di un .odt (src/lib/import-odt.ts) e il documento che l'app ne ricava; oggi perde tabelle, note, elenchi numerati, barrato, apici e pedici, e mette male gli elenchi annidati"
+destinazione = "crates/lettera-formats/tests/odt_read.rs (file di LibreOffice e di TextEdit, un caso per ogni costrutto, ciò che non va letto, file ostili, rilettura dei documenti golden), src/odt/reader/*.rs e src/import/package.rs; crates/lettera-golden/tests/odt_roundtrip.rs e src/bin/measure_odt_read.rs"
+stato = "portata"
+motivo = "odt::read legge titoli (text:h, livello di struttura dello stile, stile Title), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, spazi secondo ODF, collegamenti, elenchi puntati, numerati e annidati con inizio e continuazione, voci di più paragrafi, tabelle con celle unite e ripetute, note a piè di pagina e di chiusura, immagini PNG e JPEG con il testo alternativo, caselle di testo, sezioni, indici generati, citazioni e codice dal nome dello stile, formule come testo con avviso, allineamento al centro e a destra. Non tiene caratteri, corpi, colori, giustificato, commenti, testo cancellato con le revisioni, testo nascosto, intestazioni e piè di pagina. Come il lettore RTF non indovina dall'aspetto: nei file scritti da Lettera le citazioni e i callout restano paragrafi, le caselle restano testo (☑, ☐), il codice in linea e la linea orizzontale si perdono. Il tempo cresce in modo lineare"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:odt-collegamento-all-app"
+gruppo = "C"
+origine = "l'importazione di un .odt nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
+destinazione = "Fase 1, quando l'app userà odt::read al posto di import-odt.ts"
+stato = "aperta"
+motivo = "odt::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password e file troppo rovinato; SVG e le altre immagini che non sono PNG o JPEG non si leggono"
+classificato_da = "persona"

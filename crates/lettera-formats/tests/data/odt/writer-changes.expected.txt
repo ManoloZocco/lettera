@@ -1,0 +1,42 @@
+doc
+  paragraph
+    "Testo iniziale da tenere fine. Aggiunto in revisione."
+  paragraph
+    "Paragrafo aggiunto."
+  paragraph
+    "visibile ancora"
+  paragraph
+    "nota"
+    footnoteRef id="fn-loaded-1" index=1
+    " e chiusura"
+    footnoteRef id="fn-loaded-2" index=2
+    " punto."
+  paragraph
+    "dopo la sezione"
+  paragraph
+    "dopo sezione"
+  paragraph
+    "CharWeight150.0" {bold}
+    " poi "
+    "CharStrikeout1" {strike}
+    " poi "
+    "CharUnderline1" {underline}
+    " poi "
+    "CharEscapement33" {superscript}
+    " poi "
+    "CharEscapement-33" {subscript}
+    " poi "
+    "CharBackColor16776960" {highlight}
+    " poi "
+    "collegamento" {link(https://example.org/a?b=1&c=2)}
+  paragraph
+    "ancora del riquadro pagina 1"
+  paragraph
+    "testo nel riquadro"
+  image src="assets/img001.png" alt="Il titolo"
+  paragraph
+    "prima dopo"
+  footnoteContent id="fn-loaded-1" index=1
+    "Testo della nota"
+  footnoteContent id="fn-loaded-2" index=2
+    "Nota di chiusura"

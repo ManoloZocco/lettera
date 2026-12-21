@@ -8,17 +8,16 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 
+use common::{body, outline, root};
 use lettera_formats::import::{Error, Imported, Warning};
 use lettera_formats::markdown;
 use lettera_formats::rtf;
-use lettera_model::{from_json, js_number, schema, validate, Node, NodeType, Value};
-
-fn root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
-}
+use lettera_model::{from_json, validate, Node, NodeType, Value};
 
 fn data(name: &str) -> Vec<u8> {
     fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/rtf").join(name)).unwrap()
@@ -30,53 +29,6 @@ fn expected(name: &str) -> String {
 
 fn golden_rtf(folder: &str) -> Vec<u8> {
     fs::read(root().join("tests/golden").join(folder).join("sorgente.rtf")).unwrap()
-}
-
-/// The text of a node and what is under it, one node to a line.
-fn outline(node: &Node) -> String {
-    let mut out = String::new();
-    write_outline(node, 0, &mut out);
-    out.trim_end().to_owned()
-}
-
-fn write_outline(node: &Node, depth: usize, out: &mut String) {
-    let pad = "  ".repeat(depth);
-    if let Some(text) = &node.text {
-        out.push_str(&format!("{pad}{text:?}"));
-        if !node.marks.is_empty() {
-            let marks: Vec<String> = node
-                .marks
-                .iter()
-                .map(|m| match m.attrs.get("href") {
-                    Some(Value::String(href)) => format!("{}({href})", m.kind.name()),
-                    _ => m.kind.name().to_owned(),
-                })
-                .collect();
-            out.push_str(&format!(" {{{}}}", marks.join(",")));
-        }
-        out.push('\n');
-        return;
-    }
-    out.push_str(&format!("{pad}{}", node.kind.name()));
-    let defaults = schema().node(&node.kind).map(|d| d.default_attrs()).unwrap_or_default();
-    for (key, value) in node.attrs.iter() {
-        // The level of a heading and the number of a note are always shown: they are what they say.
-        if defaults.get(key) == Some(value) && key != "level" && key != "index" {
-            continue;
-        }
-        let shown = match value {
-            Value::Number(n) => js_number(*n),
-            Value::String(s) => format!("{s:?}"),
-            Value::Bool(b) => b.to_string(),
-            Value::Null => "null".to_owned(),
-            other => format!("{other:?}"),
-        };
-        out.push_str(&format!(" {key}={shown}"));
-    }
-    out.push('\n');
-    for child in &node.content {
-        write_outline(child, depth + 1, out);
-    }
 }
 
 fn read_bytes(bytes: &[u8]) -> Imported {
@@ -92,16 +44,6 @@ fn file(body: &str) -> String {
 
 fn read(body: &str) -> Imported {
     read_bytes(file(body).as_bytes())
-}
-
-/// The outline of the body of a document, without the `doc` line.
-fn body(imported: &Imported) -> String {
-    let all = outline(&imported.document);
-    all.lines()
-        .skip(1)
-        .map(|l| l.strip_prefix("  ").unwrap_or(l))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn check(body_rtf: &str, expected_outline: &str) {

@@ -3,29 +3,6 @@
 
 use encoding_rs::Encoding;
 
-/// Takes out the control characters and the invisible ones that only matter to layout: soft hyphens
-/// and zero-width spaces go away, and a line break is one space (a CRLF pair is one break). U+200C and U+200D stay: they matter in Arabic, Indic scripts and
-/// emoji sequences.
-pub(super) fn clean_text(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut chars = text.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\u{ad}' | '\u{200b}' | '\u{feff}' => {}
-            '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
-                out.push(' ');
-            }
-            '\n' => out.push(' '),
-            c if c.is_control() && c != '\t' => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 /// Decodes the text bytes: it holds the bytes that wait for a character set, the characters that a
 /// `\uN` makes skip, and the first half of a surrogate pair.
 pub(super) struct TextDecoder {
@@ -145,18 +122,6 @@ pub(super) fn charset_encoding(charset: i32, default: &'static Encoding) -> &'st
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn joiners_are_kept_and_layout_invisibles_go() {
-        assert_eq!(clean_text("می\u{200c}خواهم"), "می\u{200c}خواهم");
-        assert_eq!(clean_text("👨\u{200d}👩"), "👨\u{200d}👩");
-        assert_eq!(clean_text("a\u{ad}b\u{200b}c\u{feff}d\u{a0}e"), "abcd\u{a0}e");
-    }
-
-    #[test]
-    fn line_breaks_are_one_space_and_tabs_stay() {
-        assert_eq!(clean_text("a\r\nb\rc\nd\te\u{1}f"), "a b c d\tef");
-    }
 
     #[test]
     fn unicode_skips_the_fallback_and_pairs_surrogates() {

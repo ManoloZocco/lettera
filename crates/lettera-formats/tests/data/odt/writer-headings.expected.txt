@@ -1,0 +1,54 @@
+doc
+  heading textAlign="center" level=1
+    "Titolo del libro"
+  paragraph textAlign="center"
+    "Sottotitolo"
+  heading level=1
+    "1 Uno"
+  paragraph
+    "Testo di Uno"
+  heading level=2
+    "1.1 Uno uno"
+  paragraph
+    "Testo di Uno uno"
+  heading level=3
+    "a) lettera"
+  paragraph
+    "Testo di lettera"
+  heading level=3
+    "b) lettera due"
+  paragraph
+    "Testo di lettera due"
+  heading level=2
+    "1.2 Uno due"
+  paragraph
+    "Testo di Uno due"
+  heading level=1
+    "2 Due"
+  paragraph
+    "Testo di Due"
+  heading level=2
+    "2.1 Due uno"
+  paragraph
+    "Testo di Due uno"
+  blockquote
+    paragraph
+      "Citazione"
+  codeBlock
+    "let x = 1;\n  let y;"
+  paragraph
+    "Table of Contents" {bold}
+  paragraph
+    "1 Uno 1"
+  paragraph
+    "1.1 Uno uno 1"
+  paragraph
+    "a) lettera 1"
+  paragraph
+    "b) lettera due 1"
+  paragraph
+    "1.2 Uno due 1"
+  paragraph
+    "2 Due 1"
+  paragraph
+    "2.1 Due uno 1"

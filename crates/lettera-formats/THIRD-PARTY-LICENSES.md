@@ -1,7 +1,7 @@
 # Licenses of the code ported into this crate
 
-Part of `src/markdown/` is a Rust port of two JavaScript libraries, and `src/rtf/` and part of `src/import/` are a
-port of the RTF reader of another Rust crate; they keep their own licenses. The rest of the crate is available under
+Part of `src/markdown/` is a Rust port of two JavaScript libraries, and `src/rtf/`, `src/odt/reader/` and part of
+`src/import/` are a port of the RTF and ODF readers of another Rust crate; they keep their own licenses. The rest of the crate is available under
 MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - `src/markdown/marked/`: from [marked](https://github.com/markedjs/marked) 17.0.6;
@@ -12,6 +12,10 @@ MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
   `shared/grid.rs` (in `rtf/table.rs` and `import/table.rs`), `shared/text.rs` (in `rtf/text.rs`),
   `shared/blockstyle.rs`, `shared/delta.rs` and `shared/list.rs` (in `import/flow.rs` and `import/inline.rs`),
   `shared/fields.rs` (in `import/fields.rs`) and `shared/numbering.rs` (in `import/numbering.rs`).
+- `src/odt/reader/` and `src/import/package.rs`: from the ODF reader of the same crate, rewritten on a flat XML tree
+  with bounded recursion: `formats/odf/mod.rs` and `formats/odf/text.rs` (in `odt/reader/mod.rs` and
+  `odt/reader/text.rs`), `formats/odf/styles.rs` (in `odt/reader/styles.rs`), `formats/odf/table.rs` (in
+  `odt/reader/table.rs`), `package/archive.rs`, `package/limits.rs` and `package/xml.rs` (in `import/package.rs`).
 
 The texts below are copied from the packages.
 
