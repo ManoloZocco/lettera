@@ -2,7 +2,7 @@
   "name": "lettera",
   "private": true,
   "license": "GPL-3.0-or-later",
-  "version": "0.2.87",
+  "version": "0.2.88",
   "type": "module",
   "scripts": {
     "dev": "vite",
