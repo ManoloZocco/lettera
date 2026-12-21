@@ -9,6 +9,8 @@ publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
+lettera-formats = { path = "../lettera-formats" }
+serde_json = "1"
 # Solo la lettura dei pacchetti: `deflate-flate2-zlib-rs` basta (`deflate` porta zopfli, che sposterebbe crc32fast nel lock), il resto dei formati di compressione non serve.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 quick-xml = "0.41"

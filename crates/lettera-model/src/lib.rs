@@ -27,7 +27,7 @@ mod valida;
 mod valore;
 
 pub use errore::{Errore, Motivo};
-pub use json::{a_json, da_json};
+pub use json::{a_json, da_json, numero_js, stringa_json};
 pub use schema::{schema, DefAttr, DefMark, DefNodo, Predefinito, Schema};
 pub use tipi::{Mark, MarkType, Node, NodeType};
 pub use valida::valida;

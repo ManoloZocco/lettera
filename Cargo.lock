@@ -3566,11 +3566,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "lettera-golden"
+name = "lettera-formats"
 version = "0.1.0"
 dependencies = [
  "lettera-model",
+ "serde_json",
+]
+
+[[package]]
+name = "lettera-golden"
+version = "0.1.0"
+dependencies = [
+ "lettera-formats",
+ "lettera-model",
  "quick-xml",
+ "serde_json",
  "zip",
 ]
 

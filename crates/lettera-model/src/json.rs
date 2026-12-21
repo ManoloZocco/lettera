@@ -251,6 +251,22 @@ fn scrivi_valore(uscita: &mut String, valore: &Valore, livello: usize) {
     }
 }
 
+/// Un numero finito come lo scrive `JSON.stringify` e come lo dà `String(x)` in JavaScript
+/// (l'algoritmo `Number::toString` di ECMAScript). Per un valore non finito dà `null`, come
+/// `JSON.stringify`.
+pub fn numero_js(x: f64) -> String {
+    let mut uscita = String::new();
+    scrivi_numero(&mut uscita, x);
+    uscita
+}
+
+/// Una stringa come la scrive `JSON.stringify`, virgolette comprese.
+pub fn stringa_json(testo: &str) -> String {
+    let mut uscita = String::new();
+    scrivi_stringa(&mut uscita, testo);
+    uscita
+}
+
 /// Una stringa come la scrive `JSON.stringify`: fra virgolette, con `\"`, `\\`, `\b`, `\f`,
 /// `\n`, `\r`, `\t`, gli altri caratteri di controllo come `\u00xx` (minuscolo) e tutto il
 /// resto (anche U+007F, U+2028 e U+2029) così com'è.

@@ -14,7 +14,8 @@
     "golden:congela": "vitest run --config scripts/golden/vitest.config.ts",
     "modello:schema": "vitest run --config scripts/modello/vitest.config.ts",
     "oracolo:ts": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/ts.run.ts",
-    "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts"
+    "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts",
+    "oracolo:md": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/md.run.ts"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

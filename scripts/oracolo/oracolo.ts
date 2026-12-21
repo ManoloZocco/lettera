@@ -8,7 +8,8 @@
  *  - `apri`: `doc.json`, il JSON TipTap dopo l'apertura, e `doc-assestato.json` se la prima
  *    transazione lo cambia (vedi `assesta` in congela.ts); per i documenti Office anche
  *    `importato.md` e `importato-immagini/`;
- *  - `salva-md`: `documento.md`, la Markdown che l'app salva;
+ *  - `salva-md`: `documento.md`, la Markdown che l'app salva, e quello che serve alla strada Rust
+ *    per rifarlo: `ingresso.json` (il JSON dell'editor assestato) e `frontmatter.txt` (se c'è);
  *  - `esporta-html`: `documento.html`;
  *  - `esporta-docx`, `esporta-odt`: `documento.zip` (il pacchetto grezzo, com'esce da
  *    `exportDocx`/`exportOdt`) e `normalizzato/…` (lo stesso, normalizzato da `normalizza.ts`).
@@ -39,7 +40,11 @@ export async function eseguiOperazione(nome: string, operazione: Operazione, sti
         ];
       }
       case "salva-md":
-        return [{ percorso: "documento.md", contenuto: composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter) }];
+        return [
+          { percorso: "documento.md", contenuto: composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter) },
+          { percorso: "ingresso.json", contenuto: jsonDi(editor) },
+          ...(frontmatter ? [{ percorso: "frontmatter.txt", contenuto: frontmatter }] : []),
+        ];
       case "esporta-html":
         return [{ percorso: "documento.html", contenuto: exportHtml(editor, nome) }];
       case "esporta-docx":

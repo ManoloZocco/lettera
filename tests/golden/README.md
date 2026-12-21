@@ -82,6 +82,13 @@ I tre sorgenti Office (`da-docx`, `da-odt`, `da-rtf`) si creano con
 scrive date e identificativi diversi a ogni esecuzione, quindi rigenerarli cambia anche gli
 attesi.
 
+Oltre al corpus, la scrittura del Markdown in Rust (`crates/lettera-formats`) ha un oracolo su
+documenti generati: `scripts/oracolo/md.sh [--seme N]... [--documenti N]` genera documenti validi per lo schema
+(`crates/lettera-golden/src/genera_md.rs`), li fa convertire in un colpo solo dal TypeScript di oggi
+(`bun run oracolo:md`) e da `scrivi`, e confronta; `--riduci K` riduce le prime differenze al caso
+minimo e `--fixture FILE` rifà `crates/lettera-formats/tests/dati/oracolo-md.json`, che il test
+veloce di `lettera-formats` legge senza bun.
+
 ## Cosa normalizza `scripts/golden/normalizza.ts`
 
 Due esportazioni dello stesso documento non sono uguali byte per byte. Per i pacchetti zip

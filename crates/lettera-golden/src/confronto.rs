@@ -6,6 +6,7 @@
 //! confrontano (per prefisso del percorso). Quando arriva una strada Rust per un formato
 //! (task 4-9 della Fase 1) si aggiunge una riga qui, senza toccare il resto.
 
+use lettera_formats::markdown::scrivi;
 use lettera_model::{a_json, da_json};
 
 use crate::normalizza::normalizza_pacchetto;
@@ -53,6 +54,12 @@ pub const OPERAZIONI: &[Operazione] = &[
         rust: json,
     },
     Operazione {
+        nome: "scrivi-md",
+        oracolo_ts: "salva-md",
+        prefisso: "documento.md",
+        rust: scrivi_md,
+    },
+    Operazione {
         nome: "normalizza-docx",
         oracolo_ts: "esporta-docx",
         prefisso: "normalizzato/",
@@ -87,6 +94,22 @@ fn andata_e_ritorno(originale: &File) -> Result<File, String> {
         percorso: originale.percorso.clone(),
         contenuto: (a_json(&albero) + "\n").into_bytes(),
     })
+}
+
+/// Scrive in Rust il Markdown dal JSON dell'editor assestato (`ingresso.json`) e dal frontmatter.
+fn scrivi_md(ingresso: &Ingresso) -> Result<Vec<File>, String> {
+    let json = ingresso.file("ingresso.json")?;
+    let testo = std::str::from_utf8(&json.contenuto).map_err(|e| e.to_string())?;
+    let albero = da_json(testo).map_err(|e| e.to_string())?;
+    let frontmatter = match ingresso.file("frontmatter.txt") {
+        Ok(f) => Some(String::from_utf8(f.contenuto.clone()).map_err(|e| e.to_string())?),
+        Err(_) => None,
+    };
+    let md = scrivi(&albero, frontmatter.as_deref()).map_err(|e| e.to_string())?;
+    Ok(vec![File {
+        percorso: "documento.md".to_owned(),
+        contenuto: md.into_bytes(),
+    }])
 }
 
 /// Normalizza in Rust il pacchetto grezzo (`documento.zip`) dell'oracolo.
