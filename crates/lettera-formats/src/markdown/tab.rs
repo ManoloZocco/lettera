@@ -4,7 +4,7 @@
 //! Before turndown the tabs become placeholders it leaves alone; afterwards, they come back as a
 //! tab between two words, or as `&#9;` where Markdown would read them as indentation.
 
-use super::js;
+use crate::js;
 use super::tree::{Id, Tag, Tree};
 
 /// A tab in running text. U+FDD0 and U+FDD1 are noncharacters: no document has them.

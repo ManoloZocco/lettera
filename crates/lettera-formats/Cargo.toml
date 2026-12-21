@@ -13,6 +13,9 @@ lettera-model = { path = "../lettera-model" }
 # rules of marked are written that way. `utf16`: searches run directly on JavaScript strings, which are UTF-16.
 regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
 
+# The HTML parser, in the version that `Cargo.lock` already had for the app (through wry).
+html5ever = "0.40.1"
+
 [lints]
 workspace = true
 

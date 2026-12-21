@@ -1,5 +1,6 @@
-//! Markdown, in both directions. This module is the writer: from the document model to the `.md` file, byte for byte like the TypeScript
-//! app (`htmlToMarkdown` and `composeMarkdownFile` of `src/lib/markdown.ts`), bugs included.
+//! Markdown, in both directions, like the TypeScript app and bugs included. This module is the
+//! writer: from the document model to the `.md` file, byte for byte (`htmlToMarkdown` and
+//! `composeMarkdownFile` of `src/lib/markdown.ts`). The reader is `marked`, then `html`.
 //!
 //! Today's path is JSON → HTML (`editor.getHTML()`) → DOM → turndown. Here the model goes straight
 //! to Markdown without HTML: `from_model` builds the element tree the HTML would have,
@@ -7,7 +8,6 @@
 //! placeholder round trip for tabs.
 
 mod from_model;
-mod js;
 mod marked;
 mod rules;
 mod tab;
@@ -48,6 +48,14 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// The document that the editor opens from a Markdown file (`markdownToRichTab`): the text
+/// without its frontmatter, converted to HTML, sanitized and read as the editor reads HTML.
+/// `base_dir` is the folder of the file: if there is one, images with a relative path are
+/// resolved against it.
+pub fn read(md: &str, base_dir: Option<&str>) -> Result<Node, crate::html::Error> {
+    crate::html::read_markdown(md, base_dir)
+}
 
 /// Returns the Markdown file of a document: the body, preceded by the frontmatter if there is one
 /// (`composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter)`).

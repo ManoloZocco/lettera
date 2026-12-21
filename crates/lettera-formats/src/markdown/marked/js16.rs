@@ -3,7 +3,7 @@
 //! byte for byte, the port keeps texts as `Vec<u16>` and passes them as `&[u16]`; the functions
 //! below are the few `String` operations needed.
 
-use crate::markdown::js::is_space as is_space_char;
+use crate::js::is_space as is_space_char;
 
 /// An owned JavaScript string.
 pub(super) type U = Vec<u16>;

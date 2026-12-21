@@ -2,7 +2,7 @@
 //
 // The schema of the Lettera editor, derived from `createDocumentExtensions`.
 
-use crate::schema::{AttrDef, DefaultValue, MarkDef, NodeDef, State};
+use crate::schema::{AttrDef, ContentState, DefaultValue, MarkDef, NodeDef};
 use crate::{MarkType, NodeType};
 
 /// The root node of the document.
@@ -27,7 +27,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "textAlign", default: DefaultValue::Null },
         ],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
         ],
     },
     NodeDef {
@@ -44,8 +44,8 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -62,8 +62,8 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::ListItem, 1)] },
-            State { valid_end: true, edges: &[(NodeType::ListItem, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::ListItem, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::ListItem, 1)] },
         ],
     },
     NodeDef {
@@ -80,8 +80,8 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -98,7 +98,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -118,7 +118,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "level", default: DefaultValue::Integer(1) },
         ],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
         ],
     },
     NodeDef {
@@ -135,7 +135,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -152,8 +152,8 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -173,8 +173,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "type", default: DefaultValue::Null },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::ListItem, 1)] },
-            State { valid_end: true, edges: &[(NodeType::ListItem, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::ListItem, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::ListItem, 1)] },
         ],
     },
     NodeDef {
@@ -191,7 +191,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -220,7 +220,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "phHeight", default: DefaultValue::Null },
         ],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -237,8 +237,8 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::TaskItem, 1)] },
-            State { valid_end: true, edges: &[(NodeType::TaskItem, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::TaskItem, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::TaskItem, 1)] },
         ],
     },
     NodeDef {
@@ -257,8 +257,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "checked", default: DefaultValue::Bool(false) },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -283,8 +283,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "valign", default: DefaultValue::Text("top") },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::TableRow, 1)] },
-            State { valid_end: true, edges: &[(NodeType::TableRow, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::TableRow, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::TableRow, 1)] },
         ],
     },
     NodeDef {
@@ -301,7 +301,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::TableCell, 0), (NodeType::TableHeader, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::TableCell, 0), (NodeType::TableHeader, 0)] },
         ],
     },
     NodeDef {
@@ -324,8 +324,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "backgroundColor", default: DefaultValue::Null },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -348,8 +348,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "backgroundColor", default: DefaultValue::Null },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -368,7 +368,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "language", default: DefaultValue::Null },
         ],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::Text, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Text, 0)] },
         ],
     },
     NodeDef {
@@ -385,7 +385,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::Text, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Text, 0)] },
         ],
     },
     NodeDef {
@@ -402,7 +402,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::Text, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Text, 0)] },
         ],
     },
     NodeDef {
@@ -419,7 +419,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::Text, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Text, 0)] },
         ],
     },
     NodeDef {
@@ -438,8 +438,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "type", default: DefaultValue::Text("info") },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -459,7 +459,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "index", default: DefaultValue::Integer(1) },
         ],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -479,7 +479,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "index", default: DefaultValue::Integer(1) },
         ],
         states: &[
-            State { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
+            ContentState { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
         ],
     },
     NodeDef {
@@ -496,7 +496,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -515,7 +515,7 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "key", default: DefaultValue::Text("") },
         ],
         states: &[
-            State { valid_end: true, edges: &[] },
+            ContentState { valid_end: true, edges: &[] },
         ],
     },
     NodeDef {
@@ -532,8 +532,8 @@ pub(crate) static NODES: &[NodeDef] = &[
         marks: Some(&[]),
         attrs: &[],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::LayoutColumn, 1)] },
         ],
     },
     NodeDef {
@@ -552,8 +552,8 @@ pub(crate) static NODES: &[NodeDef] = &[
             AttrDef { name: "width", default: DefaultValue::Text("50%") },
         ],
         states: &[
-            State { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
-            State { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
+            ContentState { valid_end: true, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
         ],
     },
 ];

@@ -88,7 +88,7 @@ pub struct NodeDef {
     /// The attributes, in the order in which TipTap writes them.
     pub attrs: &'static [AttrDef],
     /// The content automaton; state 0 is the start.
-    pub(crate) states: &'static [State],
+    pub states: &'static [ContentState],
 }
 
 /// The definition of a mark type.
@@ -133,11 +133,13 @@ pub enum DefaultValue {
 
 /// A state of the content automaton: ProseMirror derives it from the content expression.
 #[derive(Debug)]
-pub(crate) struct State {
+#[non_exhaustive]
+pub struct ContentState {
     /// True if the children can end here.
-    pub(crate) valid_end: bool,
-    /// For each child type allowed in this state, the state it moves to.
-    pub(crate) edges: &'static [(NodeType, usize)],
+    pub valid_end: bool,
+    /// For each child type allowed in this state, the state it moves to. The order counts:
+    /// ProseMirror tries the types in this order when it fills or wraps a node.
+    pub edges: &'static [(NodeType, usize)],
 }
 
 impl DefaultValue {

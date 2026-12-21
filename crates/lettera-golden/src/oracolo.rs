@@ -1,7 +1,7 @@
 //! Come si interroga l'oracolo TS da un programma Rust: un processo vitest per lotto, con
 //! l'ingresso e l'uscita in due file JSON (`scripts/oracolo/*.run.ts`).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{fs, thread};
 
@@ -72,4 +72,23 @@ pub fn chiedi(nome: &str, ingresso_json: &str, altre: &[(&str, &str)], etichetta
         Value::Array(voci) => Ok(voci),
         _ => Err("l'uscita TS non è un array".to_owned()),
     }
+}
+
+/// Tutti i `.md` di una cartella e delle sue sottocartelle, in ordine: percorso e testo.
+pub fn md_di_cartella(cartella: &Path, fuori: &mut Vec<(String, String)>) -> Result<(), String> {
+    let mut voci: Vec<PathBuf> = fs::read_dir(cartella)
+        .map_err(|e| format!("{}: {e}", cartella.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .collect();
+    voci.sort();
+    for p in voci {
+        if p.is_dir() {
+            md_di_cartella(&p, fuori)?;
+        } else if p.extension().is_some_and(|e| e == "md") && p.file_name().is_some_and(|n| n != "README.md") {
+            // Si legge come l'app: i byte come UTF-8, senza sostituzioni nascoste.
+            let testo = String::from_utf8_lossy(&fs::read(&p).map_err(|e| e.to_string())?).into_owned();
+            fuori.push((p.display().to_string(), testo));
+        }
+    }
+    Ok(())
 }

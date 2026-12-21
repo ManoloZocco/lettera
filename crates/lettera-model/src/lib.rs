@@ -28,7 +28,7 @@ mod value;
 
 pub use error::{Error, Reason};
 pub use json::{from_json, js_number, json_string, to_json};
-pub use schema::{schema, AttrDef, DefaultValue, MarkDef, NodeDef, Schema};
+pub use schema::{schema, AttrDef, ContentState, DefaultValue, MarkDef, NodeDef, Schema};
 pub use types::{Mark, MarkType, Node, NodeType};
 pub use validate::validate;
 pub use value::{Attrs, Value};

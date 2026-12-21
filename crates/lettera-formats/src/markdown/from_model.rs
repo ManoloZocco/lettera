@@ -8,7 +8,8 @@
 
 use lettera_model::{schema, Mark, MarkType, Node, NodeType, Value};
 
-use super::js;
+use crate::js;
+use crate::link::is_allowed_uri;
 use super::tree::{Element, Id, Tag, Tree};
 use super::Error;
 
@@ -82,49 +83,6 @@ fn with_attribute(e: Element, name: &'static str, v: &Value) -> Element {
         Some(s) => e.with(name, js::html_attribute_value(&s)),
         None => e,
     }
-}
-
-/// Like `isAllowedUri` of `@tiptap/extension-link` (`link.ts:176`), with the default protocols.
-fn is_allowed_uri(uri: &str) -> bool {
-    let clean: String = uri
-        .chars()
-        .filter(|c| {
-            !matches!(c, '\u{0}'..='\u{20}' | '\u{a0}' | '\u{1680}' | '\u{180e}' | '\u{2000}'..='\u{2029}' | '\u{205f}' | '\u{3000}')
-        })
-        .collect();
-    const PROTOCOLS: [&str; 10] = [
-        "http", "https", "ftp", "ftps", "mailto", "tel", "callto", "sms", "cid", "xmpp",
-    ];
-    let lower = clean.to_ascii_lowercase();
-    // `(?:protocol):`
-    if PROTOCOLS
-        .iter()
-        .any(|p| lower.strip_prefix(p).is_some_and(|r| r.starts_with(':')))
-    {
-        return true;
-    }
-    let chars: Vec<char> = clean.chars().collect();
-    let Some(&first) = chars.first() else {
-        return false;
-    };
-    // `[^a-z]`, case-insensitive: anything that is not an ASCII letter.
-    if !first.is_ascii_alphabetic() {
-        return true;
-    }
-    // `[a-z0-9+.\-]+(?:[^a-z+.\-:]|$)`
-    let is_scheme_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-');
-    let mut k = 0;
-    while k < chars.len() && is_scheme_char(chars[k]) {
-        k += 1;
-        match chars.get(k) {
-            None => return true,
-            Some(&c) if !(c.is_ascii_alphabetic() || matches!(c, '+' | '.' | '-' | ':')) => {
-                return true
-            }
-            Some(_) => {}
-        }
-    }
-    false
 }
 
 impl Builder {

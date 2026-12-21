@@ -4,7 +4,7 @@
 //!
 //! The line number after each function refers to version 7.2.5 of the file above.
 
-use super::js;
+use crate::js;
 use super::tree::{Id, Tag, Tree, NONE};
 
 pub(super) struct Converter {

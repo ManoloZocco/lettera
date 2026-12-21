@@ -13,10 +13,12 @@
     "test": "vitest run",
     "golden:congela": "vitest run --config scripts/golden/vitest.config.ts",
     "modello:schema": "vitest run --config scripts/modello/vitest.config.ts",
+    "html:tables": "scripts/oracolo/html.sh --tables",
     "oracolo:ts": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/ts.run.ts",
     "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts",
     "oracolo:md": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/md.run.ts",
     "oracolo:leggi": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/leggi.run.ts",
+    "oracolo:html": "sh -c 'exec target/oracolo-html/webkit target/oracolo-html/page readInputs \"$ORACOLO_HTML_INGRESSO\" \"$ORACOLO_HTML_USCITA\"'",
     "marked:regole": "bun scripts/marked/regole.ts"
   },
   "dependencies": {

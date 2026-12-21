@@ -1,6 +1,6 @@
 //! Small functions that reproduce JavaScript behavior where it differs from Rust's: the
-//! whitespace of `\s` and `trim()`, the conversion of values to strings, the line terminators of
-//! regular expressions.
+//! whitespace of `\s` and `trim()`, the conversion of values to strings and of strings to numbers,
+//! the character classes of regular expressions.
 
 use lettera_model::{js_number, Value};
 
@@ -21,6 +21,11 @@ pub(crate) fn is_space(c: char) -> bool {
             | '\u{3000}'
             | '\u{feff}'
     )
+}
+
+/// `\w` of a regular expression: `[A-Za-z0-9_]`.
+pub(crate) fn is_word_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
 }
 
 /// The ASCII whitespace that turndown and collapse-whitespace know: `[ \t\r\n]`.
@@ -69,8 +74,7 @@ pub(crate) fn number_to_string(x: f64) -> String {
 }
 
 /// Converts a value like JavaScript's string conversion (`String(v)`, or a template literal).
-/// Objects and arrays do not appear in the attributes Markdown reads: for them this is an
-/// estimate.
+/// For an object it is what `Object.prototype.toString` gives.
 pub(crate) fn to_js_string(v: &Value) -> String {
     match v {
         Value::Null => "null".to_owned(),
@@ -101,7 +105,7 @@ pub(crate) fn attribute(v: &Value) -> Option<String> {
     }
 }
 
-/// `Number(s)` for a string: the value of a `start` attribute read back from the DOM.
+/// `Number(s)` for a string.
 pub(crate) fn string_to_number(s: &str) -> f64 {
     let t = trim(s);
     if t.is_empty() {
@@ -112,58 +116,75 @@ pub(crate) fn string_to_number(s: &str) -> f64 {
         "-Infinity" => return f64::NEG_INFINITY,
         _ => {}
     }
-    for (prefix, base) in [
-        ("0x", 16),
-        ("0X", 16),
-        ("0b", 2),
-        ("0B", 2),
-        ("0o", 8),
-        ("0O", 8),
-    ] {
-        if let Some(rest) = t.strip_prefix(prefix) {
-            return u64::from_str_radix(rest, base).map_or(f64::NAN, |n| n as f64);
+    for (prefix, radix) in [("0x", 16), ("0X", 16), ("0b", 2), ("0B", 2), ("0o", 8), ("0O", 8)] {
+        if let Some(digits) = t.strip_prefix(prefix).filter(|d| !d.is_empty()) {
+            return digits
+                .chars()
+                .try_fold(0.0, |n, c| Some(n * f64::from(radix) + f64::from(c.to_digit(radix)?)))
+                .unwrap_or(f64::NAN);
         }
     }
     // Rust also accepts `inf`, `nan` and the like, JavaScript does not: only digits, sign, point,
     // exponent.
-    if !t
-        .chars()
-        .all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E'))
-    {
+    if !t.chars().all(|c| c.is_ascii_digit() || matches!(c, '+' | '-' | '.' | 'e' | 'E')) {
         return f64::NAN;
     }
     t.parse::<f64>().unwrap_or(f64::NAN)
 }
 
+/// The sign at the start of a number and what follows it, for `parseInt` and
+/// `parseFloat`: they skip the white space before and do not mind what comes after the number.
+fn signed(s: &str) -> (f64, &str) {
+    let t = s.trim_start_matches(is_space);
+    match t.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, t.strip_prefix('+').unwrap_or(t)),
+    }
+}
+
+/// `parseInt(s, 10)`.
+pub(crate) fn parse_int(s: &str) -> f64 {
+    let (sign, digits) = signed(s);
+    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
+    sign * digits[..end].parse::<f64>().unwrap_or(f64::NAN)
+}
+
+/// `parseFloat(s)`.
+pub(crate) fn parse_float(s: &str) -> f64 {
+    let (sign, rest) = signed(s);
+    if rest.starts_with("Infinity") {
+        return sign * f64::INFINITY;
+    }
+    let bytes = rest.as_bytes();
+    let digits = |from: usize| bytes[from..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let mut end = digits(0);
+    if bytes.get(end) == Some(&b'.') {
+        end += 1 + digits(end + 1);
+    }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        let exponent = end + 1 + usize::from(matches!(bytes.get(end + 1), Some(b'+' | b'-')));
+        if digits(exponent) > 0 {
+            end = exponent + digits(exponent);
+        }
+    }
+    // No digits at all: Rust does not read `.` or an empty text either.
+    sign * rest[..end].parse::<f64>().unwrap_or(f64::NAN)
+}
+
+/// Every line break as `\n`: `s.replace(/\r\n?/g, "\n")`.
+pub(crate) fn normalize_newlines(s: &str) -> String {
+    s.replace("\r\n", "\n").replace('\r', "\n")
+}
+
 /// Returns the text as the HTML parser gives it: `\r\n` and `\r` become `\n`, and U+0000
 /// disappears.
 pub(crate) fn html_text(s: &str) -> String {
-    if !s.contains(['\r', '\0']) {
-        return s.to_owned();
-    }
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars().peekable();
-    while let Some(c) = it.next() {
-        match c {
-            '\0' => {}
-            '\r' => {
-                if it.peek() == Some(&'\n') {
-                    it.next();
-                }
-                out.push('\n');
-            }
-            c => out.push(c),
-        }
-    }
-    out
+    normalize_newlines(s).replace('\0', "")
 }
 
 /// Returns an attribute value as the HTML parser gives it: like text, but U+0000 becomes U+FFFD.
 pub(crate) fn html_attribute_value(s: &str) -> String {
-    if !s.contains(['\r', '\0']) {
-        return s.to_owned();
-    }
-    html_text(&s.replace('\0', "\u{fffd}"))
+    normalize_newlines(s).replace('\0', "\u{fffd}")
 }
 
 #[cfg(test)]
@@ -182,13 +203,36 @@ mod tests {
         assert_eq!(string_to_number(" 0x10 "), 16.0);
         assert!(string_to_number("abc").is_nan());
         assert!(string_to_number("inf").is_nan());
+        assert!(string_to_number("1_0").is_nan());
+        assert!(string_to_number("0x").is_nan() && string_to_number("0x+1").is_nan());
+        assert_eq!(string_to_number("0x1ffffffffffffffffff"), 9_444_732_965_739_290_427_392.0);
+        assert_eq!(string_to_number(""), 0.0);
+        assert_eq!(parse_int("  -12px"), -12.0);
+        assert!(parse_int("px").is_nan());
+        assert_eq!(parse_float("1.5em"), 1.5);
+        assert_eq!(parse_float(".5"), 0.5);
+        assert_eq!(parse_float("-2.x"), -2.0);
+        assert_eq!(parse_float("2e3x"), 2000.0);
+        assert_eq!(parse_float("2e+"), 2.0);
+        assert!(parse_float(".").is_nan() && parse_float(".e1").is_nan());
         assert_eq!(number_to_string(1e21), "1e+21");
         assert_eq!(number_to_string(2.5), "2.5");
     }
 
     #[test]
+    fn values_become_strings() {
+        let list = |items: &[Value]| Value::Array(items.to_vec());
+        let numbers = list(&[Value::Number(1.0), Value::Null, list(&[Value::Number(2.0), Value::Number(3.0)])]);
+        assert_eq!(to_js_string(&numbers), "1,,2,3");
+        assert_eq!(to_js_string(&Value::Object(lettera_model::Attrs::new())), "[object Object]");
+        assert_eq!(to_js_string(&Value::Number(f64::INFINITY)), "Infinity");
+        assert_eq!(to_js_string(&Value::Number(-0.0)), "0");
+        assert!(!is_truthy(&Value::Number(0.0)) && is_truthy(&list(&[])));
+    }
+
+    #[test]
     fn html_text_normalizes_newlines() {
-        assert_eq!(html_text("a\r\nb\rc\0d"), "a\nb\ncd");
+        assert_eq!(html_text("a\r\nb\rc\0d\r\0\n\r\r\n"), "a\nb\ncd\n\n\n\n");
         assert_eq!(html_attribute_value("a\0b\r"), "a\u{fffd}b\n");
     }
 }

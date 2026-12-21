@@ -28,12 +28,12 @@
 //! Esce con 0 se non ci sono differenze, 1 se ce ne sono, 2 se qualcosa non va.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use lettera_formats::markdown::to_unsanitized_html;
 use lettera_golden::genera_leggi::{da_frammenti, da_righe, da_scrivi, da_speciali, SPECIALI};
-use lettera_golden::oracolo::{a_lotti, chiedi};
+use lettera_golden::oracolo::{a_lotti, chiedi, md_di_cartella};
 use serde_json::{json, Value};
 
 /// L'uscita dell'oracolo TS per un Markdown.
@@ -126,24 +126,6 @@ fn riduci(md: &str, etichetta: &str) -> Result<String, String> {
         }
     }
     Ok(corrente.iter().collect())
-}
-
-fn md_di_cartella(cartella: &Path, fuori: &mut Vec<(String, String)>) -> Result<(), String> {
-    let mut voci: Vec<PathBuf> = fs::read_dir(cartella)
-        .map_err(|e| format!("{}: {e}", cartella.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .collect();
-    voci.sort();
-    for p in voci {
-        if p.is_dir() {
-            md_di_cartella(&p, fuori)?;
-        } else if p.extension().is_some_and(|e| e == "md") && p.file_name().is_some_and(|n| n != "README.md") {
-            // Si legge come l'app: i byte come UTF-8, senza sostituzioni nascoste.
-            let testo = String::from_utf8_lossy(&fs::read(&p).map_err(|e| e.to_string())?).into_owned();
-            fuori.push((p.display().to_string(), testo));
-        }
-    }
-    Ok(())
 }
 
 struct Opzioni {

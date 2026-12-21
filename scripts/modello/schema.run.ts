@@ -62,7 +62,7 @@ function automa(inizio: ContentMatch): string {
   }
   const righe = stati.map((stato) => {
     const archi = stato.next.map((a) => `(NodeType::${variante(a.type.name)}, ${indice.get(a.next)})`).join(", ");
-    return `            State { valid_end: ${stato.validEnd}, edges: &[${archi}] },`;
+    return `            ContentState { valid_end: ${stato.validEnd}, edges: &[${archi}] },`;
   });
   return `&[\n${righe.join("\n")}\n        ]`;
 }
@@ -105,7 +105,7 @@ it("scrive schema_generated.rs", () => {
 //
 // The schema of the Lettera editor, derived from \`createDocumentExtensions\`.
 
-use crate::schema::{AttrDef, DefaultValue, MarkDef, NodeDef, State};
+use crate::schema::{AttrDef, ContentState, DefaultValue, MarkDef, NodeDef};
 use crate::{MarkType, NodeType};
 
 /// The root node of the document.

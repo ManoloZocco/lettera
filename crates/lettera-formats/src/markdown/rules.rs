@@ -7,7 +7,7 @@
 
 use lettera_model::{js_number, json_string};
 
-use super::js;
+use crate::js;
 use super::tree::{Id, Tag, NONE};
 use super::turndown::{trim_newlines, Converter};
 
