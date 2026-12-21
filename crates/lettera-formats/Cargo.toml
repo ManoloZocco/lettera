@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.77.2"
 license = "MIT OR Apache-2.0"
-description = "Lettera file formats, without I/O: today Markdown, written from the document model and read into HTML"
+description = "Lettera file formats, without I/O: Markdown, HTML and RTF"
 publish = false
 
 [dependencies]
@@ -12,6 +12,9 @@ lettera-model = { path = "../lettera-model" }
 # Regular expressions with ECMAScript syntax (lookbehind, backreferences, \\p{P}), which `regex` does not have: the
 # rules of marked are written that way. `utf16`: searches run directly on JavaScript strings, which are UTF-16.
 regress = { version = "0.12", default-features = false, features = ["std", "utf16"] }
+
+# The code pages of RTF files (in the version that `Cargo.lock` already had, through wry and others).
+encoding_rs = "0.8.35"
 
 # The HTML parser, in the version that `Cargo.lock` already had for the app (through wry).
 html5ever = "0.40.1"

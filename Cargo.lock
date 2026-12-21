@@ -3569,6 +3569,7 @@ dependencies = [
 name = "lettera-formats"
 version = "0.1.0"
 dependencies = [
+ "encoding_rs",
  "html5ever 0.40.1",
  "lettera-model",
  "regress",

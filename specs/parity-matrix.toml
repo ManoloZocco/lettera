@@ -14988,3 +14988,22 @@ destinazione = "Fase 3"
 stato = "aperta"
 motivo = "da provare"
 classificato_da = "persona"
+
+[[voce]]
+id = "importazione:rtf-in-lettura"
+gruppo = "A"
+origine = "l'importazione di un .rtf (src/lib/import.ts) e il documento che l'app ne ricava; su da-rtf oggi esce un solo paragrafo con i nomi dei caratteri (tests/golden/README.md)"
+destinazione = "crates/lettera-formats/tests/rtf.rs (tre file di prova, un caso per ogni costrutto, file rotti, round trip da Markdown), src/rtf/*.rs e src/import/*.rs; tempi con crates/lettera-golden/src/bin/measure_rtf.rs"
+stato = "portata"
+motivo = "rtf::read legge titoli (stile o outline level), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, collegamenti, elenchi annidati con i loro marcatori (anche di WordPad), tabelle con celle unite (la prima riga è l'intestazione se il file non ne segna una, con elenchi e titoli anche nelle celle), note, immagini PNG e JPEG, a capo e allineamento al centro e a destra; non tiene caratteri, corpi, colori, giustificato, intestazioni e piè di pagina, testo nascosto e testo cancellato con le revisioni. Su da-rtf-semplice dà il documento golden salvo tre correzioni dichiarate (allineamento al centro, a capo invece di due paragrafi, il pallino scritto a mano resta testo); su da-rtf legge tutto il testo, dove il golden congela un difetto. Il tempo cresce in modo lineare (rapporto circa 4 tra n e 4n)"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:rtf-collegamento-all-app"
+gruppo = "C"
+origine = "l'importazione di un .rtf nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
+destinazione = "Fase 1, quando l'app userà rtf::read al posto della catena di oggi"
+stato = "aperta"
+motivo = "rtf::read restituisce il documento, le immagini (img001.png, img002.jpeg) e gli avvisi in Imported; manca il collegamento a src/lib/import.ts e il modo di far vedere gli avvisi all'utente; EMF e WMF non si leggono e le equazioni di Word escono come testo"
+classificato_da = "persona"
+

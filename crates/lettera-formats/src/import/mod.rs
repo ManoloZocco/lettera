@@ -1,0 +1,185 @@
+//! What an importer of a word-processor format (RTF, ODT, DOCX) returns, and the pieces that the importers
+//! share: they read paragraphs, and these modules make the document of them.
+//!
+//! The importers are pure: the shell reads the file, passes its bytes, and writes the images next to
+//! the document it opens.
+
+pub(crate) mod fields;
+pub(crate) mod flow;
+pub(crate) mod inline;
+pub(crate) mod numbering;
+pub(crate) mod table;
+
+use std::fmt;
+use std::rc::Rc;
+
+use lettera_model::{validate, Node, NodeType, Value};
+
+use self::flow::{empty_paragraph, node};
+use self::inline::{footnote_attrs, inline_nodes, Inline};
+use crate::link::is_allowed_uri;
+
+/// Why a file cannot be read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// The file is not in the format that the reader reads (its name: `RTF`).
+    WrongFormat(&'static str),
+    /// The reader built a document that does not respect the schema. It is a defect of the reader.
+    Invalid(lettera_model::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::WrongFormat(name) => write!(f, "not a file in the {name} format"),
+            Error::Invalid(e) => write!(f, "the imported document is not valid: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// A picture found in the file, ready to be written to the assets folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Image {
+    /// The file name, `img001.png`, `img002.jpeg`, ... The document refers to it as
+    /// `<assets_dir>/<name>`.
+    pub name: String,
+    /// The bytes of the picture, in the format that the extension says.
+    pub data: Vec<u8>,
+}
+
+/// A document read from a file of another format.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Imported {
+    /// The `doc` node. It passes `lettera_model::validate`.
+    pub document: Node,
+    /// The pictures that the document refers to, in the order in which they appear.
+    pub images: Vec<Image>,
+    /// What the reader could not keep: one for each kind of loss.
+    pub warnings: Vec<Warning>,
+}
+
+/// Something that the document has lost in the import. `Display` says it in English; the shell has its
+/// own words for the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Warning {
+    /// The file is damaged: some of it may be missing.
+    Damaged,
+    /// This many pictures were not PNG or JPEG.
+    PicturesLeftOut(usize),
+    /// There were pictures in footnotes, which hold only text.
+    NotePicturesLeftOut,
+    /// There were equations: only their text is left.
+    EquationsAsText,
+    /// This many links had an address that the editor does not open: only their text is left.
+    LinksRemoved(usize),
+}
+
+impl fmt::Display for Warning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Warning::Damaged => f.write_str("the file is damaged, and some of it may be missing"),
+            Warning::PicturesLeftOut(n) => write!(f, "pictures left out because they are not PNG or JPEG: {n}"),
+            Warning::NotePicturesLeftOut => f.write_str("pictures in footnotes were left out"),
+            Warning::EquationsAsText => f.write_str("equations were read as plain text"),
+            Warning::LinksRemoved(n) => write!(f, "links removed because of their address: {n}"),
+        }
+    }
+}
+
+/// What was lost, counted while reading.
+#[derive(Debug, Default)]
+pub(crate) struct Losses {
+    pub(crate) damaged: bool,
+    pub(crate) equations: bool,
+    pictures: usize,
+    note_pictures: bool,
+    links: usize,
+}
+
+impl Losses {
+    /// The address of a link, if the editor opens addresses like it.
+    pub(crate) fn link(&mut self, href: String) -> Option<Rc<str>> {
+        if is_allowed_uri(&href) {
+            Some(Rc::from(href))
+        } else {
+            self.links += 1;
+            None
+        }
+    }
+
+    fn warnings(&self) -> Vec<Warning> {
+        [
+            self.damaged.then_some(Warning::Damaged),
+            (self.pictures > 0).then_some(Warning::PicturesLeftOut(self.pictures)),
+            self.note_pictures.then_some(Warning::NotePicturesLeftOut),
+            self.equations.then_some(Warning::EquationsAsText),
+            (self.links > 0).then_some(Warning::LinksRemoved(self.links)),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
+    }
+}
+
+/// The document being read, apart from the blocks of its body.
+#[derive(Debug, Default)]
+pub(crate) struct Import {
+    assets_dir: String,
+    images: Vec<Image>,
+    /// The content of the footnotes, in order; the first is note 1.
+    notes: Vec<Vec<Inline>>,
+    pub(crate) losses: Losses,
+}
+
+impl Import {
+    pub(crate) fn new(assets_dir: &str) -> Import {
+        Import { assets_dir: assets_dir.trim_end_matches('/').to_owned(), ..Import::default() }
+    }
+
+    /// A picture of the text: a file of the document, if it is a PNG or a JPEG.
+    pub(crate) fn picture(&mut self, data: Vec<u8>, alt: &str) -> Option<Inline> {
+        let extension = if data.starts_with(b"\x89PNG\r\n\x1a\n") {
+            "png"
+        } else if data.starts_with(b"\xFF\xD8\xFF") {
+            "jpeg"
+        } else {
+            self.losses.pictures += 1;
+            return None;
+        };
+        let name = format!("img{:03}.{extension}", self.images.len() + 1);
+        let src = if self.assets_dir.is_empty() { name.clone() } else { format!("{}/{name}", self.assets_dir) };
+        self.images.push(Image { name, data });
+        let mut image = Node::new(NodeType::Image);
+        image.attrs.insert("src", Value::String(src));
+        image.attrs.insert("alt", Value::String(alt.trim().to_owned()));
+        Some(Inline::Image(image))
+    }
+
+    /// A footnote with this content; its reference goes in the text.
+    pub(crate) fn note(&mut self, content: Vec<Inline>) -> Inline {
+        self.notes.push(content);
+        Inline::NoteRef(self.notes.len())
+    }
+
+    /// The document with these blocks, and its footnotes at the end.
+    pub(crate) fn finish(mut self, mut blocks: Vec<Node>) -> Result<Imported, Error> {
+        for (index, mut content) in self.notes.into_iter().enumerate() {
+            let before = content.len();
+            content.retain(|i| !matches!(i, Inline::Image(_)));
+            self.losses.note_pictures |= content.len() != before;
+            let mut note = node(NodeType::FootnoteContent, inline_nodes(content));
+            footnote_attrs(&mut note, index + 1);
+            blocks.push(note);
+        }
+        if blocks.is_empty() {
+            blocks.push(empty_paragraph());
+        }
+        let document = node(NodeType::Doc, blocks);
+        validate(&document).map_err(Error::Invalid)?;
+        Ok(Imported { document, images: self.images, warnings: self.losses.warnings() })
+    }
+}

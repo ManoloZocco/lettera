@@ -1,12 +1,19 @@
 # Licenses of the code ported into this crate
 
-Part of `src/markdown/` is a Rust port of two JavaScript libraries, which keep their own license. The rest
-of the crate is available under MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
+Part of `src/markdown/` is a Rust port of two JavaScript libraries, and `src/rtf/` and part of `src/import/` are a
+port of the RTF reader of another Rust crate; they keep their own licenses. The rest of the crate is available under
+MIT or Apache-2.0, at your option (`LICENSE-MIT`, `LICENSE-APACHE`).
 
 - `src/markdown/marked/`: from [marked](https://github.com/markedjs/marked) 17.0.6;
-- `src/markdown/turndown.rs`, `src/markdown/rules.rs`: from [turndown](https://github.com/mixmark-io/turndown) 7.2.5.
+- `src/markdown/turndown.rs`, `src/markdown/rules.rs`: from [turndown](https://github.com/mixmark-io/turndown) 7.2.5;
+- `src/rtf/` and `src/import/`: from the RTF reader of [anydoc](https://crates.io/crates/anydoc) 0.2.5 (MIT), which is
+  rebuilt to make the nodes of the Lettera schema directly: `formats/rtf/lexer.rs` (in `rtf/lexer.rs`),
+  `formats/rtf/mod.rs` (in `rtf/mod.rs` and `rtf/prelude.rs`), `formats/rtf/table.rs`, `formats/rtf/tables.rs` and
+  `shared/grid.rs` (in `rtf/table.rs` and `import/table.rs`), `shared/text.rs` (in `rtf/text.rs`),
+  `shared/blockstyle.rs`, `shared/delta.rs` and `shared/list.rs` (in `import/flow.rs` and `import/inline.rs`),
+  `shared/fields.rs` (in `import/fields.rs`) and `shared/numbering.rs` (in `import/numbering.rs`).
 
-The two texts below are copied from the packages.
+The texts below are copied from the packages.
 
 ---
 
@@ -334,6 +341,32 @@ THE SOFTWARE.
 MIT License
 
 Copyright (c) 2025, Tiptap GmbH
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+## anydoc (MIT)
+
+MIT License
+
+Copyright (c) 2026 Sideguide Technologies Inc.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
