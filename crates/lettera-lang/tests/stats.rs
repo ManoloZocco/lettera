@@ -1,12 +1,12 @@
 //! `writing-stats.ts` has no vitest of its own: the oracle (`oracle_lang`) is its check. These cases pin what
-//! differs from the app and the defects kept from it.
+//! differs from the app and what must never go wrong.
 
 #![allow(clippy::unwrap_used)] // Tests.
 
 use lettera_lang::date::Day;
 use lettera_lang::stats::{
-    all_time_words, apply_retention, current_streak, format_duration, longest_streak, merge, DailyRecord,
-    WritingStats,
+    all_time_words, apply_retention, current_streak, format_duration, longest_streak, merge, receive,
+    upsert_daily_record, DailyRecord, DeviceCount, WritingStats,
 };
 
 fn day(key: &str) -> Day {
@@ -61,21 +61,53 @@ fn today_below_the_goal_does_not_break_the_current_streak() {
     assert_eq!(current_streak(&daily, 0.0, day("2024-01-03")), 0);
 }
 
-/// Kept from the app: once a month has its total, the records that leave the daily list later are lost.
-#[test]
-fn retention_loses_the_later_days_of_a_month_already_totalled() {
-    let first = apply_retention(&stats(vec![record("2024-01-02", 20.0), record("2024-01-01", 10.0)]), day("2025-01-01"));
-    assert_eq!((first.daily.len(), first.monthly[0].total_words), (1, 10.0));
-    assert_eq!(all_time_words(&first), 30.0);
-    let second = apply_retention(&first, day("2025-01-02"));
-    assert_eq!(all_time_words(&second), 10.0);
+fn count(words: f64) -> DeviceCount {
+    DeviceCount { words, seconds: words, pomodoros: 1.0 }
 }
 
-/// Kept from the app: merging a file with a copy of itself doubles it.
+fn write(stats: &WritingStats, date: &str, words: f64, device: &str) -> WritingStats {
+    upsert_daily_record(stats, date, count(words), &[format!("/{device}.md")], Some(device))
+}
+
 #[test]
-fn merging_a_copy_doubles_the_counts() {
-    let one = stats(vec![record("2024-01-01", 10.0)]);
-    assert_eq!(all_time_words(&merge(&one, &one)), 20.0);
+fn retention_never_loses_a_word() {
+    let mut all = WritingStats::default();
+    let start = day("2026-01-01");
+    for i in 0..800 {
+        let today = start.plus(i);
+        all = write(&apply_retention(&all, today), &today.key(), 1000.0, "a");
+    }
+    assert_eq!(all_time_words(&all), 800_000.0);
+    assert!((365..=397).contains(&all.daily.len()));
+    let march = all.monthly.iter().find(|m| m.month == "2026-03").unwrap();
+    assert_eq!((march.total_words, march.average_daily_words), (31_000.0, 1000.0));
+}
+
+#[test]
+fn merging_does_not_depend_on_the_order_nor_on_how_many_times() {
+    let empty = WritingStats::default();
+    let a = write(&write(&empty, "2025-06-14", 300.0, "a"), "2025-06-15", 1000.0, "a");
+    let b = write(&empty, "2025-06-15", 500.0, "b");
+    let merged = merge(&a, &b);
+    assert_eq!(merged.daily[0].words_written, 1500.0);
+    assert_eq!(merge(&b, &a), merged);
+    assert_eq!(merge(&merged, &a), merged);
+    assert_eq!(merge(&merged, &merged), merged);
+}
+
+#[test]
+fn two_devices_settle_after_one_exchange() {
+    let empty = WritingStats::default();
+    let today = day("2025-06-15");
+    let a = write(&empty, "2025-06-15", 1000.0, "a");
+    let b = write(&empty, "2025-06-15", 500.0, "b");
+    let b = receive(&b, &a, today).unwrap();
+    let a = receive(&a, &b, today).unwrap();
+    assert_eq!(receive(&b, &a, today), None);
+    assert_eq!(a, b);
+    assert_eq!(all_time_words(&a), 1500.0);
+    // A version that still adds up what it receives.
+    assert_eq!(receive(&a, &WritingStats { version: None, ..b }, today), None);
 }
 
 #[test]
@@ -108,8 +140,8 @@ fn a_file_without_a_required_field_is_refused() {
 
 #[test]
 fn a_sum_stops_at_the_largest_number() {
-    let huge = stats(vec![record("2024-01-01", f64::MAX)]);
-    assert_eq!(all_time_words(&merge(&huge, &huge)), f64::MAX);
+    let huge = stats(vec![record("2024-01-01", f64::MAX), record("2024-01-02", f64::MAX)]);
+    assert_eq!(all_time_words(&huge), f64::MAX);
 }
 
 #[test]

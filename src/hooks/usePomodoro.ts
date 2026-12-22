@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppStore } from "@/stores/app-store";
 import { NEW_FILE } from "@/lib/path-utils";
+import { getDeviceId } from "@/lib/device-id";
 import { todayKey, upsertDailyRecord } from "@/lib/writing-stats";
 import i18n from "@/i18n";
 
@@ -118,7 +119,8 @@ export function usePomodoro() {
       if (completedPhase === "work") {
         const files = currentFile && currentFile !== NEW_FILE ? [currentFile] : [];
         const date = todayKey();
-        updateWritingStats((stats) => upsertDailyRecord(stats, date, 0, 0, files, 1));
+        const counted = { words: 0, seconds: 0, pomodoros: 1 };
+        updateWritingStats((stats) => upsertDailyRecord(stats, date, counted, files, getDeviceId()));
 
         const nextCount = workSessionsInCycleRef.current + 1;
         const isLongBreak = nextCount >= settings.pomodoroSessionsUntilLongBreak;

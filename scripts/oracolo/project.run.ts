@@ -66,7 +66,11 @@ async function esegui(c: Caso): Promise<unknown> {
     case "plan":
       return backup.incrementalSnapshotPlan(c.files, JSON.parse(c.previous));
     case "names":
-      return backup.disambiguateFileNames(c.paths);
+      return backup.disambiguateFileNames(
+        c.paths,
+        c.folder,
+        new Set((c.taken as string[]).map((name) => name.toLowerCase())),
+      );
     case "snapshots":
       vi.setSystemTime(new Date(c.now));
       return {

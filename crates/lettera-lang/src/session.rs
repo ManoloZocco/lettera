@@ -4,7 +4,7 @@
 use lettera_model::js::math_round;
 
 use crate::date::Day;
-use crate::stats::{longest_streak, today_record, upsert_daily_record, WritingStats};
+use crate::stats::{longest_streak, today_record, upsert_daily_record, DeviceCount, WritingStats};
 
 /// Without an edit for this long, the writer is idle.
 const IDLE_MS: i64 = 30_000;
@@ -119,17 +119,18 @@ impl Session {
 }
 
 /// The statistics with a flush added to the record of `today`, for the file being written (none for a new,
-/// unsaved one), and with the longest streak raised if there is a goal.
+/// unsaved one), and with the longest streak raised if there is a goal. `device` identifies this installation.
 pub fn apply_flush(
     stats: &WritingStats,
     flush: Flush,
     today: Day,
     file: Option<&str>,
     daily_goal: f64,
+    device: &str,
 ) -> WritingStats {
     let files: Vec<String> = file.into_iter().map(str::to_owned).collect();
-    let mut updated =
-        upsert_daily_record(stats, &today.key(), flush.words as f64, flush.seconds as f64, &files, 0.0);
+    let count = DeviceCount { words: flush.words as f64, seconds: flush.seconds as f64, pomodoros: 0.0 };
+    let mut updated = upsert_daily_record(stats, &today.key(), count, &files, Some(device));
     if daily_goal > 0.0 {
         let longest = longest_streak(&updated.daily, daily_goal) as f64;
         if longest > updated.longest_streak {

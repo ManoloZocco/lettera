@@ -5,6 +5,13 @@
 
 // ── Types ─────────────────────────────────────────────────
 
+/** What one device counted in a day, or in a month. It only ever grows. */
+export interface DeviceCount {
+  words: number;
+  seconds: number;
+  pomodoros: number;
+}
+
 export interface DailyRecord {
   /** ISO date string "YYYY-MM-DD" */
   date: string;
@@ -16,6 +23,11 @@ export interface DailyRecord {
   pomodorosCompleted: number;
   /** File paths worked on (set-union across sessions) */
   filesWorkedOn: string[];
+  /**
+   * How much of the totals above each device counted. What is in the totals
+   * and not here was counted before devices were told apart.
+   */
+  byDevice?: Record<string, DeviceCount>;
 }
 
 export interface MonthlyAggregate {
@@ -26,12 +38,19 @@ export interface MonthlyAggregate {
   totalPomodoros: number;
   averageDailyWords: number;
   peakDayWords: number;
+  /** As in DailyRecord. */
+  byDevice?: Record<string, DeviceCount>;
 }
 
+/** The format that tells devices apart. */
+export const STATS_VERSION = 2;
+
 export interface WritingStats {
-  /** Daily records, newest first, max 365 days */
+  /** STATS_VERSION, or missing in a file written before it. */
+  version?: number;
+  /** Daily records, newest first, for the last 365 days and the rest of that month */
   daily: DailyRecord[];
-  /** Monthly aggregates for data older than 365 days */
+  /** Monthly aggregates for the months before */
   monthly: MonthlyAggregate[];
   /** Longest streak ever achieved (survives aggregation) */
   longestStreak: number;
@@ -49,46 +68,111 @@ function daysAgo(n: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+// ── Counts by device ──────────────────────────────────────
+
+type Devices = Record<string, DeviceCount>;
+
+function combineDevices(
+  a: Devices | undefined,
+  b: Devices | undefined,
+  combine: (x: number, y: number) => number,
+): Devices | undefined {
+  if (!a && !b) return undefined;
+  const result: Devices = {};
+  // Sorted, so two devices that hold the same counts write the same text.
+  for (const id of [...new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})])].sort()) {
+    const x = a?.[id];
+    const y = b?.[id];
+    result[id] = {
+      words: combine(x?.words ?? 0, y?.words ?? 0),
+      seconds: combine(x?.seconds ?? 0, y?.seconds ?? 0),
+      pomodoros: combine(x?.pomodoros ?? 0, y?.pomodoros ?? 0),
+    };
+  }
+  return result;
+}
+
+function addDevices(a: Devices | undefined, b: Devices | undefined): Devices | undefined {
+  return combineDevices(a, b, (x, y) => x + y);
+}
+
+interface Counted extends DeviceCount {
+  byDevice?: Devices;
+}
+
+/**
+ * The counts of two copies of the same day, or month. A device's count only
+ * grows, so the larger of two is the later one, and the total is the sum of the
+ * devices. Merging again what was merged already changes nothing.
+ */
+function mergeCounts(a: Counted, b: Counted): Counted {
+  const byDevice = combineDevices(a.byDevice, b.byDevice, Math.max);
+  const total = (field: keyof DeviceCount) => {
+    const sum = (devices: Devices | undefined) =>
+      Object.values(devices ?? {}).reduce((s, d) => s + d[field], 0);
+    // Nobody knows who counted these, so they may be the same words twice.
+    const unattributed = Math.max(0, a[field] - sum(a.byDevice), b[field] - sum(b.byDevice));
+    return unattributed + sum(byDevice);
+  };
+  return {
+    words: total("words"),
+    seconds: total("seconds"),
+    pomodoros: total("pomodoros"),
+    ...(byDevice ? { byDevice } : {}),
+  };
+}
+
 // ── Record helpers ────────────────────────────────────────
 
 export function getTodayRecord(stats: WritingStats): DailyRecord | undefined {
   return stats.daily.find((r) => r.date === todayKey());
 }
 
+/**
+ * Add to the record of a day. `device` is who counted: without it the counts
+ * go in the totals alone, and merging cannot tell them from another device's.
+ */
 export function upsertDailyRecord(
   stats: WritingStats,
   date: string,
-  wordsToAdd: number,
-  secondsToAdd: number,
+  counted: DeviceCount,
   files: string[],
-  pomodorosToAdd: number = 0,
+  device?: string,
 ): WritingStats {
   const existing = stats.daily.find((r) => r.date === date);
+  const version = device ? { version: STATS_VERSION } : {};
+  const byDevice = device
+    ? { byDevice: addDevices(existing?.byDevice, { [device]: counted }) }
+    : {};
 
   if (existing) {
     const updated: DailyRecord = {
       ...existing,
-      wordsWritten: existing.wordsWritten + wordsToAdd,
-      activeSeconds: existing.activeSeconds + secondsToAdd,
-      pomodorosCompleted: (existing.pomodorosCompleted ?? 0) + pomodorosToAdd,
+      wordsWritten: existing.wordsWritten + counted.words,
+      activeSeconds: existing.activeSeconds + counted.seconds,
+      pomodorosCompleted: (existing.pomodorosCompleted ?? 0) + counted.pomodoros,
       filesWorkedOn: [...new Set([...existing.filesWorkedOn, ...files])],
+      ...byDevice,
     };
     return {
       ...stats,
+      ...version,
       daily: stats.daily.map((r) => (r.date === date ? updated : r)),
     };
   }
 
   const newRecord: DailyRecord = {
     date,
-    wordsWritten: wordsToAdd,
-    activeSeconds: secondsToAdd,
-    pomodorosCompleted: pomodorosToAdd,
+    wordsWritten: counted.words,
+    activeSeconds: counted.seconds,
+    pomodorosCompleted: counted.pomodoros,
     filesWorkedOn: files,
+    ...byDevice,
   };
 
   return {
     ...stats,
+    ...version,
     daily: [newRecord, ...stats.daily],
   };
 }
@@ -166,56 +250,53 @@ export function calculateLongestStreak(daily: DailyRecord[], dailyGoal: number):
 
 // ── Retention: aggregate old data ─────────────────────────
 
-export function applyRetention(stats: WritingStats): WritingStats {
-  const cutoff = daysAgo(365);
+const monthOf = (date: string): string => date.slice(0, 7);
 
-  const keep: DailyRecord[] = [];
-  const toAggregate: DailyRecord[] = [];
+function averageOf(month: string, totalWords: number): number {
+  const [year, number] = month.split("-");
+  const days = new Date(parseInt(year ?? "", 10), parseInt(number ?? "", 10), 0).getDate();
+  return Math.round(totalWords / days);
+}
 
-  for (const record of stats.daily) {
-    if (record.date >= cutoff) {
-      keep.push(record);
-    } else {
-      toAggregate.push(record);
-    }
-  }
+const newestFirst = (a: string, b: string): number => (a < b ? 1 : a > b ? -1 : 0);
 
-  if (toAggregate.length === 0) return stats;
+/** Move the daily records of some months into their monthly totals. */
+function aggregateMonths(stats: WritingStats, isOld: (month: string) => boolean): WritingStats {
+  const old = stats.daily.filter((r) => isOld(monthOf(r.date)));
+  if (old.length === 0) return stats;
 
-  // Group by month
-  const byMonth = new Map<string, DailyRecord[]>();
-  for (const r of toAggregate) {
-    const month = r.date.slice(0, 7);
-    const existing = byMonth.get(month) ?? [];
-    existing.push(r);
-    byMonth.set(month, existing);
-  }
-
-  const newAggregates: MonthlyAggregate[] = [...stats.monthly];
-  for (const [month, records] of byMonth) {
-    // Skip if already aggregated
-    if (newAggregates.some((a) => a.month === month)) continue;
-
-    const totalWords = records.reduce((s, r) => s + r.wordsWritten, 0);
-    const totalActiveSeconds = records.reduce((s, r) => s + r.activeSeconds, 0);
-    const totalPomodoros = records.reduce((s, r) => s + (r.pomodorosCompleted ?? 0), 0);
-    const peakDayWords = Math.max(...records.map((r) => r.wordsWritten));
-
-    newAggregates.push({
+  const monthly = new Map(stats.monthly.map((m) => [m.month, m]));
+  for (const record of old) {
+    const month = monthOf(record.date);
+    const existing = monthly.get(month);
+    const totalWords = (existing?.totalWords ?? 0) + record.wordsWritten;
+    const byDevice = addDevices(existing?.byDevice, record.byDevice);
+    monthly.set(month, {
       month,
       totalWords,
-      totalActiveSeconds,
-      totalPomodoros,
-      averageDailyWords: Math.round(totalWords / records.length),
-      peakDayWords,
+      totalActiveSeconds: (existing?.totalActiveSeconds ?? 0) + record.activeSeconds,
+      totalPomodoros: (existing?.totalPomodoros ?? 0) + (record.pomodorosCompleted ?? 0),
+      averageDailyWords: averageOf(month, totalWords),
+      peakDayWords: Math.max(existing?.peakDayWords ?? 0, record.wordsWritten),
+      ...(byDevice ? { byDevice } : {}),
     });
   }
 
   return {
-    daily: keep,
-    monthly: newAggregates.sort((a, b) => b.month.localeCompare(a.month)),
-    longestStreak: stats.longestStreak,
+    ...stats,
+    daily: stats.daily.filter((r) => !isOld(monthOf(r.date))),
+    monthly: [...monthly.values()].sort((a, b) => newestFirst(a.month, b.month)),
   };
+}
+
+/**
+ * Aggregate the months that ended more than 365 days ago. A month goes in
+ * whole: taken day by day, as each one turned old, two devices would hold
+ * different parts of the same month.
+ */
+export function applyRetention(stats: WritingStats): WritingStats {
+  const firstKept = monthOf(daysAgo(365));
+  return aggregateMonths(stats, (month) => month < firstKept);
 }
 
 // ── Summaries for UI ──────────────────────────────────────
@@ -249,83 +330,89 @@ export function formatDuration(seconds: number): string {
 // ── Cross-device merge ───────────────────────────────────
 
 /**
- * Merge two WritingStats objects from different devices.
- * Strategy:
- * - daily: for same date, take max of wordsWritten/activeSeconds, set-union filesWorkedOn
- * - monthly: for same month, take max of each aggregate field
- * - longestStreak: take the max
+ * Merge the statistics of two devices.
+ *
+ * The order does not matter, and neither does how many times it is done: every
+ * device sends its statistics on when they change, so the same counts come back
+ * over and over, and adding them up would make them grow by themselves.
  */
-export function mergeWritingStats(
-  local: WritingStats,
-  cloud: WritingStats,
-): WritingStats {
-  // Merge daily records (additive numeric counts, set-union lists).
-  const dailyMap = new Map<string, DailyRecord>();
+export function mergeWritingStats(local: WritingStats, cloud: WritingStats): WritingStats {
+  // A month that either side has already aggregated is compared as a month.
+  const aggregated = new Set([...local.monthly, ...cloud.monthly].map((m) => m.month));
+  const sides = [local, cloud].map((side) => aggregateMonths(side, (m) => aggregated.has(m)));
 
-  for (const record of local.daily) {
-    dailyMap.set(record.date, { ...record });
-  }
-
-  for (const record of cloud.daily) {
-    const existing = dailyMap.get(record.date);
-    if (existing) {
-      dailyMap.set(record.date, {
+  const daily = new Map<string, DailyRecord>();
+  const monthly = new Map<string, MonthlyAggregate>();
+  for (const side of sides) {
+    for (const record of side.daily) {
+      const existing = daily.get(record.date) ?? record;
+      const counts = mergeCounts(dayCounts(existing), dayCounts(record));
+      daily.set(record.date, {
         date: record.date,
-        wordsWritten: existing.wordsWritten + record.wordsWritten,
-        activeSeconds: existing.activeSeconds + record.activeSeconds,
-        pomodorosCompleted: (existing.pomodorosCompleted ?? 0) + (record.pomodorosCompleted ?? 0),
-        filesWorkedOn: [...new Set([...existing.filesWorkedOn, ...record.filesWorkedOn])],
+        wordsWritten: counts.words,
+        activeSeconds: counts.seconds,
+        pomodorosCompleted: counts.pomodoros,
+        filesWorkedOn: [...new Set([...existing.filesWorkedOn, ...record.filesWorkedOn])].sort(),
+        ...(counts.byDevice ? { byDevice: counts.byDevice } : {}),
       });
-    } else {
-      dailyMap.set(record.date, {
-        ...record,
-        pomodorosCompleted: record.pomodorosCompleted ?? 0,
+    }
+    for (const aggregate of side.monthly) {
+      const existing = monthly.get(aggregate.month) ?? aggregate;
+      const counts = mergeCounts(monthCounts(existing), monthCounts(aggregate));
+      monthly.set(aggregate.month, {
+        month: aggregate.month,
+        totalWords: counts.words,
+        totalActiveSeconds: counts.seconds,
+        totalPomodoros: counts.pomodoros,
+        averageDailyWords: averageOf(aggregate.month, counts.words),
+        peakDayWords: Math.max(existing.peakDayWords, aggregate.peakDayWords),
+        ...(counts.byDevice ? { byDevice: counts.byDevice } : {}),
       });
     }
   }
-
-  const mergedDaily = [...dailyMap.values()].sort((a, b) => b.date.localeCompare(a.date));
-
-  // Merge monthly aggregates (additive totals, peak is max; average recomputed best-effort).
-  const daysInMonth = (month: string): number => {
-    const [yStr, mStr] = month.split("-");
-    const year = parseInt(yStr ?? "1970", 10);
-    const monthIndex = (parseInt(mStr ?? "1", 10) - 1);
-    return new Date(year, monthIndex + 1, 0).getDate();
-  };
-
-  const monthlyMap = new Map<string, MonthlyAggregate>();
-
-  for (const agg of local.monthly) {
-    monthlyMap.set(agg.month, { ...agg, totalPomodoros: agg.totalPomodoros ?? 0 });
-  }
-
-  for (const agg of cloud.monthly) {
-    const existing = monthlyMap.get(agg.month);
-    if (existing) {
-      const totalWords = existing.totalWords + agg.totalWords;
-      const totalActiveSeconds = existing.totalActiveSeconds + agg.totalActiveSeconds;
-      const totalPomodoros = (existing.totalPomodoros ?? 0) + (agg.totalPomodoros ?? 0);
-      const peakDayWords = Math.max(existing.peakDayWords, agg.peakDayWords);
-
-      monthlyMap.set(agg.month, {
-        month: agg.month,
-        totalWords,
-        totalActiveSeconds,
-        totalPomodoros,
-        averageDailyWords: Math.round(totalWords / daysInMonth(agg.month)),
-        peakDayWords,
-      });
-    } else {
-      monthlyMap.set(agg.month, { ...agg, totalPomodoros: agg.totalPomodoros ?? 0 });
-    }
-  }
-
-  const mergedMonthly = [...monthlyMap.values()].sort((a, b) => b.month.localeCompare(a.month));
 
   return {
-    daily: mergedDaily,
-    monthly: mergedMonthly,
+    version: STATS_VERSION,
+    daily: [...daily.values()].sort((a, b) => newestFirst(a.date, b.date)),
+    monthly: [...monthly.values()].sort((a, b) => newestFirst(a.month, b.month)),
     longestStreak: Math.max(local.longestStreak, cloud.longestStreak),
   };
+}
+
+function dayCounts(r: DailyRecord): Counted {
+  return {
+    words: r.wordsWritten,
+    seconds: r.activeSeconds,
+    pomodoros: r.pomodorosCompleted ?? 0,
+    byDevice: r.byDevice,
+  };
+}
+
+function monthCounts(m: MonthlyAggregate): Counted {
+  return {
+    words: m.totalWords,
+    seconds: m.totalActiveSeconds,
+    pomodoros: m.totalPomodoros ?? 0,
+    byDevice: m.byDevice,
+  };
+}
+
+/**
+ * What to keep when the statistics of another device arrive, or null when there
+ * is nothing to do: both already hold the same, or the other device runs a
+ * version that still adds up whatever it receives. Taking its counts, and so
+ * sending ours back, would set it off again.
+ */
+export function receiveWritingStats(
+  local: WritingStats,
+  incoming: WritingStats,
+): WritingStats | null {
+  if ((incoming.version ?? 1) < STATS_VERSION) return null;
+  const merged = applyRetention(mergeWritingStats(local, incoming));
+  const text = JSON.stringify(merged);
+  // Merged with itself, a copy takes the same form as `merged`.
+  const same = [local, incoming].every(
+    (side) => JSON.stringify(mergeWritingStats(side, side)) === text,
+  );
+  return same ? null : merged;
 }

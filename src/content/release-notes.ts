@@ -60,6 +60,30 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.90",
+    date: "2026-12-22",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "Con due dispositivi le parole si contano una volta sola",
+        description:
+          "Con la sincronizzazione attiva, a ogni scambio le parole dell'altro dispositivo si sommavano di nuovo, e il totale cresceva da solo. Ora ogni dispositivo tiene il proprio conto e il totale del giorno è la somma dei due. Aggiorna Lettera su tutti i tuoi dispositivi: finché uno resta alla versione vecchia, le sue statistiche non arrivano sugli altri. I numeri già gonfiati restano come sono.",
+      },
+      {
+        tag: "fixed",
+        title: "Le statistiche più vecchie di un anno restano intere",
+        description:
+          "Dopo un anno i giorni confluiscono nel totale del loro mese, ma vi entravano solo i primi e le parole degli altri andavano perse. Ora ogni mese si somma tutto insieme.",
+      },
+      {
+        tag: "fixed",
+        title: "Nel backup ogni documento ha la sua copia",
+        description:
+          "Due documenti mai salvati con lo stesso titolo finivano nello stesso file del backup, e restava solo il secondo. Poteva succedere anche con file aperti da cartelle diverse e con nomi simili. Ora ogni copia ha un nome suo.",
+      },
+    ],
+  },
+  {
     version: "0.2.89",
     date: "2026-12-21",
     highlights: [

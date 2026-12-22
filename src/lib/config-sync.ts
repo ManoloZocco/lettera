@@ -17,7 +17,7 @@ import {
 } from "@/lib/config-location";
 import type { KeybindingsMap } from "@/lib/keybindings";
 import type { SnippetsList } from "@/lib/snippets";
-import { applyRetention, mergeWritingStats, type WritingStats } from "@/lib/writing-stats";
+import { receiveWritingStats, type WritingStats } from "@/lib/writing-stats";
 
 /**
  * Apply an incoming configuration file, when it belongs to the sede this
@@ -47,6 +47,7 @@ export async function applyIncomingConfig(
     return false;
   }
 
+  let toWrite = content;
   switch (file) {
     case "settings.json":
       store.loadSettings(stripMachineLocalSettings(parsed as Record<string, unknown>));
@@ -57,13 +58,15 @@ export async function applyIncomingConfig(
     case "snippets.json":
       store.setSnippets(parsed as SnippetsList);
       break;
-    case "writing-stats.json":
-      // Statistics are additive: two devices both wrote words today, and the
-      // honest total is the sum, not whichever file arrived last.
-      store.setWritingStats(
-        applyRetention(mergeWritingStats(store.writingStats, parsed as WritingStats)),
-      );
+    case "writing-stats.json": {
+      // Each device keeps its own count, so what arrives is merged and never
+      // replaces what is here.
+      const merged = receiveWritingStats(store.writingStats, parsed as WritingStats);
+      if (!merged) return false;
+      store.setWritingStats(merged);
+      toWrite = JSON.stringify(merged, null, 2);
       break;
+    }
   }
 
   // Write it through as well, so a restart before the next auto-save still
@@ -73,7 +76,7 @@ export async function applyIncomingConfig(
     const dir = configDirFor(configLocation, appDir, vaultFolder);
     await createDirectory(dir);
     await registerTrustedScope(dir);
-    await atomicWriteFile(joinPath(dir, file), content);
+    await atomicWriteFile(joinPath(dir, file), toWrite);
   } catch (err) {
     console.warn(`[Sync] Could not write the incoming ${file}:`, err);
   }

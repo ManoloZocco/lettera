@@ -2,6 +2,8 @@
  * Backup utilities: timestamp formatting, retention policy, snapshot manifest.
  */
 
+import { getFileName } from "@/lib/path-utils";
+
 /** Name of the per-snapshot manifest file mapping copies to original paths. */
 export const SNAPSHOT_MANIFEST_NAME = "lettera-manifest.json";
 
@@ -107,25 +109,32 @@ export function parseBackupTimestamp(name: string): Date | null {
 }
 
 /**
+ * The name a copy takes inside a snapshot: `name`, or the first of `name_1`,
+ * `name_2`… that no other copy has. `taken` holds the names in use, in lower
+ * case, since on macOS and Windows names that differ only in case are one file;
+ * the chosen name is added to it.
+ */
+export function uniqueSnapshotName(name: string, taken: Set<string>): string {
+  const slash = name.lastIndexOf("/");
+  const dot = name.lastIndexOf(".");
+  const [stem, extension] =
+    dot > slash + 1 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  let unique = name;
+  for (let n = 1; taken.has(unique.toLowerCase()); n++) unique = `${stem}_${n}${extension}`;
+  taken.add(unique.toLowerCase());
+  return unique;
+}
+
+/**
  * Given a list of file paths, produce unique destination file names.
  * Duplicates get a numeric suffix: readme.md, readme_1.md, readme_2.md.
  */
-export function disambiguateFileNames(filePaths: string[]): string[] {
-  const nameCount = new Map<string, number>();
-  const destNames: string[] = [];
-  for (const filePath of filePaths) {
-    const base = filePath.split(/[/\\]/).pop() ?? "unknown";
-    const count = nameCount.get(base) ?? 0;
-    nameCount.set(base, count + 1);
-    if (count === 0) {
-      destNames.push(base);
-    } else {
-      const dot = base.lastIndexOf(".");
-      const name = dot > 0 ? `${base.slice(0, dot)}_${count}${base.slice(dot)}` : `${base}_${count}`;
-      destNames.push(name);
-    }
-  }
-  return destNames;
+export function disambiguateFileNames(
+  filePaths: string[],
+  folder = "",
+  taken = new Set<string>(),
+): string[] {
+  return filePaths.map((path) => uniqueSnapshotName(`${folder}${getFileName(path)}`, taken));
 }
 
 const MAX_SNAPSHOTS = 50;

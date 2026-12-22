@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use lettera_project::backup::{
-    incremental_plan, parse_manifest, parse_snapshot_name, snapshot_name, snapshots_to_purge, unique_names, Action,
+    incremental_plan, parse_manifest, parse_snapshot_name, snapshot_name, snapshots_to_purge, unique_names, Names, Action,
     Candidate, Manifest, ManifestFile,
 };
 use lettera_project::date::DateTime;
@@ -102,10 +102,10 @@ fn a_snapshot_name_goes_and_comes_back() {
 
 #[test]
 fn keeps_two_files_with_the_same_name_apart() {
-    assert_eq!(unique_names(&["/a/readme.md", "/b/readme.md", "/c/altro.md"]), ["readme.md", "readme_1.md", "altro.md"]);
-    assert_eq!(unique_names(&["a/.env", "b\\.env", "c/LEGGIMI", "d/LEGGIMI"]), [".env", ".env_1", "LEGGIMI", "LEGGIMI_1"]);
+    assert_eq!(unique_names(&["/a/readme.md", "/b/readme.md", "/c/altro.md"], "", &mut Names::default()), ["readme.md", "readme_1.md", "altro.md"]);
+    assert_eq!(unique_names(&["a/.env", "b\\.env", "c/LEGGIMI", "d/LEGGIMI"], "", &mut Names::default()), [".env", ".env_1", "LEGGIMI", "LEGGIMI_1"]);
     // A defect of the app, kept: the name made for the second is that of the third.
-    assert_eq!(unique_names(&["x/a.md", "y/a.md", "z/a_1.md"]), ["a.md", "a_1.md", "a_1.md"]);
+    assert_eq!(unique_names(&["x/a.md", "y/a.md", "z/a_1.md"], "", &mut Names::default()), ["a.md", "a_1.md", "a_1_1.md"]);
 }
 
 #[test]
@@ -150,4 +150,15 @@ fn a_manifest_that_is_not_one() {
     assert_eq!(parse_manifest("{\"files\":5}"), Err(Error::NotAList("files")));
     assert_eq!(parse_manifest("{\"files\":[null]}"), Err(Error::NotAList("files")));
     assert!(parse_manifest("{\"files\":").is_err());
+}
+
+#[test]
+fn guests_and_unsaved_documents_stay_off_the_files_already_in_the_snapshot() {
+    let mut names = Names::default();
+    names.take("ospiti/Nota.md");
+    names.take("scratch_Untitled.md");
+    assert_eq!(unique_names(&["/x/nota.md"], "ospiti/", &mut names), ["ospiti/nota_1.md"]);
+    assert_eq!(names.unique("scratch_Untitled.md"), "scratch_Untitled_1.md");
+    assert_eq!(names.unique("scratch_Untitled.md"), "scratch_Untitled_2.md");
+    assert_eq!(names.unique("SCRATCH_untitled.md"), "SCRATCH_untitled_3.md");
 }

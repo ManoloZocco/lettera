@@ -22,6 +22,9 @@ import * as S from "@/hooks/useSessionStats";
 import { useAppStore } from "@/stores/app-store";
 import { preparaAmbiente } from "../golden/congela";
 
+// L'identificativo di questa installazione, che di suo è casuale.
+vi.mock("@/lib/device-id", () => ({ getDeviceId: () => "qui" }));
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Caso = Record<string, any>;
 
@@ -72,7 +75,13 @@ function esegui(c: Caso, editor: Editor): unknown {
     case "frequency":
       return analyzeWordFrequency(c.text, "it", c.minLength);
     case "upsert":
-      return W.upsertDailyRecord(c.stats, c.date, c.words, c.seconds, c.files, c.pomodoros);
+      return W.upsertDailyRecord(
+        c.stats,
+        c.date,
+        { words: c.words, seconds: c.seconds, pomodoros: c.pomodoros },
+        c.files,
+        c.device ?? undefined,
+      );
     case "current":
       giorno(c.today);
       return W.calculateCurrentStreak(c.stats.daily, c.goal);
@@ -88,6 +97,9 @@ function esegui(c: Caso, editor: Editor): unknown {
       return W.getAllTimeWords(c.stats);
     case "merge":
       return W.mergeWritingStats(c.stats, c.cloud);
+    case "receive":
+      giorno(c.today);
+      return W.receiveWritingStats(c.stats, c.cloud);
     case "duration":
       return W.formatDuration(c.seconds);
     case "session":

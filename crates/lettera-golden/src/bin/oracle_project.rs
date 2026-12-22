@@ -170,7 +170,11 @@ fn run(c: &Value) -> Result<Value, Error> {
     let now = int(&c["now"]);
     Ok(match text(&c["op"]) {
         "plan" => run_plan(c)?,
-        "names" => json!(backup::unique_names(&texts(&c["paths"]))),
+        "names" => {
+            let mut names = backup::Names::default();
+            texts(&c["taken"]).iter().for_each(|name| names.take(name));
+            json!(backup::unique_names(&texts(&c["paths"]), text(&c["folder"]), &mut names))
+        }
         "snapshots" => {
             let names = texts(&c["names"]);
             json!({

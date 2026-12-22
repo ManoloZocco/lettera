@@ -5,6 +5,51 @@
 # Stati: aperta; portata, scenario e obsoleta sono chiuse; rimossa esce dal totale.
 
 [[voce]]
+id = "backup:manifesto-e-nomi-degli-snapshot"
+gruppo = "A"
+origine = "lettera-manifest.json (src/lib/backup.ts, src/hooks/useBackup.ts): lettura del manifesto del salvataggio precedente anche se rovinato, nome della cartella da una data e ritorno"
+destinazione = "crates/lettera-project/tests/backup.rs::a_manifest_keeps_what_it_does_not_know"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; diverso: con un manifesto in cui files non è un elenco l'app smette di fare backup, il crate dà un errore e il salvataggio successivo può copiare tutto; un'ora saltata dal cambio dell'ora non si cancella"
+classificato_da = "persona"
+
+[[voce]]
+id = "binder:cartelle-del-progetto"
+gruppo = "A"
+origine = "findProjectRoot (src/lib/binder.ts): le cartelle in cui si cerca lettera.json salendo"
+destinazione = "crates/lettera-project/tests/binder.rs::walks_up_from_a_folder"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; la lettura resta alla shell"
+classificato_da = "persona"
+
+[[voce]]
+id = "binder:file-nuovi-nel-progetto"
+gruppo = "A"
+origine = "syncManifestWithFolder (src/lib/binder.ts): i documenti nuovi della cartella in fondo all'albero, il resto intatto"
+destinazione = "crates/lettera-project/tests/binder.rs::sync_appends_new_files_and_keeps_what_it_does_not_know"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; diverso: un tree che è una stringa è rifiutato invece di essere spezzato in caratteri. La lettura della cartella resta alla shell"
+classificato_da = "persona"
+
+[[voce]]
+id = "binder:manifesto-riscritto"
+gruppo = "A"
+origine = "lettera.json (src/lib/binder.ts): JSON.parse e JSON.stringify con rientro di 2, ordine delle chiavi e campi sconosciuti conservati; manifesto nuovo da una cartella (createProjectFromFolder)"
+destinazione = "crates/lettera-project/tests/binder.rs::a_new_manifest_is_written_as_the_app_writes_it"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; annidamento limitato a 512 livelli"
+classificato_da = "persona"
+
+[[voce]]
+id = "compile:manoscritto-markdown-e-pagina"
+gruppo = "A"
+origine = "buildCompiledMarkdown, buildCompiledHtmlPage e il conteggio delle parole di un capitolo (src/lib/compile.ts)"
+destinazione = "crates/lettera-project/tests/compile.rs::joins_the_chapters_in_markdown"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; diverso: oltre 10000 livelli di titolo è rifiutato. L'HTML dei capitoli (chapterHtml, buildCompiledHtml, preparePdfDocuments) resta all'app"
+classificato_da = "persona"
+
+[[voce]]
 id = "editor:paragrafo-vuoto-in-fondo"
 gruppo = "B"
 origine = "TrailingNode dello StarterKit di TipTap: alla prima transazione dopo l'apertura (il focus) l'editor aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo; salvataggi ed esportazioni lo vedono (tests/golden/README.md, «L'editor assestato»)"
@@ -38,6 +83,60 @@ origine = "keepTabsInHtml, mergeImageMetadataComments e resolveImagePaths (src/l
 destinazione = "crates/lettera-formats/tests/read_html.rs e crates/lettera-formats/tests/read_markdown_golden.rs"
 stato = "portata"
 motivo = "uguali all'oracolo sugli stessi documenti; i commenti img: con JSON più profondo di 256 livelli non sono letti (JSON.parse di V8 regge di più)"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:docx-collegamento-all-app"
+gruppo = "C"
+origine = "l'importazione di un .docx nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
+destinazione = "Fase 1, quando l'app userà docx::read al posto di mammoth"
+stato = "aperta"
+motivo = "docx::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password, di vecchio .doc e di file troppo rovinato; le immagini che non sono PNG o JPEG non si leggono"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:docx-in-lettura"
+gruppo = "A"
+origine = "l'importazione di un .docx (src/lib/import.ts, parseDocx con mammoth) e il documento che l'app ne ricava; oggi perde tabelle, sottolineato, apici e pedici"
+destinazione = "crates/lettera-formats/tests/docx_read.rs (file di LibreOffice e di TextEdit, un caso per ogni costrutto, ciò che non va letto, file ostili, rilettura dei documenti golden, stesso testo di ODT), src/docx/reader/*.rs e src/import/; crates/lettera-golden/tests/docx_roundtrip.rs e src/bin/measure_docx_read.rs"
+stato = "portata"
+motivo = "docx::read legge titoli (livello di struttura e nome dello stile, Title compreso), grassetto, corsivo, sottolineato, barrato, evidenziato e sfondo, apice e pedice, tabulazioni, interruzioni, simboli di Symbol e alcuni di Wingdings, collegamenti anche da campi HYPERLINK, elenchi puntati, numerati e annidati con inizio, continuazione e numeri dei titoli, tabelle con celle unite, intestazione e annidate, note a piè di pagina e di chiusura, immagini PNG e JPEG (DrawingML e VML) con il testo alternativo, caselle di testo, controlli contenuto, inserimenti, citazioni e codice dal nome dello stile, formule come testo con avviso, allineamento al centro e a destra. Non tiene caratteri, corpi, colori, giustificato, rientri, commenti, segnalibri, testo cancellato o nascosto, intestazioni e piè di pagina, grafici, SmartArt e file incorporati, caselle da spuntare dei moduli. Come RTF e ODT non indovina dall'aspetto: nei file scritti da Lettera citazioni, callout e blocchi di codice restano paragrafi, le caselle restano testo, il codice in linea e la linea orizzontale si perdono, un secondo paragrafo di una voce di elenco esce dall'elenco. Il tempo cresce in modo lineare"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:odt-collegamento-all-app"
+gruppo = "C"
+origine = "l'importazione di un .odt nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
+destinazione = "Fase 1, quando l'app userà odt::read al posto di import-odt.ts"
+stato = "aperta"
+motivo = "odt::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password e file troppo rovinato; SVG e le altre immagini che non sono PNG o JPEG non si leggono"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:odt-in-lettura"
+gruppo = "A"
+origine = "l'importazione di un .odt (src/lib/import-odt.ts) e il documento che l'app ne ricava; oggi perde tabelle, note, elenchi numerati, barrato, apici e pedici, e mette male gli elenchi annidati"
+destinazione = "crates/lettera-formats/tests/odt_read.rs (file di LibreOffice e di TextEdit, un caso per ogni costrutto, ciò che non va letto, file ostili, rilettura dei documenti golden), src/odt/reader/*.rs e src/import/package.rs; crates/lettera-golden/tests/odt_roundtrip.rs e src/bin/measure_odt_read.rs"
+stato = "portata"
+motivo = "odt::read legge titoli (text:h, livello di struttura dello stile, stile Title), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, spazi secondo ODF, collegamenti, elenchi puntati, numerati e annidati con inizio e continuazione, voci di più paragrafi, tabelle con celle unite e ripetute, note a piè di pagina e di chiusura, immagini PNG e JPEG con il testo alternativo, caselle di testo, sezioni, indici generati, citazioni e codice dal nome dello stile, formule come testo con avviso, allineamento al centro e a destra. Non tiene caratteri, corpi, colori, giustificato, commenti, testo cancellato con le revisioni, testo nascosto, intestazioni e piè di pagina. Come il lettore RTF non indovina dall'aspetto: nei file scritti da Lettera le citazioni e i callout restano paragrafi, le caselle restano testo (☑, ☐), il codice in linea e la linea orizzontale si perdono. Il tempo cresce in modo lineare"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:rtf-collegamento-all-app"
+gruppo = "C"
+origine = "l'importazione di un .rtf nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
+destinazione = "Fase 1, quando l'app userà rtf::read al posto della catena di oggi"
+stato = "aperta"
+motivo = "rtf::read restituisce il documento, le immagini (img001.png, img002.jpeg) e gli avvisi in Imported; manca il collegamento a src/lib/import.ts e il modo di far vedere gli avvisi all'utente; EMF e WMF non si leggono e le equazioni di Word escono come testo"
+classificato_da = "persona"
+
+[[voce]]
+id = "importazione:rtf-in-lettura"
+gruppo = "A"
+origine = "l'importazione di un .rtf (src/lib/import.ts) e il documento che l'app ne ricava; su da-rtf oggi esce un solo paragrafo con i nomi dei caratteri (tests/golden/README.md)"
+destinazione = "crates/lettera-formats/tests/rtf.rs (tre file di prova, un caso per ogni costrutto, file rotti, round trip da Markdown), src/rtf/*.rs e src/import/*.rs; tempi con crates/lettera-golden/src/bin/measure_rtf.rs"
+stato = "portata"
+motivo = "rtf::read legge titoli (stile o outline level), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, collegamenti, elenchi annidati con i loro marcatori (anche di WordPad), tabelle con celle unite (la prima riga è l'intestazione se il file non ne segna una, con elenchi e titoli anche nelle celle), note, immagini PNG e JPEG, a capo e allineamento al centro e a destra; non tiene caratteri, corpi, colori, giustificato, intestazioni e piè di pagina, testo nascosto e testo cancellato con le revisioni. Su da-rtf-semplice dà il documento golden salvo tre correzioni dichiarate (allineamento al centro, a capo invece di due paragrafi, il pallino scritto a mano resta testo); su da-rtf legge tutto il testo, dove il golden congela un difetto. Il tempo cresce in modo lineare (rapporto circa 4 tra n e 4n)"
 classificato_da = "persona"
 
 [[voce]]
@@ -155,6 +254,33 @@ origine = "Colori calcolati della pagina incollati dal web (1b2740f8)"
 destinazione = "Fase 3"
 stato = "aperta"
 motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+classificato_da = "persona"
+
+[[voce]]
+id = "statistiche:quando-si-salva-la-sessione"
+gruppo = "C"
+origine = "useSessionStats.ts: la sessione parte al primo editor, si scrive nel registro del giorno ogni 60 secondi, alla perdita del fuoco e quando la finestra si nasconde, col file aperto; la serie più lunga si aggiorna lì"
+destinazione = "shell nativa; la logica è in crates/lettera-lang/src/session.rs"
+stato = "aperta"
+motivo = "nessun test vitest degli eventi"
+classificato_da = "persona"
+
+[[voce]]
+id = "statistiche:registro-giornaliero-serie-e-unione"
+gruppo = "A"
+origine = "writing-stats.ts: record del giorno (upsertDailyRecord), serie corrente e più lunga, aggregazione mensile oltre i 365 giorni (applyRetention), ultimi N giorni, parole di sempre, durata, unione fra dispositivi (mergeWritingStats, receiveWritingStats)"
+destinazione = "crates/lettera-lang/tests/stats.rs e l'oracolo (crates/lettera-golden/src/bin/oracle_lang.rs, scripts/oracolo/lang.run.ts)"
+stato = "portata"
+motivo = "uguali al TS sui casi casuali, con TZ=UTC. Diverso di proposito: i giorni sono date civili; una data che non è AAAA-MM-GG nella serie più lunga è un giorno isolato; i campi sconosciuti restano anche dopo aggregazione e unione; un file senza un campo obbligatorio è un errore. Dalla 0.2.90 ogni dispositivo ha il suo conto: un mese si aggrega intero, l'unione si può ripetere senza cambiare il totale"
+classificato_da = "persona"
+
+[[voce]]
+id = "statistiche:tempo-di-lettura"
+gruppo = "A"
+origine = "StatusBarDocument.tsx: minuti di lettura, parole/200 per eccesso e almeno 1; nessun test vitest"
+destinazione = "crates/lettera-lang/tests/count.rs::reading_time_is_at_least_a_minute_and_rounds_up"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -7403,7 +7529,25 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/backup.test.ts#disambiguateFileNames > keeps guests and unsaved documents off the files already in the snapshot"
+gruppo = "A"
+origine = "src/lib/backup.test.ts"
+destinazione = "crates/lettera-project/tests/backup.rs::guests_and_unsaved_documents_stay_off_the_files_already_in_the_snapshot"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/lib/backup.test.ts#disambiguateFileNames > keeps two files with the same name apart"
+gruppo = "A"
+origine = "src/lib/backup.test.ts"
+destinazione = "crates/lettera-project/tests/backup.rs::keeps_two_files_with_the_same_name_apart"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/backup.test.ts#disambiguateFileNames > never gives a copy the name of another file"
 gruppo = "A"
 origine = "src/lib/backup.test.ts"
 destinazione = "crates/lettera-project/tests/backup.rs::keeps_two_files_with_the_same_name_apart"
@@ -13442,6 +13586,78 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/writing-stats.test.ts#applyRetention > adds late days to a month that already has its total"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "l'oracolo oracle_lang, operazione retention"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#applyRetention > never loses a word, whatever day the app is opened on"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs::retention_never_loses_a_word"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#mergeWritingStats > adds the words of two devices on the same day"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs::merging_does_not_depend_on_the_order_nor_on_how_many_times"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#mergeWritingStats > compares a month as a month when only one side has aggregated it"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "l'oracolo oracle_lang, operazione merge"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#mergeWritingStats > does not add up counts from before devices were told apart"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "l'oracolo oracle_lang, operazione merge"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#mergeWritingStats > gives the same result in any order and however many times"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs::merging_does_not_depend_on_the_order_nor_on_how_many_times"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#receiveWritingStats > leaves out a device whose version still adds up what it receives"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs::two_devices_settle_after_one_exchange"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#receiveWritingStats > settles after one exchange instead of bouncing for ever"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs::two_devices_settle_after_one_exchange"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/stores/ambient-sound-migration.test.ts#ambient settings from before the mixer > are migrated when they arrive from the settings window too"
 gruppo = "A"
 origine = "src/stores/ambient-sound-migration.test.ts"
@@ -14990,127 +15206,10 @@ motivo = "da provare"
 classificato_da = "persona"
 
 [[voce]]
-id = "importazione:rtf-in-lettura"
-gruppo = "A"
-origine = "l'importazione di un .rtf (src/lib/import.ts) e il documento che l'app ne ricava; su da-rtf oggi esce un solo paragrafo con i nomi dei caratteri (tests/golden/README.md)"
-destinazione = "crates/lettera-formats/tests/rtf.rs (tre file di prova, un caso per ogni costrutto, file rotti, round trip da Markdown), src/rtf/*.rs e src/import/*.rs; tempi con crates/lettera-golden/src/bin/measure_rtf.rs"
-stato = "portata"
-motivo = "rtf::read legge titoli (stile o outline level), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, collegamenti, elenchi annidati con i loro marcatori (anche di WordPad), tabelle con celle unite (la prima riga è l'intestazione se il file non ne segna una, con elenchi e titoli anche nelle celle), note, immagini PNG e JPEG, a capo e allineamento al centro e a destra; non tiene caratteri, corpi, colori, giustificato, intestazioni e piè di pagina, testo nascosto e testo cancellato con le revisioni. Su da-rtf-semplice dà il documento golden salvo tre correzioni dichiarate (allineamento al centro, a capo invece di due paragrafi, il pallino scritto a mano resta testo); su da-rtf legge tutto il testo, dove il golden congela un difetto. Il tempo cresce in modo lineare (rapporto circa 4 tra n e 4n)"
-classificato_da = "persona"
-
-[[voce]]
-id = "importazione:rtf-collegamento-all-app"
+id = "statistiche:identificativo-del-dispositivo"
 gruppo = "C"
-origine = "l'importazione di un .rtf nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
-destinazione = "Fase 1, quando l'app userà rtf::read al posto della catena di oggi"
+origine = "src/lib/device-id.ts: un identificativo casuale per installazione, in localStorage, mai nella configurazione sincronizzata; e config-sync.ts, che scrive su disco le statistiche unite e non quelle arrivate"
+destinazione = "shell nativa; la logica è in crates/lettera-lang/src/stats.rs (receive)"
 stato = "aperta"
-motivo = "rtf::read restituisce il documento, le immagini (img001.png, img002.jpeg) e gli avvisi in Imported; manca il collegamento a src/lib/import.ts e il modo di far vedere gli avvisi all'utente; EMF e WMF non si leggono e le equazioni di Word escono come testo"
-classificato_da = "persona"
-
-[[voce]]
-id = "importazione:odt-in-lettura"
-gruppo = "A"
-origine = "l'importazione di un .odt (src/lib/import-odt.ts) e il documento che l'app ne ricava; oggi perde tabelle, note, elenchi numerati, barrato, apici e pedici, e mette male gli elenchi annidati"
-destinazione = "crates/lettera-formats/tests/odt_read.rs (file di LibreOffice e di TextEdit, un caso per ogni costrutto, ciò che non va letto, file ostili, rilettura dei documenti golden), src/odt/reader/*.rs e src/import/package.rs; crates/lettera-golden/tests/odt_roundtrip.rs e src/bin/measure_odt_read.rs"
-stato = "portata"
-motivo = "odt::read legge titoli (text:h, livello di struttura dello stile, stile Title), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, spazi secondo ODF, collegamenti, elenchi puntati, numerati e annidati con inizio e continuazione, voci di più paragrafi, tabelle con celle unite e ripetute, note a piè di pagina e di chiusura, immagini PNG e JPEG con il testo alternativo, caselle di testo, sezioni, indici generati, citazioni e codice dal nome dello stile, formule come testo con avviso, allineamento al centro e a destra. Non tiene caratteri, corpi, colori, giustificato, commenti, testo cancellato con le revisioni, testo nascosto, intestazioni e piè di pagina. Come il lettore RTF non indovina dall'aspetto: nei file scritti da Lettera le citazioni e i callout restano paragrafi, le caselle restano testo (☑, ☐), il codice in linea e la linea orizzontale si perdono. Il tempo cresce in modo lineare"
-classificato_da = "persona"
-
-[[voce]]
-id = "importazione:odt-collegamento-all-app"
-gruppo = "C"
-origine = "l'importazione di un .odt nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
-destinazione = "Fase 1, quando l'app userà odt::read al posto di import-odt.ts"
-stato = "aperta"
-motivo = "odt::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password e file troppo rovinato; SVG e le altre immagini che non sono PNG o JPEG non si leggono"
-classificato_da = "persona"
-
-[[voce]]
-id = "importazione:docx-in-lettura"
-gruppo = "A"
-origine = "l'importazione di un .docx (src/lib/import.ts, parseDocx con mammoth) e il documento che l'app ne ricava; oggi perde tabelle, sottolineato, apici e pedici"
-destinazione = "crates/lettera-formats/tests/docx_read.rs (file di LibreOffice e di TextEdit, un caso per ogni costrutto, ciò che non va letto, file ostili, rilettura dei documenti golden, stesso testo di ODT), src/docx/reader/*.rs e src/import/; crates/lettera-golden/tests/docx_roundtrip.rs e src/bin/measure_docx_read.rs"
-stato = "portata"
-motivo = "docx::read legge titoli (livello di struttura e nome dello stile, Title compreso), grassetto, corsivo, sottolineato, barrato, evidenziato e sfondo, apice e pedice, tabulazioni, interruzioni, simboli di Symbol e alcuni di Wingdings, collegamenti anche da campi HYPERLINK, elenchi puntati, numerati e annidati con inizio, continuazione e numeri dei titoli, tabelle con celle unite, intestazione e annidate, note a piè di pagina e di chiusura, immagini PNG e JPEG (DrawingML e VML) con il testo alternativo, caselle di testo, controlli contenuto, inserimenti, citazioni e codice dal nome dello stile, formule come testo con avviso, allineamento al centro e a destra. Non tiene caratteri, corpi, colori, giustificato, rientri, commenti, segnalibri, testo cancellato o nascosto, intestazioni e piè di pagina, grafici, SmartArt e file incorporati, caselle da spuntare dei moduli. Come RTF e ODT non indovina dall'aspetto: nei file scritti da Lettera citazioni, callout e blocchi di codice restano paragrafi, le caselle restano testo, il codice in linea e la linea orizzontale si perdono, un secondo paragrafo di una voce di elenco esce dall'elenco. Il tempo cresce in modo lineare"
-classificato_da = "persona"
-
-[[voce]]
-id = "importazione:docx-collegamento-all-app"
-gruppo = "C"
-origine = "l'importazione di un .docx nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
-destinazione = "Fase 1, quando l'app userà docx::read al posto di mammoth"
-stato = "aperta"
-motivo = "docx::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password, di vecchio .doc e di file troppo rovinato; le immagini che non sono PNG o JPEG non si leggono"
-classificato_da = "persona"
-
-[[voce]]
-id = "statistiche:registro-giornaliero-serie-e-unione"
-gruppo = "A"
-origine = "writing-stats.ts, senza test vitest: record del giorno (upsertDailyRecord), serie corrente e più lunga, aggregazione mensile oltre i 365 giorni (applyRetention), ultimi N giorni, parole di sempre, durata, unione fra dispositivi (mergeWritingStats)"
-destinazione = "crates/lettera-lang/tests/stats.rs e l'oracolo (crates/lettera-golden/src/bin/oracle_lang.rs, scripts/oracolo/lang.run.ts)"
-stato = "portata"
-motivo = "uguali al TS sui casi casuali, con TZ=UTC. Diverso di proposito: i giorni sono date civili; una data che non è AAAA-MM-GG nella serie più lunga è un giorno isolato; i campi sconosciuti restano anche dopo aggregazione e unione; un file senza un campo obbligatorio è un errore. Difetti di oggi riprodotti: l'aggregazione perde i giorni di un mese già aggregato, l'unione somma anche una copia dello stesso file"
-classificato_da = "persona"
-
-[[voce]]
-id = "statistiche:tempo-di-lettura"
-gruppo = "A"
-origine = "StatusBarDocument.tsx: minuti di lettura, parole/200 per eccesso e almeno 1; nessun test vitest"
-destinazione = "crates/lettera-lang/tests/count.rs::reading_time_is_at_least_a_minute_and_rounds_up"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "statistiche:quando-si-salva-la-sessione"
-gruppo = "C"
-origine = "useSessionStats.ts: la sessione parte al primo editor, si scrive nel registro del giorno ogni 60 secondi, alla perdita del fuoco e quando la finestra si nasconde, col file aperto; la serie più lunga si aggiorna lì"
-destinazione = "shell nativa; la logica è in crates/lettera-lang/src/session.rs"
-stato = "aperta"
-motivo = "nessun test vitest degli eventi"
-classificato_da = "persona"
-
-[[voce]]
-id = "backup:manifesto-e-nomi-degli-snapshot"
-gruppo = "A"
-origine = "lettera-manifest.json (src/lib/backup.ts, src/hooks/useBackup.ts): lettura del manifesto del salvataggio precedente anche se rovinato, nome della cartella da una data e ritorno"
-destinazione = "crates/lettera-project/tests/backup.rs::a_manifest_keeps_what_it_does_not_know"
-stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; diverso: con un manifesto in cui files non è un elenco l'app smette di fare backup, il crate dà un errore e il salvataggio successivo può copiare tutto; un'ora saltata dal cambio dell'ora non si cancella"
-classificato_da = "persona"
-
-[[voce]]
-id = "binder:manifesto-riscritto"
-gruppo = "A"
-origine = "lettera.json (src/lib/binder.ts): JSON.parse e JSON.stringify con rientro di 2, ordine delle chiavi e campi sconosciuti conservati; manifesto nuovo da una cartella (createProjectFromFolder)"
-destinazione = "crates/lettera-project/tests/binder.rs::a_new_manifest_is_written_as_the_app_writes_it"
-stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; annidamento limitato a 512 livelli"
-classificato_da = "persona"
-
-[[voce]]
-id = "binder:file-nuovi-nel-progetto"
-gruppo = "A"
-origine = "syncManifestWithFolder (src/lib/binder.ts): i documenti nuovi della cartella in fondo all'albero, il resto intatto"
-destinazione = "crates/lettera-project/tests/binder.rs::sync_appends_new_files_and_keeps_what_it_does_not_know"
-stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; diverso: un tree che è una stringa è rifiutato invece di essere spezzato in caratteri. La lettura della cartella resta alla shell"
-classificato_da = "persona"
-
-[[voce]]
-id = "binder:cartelle-del-progetto"
-gruppo = "A"
-origine = "findProjectRoot (src/lib/binder.ts): le cartelle in cui si cerca lettera.json salendo"
-destinazione = "crates/lettera-project/tests/binder.rs::walks_up_from_a_folder"
-stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; la lettura resta alla shell"
-classificato_da = "persona"
-
-[[voce]]
-id = "compile:manoscritto-markdown-e-pagina"
-gruppo = "A"
-origine = "buildCompiledMarkdown, buildCompiledHtmlPage e il conteggio delle parole di un capitolo (src/lib/compile.ts)"
-destinazione = "crates/lettera-project/tests/compile.rs::joins_the_chapters_in_markdown"
-stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per seme; diverso: oltre 10000 livelli di titolo è rifiutato. L'HTML dei capitoli (chapterHtml, buildCompiledHtml, preparePdfDocuments) resta all'app"
+motivo = "serve un posto della macchina, fuori dal vault, in cui tenerlo; se si perde, i conti vecchi restano sotto quello di prima"
 classificato_da = "persona"

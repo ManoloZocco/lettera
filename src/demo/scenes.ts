@@ -101,7 +101,12 @@ const GOAL_WITHIN_REACH = 493;
 function setWordsToday(words: number): void {
   resetSession();
   store().updateWritingStats((stats) =>
-    upsertDailyRecord(stats, todayKey(), words - (getTodayRecord(stats)?.wordsWritten ?? 0), 0, []),
+    upsertDailyRecord(
+      stats,
+      todayKey(),
+      { words: words - (getTodayRecord(stats)?.wordsWritten ?? 0), seconds: 0, pomodoros: 0 },
+      [],
+    ),
   );
 }
 

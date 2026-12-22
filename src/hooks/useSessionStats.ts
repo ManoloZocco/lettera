@@ -4,6 +4,7 @@ import type { Transaction } from "@tiptap/pm/state";
 import { useAppStore } from "@/stores/app-store";
 import { upsertDailyRecord, todayKey, calculateLongestStreak, getTodayRecord, type WritingStats } from "@/lib/writing-stats";
 import { NEW_FILE } from "@/lib/path-utils";
+import { getDeviceId } from "@/lib/device-id";
 import { countWords } from "@/lib/doc-stats";
 
 interface SessionStats {
@@ -142,9 +143,9 @@ export function flushToStore() {
     const updated = upsertDailyRecord(
       stats,
       date,
-      Math.max(0, wordsDelta),
-      Math.max(0, secondsDelta),
+      { words: Math.max(0, wordsDelta), seconds: Math.max(0, secondsDelta), pomodoros: 0 },
       files,
+      getDeviceId(),
     );
 
     // Update longest streak if daily goal is set

@@ -1,7 +1,7 @@
 //! Backup snapshots: the manifest of one, what a new one has to copy, the names, and which old ones
 //! to delete. The port of `src/lib/backup.ts`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::date::{digit_groups, overflowing, DateTime};
 use crate::json::{self, Json, Object, Text};
@@ -212,26 +212,53 @@ pub fn incremental_plan(files: &[Candidate], previous: Option<&Manifest>) -> Vec
         .collect()
 }
 
-/// The name a copy of each path takes in the same folder: `readme.md`, `readme_1.md`,
+/// The names of the copies of a snapshot, so that none lands on another. Names that differ only in case are one
+/// file on macOS and Windows, and count as one everywhere.
+#[derive(Debug, Clone, Default)]
+pub struct Names {
+    taken: HashSet<String>,
+    /// For a name already asked for, the first number not tried yet.
+    next: HashMap<String, usize>,
+}
+
+impl Names {
+    /// Marks a name as in use.
+    pub fn take(&mut self, name: &str) {
+        self.taken.insert(name.to_lowercase());
+    }
+
+    /// `name`, or the first of `name_1`, `name_2`... that no other copy has, with the number before the
+    /// extension. The name is then in use. It may have folders before it, divided by `/`.
+    pub fn unique(&mut self, name: &str) -> String {
+        let lower = name.to_lowercase();
+        if self.taken.insert(lower.clone()) {
+            return name.to_owned();
+        }
+        let base = name.rfind('/').map_or(0, |slash| slash + 1);
+        let (stem, extension) = match name.rfind('.') {
+            Some(dot) if dot > base => name.split_at(dot),
+            _ => (name, ""),
+        };
+        let n = self.next.entry(lower).or_insert(1);
+        loop {
+            let unique = format!("{stem}_{n}{extension}");
+            *n += 1;
+            if self.taken.insert(unique.to_lowercase()) {
+                return unique;
+            }
+        }
+    }
+}
+
+/// The name a copy of each path takes in `folder` (empty, or with its `/`): `readme.md`, `readme_1.md`,
 /// `readme_2.md`.
-///
-/// As in the app, a name made this way can be that of another file (`readme_1.md`), and names that
-/// differ only in case are one file on macOS and Windows.
-pub fn unique_names<S: AsRef<str>>(paths: &[S]) -> Vec<String> {
-    let mut counts: HashMap<&str, usize> = HashMap::new();
+pub fn unique_names<S: AsRef<str>>(paths: &[S], folder: &str, names: &mut Names) -> Vec<String> {
     paths
         .iter()
         .map(|path| {
             let path = path.as_ref();
             let base = path.rsplit(['/', '\\']).next().unwrap_or(path);
-            let count = counts.entry(base).or_insert(0);
-            let name = match (*count, base.rfind('.')) {
-                (0, _) => base.to_owned(),
-                (n, Some(dot)) if dot > 0 => format!("{}_{n}{}", &base[..dot], &base[dot..]),
-                (n, _) => format!("{base}_{n}"),
-            };
-            *count += 1;
-            name
+            names.unique(&format!("{folder}{base}"))
         })
         .collect()
 }

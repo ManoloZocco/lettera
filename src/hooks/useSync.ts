@@ -48,7 +48,7 @@ export function useSync(configLoaded: boolean) {
   // ── Phase 1: Load from sync folder on startup ──────────
   useEffect(() => {
     if (!shouldRunLegacyImport(syncFolder, syncFolderMigrated, configLoaded)) return;
-    // The import is additive (writing stats merge); loading the cloud settings
+    // Loading the cloud settings
     // mutates `syncFolder` mid-flight and would re-fire this effect. Latch it
     // so a session can only ever run one import.
     if (syncLoadedRef.current) return;
@@ -94,7 +94,9 @@ export function useSync(configLoaded: boolean) {
           store.setSnippets(snippetsData as unknown as SnippetsList);
         }
 
-        // Writing stats: merge strategy (additive data)
+        // Writing stats: merged, not replaced
+        // Not through receiveWritingStats: this file always predates the counts per
+        // device, which it refuses, and nobody sends it back. It is read once.
         if (syncStats) {
           const localStats = store.writingStats;
           const merged = mergeWritingStats(localStats, syncStats);

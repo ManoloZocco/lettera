@@ -17,6 +17,7 @@ import {
   formatBackupTimestamp,
   getSnapshotsToPurge,
   disambiguateFileNames,
+  uniqueSnapshotName,
   incrementalSnapshotPlan,
   parseBackupTimestamp,
   SNAPSHOT_GUEST_DIR,
@@ -105,6 +106,8 @@ export function useBackup() {
         await createDirectory(snapshotDir);
 
         const manifestFiles: SnapshotManifestFile[] = [];
+        // Every name of this snapshot, so that no copy lands on another.
+        const taken = new Set([SNAPSHOT_MANIFEST_NAME.toLowerCase()]);
 
         // ── The vault ────────────────────────────────────
         if (vault) {
@@ -120,6 +123,7 @@ export function useBackup() {
               .map((file) => [file.key as string, file]),
           );
 
+          for (const step of plan) taken.add(step.key.toLowerCase());
           for (const step of plan) {
             const entry = byKey.get(step.key);
             const source = vaultPathForKey(vault, step.key);
@@ -157,12 +161,16 @@ export function useBackup() {
           .filter((path, index, all) => all.indexOf(path) === index)
           .filter((path) => (vault ? isGuestFile(vault, path, caseInsensitive) : true));
 
-        const guestNames = disambiguateFileNames(guestPaths);
+        // Without a vault the snapshot is flat, exactly as it has always been;
+        // with one, guests are kept visibly apart from its own files.
+        const guestNames = disambiguateFileNames(
+          guestPaths,
+          vault ? `${SNAPSHOT_GUEST_DIR}/` : "",
+          taken,
+        );
         for (let i = 0; i < guestPaths.length; i++) {
           const path = guestPaths[i]!;
-          // Without a vault the snapshot is flat, exactly as it has always
-          // been; with one, guests are kept visibly apart from its own files.
-          const name = vault ? `${SNAPSHOT_GUEST_DIR}/${guestNames[i]!}` : guestNames[i]!;
+          const name = guestNames[i]!;
           try {
             await copyFile(path, joinPath(snapshotDir, name));
             manifestFiles.push({ name, originalPath: path, source: "guest" });
@@ -182,7 +190,7 @@ export function useBackup() {
         for (let i = 0; i < scratchTabs.length; i++) {
           const tab = scratchTabs[i]!;
           const safeTitle = (tab.title || `untitled_${i + 1}`).replace(/[/\\:*?"<>|]/g, "_");
-          const name = `scratch_${safeTitle}.md`;
+          const name = uniqueSnapshotName(`scratch_${safeTitle}.md`, taken);
           try {
             await atomicWriteFile(joinPath(snapshotDir, name), htmlToMarkdown(tab.content));
             manifestFiles.push({ name, originalPath: "", isScratch: true, source: "scratch" });

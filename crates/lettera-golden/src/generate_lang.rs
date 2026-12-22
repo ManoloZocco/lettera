@@ -98,6 +98,26 @@ fn add_unknown(r: &mut Rng, map: &mut Map<String, Value>) {
     }
 }
 
+/// The counts by device, in most cases with a total that holds them; `total` is the key of the words.
+fn add_devices(r: &mut Rng, map: &mut Map<String, Value>, total: &str) {
+    if r.one_in(3) {
+        return;
+    }
+    let mut devices = Map::new();
+    let mut words = 0;
+    for id in ["altrove", "qui", "è"] {
+        if r.one_in(2) {
+            let count = r.up_to(3000);
+            words += count;
+            devices.insert(id.to_owned(), json!({ "words": count, "seconds": number(r), "pomodoros": r.up_to(5) }));
+        }
+    }
+    if !r.one_in(4) {
+        map.insert(total.to_owned(), json!(words + if r.one_in(2) { r.up_to(500) } else { 0 }));
+    }
+    map.insert("byDevice".to_owned(), Value::Object(devices));
+}
+
 fn record(r: &mut Rng, today: Day, ruined: bool) -> Value {
     let files: Vec<String> = (0..r.up_to(4)).map(|_| format!("/v/{}.md", r.pick(&["a", "b", "c", "è"]))).collect();
     let mut map = Map::new();
@@ -114,6 +134,7 @@ fn record(r: &mut Rng, today: Day, ruined: bool) -> Value {
         }
     }
     map.insert("filesWorkedOn".to_owned(), json!(files));
+    add_devices(r, &mut map, "wordsWritten");
     add_unknown(r, &mut map);
     Value::Object(map)
 }
@@ -144,6 +165,7 @@ fn aggregate(r: &mut Rng) -> Value {
     let average = if r.one_in(15) { Value::Null } else { number(r) };
     map.insert("averageDailyWords".to_owned(), average);
     map.insert("peakDayWords".to_owned(), number(r));
+    add_devices(r, &mut map, "totalWords");
     add_unknown(r, &mut map);
     Value::Object(map)
 }
@@ -157,6 +179,9 @@ fn stats(r: &mut Rng, today: Day) -> Value {
     map.insert("daily".to_owned(), json!(daily));
     map.insert("monthly".to_owned(), json!(months));
     map.insert("longestStreak".to_owned(), json!(r.up_to(6)));
+    if !r.one_in(4) {
+        map.insert("version".to_owned(), json!(2));
+    }
     add_unknown(r, &mut map);
     Value::Object(map)
 }
@@ -252,14 +277,20 @@ pub fn case(seed: u64, index: u64) -> Value {
             let date = stats["daily"][r.up_to(8)]["date"].as_str().map_or_else(|| key.clone(), str::to_owned);
             let files: Vec<&str> = (0..r.up_to(4)).map(|_| r.pick(&["/v/a.md", "/v/b.md", "/v/d.md"])).collect();
             json!({ "op": "upsert", "stats": stats, "date": date, "words": number(&mut r),
-                "seconds": number(&mut r), "files": files, "pomodoros": r.up_to(3) })
+                "seconds": number(&mut r), "files": files, "pomodoros": r.up_to(3),
+                "device": r.pick(&[Some("qui"), Some("altrove"), None]) })
         }
         6 => json!({ "op": "current", "stats": stats(&mut r, today), "goal": goal(&mut r), "today": key }),
         7 => json!({ "op": "longest", "stats": stats(&mut r, today), "goal": goal(&mut r) }),
         8 => json!({ "op": "retention", "stats": stats(&mut r, today), "today": key }),
         9 => json!({ "op": "lastn", "stats": stats(&mut r, today), "n": r.up_to(40), "today": key }),
         10 => json!({ "op": "alltime", "stats": stats(&mut r, today) }),
-        11 | 12 => json!({ "op": "merge", "stats": stats(&mut r, today), "cloud": stats(&mut r, today) }),
+        11 => json!({ "op": "merge", "stats": stats(&mut r, today), "cloud": stats(&mut r, today) }),
+        12 => {
+            let mine = stats(&mut r, today);
+            let cloud = if r.one_in(4) { mine.clone() } else { stats(&mut r, today) };
+            json!({ "op": "receive", "stats": mine, "cloud": cloud, "today": key })
+        }
         13 => {
             let seconds = match r.up_to(5) {
                 0 => json!(r.up_to(120)),

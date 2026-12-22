@@ -90,7 +90,8 @@ fn main() {
         ("upsert", |n| {
             let stats = history(n);
             let files: Vec<String> = (0..n).map(|i| format!("/v/{i}.md")).collect();
-            time(|| stats::upsert_daily_record(&stats, "2026-12-22", 1.0, 1.0, &files, 0.0))
+            let one = stats::DeviceCount { words: 1.0, seconds: 1.0, pomodoros: 0.0 };
+            time(|| stats::upsert_daily_record(&stats, "2026-12-22", one, &files, Some("a")))
         }, 5_000),
         ("current_streak", |n| {
             let daily = records(n);

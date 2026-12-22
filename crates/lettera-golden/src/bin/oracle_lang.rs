@@ -26,7 +26,7 @@ use lettera_golden::generate_lang::case;
 use lettera_golden::oracle::{ask, in_batches};
 use lettera_lang::date::Day;
 use lettera_lang::session::{apply_flush, Session};
-use lettera_lang::stats::{self, WritingStats};
+use lettera_lang::stats::{self, DeviceCount, WritingStats};
 use lettera_lang::{count, frequency};
 use lettera_model::from_json;
 use serde::Serialize;
@@ -76,14 +76,13 @@ fn rust_side(case: &Value) -> Result<Value, String> {
         }
         "upsert" => {
             let files: Vec<String> = serde_json::from_value(case["files"].clone()).map_err(|e| e.to_string())?;
-            value(&stats::upsert_daily_record(
-                &stats_of("stats")?,
-                string(case, "date")?,
-                float(case, "words")?,
-                float(case, "seconds")?,
-                &files,
-                float(case, "pomodoros")?,
-            ))
+            let count = DeviceCount {
+                words: float(case, "words")?,
+                seconds: float(case, "seconds")?,
+                pomodoros: float(case, "pomodoros")?,
+            };
+            let device = case["device"].as_str();
+            value(&stats::upsert_daily_record(&stats_of("stats")?, string(case, "date")?, count, &files, device))
         }
         "current" => value(&stats::current_streak(&stats_of("stats")?.daily, float(case, "goal")?, day(case)?)),
         "longest" => value(&stats::longest_streak(&stats_of("stats")?.daily, float(case, "goal")?)),
@@ -94,6 +93,7 @@ fn rust_side(case: &Value) -> Result<Value, String> {
         }
         "alltime" => value(&stats::all_time_words(&stats_of("stats")?)),
         "merge" => value(&stats::merge(&stats_of("stats")?, &stats_of("cloud")?)),
+        "receive" => value(&stats::receive(&stats_of("stats")?, &stats_of("cloud")?, day(case)?)),
         "duration" => value(&stats::format_duration(float(case, "seconds")?)),
         "session" => session(case),
         other => Err(format!("unknown operation: {other}")),
@@ -117,7 +117,7 @@ fn session(case: &Value) -> Result<Value, String> {
             "flush" => {
                 let file = event["file"].as_str().filter(|f| !f.is_empty() && *f != "new");
                 if let Some(flush) = session.flush(now) {
-                    all = apply_flush(&all, flush, today, file, goal);
+                    all = apply_flush(&all, flush, today, file, goal, "qui");
                 }
                 value(&all)?
             }
@@ -260,7 +260,7 @@ fn compare(case: &Value, answer: &Value, tally: &mut Tally) -> Result<Option<Str
         tally.wrong_dates += 1;
         without_wrong_dates(case, &mut ts, &mut rust);
     }
-    if matches!(case["op"].as_str(), Some("retention" | "merge")) {
+    if matches!(case["op"].as_str(), Some("retention" | "merge" | "receive")) {
         tally.kept_keys += usize::from(drop_unknown(&ts, &mut rust) > 0);
     }
     Ok((ts != rust).then(|| format!("\n  TS:   {ts}\n  Rust: {rust}")))

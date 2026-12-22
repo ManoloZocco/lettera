@@ -494,7 +494,12 @@ pub fn case(seed: u64, index: u64) -> Value {
     let op = OPERATIONS[(index % OPERATIONS.len() as u64) as usize];
     let mut case = match op {
         "plan" => plan(r),
-        "names" => json!({ "paths": some(r, 10, path) }),
+        "names" => {
+            let folder = if r.one_in(2) { "ospiti/" } else { "" };
+            let base = |p: &String| p.rsplit(['/', '\\']).next().unwrap_or(p).to_owned();
+            let taken: Vec<String> = some(r, 4, path).iter().map(|p| format!("{folder}{}", base(p))).collect();
+            json!({ "paths": some(r, 10, path), "folder": folder, "taken": taken })
+        }
         "snapshots" | "versions" => {
             let now = now(r);
             json!({ "now": now, "names": dated_names(r, now, op == "versions") })

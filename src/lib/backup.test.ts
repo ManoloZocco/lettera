@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   disambiguateFileNames,
+  uniqueSnapshotName,
   getSnapshotsToPurge,
   incrementalSnapshotPlan,
   parseBackupTimestamp,
@@ -108,6 +109,22 @@ describe("disambiguateFileNames", () => {
       "readme_1.md",
       "altro.md",
     ]);
+  });
+
+  it("never gives a copy the name of another file", () => {
+    expect(disambiguateFileNames(["/a/a.md", "/b/a.md", "/c/a_1.md", "/d/A.md"])).toEqual([
+      "a.md",
+      "a_1.md",
+      "a_1_1.md",
+      "A_2.md",
+    ]);
+  });
+
+  it("keeps guests and unsaved documents off the files already in the snapshot", () => {
+    const taken = new Set(["ospiti/nota.md", "scratch_untitled.md"]);
+    expect(disambiguateFileNames(["/x/nota.md"], "ospiti/", taken)).toEqual(["ospiti/nota_1.md"]);
+    expect(uniqueSnapshotName("scratch_Untitled.md", taken)).toBe("scratch_Untitled_1.md");
+    expect(uniqueSnapshotName("scratch_Untitled.md", taken)).toBe("scratch_Untitled_2.md");
   });
 });
 

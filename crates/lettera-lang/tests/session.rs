@@ -58,7 +58,7 @@ fn counts_every_word_of_today_only_once_those_of_the_first_minute_too() {
     assert_eq!(session.words_today(&stats, today), 3.0);
 
     let flush = session.flush(T0 + 1_000).unwrap();
-    stats = apply_flush(&stats, flush, today, Some("/v/a.md"), 0.0);
+    stats = apply_flush(&stats, flush, today, Some("/v/a.md"), 0.0, "a");
     assert_eq!(session.unflushed_words(), 0);
     assert_eq!(session.words_today(&stats, today), 3.0);
     assert_eq!(today_record(&stats, today).unwrap().files_worked_on, ["/v/a.md"]);
@@ -77,7 +77,7 @@ fn words_deleted_after_a_flush_and_written_again_count_twice() {
     for (before, after, now) in [(0, 100, 1_000), (100, 50, 2_000), (50, 100, 3_000)] {
         session.record_update(before, after, true, T0 + now);
         if let Some(flush) = session.flush(T0 + now) {
-            stats = apply_flush(&stats, flush, today, None, 0.0);
+            stats = apply_flush(&stats, flush, today, None, 0.0, "a");
         }
     }
     assert_eq!(today_record(&stats, today).unwrap().words_written, 150.0);

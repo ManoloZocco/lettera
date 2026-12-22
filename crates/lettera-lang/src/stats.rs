@@ -12,13 +12,9 @@
 //!   [`longest_streak`] it is a day on its own, which neither continues nor breaks the others;
 //! - a file without a required field, or with a value of the wrong type, is an error when it is read: the app
 //!   reads it, and then computes with `NaN` or throws. The caller must not write over a file it could not read.
-//!
-//! Defects of the app kept as they are: [`apply_retention`] adds to a month only the records that leave the
-//! daily list the first time, and loses those that leave it later; [`merge`] adds up, so merging a file with a
-//! copy of itself doubles the counts.
 
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
@@ -26,6 +22,23 @@ use serde_json::{Map, Value};
 use lettera_model::js::{math_round, parse_int};
 
 use crate::date::{days_in_month, Day};
+
+/// What one device counted in a day, or in a month. It only ever grows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct DeviceCount {
+    #[serde(serialize_with = "number")]
+    pub words: f64,
+    #[serde(serialize_with = "number")]
+    pub seconds: f64,
+    #[serde(serialize_with = "number")]
+    pub pomodoros: f64,
+}
+
+/// The counts of each device, by its identifier.
+pub type Devices = BTreeMap<String, DeviceCount>;
+
+/// The format that tells devices apart.
+pub const VERSION: f64 = 2.0;
 
 /// The record of one day.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -43,6 +56,10 @@ pub struct DailyRecord {
     #[serde(deserialize_with = "present", serialize_with = "maybe_number")]
     pub pomodoros_completed: Option<Option<f64>>,
     pub files_worked_on: Vec<String>,
+    /// How much of the totals above each device counted. What is in the totals and not here was counted before
+    /// devices were told apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_device: Option<Devices>,
     /// Keys that this version does not know.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -67,6 +84,9 @@ pub struct MonthlyAggregate {
     pub average_daily_words: f64,
     #[serde(serialize_with = "number")]
     pub peak_day_words: f64,
+    /// As in [`DailyRecord`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_device: Option<Devices>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -75,7 +95,10 @@ pub struct MonthlyAggregate {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WritingStats {
-    /// The newest first, at most one year after [`apply_retention`].
+    /// [`VERSION`], or `None` in a file written before it.
+    #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "version_number")]
+    pub version: Option<f64>,
+    /// The newest first; after [`apply_retention`], the last 365 days and the rest of that month.
     pub daily: Vec<DailyRecord>,
     pub monthly: Vec<MonthlyAggregate>,
     /// The longest streak ever reached.
@@ -99,6 +122,10 @@ fn maybe_number<S: Serializer>(x: &Option<Option<f64>>, serializer: S) -> Result
         Some(x) => number(&x, serializer),
         None => serializer.serialize_none(),
     }
+}
+
+fn version_number<S: Serializer>(x: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+    maybe_number(&Some(*x), serializer)
 }
 
 fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Option<f64>>, D::Error> {
@@ -136,32 +163,112 @@ fn union(a: &[String], b: &[String]) -> Vec<String> {
     a.iter().chain(b).filter(|s| seen.insert(s.as_str())).cloned().collect()
 }
 
-/// Adds words, seconds, files and Pomodoros to the record of `date`, which is created if there is none.
+/// Counts of a day or of a month, whatever they are kept in.
+#[derive(Debug, Clone, Default)]
+struct Counted {
+    total: DeviceCount,
+    by_device: Option<Devices>,
+}
+
+impl DailyRecord {
+    fn counted(&self) -> Counted {
+        let pomodoros = self.pomodoros_completed.flatten().unwrap_or(0.0);
+        let total = DeviceCount { words: self.words_written, seconds: self.active_seconds, pomodoros };
+        Counted { total, by_device: self.by_device.clone() }
+    }
+
+    fn set(&mut self, counted: Counted) {
+        self.words_written = counted.total.words;
+        self.active_seconds = counted.total.seconds;
+        self.pomodoros_completed = Some(Some(counted.total.pomodoros));
+        self.by_device = counted.by_device;
+    }
+}
+
+impl MonthlyAggregate {
+    fn counted(&self) -> Counted {
+        let pomodoros = self.total_pomodoros.flatten().unwrap_or(0.0);
+        let total = DeviceCount { words: self.total_words, seconds: self.total_active_seconds, pomodoros };
+        Counted { total, by_device: self.by_device.clone() }
+    }
+
+    fn set(&mut self, counted: Counted) {
+        self.total_words = counted.total.words;
+        self.total_active_seconds = counted.total.seconds;
+        self.total_pomodoros = Some(Some(counted.total.pomodoros));
+        self.average_daily_words = math_round(self.total_words / length_of_month(&self.month));
+        self.by_device = counted.by_device;
+    }
+}
+
+impl DeviceCount {
+    fn combine(self, other: Self, combine: impl Fn(f64, f64) -> f64) -> Self {
+        DeviceCount {
+            words: combine(self.words, other.words),
+            seconds: combine(self.seconds, other.seconds),
+            pomodoros: combine(self.pomodoros, other.pomodoros),
+        }
+    }
+}
+
+fn combine_devices(
+    a: Option<&Devices>,
+    b: Option<&Devices>,
+    combine: impl Fn(f64, f64) -> f64 + Copy,
+) -> Option<Devices> {
+    if a.is_none() && b.is_none() {
+        return None;
+    }
+    let count = |devices: Option<&Devices>, id: &String| devices.and_then(|d| d.get(id)).copied().unwrap_or_default();
+    let ids = a.into_iter().chain(b).flat_map(BTreeMap::keys);
+    Some(ids.map(|id| (id.clone(), count(a, id).combine(count(b, id), combine))).collect())
+}
+
+fn add_counts(a: &Counted, b: &Counted) -> Counted {
+    Counted {
+        total: a.total.combine(b.total, add),
+        by_device: combine_devices(a.by_device.as_ref(), b.by_device.as_ref(), add),
+    }
+}
+
+/// The counts of two copies of the same day, or month. The count of a device only grows, so the larger of two is
+/// the later one, and the total is the sum of the devices. Merging again what was merged already changes nothing.
+fn merge_counts(a: &Counted, b: &Counted) -> Counted {
+    let sum = |devices: Option<&Devices>| {
+        devices.into_iter().flat_map(BTreeMap::values).fold(DeviceCount::default(), |sum, d| sum.combine(*d, add))
+    };
+    let by_device = combine_devices(a.by_device.as_ref(), b.by_device.as_ref(), f64::max);
+    // Nobody knows who counted these, so they may be the same words twice.
+    let unattributed = |c: &Counted| c.total.combine(sum(c.by_device.as_ref()), |total, known| total - known);
+    let unknown = unattributed(a).combine(unattributed(b), |x, y| x.max(y).max(0.0));
+    Counted { total: unknown.combine(sum(by_device.as_ref()), add), by_device }
+}
+
+/// Adds words, seconds, files and Pomodoros to the record of `date`, which is created if there is none. `device`
+/// is who counted: without it the counts go in the totals alone, and [`merge`] cannot tell them from those of
+/// another device.
 pub fn upsert_daily_record(
     stats: &WritingStats,
     date: &str,
-    words: f64,
-    seconds: f64,
+    count: DeviceCount,
     files: &[String],
-    pomodoros: f64,
+    device: Option<&str>,
 ) -> WritingStats {
     let mut out = stats.clone();
+    let added = Counted { total: count, by_device: device.map(|id| Devices::from([(id.to_owned(), count)])) };
+    if device.is_some() {
+        out.version = Some(VERSION);
+    }
     let Some(existing) = stats.daily.iter().find(|r| r.date == date) else {
-        let record = DailyRecord {
-            date: date.to_owned(),
-            words_written: words,
-            active_seconds: seconds,
-            pomodoros_completed: Some(Some(pomodoros)),
-            files_worked_on: files.to_vec(),
-            extra: Map::new(),
-        };
+        let mut record =
+            DailyRecord { date: date.to_owned(), files_worked_on: files.to_vec(), ..DailyRecord::default() };
+        record.set(added);
         out.daily.insert(0, record);
         return out;
     };
     let mut updated = existing.clone();
-    updated.words_written = add(existing.words_written, words);
-    updated.active_seconds = add(existing.active_seconds, seconds);
-    updated.pomodoros_completed = Some(Some(add(existing.pomodoros_completed.flatten().unwrap_or(0.0), pomodoros)));
+    let counted = add_counts(&existing.counted(), &added);
+    updated.set(counted);
     updated.files_worked_on = union(&existing.files_worked_on, files);
     // Every record of that date becomes the updated first one, as in the app.
     for record in out.daily.iter_mut().filter(|r| r.date == date) {
@@ -241,54 +348,38 @@ fn month_of(date: &str) -> &str {
     end.map_or(date, |(at, _)| &date[..at])
 }
 
-/// Moves the records older than 365 days before `today` into the monthly totals.
-///
-/// A month that already has a total is not added to, and its old records are dropped all the same: this is what
-/// the app does.
-pub fn apply_retention(stats: &WritingStats, today: Day) -> WritingStats {
-    let cutoff = today.plus(-365).key();
-    let (keep, old): (Vec<&DailyRecord>, Vec<&DailyRecord>) =
-        stats.daily.iter().partition(|r| code_units(&r.date, &cutoff) != Ordering::Less);
+/// Moves the daily records of some months into their monthly totals.
+fn aggregate_months(stats: &WritingStats, is_old: impl Fn(&str) -> bool) -> WritingStats {
+    let (old, keep): (Vec<&DailyRecord>, Vec<&DailyRecord>) =
+        stats.daily.iter().partition(|r| is_old(month_of(&r.date)));
     if old.is_empty() {
         return stats.clone();
     }
-
-    let mut months: Vec<(&str, Vec<&DailyRecord>)> = Vec::new();
-    let mut positions: HashMap<&str, usize> = HashMap::new();
+    let mut monthly: ByKey<MonthlyAggregate> = ByKey::new();
+    for aggregate in &stats.monthly {
+        monthly.set(&aggregate.month, aggregate.clone());
+    }
     for record in old {
         let month = month_of(&record.date);
-        let at = *positions.entry(month).or_insert_with(|| {
-            months.push((month, Vec::new()));
-            months.len() - 1
-        });
-        months[at].1.push(record);
+        let mut aggregate = monthly.get_mut(month).map_or_else(
+            || MonthlyAggregate { month: month.to_owned(), ..MonthlyAggregate::default() },
+            |existing| existing.clone(),
+        );
+        aggregate.set(add_counts(&aggregate.counted(), &record.counted()));
+        aggregate.peak_day_words = aggregate.peak_day_words.max(record.words_written);
+        monthly.set(month, aggregate);
     }
-
-    let mut monthly = stats.monthly.clone();
-    let known: HashSet<&str> = stats.monthly.iter().map(|a| a.month.as_str()).collect();
-    for (month, records) in months {
-        if known.contains(month) {
-            continue;
-        }
-        let words = total(records.iter().map(|r| r.words_written));
-        monthly.push(MonthlyAggregate {
-            month: month.to_owned(),
-            total_words: words,
-            total_active_seconds: total(records.iter().map(|r| r.active_seconds)),
-            total_pomodoros: Some(Some(total(records.iter().map(|r| r.pomodoros_completed.flatten().unwrap_or(0.0))))),
-            average_daily_words: math_round(words / records.len() as f64),
-            peak_day_words: records.iter().map(|r| r.words_written).fold(f64::NEG_INFINITY, f64::max),
-            extra: Map::new(),
-        });
-    }
+    let mut monthly = monthly.items;
     monthly.sort_by(|a, b| code_units(&b.month, &a.month));
+    WritingStats { daily: keep.into_iter().cloned().collect(), monthly, ..stats.clone() }
+}
 
-    WritingStats {
-        daily: keep.into_iter().cloned().collect(),
-        monthly,
-        longest_streak: stats.longest_streak,
-        extra: stats.extra.clone(),
-    }
+/// Aggregates the months that ended more than 365 days before `today`. A month goes in whole: taken day by day,
+/// as each one turned old, two devices would hold different parts of the same month.
+pub fn apply_retention(stats: &WritingStats, today: Day) -> WritingStats {
+    let cutoff = today.plus(-365).key();
+    let first_kept = month_of(&cutoff);
+    aggregate_months(stats, |month| code_units(month, first_kept) == Ordering::Less)
 }
 
 /// The words of each of the last `n` days, `today` last. Of two records of one day, the second counts.
@@ -340,8 +431,8 @@ pub fn format_duration(seconds: f64) -> String {
 /// the year, and a year from 0 to 99 is one of the 1900s.
 fn length_of_month(month: &str) -> f64 {
     let mut parts = month.split('-');
-    let mut year = parse_int(parts.next().unwrap_or("1970"));
-    let index = parse_int(parts.next().unwrap_or("1")) - 1.0;
+    let mut year = parse_int(parts.next().unwrap_or_default());
+    let index = parse_int(parts.next().unwrap_or_default()) - 1.0;
     if (0.0..=99.0).contains(&year) {
         year += 1900.0;
     }
@@ -353,11 +444,17 @@ fn length_of_month(month: &str) -> f64 {
     f64::from(days_in_month(year as i64, index.rem_euclid(12.0) as u32 + 1))
 }
 
-/// The keys of `first`, and those of `second` that `first` does not have.
-fn both(first: &Map<String, Value>, second: &Map<String, Value>) -> Map<String, Value> {
-    let mut out = first.clone();
-    for (key, value) in second {
-        out.entry(key.clone()).or_insert_with(|| value.clone());
+/// The keys of both; the value of a key that is in both does not depend on which one comes first.
+fn both(a: &Map<String, Value>, b: &Map<String, Value>) -> Map<String, Value> {
+    let mut out = a.clone();
+    let precedes = |a: &Value, b: &Value| {
+        let (a, b) = (a.to_string(), b.to_string());
+        a < b
+    };
+    for (key, value) in b {
+        if out.get(key).is_none_or(|other| precedes(other, value)) {
+            out.insert(key.clone(), value.clone());
+        }
     }
     out
 }
@@ -388,52 +485,32 @@ impl<T> ByKey<T> {
     }
 }
 
-/// Merges the statistics of two devices: the counts of the same day or month are added, the files united, the
-/// peak and the longest streak are the larger ones.
+/// Merges the statistics of two devices.
+///
+/// The order does not matter, and neither does how many times it is done: every device sends its statistics on
+/// when they change, so the same counts come back over and over, and adding them up would make them grow by
+/// themselves.
 pub fn merge(local: &WritingStats, cloud: &WritingStats) -> WritingStats {
-    let mut daily: ByKey<DailyRecord> = ByKey::new();
-    for record in &local.daily {
-        daily.set(&record.date, record.clone());
-    }
-    for record in &cloud.daily {
-        if let Some(existing) = daily.get_mut(&record.date) {
-            existing.words_written = add(existing.words_written, record.words_written);
-            existing.active_seconds = add(existing.active_seconds, record.active_seconds);
-            existing.pomodoros_completed = Some(Some(add(
-                existing.pomodoros_completed.flatten().unwrap_or(0.0),
-                record.pomodoros_completed.flatten().unwrap_or(0.0),
-            )));
-            existing.files_worked_on = union(&existing.files_worked_on, &record.files_worked_on);
-            existing.extra = both(&existing.extra, &record.extra);
-        } else {
-            let mut new = record.clone();
-            new.pomodoros_completed = Some(Some(record.pomodoros_completed.flatten().unwrap_or(0.0)));
-            daily.set(&record.date, new);
-        }
-    }
+    // A month that either side has already aggregated is compared as a month.
+    let aggregated: HashSet<&str> = local.monthly.iter().chain(&cloud.monthly).map(|m| m.month.as_str()).collect();
 
-    let with_pomodoros = |aggregate: &MonthlyAggregate| {
-        let mut new = aggregate.clone();
-        new.total_pomodoros = Some(Some(aggregate.total_pomodoros.flatten().unwrap_or(0.0)));
-        new
-    };
+    let mut daily: ByKey<DailyRecord> = ByKey::new();
     let mut monthly: ByKey<MonthlyAggregate> = ByKey::new();
-    for aggregate in &local.monthly {
-        monthly.set(&aggregate.month, with_pomodoros(aggregate));
-    }
-    for aggregate in &cloud.monthly {
-        if let Some(existing) = monthly.get_mut(&aggregate.month) {
-            existing.total_words = add(existing.total_words, aggregate.total_words);
-            existing.total_active_seconds = add(existing.total_active_seconds, aggregate.total_active_seconds);
-            existing.total_pomodoros = Some(Some(add(
-                existing.total_pomodoros.flatten().unwrap_or(0.0),
-                aggregate.total_pomodoros.flatten().unwrap_or(0.0),
-            )));
-            existing.peak_day_words = existing.peak_day_words.max(aggregate.peak_day_words);
-            existing.average_daily_words = math_round(existing.total_words / length_of_month(&aggregate.month));
-            existing.extra = both(&existing.extra, &aggregate.extra);
-        } else {
-            monthly.set(&aggregate.month, with_pomodoros(aggregate));
+    for side in [local, cloud].map(|side| aggregate_months(side, |month| aggregated.contains(month))) {
+        for record in side.daily {
+            let mut merged = daily.get_mut(&record.date).map_or_else(|| record.clone(), |r| r.clone());
+            merged.set(merge_counts(&merged.counted(), &record.counted()));
+            merged.files_worked_on = union(&merged.files_worked_on, &record.files_worked_on);
+            merged.files_worked_on.sort_by(|a, b| code_units(a, b));
+            merged.extra = both(&merged.extra, &record.extra);
+            daily.set(&record.date, merged);
+        }
+        for aggregate in side.monthly {
+            let mut merged = monthly.get_mut(&aggregate.month).map_or_else(|| aggregate.clone(), |m| m.clone());
+            merged.set(merge_counts(&merged.counted(), &aggregate.counted()));
+            merged.peak_day_words = merged.peak_day_words.max(aggregate.peak_day_words);
+            merged.extra = both(&merged.extra, &aggregate.extra);
+            monthly.set(&aggregate.month, merged);
         }
     }
 
@@ -441,9 +518,25 @@ pub fn merge(local: &WritingStats, cloud: &WritingStats) -> WritingStats {
     daily.sort_by(|a, b| code_units(&b.date, &a.date));
     monthly.sort_by(|a, b| code_units(&b.month, &a.month));
     WritingStats {
+        version: Some(VERSION),
         daily,
         monthly,
         longest_streak: local.longest_streak.max(cloud.longest_streak),
         extra: both(&local.extra, &cloud.extra),
     }
+}
+
+/// What to keep when the statistics of another device arrive, or `None` when there is nothing to do: both already
+/// hold the same, or the other device runs a version that still adds up whatever it receives. Taking its counts,
+/// and so sending ours back, would set it off again.
+pub fn receive(local: &WritingStats, incoming: &WritingStats, today: Day) -> Option<WritingStats> {
+    if incoming.version.unwrap_or(1.0) < VERSION {
+        return None;
+    }
+    // As text, where the average of a month that is not one is equal to itself.
+    let text = |stats: &WritingStats| serde_json::to_string(stats).ok();
+    let merged = apply_retention(&merge(local, incoming), today);
+    let merged_text = text(&merged);
+    let same = [local, incoming].iter().all(|side| text(&merge(side, side)) == merged_text);
+    (!same).then_some(merged)
 }
