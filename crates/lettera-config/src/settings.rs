@@ -472,9 +472,6 @@ settings! {
 /// The keys of the files from before, which are never carried on.
 const RETIRED: [&str; 2] = ["ambientSound", "onboardingSeen"];
 
-/// What an import leaves as it is: the user's data and this machine's state.
-const NOT_IMPORTED: [&str; 4] = ["recentFiles", "pinnedFiles", "syncFolder", "syncFolderMigrated"];
-
 impl Settings {
     /// The settings at startup: the defaults, over them `lettera-settings.json`, which says where the rest
     /// is, and over them `settings.json`, which has no say on what belongs to this machine.
@@ -526,15 +523,19 @@ impl Settings {
         };
     }
 
-    /// `importSettings`: the defaults with the imported file over them, keeping recent and pinned
-    /// files and the state of the retired cloud folder. Unlike the app, an old file is migrated first.
+    /// `importSettings`: the defaults with the imported file over them, keeping recent and pinned files and
+    /// what belongs to this machine.
     pub fn import(&mut self, incoming: &Object, new_id: &mut dyn FnMut() -> String) -> Vec<Rejected> {
-        let safe = without(incoming, |k| NOT_IMPORTED.contains(&k));
-        let sync_folder = std::mem::take(&mut self.sync_folder);
-        let sync_folder_migrated = self.sync_folder_migrated;
-        self.reset();
-        self.sync_folder = sync_folder;
-        self.sync_folder_migrated = sync_folder_migrated;
+        let mut safe = strip_machine_local(incoming);
+        safe.remove(|k| matches!(k, "recentFiles" | "pinnedFiles"));
+        let before = std::mem::take(self);
+        self.recent_files = before.recent_files;
+        self.pinned_files = before.pinned_files;
+        self.vault_folder = before.vault_folder;
+        self.config_location = before.config_location;
+        self.sync_folder = before.sync_folder;
+        self.sync_folder_migrated = before.sync_folder_migrated;
+        self.sync_prompt_dismissed = before.sync_prompt_dismissed;
         self.apply(&safe, new_id)
     }
 

@@ -26,7 +26,7 @@ import {
   type MixNameError,
   type SavedAmbientMix,
 } from "@/lib/ambient-mix";
-import type { ConfigLocation } from "@/lib/config-location";
+import { machineLocalSettings, type ConfigLocation } from "@/lib/config-location";
 import { NEW_FILE, getFileName, getFolderPath, getPathSeparator, stripExtension } from "@/lib/path-utils";
 import { isBlankHtml } from "@/lib/html-content";
 import { isInsideVault, normalizeVaultPath } from "@/lib/vault";
@@ -956,6 +956,18 @@ function migrateSoundSettings(settings: Partial<AppSettings>): Partial<AppSettin
   return out;
 }
 
+/** Settings read from a file, which may be of any earlier version. */
+function migrateSettingsFile(settings: Partial<AppSettings>): Partial<AppSettings> {
+  // Drop the retired onboarding-tour flag instead of carrying it into every
+  // future save. It must never be confused with `welcomeSeen`: upgrading
+  // users have it set to `true` and still get the Welcome window once.
+  const { onboardingSeen: _retired, ...rest } = settings as Partial<AppSettings> & {
+    onboardingSeen?: boolean;
+  };
+  void _retired;
+  return migrateSoundSettings(rest);
+}
+
 export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) => ({
   // Settings
   settings: DEFAULT_SETTINGS,
@@ -1265,14 +1277,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     if (settings.skipStartScreen !== undefined) {
       safeSetLocalStorage("lettera_skip_start_screen", String(settings.skipStartScreen));
     }
-    // Drop the retired onboarding-tour flag instead of carrying it into every
-    // future save. It must never be confused with `welcomeSeen`: upgrading
-    // users have it set to `true` and still get the Welcome window once.
-    const { onboardingSeen: _retired, ...rest } = settings as Partial<AppSettings> & {
-      onboardingSeen?: boolean;
-    };
-    void _retired;
-    const migrated = migrateSoundSettings(rest);
+    const migrated = migrateSettingsFile(settings);
     set((state) => ({
       settings: { ...state.settings, ...migrated },
     }));
@@ -1298,25 +1303,20 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     })),
   importSettings: (incoming) =>
     set((state) => {
-      const safe: Partial<AppSettings> = { ...incoming };
-      // Don't let imports destroy user data (recents / pinned).
-      delete (safe as Record<string, unknown>).recentFiles;
-      delete (safe as Record<string, unknown>).pinnedFiles;
-      // Nor resurrect the retired cloud folder: a settings file exported
-      // before the vault landed still carries `syncFolder` and no
-      // `syncFolderMigrated`, which would replay the one-off import and
-      // double-count every overlapping day of writing stats.
-      delete (safe as Record<string, unknown>).syncFolder;
-      delete (safe as Record<string, unknown>).syncFolderMigrated;
+      // A file from before the mixer, or with a sound that is gone, is
+      // brought up to date like the ones read at startup.
+      const safe = migrateSettingsFile(incoming);
       const merged: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...safe,
-        // keep existing user data
+        // Imports don't destroy user data (recents / pinned).
         recentFiles: state.settings.recentFiles,
         pinnedFiles: state.settings.pinnedFiles,
-        // keep this machine's migration state
-        syncFolder: state.settings.syncFolder,
-        syncFolderMigrated: state.settings.syncFolderMigrated,
+        // Nor say where things are on this machine: an export from another
+        // computer names a vault that is not here, and one from before the
+        // vault would bring back the retired cloud folder, whose import
+        // would then count the writing stats twice.
+        ...machineLocalSettings(state.settings),
         // deep-merge nested objects
         themeSchedule: {
           ...DEFAULT_SETTINGS.themeSchedule,

@@ -50,6 +50,33 @@ motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per se
 classificato_da = "persona"
 
 [[voce]]
+id = "config:caricamento-delle-impostazioni"
+gruppo = "A"
+origine = "loadSettings, resetSettings e AppSettings (src/stores/app-store.ts): predefiniti, file caricati uno sopra l'altro, chiavi sconosciute conservate"
+destinazione = "crates/lettera-config/tests/settings.rs::unknown_keys_are_kept_at_every_level"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme; diverso: un campo di tipo o valore inatteso lascia quello che c'era ed è segnalato"
+classificato_da = "persona"
+
+[[voce]]
+id = "config:file-illeggibile-mai-riscritto"
+gruppo = "A"
+origine = "load_settings (src-tauri/src/commands/settings.rs): un file illeggibile o di una versione più nuova non si riscrive; copia prima di migrare"
+destinazione = "crates/lettera-config/tests/file.rs::an_unreadable_file_never_gives_anything_to_write"
+stato = "portata"
+motivo = "diverso di proposito: l'app riscrive coi predefiniti e perde il percorso del vault; la scrittura delle copie resta alla shell"
+classificato_da = "persona"
+
+[[voce]]
+id = "config:snippet-e-scorciatoie-dal-file"
+gruppo = "A"
+origine = "snippets.json, keybindings.json e src/lib/snippets.ts: lettura, trigger valido e unico"
+destinazione = "crates/lettera-config/tests/file.rs::wrong_snippets_are_skipped_and_unknown_keys_kept"
+stato = "portata"
+motivo = "isValidTrigger e isTriggerUnique uguali al TS sull'oracolo (bun run oracolo:config); diverso: le voci storte si saltano, si segnalano e il file si copia prima di riscriverlo"
+classificato_da = "persona"
+
+[[voce]]
 id = "editor:paragrafo-vuoto-in-fondo"
 gruppo = "B"
 origine = "TrailingNode dello StarterKit di TipTap: alla prima transazione dopo l'apertura (il focus) l'editor aggiunge un paragrafo vuoto in fondo se l'ultimo blocco non è un paragrafo; salvataggi ed esportazioni lo vedono (tests/golden/README.md, «L'editor assestato»)"
@@ -137,6 +164,24 @@ origine = "l'importazione di un .rtf (src/lib/import.ts) e il documento che l'ap
 destinazione = "crates/lettera-formats/tests/rtf.rs (tre file di prova, un caso per ogni costrutto, file rotti, round trip da Markdown), src/rtf/*.rs e src/import/*.rs; tempi con crates/lettera-golden/src/bin/measure_rtf.rs"
 stato = "portata"
 motivo = "rtf::read legge titoli (stile o outline level), grassetto, corsivo, sottolineato, barrato, evidenziato, apice e pedice, collegamenti, elenchi annidati con i loro marcatori (anche di WordPad), tabelle con celle unite (la prima riga è l'intestazione se il file non ne segna una, con elenchi e titoli anche nelle celle), note, immagini PNG e JPEG, a capo e allineamento al centro e a destra; non tiene caratteri, corpi, colori, giustificato, intestazioni e piè di pagina, testo nascosto e testo cancellato con le revisioni. Su da-rtf-semplice dà il documento golden salvo tre correzioni dichiarate (allineamento al centro, a capo invece di due paragrafi, il pallino scritto a mano resta testo); su da-rtf legge tutto il testo, dove il golden congela un difetto. Il tempo cresce in modo lineare (rapporto circa 4 tra n e 4n)"
+classificato_da = "persona"
+
+[[voce]]
+id = "impostazioni:file-della-macchina-rovinato"
+gruppo = "A"
+origine = "src-tauri/src/commands/settings.rs (load_from, save_to): lettera-settings.json si scrive in un colpo solo; se non si legge si mette da parte come lettera-settings.broken.json e non si riscrive; un campo di valore inatteso prende il suo predefinito senza toccare gli altri"
+destinazione = ""
+stato = "aperta"
+motivo = "la decisione sul file è in crates/lettera-config/src/file.rs (open); la scrittura va nella shell nativa"
+classificato_da = "persona"
+
+[[voce]]
+id = "impostazioni:suggerimento-del-vault-chiuso"
+gruppo = "C"
+origine = "src-tauri/src/commands/settings.rs (sync_prompt_dismissed) e StartScreen.tsx: il suggerimento di scegliere un vault, una volta chiuso, non torna al riavvio"
+destinazione = ""
+stato = "aperta"
+motivo = "il valore si conserva in crates/lettera-config (syncPromptDismissed); il riquadro va nella shell nativa"
 classificato_da = "persona"
 
 [[voce]]
@@ -13910,12 +13955,30 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/stores/app-store.test.ts#importSettings > does not take the vault of the computer that made the export"
+gruppo = "A"
+origine = "src/stores/app-store.test.ts"
+destinazione = "crates/lettera-config/tests/settings.rs::an_import_does_not_take_the_vault_of_another_computer"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme"
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/stores/app-store.test.ts#importSettings > ignores the retired cloud folder carried by a pre-upgrade export"
 gruppo = "A"
 origine = "src/stores/app-store.test.ts"
 destinazione = "crates/lettera-config/tests/settings.rs::an_import_ignores_the_retired_cloud_folder"
 stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme; diverso: un file importato di prima del mixer viene migrato"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme"
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/stores/app-store.test.ts#importSettings > keeps the ambient sound of an export from before the mixer"
+gruppo = "A"
+origine = "src/stores/app-store.test.ts"
+destinazione = "crates/lettera-config/tests/settings.rs::an_old_imported_file_is_migrated"
+stato = "portata"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme"
 classificato_da = "import"
 
 [[voce]]
@@ -13924,7 +13987,7 @@ gruppo = "A"
 origine = "src/stores/app-store.test.ts"
 destinazione = "crates/lettera-config/tests/settings.rs::an_import_keeps_the_migrated_flag_even_when_it_clears_it"
 stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme; diverso: un file importato di prima del mixer viene migrato"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme"
 classificato_da = "import"
 
 [[voce]]
@@ -13933,7 +13996,7 @@ gruppo = "A"
 origine = "src/stores/app-store.test.ts"
 destinazione = "crates/lettera-config/tests/settings.rs::an_import_keeps_recent_and_pinned_files"
 stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme; diverso: un file importato di prima del mixer viene migrato"
+motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme"
 classificato_da = "import"
 
 [[voce]]
@@ -15311,31 +15374,4 @@ origine = "NVDA e Orca, IME su Windows e Linux"
 destinazione = "Fase 3"
 stato = "aperta"
 motivo = "da provare"
-classificato_da = "persona"
-
-[[voce]]
-id = "config:caricamento-delle-impostazioni"
-gruppo = "A"
-origine = "loadSettings, resetSettings e AppSettings (src/stores/app-store.ts): predefiniti, file caricati uno sopra l'altro, chiavi sconosciute conservate"
-destinazione = "crates/lettera-config/tests/settings.rs::unknown_keys_are_kept_at_every_level"
-stato = "portata"
-motivo = "uguale al TS sull'oracolo (bun run oracolo:config), 20000 casi per seme; diverso: un campo di tipo o valore inatteso lascia quello che c'era ed è segnalato"
-classificato_da = "persona"
-
-[[voce]]
-id = "config:file-illeggibile-mai-riscritto"
-gruppo = "A"
-origine = "load_settings (src-tauri/src/commands/settings.rs): un file illeggibile o di una versione più nuova non si riscrive; copia prima di migrare"
-destinazione = "crates/lettera-config/tests/file.rs::an_unreadable_file_never_gives_anything_to_write"
-stato = "portata"
-motivo = "diverso di proposito: l'app riscrive coi predefiniti e perde il percorso del vault; la scrittura delle copie resta alla shell"
-classificato_da = "persona"
-
-[[voce]]
-id = "config:snippet-e-scorciatoie-dal-file"
-gruppo = "A"
-origine = "snippets.json, keybindings.json e src/lib/snippets.ts: lettura, trigger valido e unico"
-destinazione = "crates/lettera-config/tests/file.rs::wrong_snippets_are_skipped_and_unknown_keys_kept"
-stato = "portata"
-motivo = "isValidTrigger e isTriggerUnique uguali al TS sull'oracolo (bun run oracolo:config); diverso: le voci storte si saltano, si segnalano e il file si copia prima di riscriverlo"
 classificato_da = "persona"

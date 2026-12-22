@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use super::files::atomic_write;
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +53,10 @@ pub struct AppSettings {
     /// Where the configuration lives: "app" or "vault". Machine-local.
     #[serde(default = "default_config_location")]
     pub config_location: String,
+    /// `true` once the start screen's suggestion to pick a vault is dismissed. Machine-local, so this file is
+    /// the only one that can carry it.
+    #[serde(default)]
+    pub sync_prompt_dismissed: bool,
     #[serde(default = "default_language")]
     pub language: String,
 
@@ -144,6 +150,7 @@ impl Default for AppSettings {
             sync_folder: default_sync_folder(),
             vault_folder: default_vault_folder(),
             config_location: default_config_location(),
+            sync_prompt_dismissed: false,
             language: default_language(),
             update_channel: default_update_channel(),
             last_seen_version: default_last_seen_version(),
@@ -173,52 +180,70 @@ fn settings_path() -> PathBuf {
 
 #[tauri::command]
 pub fn load_settings() -> Result<AppSettings, String> {
-    let path = settings_path();
+    load_from(&settings_path())
+}
+
+fn load_from(path: &Path) -> Result<AppSettings, String> {
     if !path.exists() {
         let defaults = AppSettings::default();
         // Create the file with defaults
-        let json = serde_json::to_string_pretty(&defaults)
-            .map_err(|e| format!("Failed to serialize defaults: {}", e))?;
-        let _ = fs::write(&path, json);
+        let _ = save_to(path, &defaults);
         return Ok(defaults);
     }
 
-    let content = fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read settings: {}", e))?;
-
-    let raw: serde_json::Value = match serde_json::from_str(&content) {
-        Ok(value) => value,
-        Err(e) => {
-            // If corrupt, return defaults.
-            log::warn!("Settings file corrupt, using defaults: {}", e);
-            let defaults = AppSettings::default();
-            let json = serde_json::to_string_pretty(&defaults).unwrap_or_default();
-            let _ = fs::write(&path, json);
-            return Ok(defaults);
+    let content = fs::read(path).map_err(|e| format!("Failed to read settings: {}", e))?;
+    match serde_json::from_slice(&content) {
+        Ok(serde_json::Value::Object(fields)) => Ok(from_fields(fields)),
+        _ => {
+            // Never written over: it may be the only place that says where the vault is.
+            log::warn!("Settings file corrupt, using defaults");
+            set_aside(path);
+            Ok(AppSettings::default())
         }
-    };
+    }
+}
 
-    let settings: AppSettings = match serde_json::from_value(raw) {
-        Ok(settings) => settings,
-        Err(e) => {
-            log::warn!("Settings file has incompatible fields, using defaults: {}", e);
-            let defaults = AppSettings::default();
-            let json = serde_json::to_string_pretty(&defaults).unwrap_or_default();
-            let _ = fs::write(&path, json);
-            return Ok(defaults);
+/// The settings with every field that can be read. One with an unexpected value takes its default and leaves the
+/// others alone: losing them all would also lose the vault path.
+fn from_fields(fields: serde_json::Map<String, serde_json::Value>) -> AppSettings {
+    let mut settings = AppSettings::default();
+    for (name, value) in fields {
+        let Ok(mut candidate) = serde_json::to_value(&settings) else { continue };
+        candidate[&name] = value;
+        match serde_json::from_value(candidate) {
+            Ok(read) => settings = read,
+            Err(e) => log::warn!("Settings field {} ignored: {}", name, e),
         }
-    };
+    }
+    settings
+}
 
-    Ok(settings)
+/// Renames a file that cannot be read to the first free of `lettera-settings.broken.json`, `….broken_1.json`… (the
+/// names of `lettera_config::file`); copies it if it cannot be renamed, since the next save writes over it.
+fn set_aside(path: &Path) {
+    let free = (0..100)
+        .map(|n| match n {
+            0 => path.with_extension("broken.json"),
+            n => path.with_extension(format!("broken_{n}.json")),
+        })
+        .find(|name| !name.exists());
+    if let Some(Err(e)) = free.map(|name| fs::rename(path, &name).or_else(|_| fs::copy(path, &name).map(|_| ()))) {
+        log::warn!("Could not set the corrupt settings file aside: {}", e);
+    }
 }
 
 #[tauri::command]
 pub fn save_settings(settings: AppSettings) -> Result<(), String> {
-    let path = settings_path();
-    let json = serde_json::to_string_pretty(&settings)
+    save_to(&settings_path(), &settings)
+}
+
+/// Replaces the file in one step: interrupted halfway, a plain write would leave it cut short.
+fn save_to(path: &Path, settings: &AppSettings) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(settings)
         .map_err(|e| format!("Failed to serialize settings: {}", e))?;
-    fs::write(&path, json)
-        .map_err(|e| format!("Failed to write settings: {}", e))
+    // Where a link leads, or the rename would replace the link.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    atomic_write(&target, json.as_bytes()).map_err(|e| format!("Failed to write settings: {}", e))
 }
 
 #[tauri::command]
@@ -360,5 +385,64 @@ mod tests {
 
         let json = serde_json::to_string(&settings).unwrap();
         assert!(json.contains("\"editorZoom\":1.2"));
+    }
+
+    #[test]
+    fn a_corrupt_file_is_set_aside_and_never_written_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lettera-settings.json");
+        let cut = b"{\"themeMode\": \"dark\", \"vaultFolder\": \"/home/m/Scri".as_slice();
+        for (content, aside) in [
+            (cut, "lettera-settings.broken.json"),
+            (b"[]".as_slice(), "lettera-settings.broken_1.json"),
+            (b"\xff\xfe".as_slice(), "lettera-settings.broken_2.json"),
+            (b"".as_slice(), "lettera-settings.broken_3.json"),
+        ] {
+            fs::write(&path, content).unwrap();
+            assert_eq!(load_from(&path).unwrap().theme_mode, "auto");
+            assert!(!path.exists());
+            assert_eq!(fs::read(dir.path().join(aside)).unwrap(), content);
+        }
+        assert_eq!(fs::read(dir.path().join("lettera-settings.broken.json")).unwrap(), cut);
+    }
+
+    #[test]
+    fn a_field_with_an_unexpected_value_does_not_take_the_others_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lettera-settings.json");
+        let content = r#"{
+            "fontSize": 17.5,
+            "recentFiles": [{ "name": "a.md" }],
+            "vaultFolder": "/home/m/Scrittura",
+            "configLocation": "vault",
+            "language": null,
+            "unknown": 1
+        }"#;
+        fs::write(&path, content).unwrap();
+
+        let settings = load_from(&path).unwrap();
+        assert_eq!(settings.vault_folder, "/home/m/Scrittura");
+        assert_eq!(settings.config_location, "vault");
+        assert_eq!((settings.font_size, settings.language.as_str()), (18, "it"));
+        assert!(settings.recent_files.is_empty());
+        // Reading does not write.
+        assert_eq!(fs::read_to_string(&path).unwrap(), content);
+    }
+
+    #[test]
+    fn a_missing_file_is_created_and_what_is_saved_is_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("lettera-settings.json");
+        assert_eq!(load_from(&path).unwrap().vault_folder, "");
+        assert!(path.exists());
+
+        let settings =
+            AppSettings { vault_folder: "/v".to_string(), sync_prompt_dismissed: true, ..AppSettings::default() };
+        save_to(&path, &settings).unwrap();
+        let read = load_from(&path).unwrap();
+        assert_eq!((read.vault_folder.as_str(), read.sync_prompt_dismissed), ("/v", true));
+        assert!(fs::read_to_string(&path).unwrap().contains("\"syncPromptDismissed\": true"));
+        // No temporary file is left behind.
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

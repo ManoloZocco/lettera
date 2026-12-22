@@ -41,26 +41,13 @@ function esegui(c: Caso): unknown {
       if (c.first !== null) carica(JSON.parse(c.first));
       carica(sede.stripMachineLocalSettings(JSON.parse(c.second)));
       return impostazioni();
-    case "import": {
-      const importate = (migra: boolean) => {
-        contatore();
-        let incoming = JSON.parse(c.incoming);
-        if (migra) {
-          // La migrazione di oggi, fatta dallo store su impostazioni vuote.
-          riparti({});
-          carica(incoming);
-          incoming = impostazioni();
-        }
-        riparti();
-        carica(JSON.parse(c.first));
-        const prima = impostazioni();
-        importa(incoming);
-        const dopo = impostazioni();
-        riparti(prima);
-        return dopo;
-      };
-      return { plain: importate(false), migrated: importate(true) };
-    }
+    case "import":
+      riparti();
+      carica(JSON.parse(c.first));
+      // Gli id nuovi si contano da capo, come fa la parte Rust.
+      contatore();
+      importa(JSON.parse(c.incoming));
+      return impostazioni();
     case "location":
       return {
         effective: sede.effectiveConfigLocation(c.from, c.vault),

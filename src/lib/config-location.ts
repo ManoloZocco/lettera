@@ -48,6 +48,17 @@ const MACHINE_LOCAL_SETTINGS_KEYS = [
   "syncPromptDismissed",
 ] as const;
 
+type MachineLocalSettingsKey = (typeof MACHINE_LOCAL_SETTINGS_KEYS)[number];
+
+/** The machine-local part of the settings, to keep when the rest is replaced. */
+export function machineLocalSettings<T extends Record<MachineLocalSettingsKey, unknown>>(
+  settings: T,
+): Pick<T, MachineLocalSettingsKey> {
+  return Object.fromEntries(
+    MACHINE_LOCAL_SETTINGS_KEYS.map((key) => [key, settings[key]]),
+  ) as Pick<T, MachineLocalSettingsKey>;
+}
+
 /** Strips the machine-local keys from a settings payload read from elsewhere. */
 export function stripMachineLocalSettings<T extends Record<string, unknown>>(
   settings: T,

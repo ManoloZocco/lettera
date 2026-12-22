@@ -81,6 +81,24 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Due documenti mai salvati con lo stesso titolo finivano nello stesso file del backup, e restava solo il secondo. Poteva succedere anche con file aperti da cartelle diverse e con nomi simili. Ora ogni copia ha un nome suo.",
       },
+      {
+        tag: "fixed",
+        title: "Un file delle impostazioni rovinato non fa più dimenticare il vault",
+        description:
+          "Se il file delle impostazioni non si leggeva più, per esempio dopo uno spegnimento improvviso durante il salvataggio, Lettera lo riscriveva da capo e il vault andava scelto di nuovo. Ora il salvataggio non lascia mai il file a metà, un solo valore sbagliato non cancella gli altri, e un file illeggibile viene messo da parte invece che riscritto.",
+      },
+      {
+        tag: "fixed",
+        title: "Importare le impostazioni non cambia più il vault",
+        description:
+          "Un file di impostazioni esportato da un altro computer portava con sé anche il percorso del vault di quel computer, che qui poteva non esistere. Ora il vault resta quello che hai scelto. E un file esportato da una versione di prima del mixer conserva il suono d'ambiente, che prima andava perso.",
+      },
+      {
+        tag: "fixed",
+        title: "Il suggerimento del vault, una volta chiuso, resta chiuso",
+        description:
+          "Il riquadro della schermata iniziale che propone di scegliere un vault tornava a ogni riavvio anche dopo averlo chiuso.",
+      },
     ],
   },
   {

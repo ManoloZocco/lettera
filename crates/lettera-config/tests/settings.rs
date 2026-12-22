@@ -145,6 +145,16 @@ fn an_import_keeps_recent_and_pinned_files() {
 }
 
 #[test]
+fn an_import_does_not_take_the_vault_of_another_computer() {
+    let mut settings = loaded(r#"{"vaultFolder":"/qui","configLocation":"vault","syncPromptDismissed":true}"#);
+    let other = r#"{"vaultFolder":"C:\\Altrove","configLocation":"app","syncPromptDismissed":false,"fontSize":21}"#;
+    assert_eq!(settings.import(&object(other), &mut ids()), []);
+    assert_eq!((settings.vault_folder.as_str(), settings.config_location), ("/qui", ConfigLocation::Vault));
+    assert!(settings.sync_prompt_dismissed);
+    assert_eq!(settings.font_size, 21.0);
+}
+
+#[test]
 fn an_old_imported_file_is_migrated() {
     let mut settings = Settings::default();
     let rejected = settings.import(

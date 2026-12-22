@@ -320,7 +320,15 @@ fn run_load(c: &Value, ts: &Json) -> Outcome {
 }
 
 /// What an import leaves as it was, written apart from the crate.
-const PRESERVED: [&str; 4] = ["recentFiles", "pinnedFiles", "syncFolder", "syncFolderMigrated"];
+const PRESERVED: [&str; 7] = [
+    "recentFiles",
+    "pinnedFiles",
+    "vaultFolder",
+    "configLocation",
+    "syncFolder",
+    "syncFolderMigrated",
+    "syncPromptDismissed",
+];
 
 fn run_import(c: &Value, ts: &Json) -> Outcome {
     let first = open(text(&c["first"]))?;
@@ -342,12 +350,7 @@ fn run_import(c: &Value, ts: &Json) -> Outcome {
     rejected.retain(|r| PRESERVED.contains(&r.field.as_str()));
     rejected.extend(new);
     settles(&settings)?;
-    let migrated = object_of(ts.get("migrated"))?;
-    let mut met = compare(&migrated, &settings, &rejected, &[&incoming])?;
-    if !same(ts.get("plain"), ts.get("migrated")) {
-        met.insert("an imported old file is migrated");
-    }
-    Ok(met)
+    compare(&object_of(Some(ts))?, &settings, &rejected, &[&incoming])
 }
 
 fn check(name: &str, ts: Option<&Json>, rust: Json) -> Outcome {

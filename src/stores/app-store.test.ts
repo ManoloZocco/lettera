@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { useAppStore, findTabInPanes, sharesFileWith, type PaneState, type RecentFile, type Tab } from "./app-store";
+import { useAppStore, findTabInPanes, sharesFileWith, type AppSettings, type PaneState, type RecentFile, type Tab } from "./app-store";
 import { NEW_FILE } from "@/lib/path-utils";
 
 function tab(id: string, overrides: Partial<Tab> = {}): Tab {
@@ -54,6 +54,37 @@ describe("importSettings", () => {
     const settings = useAppStore.getState().settings;
     expect(settings.recentFiles).toEqual([RECENT]);
     expect(settings.pinnedFiles).toEqual(["/local/pinned.md"]);
+  });
+
+  it("does not take the vault of the computer that made the export", () => {
+    const { loadSettings, importSettings } = useAppStore.getState();
+    loadSettings({ vaultFolder: "/Users/qui/Scrittura", configLocation: "vault", syncPromptDismissed: true });
+    importSettings({
+      vaultFolder: "C:\\Altrove",
+      configLocation: "app",
+      syncPromptDismissed: false,
+      fontSize: 21,
+    });
+
+    expect(useAppStore.getState().settings).toMatchObject({
+      vaultFolder: "/Users/qui/Scrittura",
+      configLocation: "vault",
+      syncPromptDismissed: true,
+      fontSize: 21,
+    });
+  });
+
+  it("keeps the ambient sound of an export from before the mixer", () => {
+    useAppStore.getState().importSettings({
+      ambientSound: "rain",
+      typingSound: "topre",
+    } as unknown as Partial<AppSettings>);
+
+    const { settings } = useAppStore.getState();
+    expect(settings.ambientMix.rain.on).toBe(true);
+    expect(settings.ambientPlaying).toBe(true);
+    expect(settings.typingSound).toBe("cherry-mx-brown");
+    expect(settings).not.toHaveProperty("ambientSound");
   });
 });
 

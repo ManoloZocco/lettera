@@ -426,7 +426,7 @@ fn create_temp_file(target: &Path) -> Result<(fs::File, PathBuf), String> {
 /// session snapshot does routinely: every writer truncates the same temp file,
 /// so a rename can publish a blend of two payloads, and whoever renames second
 /// fails with ENOENT because the first already moved it away.
-fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
+pub(super) fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
     // A fresh temp file gets default permissions; carry the existing file's over
     // so saving does not strip, say, the executable bit of a script. A new
     // target has nothing to carry. A target that exists but cannot be inspected
