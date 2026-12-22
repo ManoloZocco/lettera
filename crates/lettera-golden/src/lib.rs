@@ -18,6 +18,7 @@
 //!   `scripts/golden/normalizza.ts`.
 
 pub mod compare;
+pub mod generate_config;
 pub mod generate_docx;
 pub mod generate_html;
 pub mod generate_lang;

@@ -67,12 +67,31 @@ impl Object {
     }
 
     /// Adds a key that is not there yet.
-    pub(crate) fn push(&mut self, key: &str, value: Json) {
+    pub fn push(&mut self, key: &str, value: Json) {
         self.0.push((Text::Utf8(key.to_owned()), value));
     }
 
-    pub(crate) fn push_entry(&mut self, key: Text, value: Json) {
+    /// Adds an entry at the end; the caller sees that the key is not there yet.
+    pub fn push_entry(&mut self, key: Text, value: Json) {
         self.0.push((key, value));
+    }
+
+    /// Adds the entries of `other`, whose keys are not there yet.
+    pub fn append(&mut self, other: &Object) {
+        self.0.extend_from_slice(&other.0);
+    }
+
+    /// `object[key] = value`: in its place if the key is there, at the end if not.
+    pub fn set(&mut self, key: &str, value: Json) {
+        match self.get_mut(key) {
+            Some(old) => *old = value,
+            None => self.push(key, value),
+        }
+    }
+
+    /// Takes away the keys that `drop` picks.
+    pub fn remove(&mut self, drop: impl Fn(&str) -> bool) {
+        self.0.retain(|(k, _)| !matches!(k, Text::Utf8(k) if drop(k)));
     }
 
     pub fn iter(&self) -> std::slice::Iter<'_, (Text, Json)> {
@@ -148,7 +167,8 @@ impl Json {
     }
 }
 
-fn write_text(out: &mut String, text: &Text) {
+/// A string as `JSON.stringify` quotes it.
+pub fn write_text(out: &mut String, text: &Text) {
     match text {
         Text::Utf8(s) => out.push_str(&json_string(s)),
         Text::Utf16(units) => {
@@ -320,7 +340,7 @@ impl Parser<'_> {
 }
 
 /// The index that a key is for an array, which JavaScript puts before the other keys.
-fn array_index(key: &Text) -> Option<u32> {
+pub fn array_index(key: &Text) -> Option<u32> {
     let Text::Utf8(k) = key else { return None };
     let canonical = k == "0" || (!k.starts_with('0') && k.bytes().all(|b| b.is_ascii_digit()));
     k.parse::<u32>().ok().filter(|&n| canonical && n != u32::MAX)

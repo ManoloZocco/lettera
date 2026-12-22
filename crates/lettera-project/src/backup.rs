@@ -145,9 +145,7 @@ impl Manifest {
                 o.push("modifiedAt", Json::Number(v));
             }
             text(&mut o, "source", &f.source);
-            for (k, v) in f.extra.iter() {
-                o.push_entry(k.clone(), v.clone());
-            }
+            o.append(&f.extra);
             Json::Object(o)
         };
         let mut o = Object::new();
@@ -161,9 +159,7 @@ impl Manifest {
         if let Some(v) = &self.based_on {
             o.push("basedOn", Json::string(v));
         }
-        for (k, v) in self.extra.iter() {
-            o.push_entry(k.clone(), v.clone());
-        }
+        o.append(&self.extra);
         Json::Object(o).to_pretty()
     }
 }

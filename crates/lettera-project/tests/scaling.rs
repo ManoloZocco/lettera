@@ -151,12 +151,16 @@ fn time_grows_like_the_size() {
             drop(black_box(binder::sync(&mut m, &entries, &mut String::new)));
         })
     });
-    linear("project_candidates", 5000, |n| {
+    linear("project_candidates", 8000, |n| {
         // The walk is bounded by `max_depth` (2 or 4): the length of the path is what grows. It only copies the
-        // path, so both sizes are blocks that the allocator asks the system for (1 and 4 MB): with a small block
-        // against a large one, Windows took 20 times as long.
-        let dir = "/a".repeat(n * 100);
-        Box::new(move || drop(black_box(binder::project_candidates(&dir, 4))))
+        // path, so it is timed many times on small blocks (16 and 64 KB): with one large block the time is that
+        // of the memory asked from the system, which on Windows does not grow like the size.
+        let dir = "/a".repeat(n);
+        Box::new(move || {
+            for _ in 0..2_000 {
+                black_box(binder::project_candidates(black_box(&dir), 4));
+            }
+        })
     });
     linear("flatten + saved_choice", 12500, |n| {
         let body: Vec<String> = (0..n).map(|i| format!("{{\"id\":\"{i}\",\"type\":\"file\",\"path\":\"a\"}}")).collect();

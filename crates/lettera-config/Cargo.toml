@@ -1,0 +1,17 @@
+[package]
+name = "lettera-config"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "The configuration of Lettera, without I/O: settings with versioned migrations, their sede, the ambient mixer, shortcuts and snippets"
+publish = false
+
+[dependencies]
+# For the functions that read and write as JavaScript does.
+lettera-model = { path = "../lettera-model" }
+# For `json`, which keeps order, unknown keys and lone surrogates, and for the names of the copies.
+lettera-project = { path = "../lettera-project" }
+
+[lints]
+workspace = true

@@ -20,6 +20,7 @@
     "oracolo:odt": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/odt.run.ts",
     "oracolo:docx": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/docx.run.ts",
     "oracolo:lang": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/lang.run.ts",
+    "oracolo:config": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/config.run.ts",
     "oracolo:project": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/project.run.ts",
     "oracolo:leggi": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/leggi.run.ts",
     "oracolo:html": "sh -c 'exec target/oracolo-html/webkit target/oracolo-html/page readInputs \"$ORACOLO_HTML_INGRESSO\" \"$ORACOLO_HTML_USCITA\"'",
