@@ -19,6 +19,7 @@
 //! `bun run modello:schema`.
 
 mod error;
+pub mod js;
 mod json;
 mod schema;
 mod schema_generated;

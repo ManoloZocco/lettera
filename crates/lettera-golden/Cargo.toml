@@ -10,10 +10,15 @@ publish = false
 [dependencies]
 lettera-model = { path = "../lettera-model" }
 lettera-formats = { path = "../lettera-formats" }
+lettera-lang = { path = "../lettera-lang" }
+serde = "1"
+lettera-project = { path = "../lettera-project" }
 serde_json = "1"
 # Only reading the packages: `deflate-flate2-zlib-rs` is enough (`deflate` brings in zopfli, which would move crc32fast into the lock); the other compression formats are not needed.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 quick-xml = "0.41"
+# Only for `oracle_lang`, in the version that `lettera-lang` uses.
+regress = { version = "0.12", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

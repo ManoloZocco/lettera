@@ -1,0 +1,21 @@
+[package]
+name = "lettera-project"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "The logic of a Lettera project, without I/O: backups, version history, session, binder and compilation"
+publish = false
+
+[dependencies]
+# For the calendar.
+lettera-lang = { path = "../lettera-lang" }
+# For the functions that read and write as JavaScript does.
+lettera-model = { path = "../lettera-model" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# Only to check that the body of a restored version renders as in the TypeScript test.
+lettera-formats = { path = "../lettera-formats" }

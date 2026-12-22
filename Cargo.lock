@@ -3583,10 +3583,25 @@ name = "lettera-golden"
 version = "0.1.0"
 dependencies = [
  "lettera-formats",
+ "lettera-lang",
  "lettera-model",
+ "lettera-project",
  "quick-xml",
+ "regress",
+ "serde",
  "serde_json",
  "zip",
+]
+
+[[package]]
+name = "lettera-lang"
+version = "0.1.0"
+dependencies = [
+ "lettera-formats",
+ "lettera-model",
+ "regress",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3596,6 +3611,15 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "lettera-project"
+version = "0.1.0"
+dependencies = [
+ "lettera-formats",
+ "lettera-lang",
+ "lettera-model",
 ]
 
 [[package]]
