@@ -532,7 +532,8 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     // it existed included: on a launch this run can come after both.
     if (prevTabId === null && tabContent === shownHtml) {
       markShown(tabContent);
-      if (!isBlankHtml(tabContent)) cacheParsedDoc(editor.state.doc);
+      // Keys typed before this run are in the view and not in `tabContent` yet: not the same document.
+      if (!isBlankHtml(tabContent) && pendingTabIdRef.current === null) cacheParsedDoc(editor.state.doc);
       return;
     }
 

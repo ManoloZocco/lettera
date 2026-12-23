@@ -10985,6 +10985,132 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > does not take an answer without text for an empty document ([object ArrayBuffer])"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > does not take an answer without text for an empty document (undefined)"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > does not wait for Rust forever"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > falls back to TypeScript, frontmatter included, when Rust cannot write the document"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > sends the document as raw bytes, with its frontmatter, and returns the text of the file"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > uses TypeScript when the JSON is missing or the hidden setting says so"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#a save under way > does not let an older text land over a newer one"
+gruppo = "A"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#a save under way > does not mark as saved a tab that has another name by then"
+gruppo = "A"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#a save under way > ends before its file, or the folder, goes away (delete_path)"
+gruppo = "A"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#a save under way > ends before its file, or the folder, goes away (rename_path)"
+gruppo = "A"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#a save under way > goes on after a save that failed, which still reports its error"
+gruppo = "A"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#a save under way > is followed by another one, before closing, for what was typed meanwhile"
+gruppo = "A"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#liveTabDocument > takes text and JSON from the same document of the view"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#liveTabDocument > takes the JSON kept in a background tab only if it is that of its text"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown.test.ts#image placeholder round-trip > leaves remote https image srcs untouched by resolveImagePaths"
 gruppo = "A"
 origine = "src/lib/markdown.test.ts"

@@ -6,10 +6,9 @@ import { useAutoSave } from "./useAutoSave";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const saveDocumentHtml = vi.fn(async () => {});
+const saveTab = vi.fn(async (saved: Tab) => useAppStore.getState().updateTab(saved.id, { isUnsaved: false }));
 vi.mock("@/lib/tauri", () => ({
-  saveDocumentHtml: (...args: unknown[]) => saveDocumentHtml(...(args as [])),
-  saveCodeFile: vi.fn(async () => {}),
+  saveTab: (saved: Tab) => saveTab(saved),
   reportSaveError: vi.fn(async () => {}),
   getFileMtime: vi.fn(async () => null),
 }));
@@ -20,7 +19,7 @@ describe("useAutoSave while the user keeps typing", () => {
   let root: Root | null = null;
   afterEach(() => {
     act(() => root?.unmount());
-    saveDocumentHtml.mockClear();
+    saveTab.mockClear();
     vi.useRealTimers();
   });
 
@@ -54,9 +53,9 @@ describe("useAutoSave while the user keeps typing", () => {
     await advance(1500);
     edit();
     await advance(1500);
-    expect(saveDocumentHtml).not.toHaveBeenCalled();
+    expect(saveTab).not.toHaveBeenCalled();
     await advance(600);
-    expect(saveDocumentHtml).toHaveBeenCalledTimes(1);
+    expect(saveTab).toHaveBeenCalledTimes(1);
   });
 
   it("still saves within 30 seconds when the typing never pauses", async () => {
@@ -65,15 +64,15 @@ describe("useAutoSave while the user keeps typing", () => {
       await advance(500);
       edit();
     }
-    expect(saveDocumentHtml).not.toHaveBeenCalled();
+    expect(saveTab).not.toHaveBeenCalled();
     await advance(1000);
-    expect(saveDocumentHtml).toHaveBeenCalledTimes(1);
+    expect(saveTab).toHaveBeenCalledTimes(1);
   });
 
   it("without edit signals, saves after the interval as before", async () => {
     mount(2000);
     await advance(2100);
-    expect(saveDocumentHtml).toHaveBeenCalledTimes(1);
+    expect(saveTab).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -81,7 +80,7 @@ describe("useAutoSave with the same document in both panes", () => {
   let root: Root | null = null;
   afterEach(() => {
     act(() => root?.unmount());
-    saveDocumentHtml.mockClear();
+    saveTab.mockClear();
   });
 
   /** Mounts the autosave of `paneIndex` and returns its `save`. */
@@ -111,11 +110,11 @@ describe("useAutoSave with the same document in both panes", () => {
 
     const saveLeft = mount(0);
     await act(saveLeft);
-    expect(saveDocumentHtml).not.toHaveBeenCalled();
+    expect(saveTab).not.toHaveBeenCalled();
 
     act(() => root?.unmount());
     const saveRight = mount(1);
     await act(saveRight);
-    expect(saveDocumentHtml).toHaveBeenCalledWith("/notes/chapter.md", "<p>On the </p>", undefined);
+    expect(saveTab).toHaveBeenCalledWith(expect.objectContaining({ id: "right", content: "<p>On the </p>" }));
   });
 });

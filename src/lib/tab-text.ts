@@ -1,8 +1,10 @@
+import type { Editor } from "@tiptap/core";
 import { findTabInPanes, isCodeTab, useAppStore, type Tab } from "@/stores/app-store";
 import { liveCodeText } from "@/lib/code-view-registry";
 import { documentHtml } from "@/lib/document-html";
 import { flushEditorContent } from "@/lib/editor-content-flush";
 import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
+import type { DocumentSource } from "@/lib/markdown-rust";
 import { shownTabId } from "@/lib/shown-tab";
 
 /**
@@ -15,22 +17,39 @@ export function findTab(tabId: string): Tab | undefined {
   return findTabInPanes(useAppStore.getState(), (t) => t.id === tabId)?.tab;
 }
 
+/** The rich-text view that holds `tab` now, if any. */
+function viewHolding(tab: Tab): Editor | null {
+  const state = useAppStore.getState();
+  const found = findTabInPanes(state, (t) => t.id === tab.id);
+  // The editor of a card holds that card, not the document.
+  if (!found || isCodeTab(found.tab) || found.tab.isCardMode) return null;
+  const view = state.editorsByPane[found.pane] ?? (found.pane === state.activePaneIndex ? state.editor : null);
+  if (!view || view.isDestroyed) return null;
+  return (shownTabId(view) ?? state.panes[found.pane].activeTabId) === tab.id ? view : null;
+}
+
 /**
  * The text of `tab` as it is now, even if `tab` was read a while ago (HTML, or
  * the raw text of a code tab): from the view that holds it, or from the store,
  * where a view writes its text when it leaves a tab.
  */
 export function liveTabText(tab: Tab): string {
-  const state = useAppStore.getState();
-  const found = findTabInPanes(state, (t) => t.id === tab.id);
-  if (!found) return tab.content;
-  if (isCodeTab(found.tab)) return liveCodeText(tab.id) ?? found.tab.content;
-  // The editor of a card holds that card, not the document.
-  if (found.tab.isCardMode) return found.tab.content;
-  const view = state.editorsByPane[found.pane] ?? (found.pane === state.activePaneIndex ? state.editor : null);
-  if (!view || view.isDestroyed) return found.tab.content;
-  const held = shownTabId(view) ?? state.panes[found.pane].activeTabId;
-  return held === tab.id ? documentHtml(view.state.doc) : found.tab.content;
+  const current = findTab(tab.id);
+  if (!current) return tab.content;
+  if (isCodeTab(current)) return liveCodeText(tab.id) ?? current.content;
+  const view = viewHolding(tab);
+  return view ? documentHtml(view.state.doc) : current.content;
+}
+
+/**
+ * The document of `tab` for a save: its text now, and the same document as the
+ * JSON of the editor when a view or the tab still holds it.
+ */
+export function liveTabDocument(tab: Tab): DocumentSource {
+  const view = viewHolding(tab);
+  if (view) return { html: documentHtml(view.state.doc), json: view.state.doc.toJSON() as Record<string, unknown> };
+  const { content, parsedDoc } = findTab(tab.id) ?? tab;
+  return { html: content, json: parsedDoc?.html === content ? parsedDoc.json : undefined };
 }
 
 /**
@@ -45,14 +64,15 @@ export function documentFileText(tab: Tab): string {
 }
 
 /**
- * Records that `text` reached the file of tab `tabId`. A tab edited while the
- * file was being written stays unsaved: those keys are not on disk. Returns
- * whether the file holds all of the tab.
+ * Records that `text` of tab `tabId` reached the file `path`. A tab edited
+ * while the file was being written stays unsaved, since those keys are not on
+ * disk, and so does one whose file was renamed: its text went to the old name.
+ * Returns whether the file holds all of the tab.
  */
-export function markTabSaved(tabId: string, text: string): boolean {
+export function markTabSaved(tabId: string, text: string, path: string): boolean {
   const tab = findTab(tabId);
   if (!tab) return true;
-  if (liveTabText(tab) !== text) return false;
+  if (tab.path !== path || liveTabText(tab) !== text) return false;
   useAppStore.getState().updateTab(tabId, { content: text, isUnsaved: false }, { syncMatchingPath: true });
   return true;
 }

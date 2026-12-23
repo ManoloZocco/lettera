@@ -69,6 +69,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "I file DOCX e ODT, anche quelli compilati da un progetto, li prepara un motore nuovo. L'aspetto dei documenti non cambia. Si corregge anche un difetto: un ODT con certe emoji poteva uscire rovinato e non aprirsi.",
       },
+      {
+        tag: "improved",
+        title: "Il salvataggio non rallenta la scrittura",
+        description:
+          "Il testo da salvare lo prepara un motore nuovo, mentre continui a scrivere: nei documenti lunghi spariscono i piccoli scatti a ogni salvataggio automatico. I file restano uguali a prima.",
+      },
     ],
   },
   {

@@ -208,6 +208,8 @@ export interface AppSettings {
   rustImport?: Partial<Record<ImportExtension, boolean>>;
   /** Hidden like `rustImport`, for the DOCX and ODT writers. */
   rustExport?: Partial<Record<OfficeFormat, boolean>>;
+  /** Hidden like `rustImport`: `{ "write": false }` saves Markdown with the TypeScript writer. */
+  rustMarkdown?: { write?: boolean };
 }
 
 export interface ThemeSchedule {

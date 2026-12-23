@@ -1,7 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { sharesFileWith, useAppStore } from "@/stores/app-store";
-import { saveDocumentHtml, saveCodeFile, reportSaveError, getFileMtime } from "@/lib/tauri";
-import { findTab, liveTabText, markTabSaved } from "@/lib/tab-text";
+import { saveTab, reportSaveError, getFileMtime } from "@/lib/tauri";
+import { findTab } from "@/lib/tab-text";
 import { NEW_FILE } from "@/lib/path-utils";
 import i18n from "@/i18n";
 
@@ -90,11 +90,7 @@ export function useAutoSave(
       if (!current || current.path !== currentFile) return;
 
       state.setSaveState("saving");
-      const html = liveTabText(current);
-      if (current.kind === "code") await saveCodeFile(currentFile, html, current.textEncoding);
-      else await saveDocumentHtml(currentFile, html, current.frontmatter);
-      markTabSaved(tab.id, html);
-      await state.refreshTabMtime(currentFile);
+      await saveTab(current);
       state.setSaveState("saved");
 
       // Keys typed during the write, or another tab whose turn came while this

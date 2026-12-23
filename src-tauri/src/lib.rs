@@ -15,6 +15,7 @@ use commands::files;
 use commands::import;
 use commands::fonts;
 use commands::images;
+use commands::markdown;
 use commands::menu as menu_commands;
 use commands::search;
 use commands::settings;
@@ -318,6 +319,7 @@ pub fn run() {
             files::list_vault_files,
             import::import_document,
             export::export_document,
+            markdown::document_to_markdown,
             files::copy_file,
             files::hard_link_file,
             settings::load_settings,

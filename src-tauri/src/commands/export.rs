@@ -1,12 +1,13 @@
 //! Exporting to DOCX and ODT with the writers of `lettera-formats`. The frontend has the document and its pictures,
 //! which only a web view can turn into a format that Word knows, and it saves the file: this only makes its bytes.
 
+use super::{off_thread, parse_private, raw_body};
 use lettera_formats::export::{ExportImage, ExportOptions, ImageType, Language, LineSpacing, Margins, PageNumbers, Style};
 use lettera_formats::{docx, odt};
 use lettera_model::Node;
 use serde::Deserialize;
 use std::collections::HashMap;
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Request, Response};
 
 /// What comes before the bytes of the pictures.
 #[derive(Deserialize)]
@@ -66,15 +67,8 @@ pub async fn export_document(request: Request<'_>) -> Result<Response, String> {
 }
 
 async fn export(request: Request<'_>) -> Result<Response, String> {
-    let InvokeBody::Raw(body) = request.body() else {
-        return Err("The document did not come as bytes".to_string());
-    };
-    let (format, document, options) = read_request(body)?;
-    // Off the async workers, and with a panic that becomes an error like the others.
-    tauri::async_runtime::spawn_blocking(move || write(format, &document, &options))
-        .await
-        .map_err(|e| format!("The exporter stopped: {e}"))?
-        .map(Response::new)
+    let (format, document, options) = read_request(raw_body(&request)?)?;
+    off_thread(move || write(format, &document, &options)).await.map(Response::new)
 }
 
 fn write(format: Format, document: &Node, options: &ExportOptions) -> Result<Vec<u8>, String> {
@@ -86,10 +80,7 @@ fn write(format: Format, document: &Node, options: &ExportOptions) -> Result<Vec
 
 fn read_request(body: &[u8]) -> Result<(Format, Node, ExportOptions), String> {
     let end = body.iter().position(|&b| b == b'\n').unwrap_or(body.len());
-    let Export { format, options, images, document } =
-        // The message of serde may quote the document, and this one goes to the log.
-        serde_json::from_slice(&body[..end])
-            .map_err(|e| format!("Invalid document: {:?} error at column {}", e.classify(), e.column()))?;
+    let Export { format, options, images, document } = parse_private(&body[..end])?;
     let options = ExportOptions {
         title: options.title,
         style: options.style,

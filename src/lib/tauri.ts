@@ -1,3 +1,4 @@
+import type { DocumentSource } from "@/lib/markdown-rust";
 import { invoke } from "@tauri-apps/api/core";
 import type { SaveDialogOptions } from "@tauri-apps/plugin-dialog";
 import type { FileEntry, AppSettings } from "@/stores/app-store";
@@ -156,6 +157,7 @@ export async function copyImageFile(srcPath: string, destDir: string, fileName: 
  * same way.
  */
 export async function renamePath(oldPath: string, newPath: string): Promise<void> {
+  await savesDone(oldPath);
   await invoke<void>("rename_path", { oldPath, newPath });
   const { pushRenamedFile } = await import("@/lib/vault-sync-bridge");
   void pushRenamedFile(oldPath, newPath);
@@ -171,6 +173,7 @@ export async function deletePath(
   path: string,
   options?: { propagate?: boolean },
 ): Promise<void> {
+  await savesDone(path);
   await invoke<void>("delete_path", { path, permanently: false });
   if (options?.propagate === false) return;
   const { pushDeletedFile } = await import("@/lib/vault-sync-bridge");
@@ -231,13 +234,15 @@ export async function getConfigDir(): Promise<string> {
  * save when that is what reached the disk: pushing a Windows-1252 file as
  * UTF-8 would rewrite it in another encoding on the other devices.
  */
-export async function saveCodeFile(path: string, text: string, enc: TextFileEncoding | undefined): Promise<void> {
-  const encoding = enc ?? { encoding: "utf-8", bom: false };
-  await writeTextFile(path, text, encoding);
-  if (encoding.encoding === "utf-8" && !encoding.bom) {
-    const { noteDocumentSaved } = await import("@/lib/document-saved");
-    noteDocumentSaved(path, text);
-  }
+export function saveCodeFile(path: string, text: string, enc: TextFileEncoding | undefined): Promise<void> {
+  return saveInOrder(path, async () => {
+    const encoding = enc ?? { encoding: "utf-8", bom: false };
+    await writeTextFile(path, text, encoding);
+    if (encoding.encoding === "utf-8" && !encoding.bom) {
+      const { noteDocumentSaved } = await import("@/lib/document-saved");
+      noteDocumentSaved(path, text);
+    }
+  });
 }
 
 /** The code a failed write rejects with ("READ_ONLY_FILE", …), or its message. */
@@ -333,8 +338,6 @@ export async function saveCurrentDocument(): Promise<boolean> {
   const { useAppStore } = await import("@/stores/app-store");
   const { NEW_FILE } = await import("@/lib/path-utils");
 
-  const { liveTabText, markTabSaved } = await import("@/lib/tab-text");
-
   const { editor, tabs, activeTabId } = useAppStore.getState();
   const tab = tabs.find((t) => t.id === activeTabId);
   if (!tab || tab.path === NEW_FILE || !tab.isUnsaved) return false;
@@ -342,17 +345,12 @@ export async function saveCurrentDocument(): Promise<boolean> {
   // Card Mode tabs manage their own save pipeline
   if (!isCode && (!editor || tab.isCardMode)) return false;
 
-  const text = liveTabText(tab);
   try {
-    if (isCode) await saveCodeFile(tab.path, text, tab.textEncoding);
-    else await saveDocumentHtml(tab.path, text, tab.frontmatter);
+    return await saveTab(tab);
   } catch (err) {
     await reportSaveError(err, tab.path, isCode ? tab.textEncoding : undefined);
     return false;
   }
-  const whole = markTabSaved(tab.id, text);
-  void useAppStore.getState().refreshTabMtime(tab.path);
-  return whole;
 }
 
 /**
@@ -360,7 +358,7 @@ export async function saveCurrentDocument(): Promise<boolean> {
  * points at the new file. Returns true if it was saved.
  */
 export async function saveDocumentAs(): Promise<boolean> {
-  const [{ useAppStore }, { save: saveDialog }, { getSaveDialogFilters }, i18nMod, paths, { liveTabText }] = await Promise.all([
+  const [{ useAppStore }, { save: saveDialog }, { getSaveDialogFilters }, i18nMod, paths, { liveTabDocument, liveTabText }] = await Promise.all([
     import("@/stores/app-store"),
     import("@tauri-apps/plugin-dialog"),
     import("@/lib/document-formats"),
@@ -382,15 +380,15 @@ export async function saveDocumentAs(): Promise<boolean> {
   if (!path) return false;
 
   try {
-    const html = liveTabText(activeTab);
+    const source = liveTabDocument(activeTab);
     await registerTrustedScope(paths.getFolderPath(path));
-    await saveDocumentHtml(path, html, activeTab.frontmatter);
+    await saveDocument(path, source, activeTab.frontmatter);
     const content = liveTabText(activeTab);
     // An unsaved document open in both panes becomes this file in both;
     // a saved one saved under a new name leaves its twin on the old file.
     useAppStore.getState().updateTab(
       activeTab.id,
-      { path, title: paths.stripExtension(paths.getFileName(path)), content, isUnsaved: content !== html, twinKey: undefined },
+      { path, title: paths.stripExtension(paths.getFileName(path)), content, isUnsaved: content !== source.html, twinKey: undefined },
       { syncMatchingPath: activeTab.path === paths.NEW_FILE },
     );
     void useAppStore.getState().refreshTabMtime(path);
@@ -415,6 +413,8 @@ export async function saveOrSaveAs(): Promise<boolean> {
   return saveDocumentAs();
 }
 
+const MAX_SAVE_ROUNDS = 5;
+
 /** A tab `saveAllDocuments` could not write, and why. */
 export interface SaveFailure {
   path: string;
@@ -429,54 +429,36 @@ export interface SaveFailure {
  * and the update, which must not go on as if those were saved.
  */
 export async function saveAllDocuments(): Promise<SaveFailure[]> {
-  const { useAppStore } = await import("@/stores/app-store");
-  const { NEW_FILE } = await import("@/lib/path-utils");
-
-  const { liveTabText } = await import("@/lib/tab-text");
-  // `tab.content` is only refreshed on save and on tab switches, so for the
-  // tab each pane is showing, the live editor holds the latest text: saving
-  // `tab.content` there would write out the version from the last save.
-  const unsavedTabs = useAppStore
-    .getState()
-    .panes.flatMap((pane) => pane.tabs)
-    .filter((t) => t.isUnsaved && t.path !== NEW_FILE);
-
-  const savedPaths = new Set<string>();
+  const [{ useAppStore }, { NEW_FILE }, { liveTabText }] = await Promise.all([
+    import("@/stores/app-store"),
+    import("@/lib/path-utils"),
+    import("@/lib/tab-text"),
+  ]);
+  const saved = new Set<string>();
   const failures: SaveFailure[] = [];
-  for (const tab of unsavedTabs) {
-    if (savedPaths.has(tab.path) || failures.some((f) => f.path === tab.path)) continue;
-    // Skip Card Mode tabs — they manage their own save pipeline
-    if (tab.isCardMode) continue;
-    const html = liveTabText(tab);
-    if (!html && tab.kind !== "code") continue;
-
-    try {
-      if (tab.kind === "code") await saveCodeFile(tab.path, html, tab.textEncoding);
-      else await saveDocumentHtml(tab.path, html, tab.frontmatter);
-      savedPaths.add(tab.path);
-      void useAppStore.getState().refreshTabMtime(tab.path);
-      useAppStore.setState((s) => {
-        const panes = s.panes.map((paneState) => ({
-          ...paneState,
-          tabs: paneState.tabs.map((t) =>
-            t.path === tab.path ? { ...t, content: html, isUnsaved: false } : t,
-          ),
-        })) as typeof s.panes;
-        const activePane = panes[s.activePaneIndex];
-        const activeTab = activePane.tabs.find((t) => t.id === activePane.activeTabId);
-        return {
-          panes,
-          tabs: activePane.tabs,
-          isUnsaved: activeTab?.isUnsaved ?? false,
-        };
-      });
-    } catch (err) {
-      console.error(`Save failed for ${tab.path}:`, err);
-      failures.push({
-        path: tab.path,
-        error: err,
-        encoding: tab.kind === "code" ? tab.textEncoding : undefined,
-      });
+  // Card Mode tabs manage their own save pipeline.
+  const left = () => {
+    const { panes, activePaneIndex } = useAppStore.getState();
+    // Of a document open in both panes, the copy being written in is the one ahead.
+    return [panes[activePaneIndex], panes[activePaneIndex === 0 ? 1 : 0]]
+      .flatMap((pane) => pane.tabs)
+      .filter((t) => t.isUnsaved && t.path !== NEW_FILE && !t.isCardMode)
+      .filter((t) => !saved.has(t.path) && !failures.some((f) => f.path === t.path))
+      .filter((t) => t.kind === "code" || liveTabText(t));
+  };
+  // A tab in which the user goes on typing while its file is written is saved
+  // again: the window closes after this. Not forever, though.
+  for (let round = 0; round < MAX_SAVE_ROUNDS; round++) {
+    const tabs = left();
+    if (tabs.length === 0) break;
+    for (const tab of tabs) {
+      if (saved.has(tab.path) || failures.some((f) => f.path === tab.path)) continue;
+      try {
+        if (await saveTab(tab)) saved.add(tab.path);
+      } catch (err) {
+        console.error(`Save failed for ${tab.path}:`, err);
+        failures.push({ path: tab.path, error: err, encoding: tab.kind === "code" ? tab.textEncoding : undefined });
+      }
     }
   }
   return failures;
@@ -490,22 +472,78 @@ export async function getFilePreviews(paths: string[]): Promise<Record<string, s
 
 // ── Generic JSON file I/O ─────────────────────────────────
 
+/** The last save of each file that is still under way. */
+const savesUnderWay = new Map<string, Promise<void>>();
+
 /**
- * Writes the editor's HTML to `path` as markdown, putting back the frontmatter
- * set aside when the document was opened, and reports it through
- * `noteDocumentSaved` (vault sync and version history) with exactly the text
- * that reached the disk. Every document save goes through here, so none can
- * drop the frontmatter or skip sync. Config files, backups and exports go
- * through `atomicWriteFile` instead: they are not documents of the vault.
+ * Runs a save of `path` after the one still under way: converting and writing
+ * happen on other threads, and an older text must not land over a newer one.
  */
-export async function saveDocumentHtml(path: string, html: string, frontmatter?: string): Promise<void> {
-  const [{ composeMarkdownFile, htmlToMarkdown }, { noteDocumentSaved }] = await Promise.all([
-    import("@/lib/markdown"),
-    import("@/lib/document-saved"),
+function saveInOrder(path: string, save: () => Promise<void>): Promise<void> {
+  const before = savesUnderWay.get(path);
+  const saving = before ? before.then(save, save) : save();
+  savesUnderWay.set(path, saving);
+  const done = () => {
+    if (savesUnderWay.get(path) === saving) savesUnderWay.delete(path);
+  };
+  saving.then(done, done);
+  return saving;
+}
+
+/**
+ * Waits for the saves of `path`, or of what is in that folder: one that ended
+ * after the file was moved or deleted would bring it back.
+ */
+async function savesDone(path: string): Promise<void> {
+  const underWay = () =>
+    [...savesUnderWay].filter(([p]) => p === path || p.startsWith(`${path}/`) || p.startsWith(`${path}\\`));
+  for (let saves = underWay(); saves.length > 0; saves = underWay()) {
+    await Promise.allSettled(saves.map(([, saving]) => saving));
+  }
+}
+
+/**
+ * Writes a document to `path` as Markdown, putting back the frontmatter set
+ * aside when it was opened, and reports it through `noteDocumentSaved` (vault
+ * sync and version history) with exactly the text that reached the disk. Every
+ * document save goes through here, so none can drop the frontmatter or skip
+ * sync. Config files, backups and exports go through `atomicWriteFile`
+ * instead: they are not documents of the vault.
+ */
+export function saveDocument(path: string, source: DocumentSource, frontmatter?: string): Promise<void> {
+  return saveInOrder(path, async () => {
+    const [{ documentToMarkdownFile }, { noteDocumentSaved }] = await Promise.all([
+      import("@/lib/markdown-rust"),
+      import("@/lib/document-saved"),
+    ]);
+    const content = await documentToMarkdownFile(source, frontmatter);
+    await atomicWriteFile(path, content);
+    noteDocumentSaved(path, content);
+  });
+}
+
+/**
+ * Writes a tab to its file and records it. Returns whether the file holds the
+ * whole tab: not if the user went on typing, or renamed the file meanwhile.
+ */
+export async function saveTab(tab: import("@/stores/app-store").Tab): Promise<boolean> {
+  const [{ useAppStore }, { liveTabDocument, liveTabText, markTabSaved }] = await Promise.all([
+    import("@/stores/app-store"),
+    import("@/lib/tab-text"),
   ]);
-  const content = composeMarkdownFile(htmlToMarkdown(html), frontmatter);
-  await atomicWriteFile(path, content);
-  noteDocumentSaved(path, content);
+  const { path } = tab;
+  let text: string;
+  if (tab.kind === "code") {
+    text = liveTabText(tab);
+    await saveCodeFile(path, text, tab.textEncoding);
+  } else {
+    const source = liveTabDocument(tab);
+    text = source.html;
+    await saveDocument(path, source, tab.frontmatter);
+  }
+  const whole = markTabSaved(tab.id, text, path);
+  await useAppStore.getState().refreshTabMtime(path);
+  return whole;
 }
 
 export async function atomicWriteFile(path: string, content: string): Promise<void> {
