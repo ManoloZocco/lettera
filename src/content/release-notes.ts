@@ -105,6 +105,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Se l'elenco dei file di un backup era illeggibile, le Impostazioni non mostravano più nessuna copia da ripristinare. Ora le altre restano, e un file che manca dalla copia precedente si copia di nuovo.",
       },
+      {
+        tag: "fixed",
+        title: "Tab e Backspace negli elenchi e nel codice",
+        description:
+          "Backspace sul primo punto di un elenco subito dopo un elenco di attività non lo fonde più con l'ultima attività, e ⇧Tab non fa più rientrare le voci successive né cancella una variabile o una nota a inizio riga. Tab con una selezione che va oltre un blocco di codice non trasforma più in codice i paragrafi.",
+      },
     ],
   },
   {

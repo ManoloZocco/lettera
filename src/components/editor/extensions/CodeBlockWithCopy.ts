@@ -1,8 +1,22 @@
+import type { KeyboardShortcutCommand } from "@tiptap/core";
 import { CodeBlock } from "@tiptap/extension-code-block";
 import i18n from "@/i18n";
 import { CodeHighlightPlugin } from "./code-highlight";
 
 export const CodeBlockWithCopy = CodeBlock.extend({
+  /**
+   * Tab with a selection that goes on past the block does nothing: the
+   * original one replaced it all with code, paragraphs included.
+   */
+  addKeyboardShortcuts() {
+    const keys = this.parent?.() ?? {};
+    const withinBlock = (run?: KeyboardShortcutCommand): KeyboardShortcutCommand => (props) => {
+      const { $from, $to } = this.editor.state.selection;
+      return ($from.parent.type === this.type && !$from.sameParent($to)) || (run?.(props) ?? false);
+    };
+    return { ...keys, Tab: withinBlock(keys.Tab), "Shift-Tab": withinBlock(keys["Shift-Tab"]) };
+  },
+
   addProseMirrorPlugins() {
     return [
       ...(this.parent?.() ?? []),

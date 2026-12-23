@@ -80,6 +80,27 @@ describe("Tab in the editor", () => {
     expect(ed.state.doc.textContent).toBe("rientro");
   });
 
+  it("Shift-Tab leaves alone what comes before a tab at the start of the line", () => {
+    const ed = mount("<p>x</p>");
+    ed.commands.setContent({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "variable", attrs: { key: "nome" } }, { type: "text", text: "\tciao" }] }],
+    });
+    cursorAfter(ed, "ciao");
+    press(ed, "Tab", { shiftKey: true });
+    expect(ed.state.doc.firstChild!.firstChild!.type.name).toBe("variable");
+    expect(ed.state.doc.textContent).toContain("\tciao");
+  });
+
+  it("Tab with a selection that goes past a code block changes nothing", () => {
+    const ed = mount("<pre><code>let a</code></pre><p>dopo</p>");
+    const before = ed.state.doc;
+    ed.view.dispatch(ed.state.tr.setSelection(TextSelection.create(before, 2, before.content.size - 2)));
+    expect(press(ed, "Tab")).toBe(true);
+    expect(press(ed, "Tab", { shiftKey: true })).toBe(true);
+    expect(ed.state.doc.eq(before)).toBe(true);
+  });
+
   it("Shift-Tab with no tab to remove stays in the editor and changes nothing", () => {
     const ed = mount("<p>testo</p>");
     cursorAfter(ed, "te");

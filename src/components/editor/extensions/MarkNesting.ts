@@ -1,6 +1,7 @@
-import type { Node } from "@tiptap/core";
+import type { AnyExtension, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
+import { listKeymaps, ListLift } from "./ListKeys";
 import { keepTabsWhenRendered } from "./TabKey";
 
 /**
@@ -26,7 +27,8 @@ const KEEPS_TABS = new Set(["paragraph", "heading"]);
 
 export const LetteraStarterKit = StarterKit.extend({
   addExtensions() {
-    return (this.parent?.() ?? []).map((extension) => {
+    return (this.parent?.() ?? []).flatMap((extension): AnyExtension | AnyExtension[] => {
+      if (extension.name === "listKeymap") return [...listKeymaps, ListLift];
       if (extension.name === "code") return extension.extend({ excludes: CODE_EXCLUDES });
       if (KEEPS_TABS.has(extension.name)) return keepTabsWhenRendered(extension as Node);
       return extension;

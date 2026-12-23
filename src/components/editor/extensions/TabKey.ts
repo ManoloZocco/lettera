@@ -48,7 +48,7 @@ function removeTab(editor: Editor): boolean {
   const before = $from.nodeBefore;
   let at = -1;
   if (editor.state.selection.empty && before?.isText && before.text!.endsWith("\t")) at = $from.pos - 1;
-  else if ($from.parent.textContent.startsWith("\t")) at = $from.start();
+  else if ($from.parent.firstChild?.text?.startsWith("\t")) at = $from.start();
   if (at >= 0) {
     editor.commands.command(({ tr }) => {
       tr.delete(at, at + 1);
