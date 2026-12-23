@@ -9,7 +9,7 @@ use lettera_model::{js_number, json_string};
 
 use crate::js;
 use super::tree::{Id, Tag, NONE};
-use super::turndown::{trim_newlines, Converter};
+use super::turndown::{starts_html, trim_newlines, Converter, Side};
 
 /// Which rule applies to an element. The order of the variants is the search order.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -166,8 +166,8 @@ impl Converter {
             RuleKind::TableSection => String::new(),
             RuleKind::GfmTable => self.gfm_table(id),
             RuleKind::Underline => format!("<u>{content}</u>"),
-            RuleKind::Subscript => format!("~{content}~"),
-            RuleKind::Superscript => format!("^{content}^"),
+            RuleKind::Subscript => self.script(content, id, "~", "sub"),
+            RuleKind::Superscript => self.script(content, id, "^", "sup"),
             RuleKind::FootnoteContent => self.footnote_content(id),
             RuleKind::FootnoteRef => self.footnote_ref(id),
             RuleKind::MathInline => format!("${}$", js::trim(&self.tree.text_content(id))),
@@ -176,8 +176,10 @@ impl Converter {
             RuleKind::Callout => self.callout(content, id),
             RuleKind::LayoutColumn => self.layout_column(content, id),
             RuleKind::LayoutRow => format!("\n::: layout-row\n{}\n:::\n\n", js::trim(content)),
+            RuleKind::Highlight if content.contains('=') => format!("<mark>{content}</mark>"),
             RuleKind::Highlight => format!("=={content}=="),
-            RuleKind::Strikethrough => format!("~~{content}~~"),
+            RuleKind::Strikethrough if content.contains('~') => format!("<del>{content}</del>"),
+            RuleKind::Strikethrough => self.delimited(content, id, "~~", "del"),
             RuleKind::Variable => {
                 format!("{{{{{}}}}}", self.tree.attr(id, "data-key").unwrap_or(""))
             }
@@ -191,8 +193,8 @@ impl Converter {
             RuleKind::FencedCodeBlock => self.fenced_code_block(id),
             RuleKind::HorizontalRule => "\n\n---\n\n".to_owned(),
             RuleKind::InlineLink => self.inline_link(content, id),
-            RuleKind::Emphasis => delimited(content, "*"),
-            RuleKind::Strong => delimited(content, "**"),
+            RuleKind::Emphasis => self.delimited(content, id, "*", "em"),
+            RuleKind::Strong => self.delimited(content, id, "**", "strong"),
             RuleKind::Code => code(content),
             RuleKind::DefaultReplacement => self.default_replacement(content, id),
         }
@@ -222,13 +224,19 @@ impl Converter {
         }
     }
 
-    /// `rules.heading` (turndown.browser.es.js:76), with `headingStyle: "atx"`.
+    /// `heading` (`markdown.ts`): a heading is one line, and marked drops the `#` that end it.
     fn heading(&self, content: &str, id: Id) -> String {
         let level = match self.tree.tag(id) {
             Some(Tag::H(n)) => n as usize,
             _ => 1,
         };
-        format!("\n\n{} {content}\n\n", "#".repeat(level))
+        let mut line = content.replace("  \n", "<br>");
+        // `/(^|\s)(#+)$/`
+        let before = line.trim_end_matches('#').len();
+        if before < line.len() && line[..before].chars().next_back().is_none_or(js::is_space) {
+            line.insert(before, '\\');
+        }
+        format!("\n\n{} {line}\n\n", "#".repeat(level))
     }
 
     /// `rules.list` (turndown.browser.es.js:96).
@@ -319,6 +327,111 @@ impl Converter {
     }
 
     // --- the rules of `src/lib/markdown.ts` ---
+
+    /// `node.nodeName === "SPAN"` without a `data-type`: it leaves no trace in the text.
+    fn is_plain_span(&self, id: Id) -> bool {
+        self.tree.tag(id) == Some(Tag::Span) && self.tree.attr(id, "data-type").is_none()
+    }
+
+    fn is_asterisks(&self, id: Id) -> bool {
+        matches!(self.tree.tag(id), Some(Tag::Strong | Tag::Em))
+    }
+
+    /// `hasPlainEdge`: whether the text of a node begins (or ends) with a letter, a digit or a space, which turndown
+    /// moves outside.
+    fn has_plain_edge(&self, id: Id, side: Side) -> bool {
+        let a = &self.tree;
+        let mut child = if side == Side::Left { a.first_child(id) } else { a.last_child(id) };
+        while child != NONE {
+            if !a.is_text(child) {
+                let is_run = self.is_asterisks(child) && self.needs_no_tag(child);
+                return (is_run || self.is_plain_span(child)) && self.has_plain_edge(child, side);
+            }
+            let mut chars = a.data(child).chars();
+            if let Some(c) = if side == Side::Left { chars.next() } else { chars.next_back() } {
+                return c.is_alphanumeric() || js::is_space(c);
+            }
+            child = if side == Side::Left { a.next_sibling(child) } else { a.prev_sibling(child) };
+        }
+        false
+    }
+
+    /// `hasOpenSide`: whether what is written before (or after) a node lets a delimiter open (or close) next to
+    /// punctuation.
+    fn has_open_side(&self, id: Id, side: Side) -> bool {
+        let a = &self.tree;
+        let next = |n: Id| if side == Side::Left { a.prev_sibling(n) } else { a.next_sibling(n) };
+        let mut from = id;
+        loop {
+            let mut beside = next(from);
+            while beside != NONE && a.is_text(beside) && a.data(beside).is_empty() {
+                beside = next(beside);
+            }
+            while beside != NONE && self.is_plain_span(beside) {
+                beside = if side == Side::Left { a.last_child(beside) } else { a.first_child(beside) };
+            }
+            if beside != NONE {
+                if !a.is_text(beside) {
+                    return !a.tag(beside).is_some_and(is_inline);
+                }
+                let mut chars = a.data(beside).chars();
+                let c = if side == Side::Left { chars.next_back() } else { chars.next() };
+                return c.is_some_and(|c| {
+                    js::is_space(c)
+                        || (c.is_ascii_punctuation() && !matches!(c, '_' | '|' | '~'))
+                        || matches!(c, '|' | '«' | '»' | '“' | '”' | '‘' | '’' | '–' | '—' | '…')
+                });
+            }
+            let Some(parent) = self.visible_parent(from).filter(|&p| a.tag(p).is_some_and(is_inline)) else {
+                return true;
+            };
+            let same_run = self.is_asterisks(parent) && self.is_asterisks(id);
+            if !same_run && !self.is_plain_span(parent) {
+                return matches!(a.tag(parent), Some(Tag::A | Tag::U | Tag::Mark));
+            }
+            from = parent;
+        }
+    }
+
+    /// `isMixedRun`: italic inside bold, or bold inside italic, that touches the text beside it: marked pairs the
+    /// asterisks of `**a*b****c*` the wrong way.
+    fn is_mixed_run(&self, id: Id) -> bool {
+        if !self.is_asterisks(id) || !self.visible_parent(id).is_some_and(|p| self.is_asterisks(p)) {
+            return false;
+        }
+        let (before, after) = (self.tree.prev_sibling(id), self.tree.next_sibling(id));
+        (before != NONE && !self.tree.text_content(before).ends_with(js::is_space))
+            || (after != NONE && !self.tree.text_content(after).starts_with(js::is_space))
+    }
+
+    /// `needsNoTag`: whether Markdown sees the delimiters of a node.
+    fn needs_no_tag(&self, id: Id) -> bool {
+        !self.is_mixed_run(id)
+            && [Side::Left, Side::Right].iter().all(|&side| self.has_plain_edge(id, side) || self.has_open_side(id, side))
+    }
+
+    /// `delimited`: the content between two delimiters or, where Markdown would not see them as such, between two
+    /// tags. A delimiter next to punctuation has to have a space or punctuation on its other side too.
+    fn delimited(&self, content: &str, id: Id, delimiter: &str, tag: &str) -> String {
+        if js::trim(content).is_empty() {
+            return String::new();
+        }
+        if self.needs_no_tag(id) {
+            format!("{delimiter}{content}{delimiter}")
+        } else {
+            format!("<{tag}>{content}</{tag}>")
+        }
+    }
+
+    /// `script`: `^2^` and `~2~` hold one word, taken as it is: anything else needs the tag.
+    fn script(&self, content: &str, id: Id, delimiter: &str, tag: &str) -> String {
+        let plain = !content.contains(|c| js::is_space(c) || matches!(c, '^' | '~')) && content == self.tree.text_content(id);
+        if plain {
+            format!("{delimiter}{content}{delimiter}")
+        } else {
+            format!("<{tag}>{content}</{tag}>")
+        }
+    }
 
     /// `taskListItem` (`markdown.ts:36`).
     fn task_list_item(&self, content: &str, id: Id) -> String {
@@ -450,12 +563,15 @@ impl Converter {
                 .collect();
             let mut r = Vec::with_capacity(cells.len());
             for c in cells {
+                // A cell is one line: its line breaks and paragraphs become <br>. Not around a block, whose own
+                // syntax needs lines that a cell has not.
+                let has_block = self
+                    .tree
+                    .has_descendant(c, &|a, d| matches!(a.tag(d), Some(Tag::Pre | Tag::Div | Tag::Table)));
+                let md = self.convert_children(c);
+                let line = if has_block { md.replace('\n', " ") } else { join_lines(&md, "<br>") };
                 // A vertical bar would break the cell and shift the rest of the row.
-                let md = self
-                    .convert_children(c)
-                    .replace('\n', " ")
-                    .replace('|', "\\|");
-                r.push(js::trim(&md).to_owned());
+                r.push(js::trim(&line.replace('|', "\\|")).to_owned());
             }
             matrix.push(r);
         }
@@ -527,9 +643,13 @@ impl Converter {
         let src = non_empty("data-relative-src")
             .or_else(|| non_empty("src"))
             .unwrap_or("");
-        let alt = non_empty("alt").unwrap_or("");
+        let src = image_address(src);
+        let alt = image_alt(&join_lines(non_empty("alt").unwrap_or(""), " "));
         let img = match non_empty("title") {
-            Some(title) => format!("![{alt}]({src} \"{title}\")"),
+            Some(title) => {
+                let title = join_lines(title, " ").replace('\\', "\\\\").replace('"', "\\\"");
+                format!("![{alt}]({src} \"{title}\")")
+            }
             None => format!("![{alt}]({src})"),
         };
         let number = |s: &str| js_number(js::string_to_number(s));
@@ -555,8 +675,65 @@ impl Converter {
         if meta.is_empty() {
             return img;
         }
-        format!("{img}<!-- img:{{{}}} -->", meta.join(","))
+        // A caption with "-->" would end the comment there.
+        format!("{img}<!-- img:{{{}}} -->", meta.join(",").replace('>', "\\u003e"))
     }
+}
+
+/// `INLINE` of `markdown.ts`: the elements inside a line of text.
+fn is_inline(tag: Tag) -> bool {
+    matches!(
+        tag,
+        Tag::Strong | Tag::Em | Tag::S | Tag::U | Tag::A | Tag::Mark | Tag::Sup | Tag::Sub | Tag::Code | Tag::Span
+    )
+}
+
+/// `text.replace(/\s*\n\s*/g, separator)`.
+fn join_lines(text: &str, separator: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(newline) = rest.find('\n') {
+        out.push_str(rest[..newline].trim_end_matches(js::is_space));
+        out.push_str(separator);
+        rest = rest[newline..].trim_start_matches(js::is_space);
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The description of an image, with the escapes that it needs.
+fn image_alt(alt: &str) -> String {
+    let mut out = String::with_capacity(alt.len());
+    for (i, c) in alt.char_indices() {
+        let after = &alt[i + c.len_utf8()..];
+        if matches!(c, '\\' | '`' | '*' | '[' | ']') || starts_html(c, after) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// `imageAddress` (`markdown.ts`): an address with spaces goes between angle brackets, and so does one with parentheses
+/// that do not match.
+fn image_address(src: &str) -> String {
+    let mut open = 0i64;
+    let mut matched = true;
+    for c in src.chars() {
+        match c {
+            '(' => open += 1,
+            ')' => {
+                open -= 1;
+                matched &= open >= 0;
+            }
+            _ => {}
+        }
+    }
+    if matched && open == 0 && !src.contains(|c| js::is_space(c) || matches!(c, '<' | '>')) {
+        return src.to_owned();
+    }
+    let encoded = src.replace('<', "%3C").replace('>', "%3E").replace('\r', "%0D").replace('\n', "%0A");
+    format!("<{encoded}>")
 }
 
 /// `rules.blockquote` (turndown.browser.es.js:86): `trimNewlines(content).replace(/^/gm, '> ')`.
@@ -572,14 +749,6 @@ fn blockquote(content: &str) -> String {
     }
     out.push_str("\n\n");
     out
-}
-
-/// `rules.emphasis` and `rules.strong` (turndown.browser.es.js:166, 173).
-fn delimited(content: &str, delimiter: &str) -> String {
-    if js::trim(content).is_empty() {
-        return String::new();
-    }
-    format!("{delimiter}{content}{delimiter}")
 }
 
 /// `rules.code` (turndown.browser.es.js:180).

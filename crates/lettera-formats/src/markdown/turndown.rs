@@ -136,9 +136,32 @@ pub(super) fn remove_empty_texts(tree: &mut Tree, root: Id) {
     }
 }
 
-/// `escapeMarkdown` (turndown.browser.es.js:61): the twelve replacements of `markdownEscapes`,
+/// Whether `c`, with what comes `after` it, would be read as a tag or an entity: `/<(?=[a-zA-Z/!?])/` and
+/// `/&(?=#?[a-zA-Z0-9]+;)/`.
+pub(super) fn starts_html(c: char, after: &str) -> bool {
+    match c {
+        '<' => after.starts_with(|n: char| n.is_ascii_alphabetic() || matches!(n, '/' | '!' | '?')),
+        '&' => {
+            let name = after.strip_prefix('#').unwrap_or(after);
+            let end = name.trim_start_matches(|n: char| n.is_ascii_alphanumeric());
+            end.len() < name.len() && end.starts_with(';')
+        }
+        _ => false,
+    }
+}
+
+/// Whether an address (`URL_START` of `markdown.ts`) starts here.
+fn starts_url(s: &str) -> bool {
+    ["https://", "http://", "www."]
+        .iter()
+        .find_map(|p| s.strip_prefix(p))
+        .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+/// `turndown.escape` of `markdown.ts`. `escapeMarkdown` (turndown.browser.es.js:61): the twelve replacements of `markdownEscapes`,
 /// one after the other. Those anchored at the start (`^`) exclude each other and do not depend
-/// on the others, so they reduce to a single scan.
+/// on the others, so they reduce to a single scan. Then the ones of the app: tags, entities, the markers of a list or
+/// of a heading with nothing after them, and no escape for the `_` between two letters or digits of an address.
 pub(super) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut rest = text;
@@ -147,9 +170,9 @@ pub(super) fn escape(text: &str) -> String {
     if b.first() == Some(&b'-') {
         out.push_str("\\-");
         rest = &text[1..];
-    } else if let Some(after) = text.strip_prefix("+ ") {
-        out.push_str("\\+ ");
-        rest = after;
+    } else if text == "+" || text.starts_with("+ ") {
+        out.push_str("\\+");
+        rest = &text[1..];
     } else if b.first() == Some(&b'=') {
         let n = b.iter().take_while(|&&c| c == b'=').count();
         out.push('\\');
@@ -157,10 +180,10 @@ pub(super) fn escape(text: &str) -> String {
         rest = &text[n..];
     } else if b.first() == Some(&b'#') {
         let n = b.iter().take_while(|&&c| c == b'#').count();
-        if (1..=6).contains(&n) && b.get(n) == Some(&b' ') {
+        if (1..=6).contains(&n) && matches!(b.get(n), Some(b' ') | None) {
             out.push('\\');
-            out.push_str(&text[..=n]);
-            rest = &text[n + 1..];
+            out.push_str(&text[..n]);
+            rest = &text[n..];
         }
     } else if let Some(after) = text.strip_prefix("~~~") {
         out.push_str("\\~~~");
@@ -170,17 +193,26 @@ pub(super) fn escape(text: &str) -> String {
         rest = &text[1..];
     } else if b.first().is_some_and(u8::is_ascii_digit) {
         let n = b.iter().take_while(|c| c.is_ascii_digit()).count();
-        if b.get(n) == Some(&b'.') && b.get(n + 1) == Some(&b' ') {
+        if matches!(b.get(n), Some(b'.' | b')')) && matches!(b.get(n + 1), Some(b' ') | None) {
             out.push_str(&text[..n]);
-            out.push_str("\\. ");
-            rest = &text[n + 2..];
+            out.push('\\');
+            rest = &text[n..];
         }
     }
-    for c in rest.chars() {
-        if matches!(c, '\\' | '*' | '`' | '[' | ']' | '_') {
+    let mut in_url = false;
+    let mut before = ' ';
+    for (i, c) in rest.char_indices() {
+        let after = &rest[i + c.len_utf8()..];
+        in_url = if in_url { !js::is_space(c) && c != '<' } else { matches!(c, 'h' | 'w') && starts_url(&rest[i..]) };
+        let inside_address = in_url
+            && c == '_'
+            && before.is_ascii_alphanumeric()
+            && after.starts_with(|n: char| n.is_ascii_alphanumeric());
+        if (matches!(c, '\\' | '*' | '`' | '[' | ']' | '_') && !inside_address) || starts_html(c, after) {
             out.push('\\');
         }
         out.push(c);
+        before = c;
     }
     out
 }

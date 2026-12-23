@@ -27,12 +27,6 @@
       ]
     },
     {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
-    },
-    {
       "type": "image",
       "attrs": {
         "src": "localfile://localhost/golden/immagini/lago.png",
@@ -59,12 +53,6 @@
           "text": "Con didascalia e larghezza al 50%:"
         }
       ]
-    },
-    {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
     },
     {
       "type": "image",
@@ -95,12 +83,6 @@
       ]
     },
     {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
-    },
-    {
       "type": "image",
       "attrs": {
         "src": "localfile://localhost/golden/immagini/lago.png",
@@ -127,12 +109,6 @@
           "text": "Un'immagine incorporata (data URI):"
         }
       ]
-    },
-    {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
     },
     {
       "type": "image",
@@ -163,12 +139,6 @@
       ]
     },
     {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
-    },
-    {
       "type": "image",
       "attrs": {
         "src": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2250%22%20height%3D%2250%22%3E%3Ccircle%20cx%3D%2225%22%20cy%3D%2225%22%20r%3D%2220%22%2F%3E%3C%2Fsvg%3E",
@@ -197,12 +167,6 @@
       ]
     },
     {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
-    },
-    {
       "type": "image",
       "attrs": {
         "src": "localfile://localhost/golden/immagini/non-esiste.png",
@@ -229,12 +193,6 @@
           "text": "Un'immagine remota (l'esportazione non la scarica nei test):"
         }
       ]
-    },
-    {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
     },
     {
       "type": "image",

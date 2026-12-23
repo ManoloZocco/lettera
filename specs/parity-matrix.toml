@@ -10985,6 +10985,303 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent >   <ul><li>a</li></ul> è HTML"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > # T è Markdown"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <!-- nota -->\n# T è Markdown"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <!DOCTYPE html> è HTML"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <br>a è Markdown"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <div data-type=\"callout\"> è HTML"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <h1>a</h1> è HTML"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <hr> è HTML"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <https://a.it> è Markdown"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <p>a</p> è HTML"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <strong>(a)</strong>b è Markdown"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#isMarkdownContent > <u>a</u> b\n\n# T è Markdown"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-rust.ts)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > i segni semplici restano quelli di prima"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di <del>a~~b</del>c non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di <mark>a=b</mark>c non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di <strong>Nota:</strong>testo non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di <strong>a<em>b</em></strong><em>c</em> non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di <sub>a~b</sub>c non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di <sup>a b</sup>c non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il formato di disse<em>«ciao»</em> non lascia segni nel testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo # resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo &amp;copy; 2026 resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo &lt;!-- a --&gt; resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo &lt;/p&gt; resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo + resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo 1) a resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo Caro &lt;nome&gt;, resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > il testo http://a.it/x_y_z resta testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > le righe di una cella restano separate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > riaprire non aggiunge righe vuote sopra le immagini né in fondo al codice"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > un documento fra due linee non diventa la sua intestazione"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > un titolo resta un titolo solo, con il suo cancelletto finale"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > un'immagine tiene descrizione, titolo, didascalia e percorso"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown-rust.test.ts#Markdown read in Rust > leaves to TypeScript an empty file, one that holds HTML, and all of them if the hidden setting says so"
 gruppo = "D"
 origine = "src/lib/markdown-rust.test.ts"

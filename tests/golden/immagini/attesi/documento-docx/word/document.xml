@@ -13,7 +13,6 @@
 <w:t xml:space="preserve">Un'immagine relativa, a dimensione naturale:</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:keepNext w:val="false"/>
@@ -65,7 +64,6 @@
 <w:t xml:space="preserve">Con didascalia e larghezza al 50%:</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:keepNext/>
@@ -125,7 +123,6 @@
 <w:t xml:space="preserve">Con preimpostazione di larghezza piena:</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:keepNext/>
@@ -185,7 +182,6 @@
 <w:t xml:space="preserve">Un'immagine incorporata (data URI):</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:keepNext w:val="false"/>
@@ -237,7 +233,6 @@
 <w:t xml:space="preserve">Un'immagine SVG incorporata, che l'esportazione non sa incorporare:</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:jc w:val="center"/>
@@ -256,7 +251,6 @@
 <w:t xml:space="preserve">Un'immagine che manca sul disco:</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:jc w:val="center"/>
@@ -275,7 +269,6 @@
 <w:t xml:space="preserve">Un'immagine remota (l'esportazione non la scarica nei test):</w:t>
 </w:r>
 </w:p>
-<w:p/>
 <w:p>
 <w:pPr>
 <w:jc w:val="center"/>

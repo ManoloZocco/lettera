@@ -60,7 +60,7 @@
       "content": [
         {
           "type": "text",
-          "text": "const int led = 13;\n\nvoid setup() {\n  pinMode(led, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(led, HIGH);\n  delay(500);\n  digitalWrite(led, LOW);\n  delay(500);\n}\n"
+          "text": "const int led = 13;\n\nvoid setup() {\n  pinMode(led, OUTPUT);\n}\n\nvoid loop() {\n  digitalWrite(led, HIGH);\n  delay(500);\n  digitalWrite(led, LOW);\n  delay(500);\n}"
         }
       ]
     },
@@ -85,7 +85,7 @@
       "content": [
         {
           "type": "text",
-          "text": "#!/usr/bin/env bash\nset -euo pipefail\n\nfor file in *.txt; do\n  echo \"Letto: ${file}\" # un commento\ndone\n"
+          "text": "#!/usr/bin/env bash\nset -euo pipefail\n\nfor file in *.txt; do\n  echo \"Letto: ${file}\" # un commento\ndone"
         }
       ]
     },
@@ -110,7 +110,7 @@
       "content": [
         {
           "type": "text",
-          "text": "#include <stdio.h>\n\nint main(void) {\n    printf(\"Ciao, mondo!\\n\");\n    return 0;\n}\n"
+          "text": "#include <stdio.h>\n\nint main(void) {\n    printf(\"Ciao, mondo!\\n\");\n    return 0;\n}"
         }
       ]
     },
@@ -135,7 +135,7 @@
       "content": [
         {
           "type": "text",
-          "text": "#include <iostream>\n#include <vector>\n\ntemplate <typename T>\nT somma(const std::vector<T>& v) {\n    T totale{};\n    for (const auto& x : v) totale += x;\n    return totale;\n}\n"
+          "text": "#include <iostream>\n#include <vector>\n\ntemplate <typename T>\nT somma(const std::vector<T>& v) {\n    T totale{};\n    for (const auto& x : v) totale += x;\n    return totale;\n}"
         }
       ]
     },
@@ -160,7 +160,7 @@
       "content": [
         {
           "type": "text",
-          "text": "using System;\n\nnamespace Esempio {\n    public class Saluto {\n        public static void Main(string[] args) {\n            Console.WriteLine($\"Ciao, {args.Length} argomenti\");\n        }\n    }\n}\n"
+          "text": "using System;\n\nnamespace Esempio {\n    public class Saluto {\n        public static void Main(string[] args) {\n            Console.WriteLine($\"Ciao, {args.Length} argomenti\");\n        }\n    }\n}"
         }
       ]
     },
@@ -185,7 +185,7 @@
       "content": [
         {
           "type": "text",
-          "text": ".titolo {\n  font-family: \"Literata\", Georgia, serif;\n  color: #1a1a1a;\n  margin: 0 auto;\n}\n\n@media (max-width: 600px) { .titolo { font-size: 1.2rem; } }\n"
+          "text": ".titolo {\n  font-family: \"Literata\", Georgia, serif;\n  color: #1a1a1a;\n  margin: 0 auto;\n}\n\n@media (max-width: 600px) { .titolo { font-size: 1.2rem; } }"
         }
       ]
     },
@@ -210,7 +210,7 @@
       "content": [
         {
           "type": "text",
-          "text": "--- a/lettera.txt\n+++ b/lettera.txt\n@@ -1,3 +1,3 @@\n Caro amico,\n-ti scrivo da lontano.\n+ti scrivo da vicino.\n Un abbraccio.\n"
+          "text": "--- a/lettera.txt\n+++ b/lettera.txt\n@@ -1,3 +1,3 @@\n Caro amico,\n-ti scrivo da lontano.\n+ti scrivo da vicino.\n Un abbraccio."
         }
       ]
     },
@@ -235,7 +235,7 @@
       "content": [
         {
           "type": "text",
-          "text": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tnomi := []string{\"Anna\", \"Bruno\"}\n\tfor i, n := range nomi {\n\t\tfmt.Printf(\"%d: %s\\n\", i, n)\n\t}\n}\n"
+          "text": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tnomi := []string{\"Anna\", \"Bruno\"}\n\tfor i, n := range nomi {\n\t\tfmt.Printf(\"%d: %s\\n\", i, n)\n\t}\n}"
         }
       ]
     },
@@ -260,7 +260,7 @@
       "content": [
         {
           "type": "text",
-          "text": "query Libro($id: ID!) {\n  libro(id: $id) {\n    titolo\n    autori { nome }\n  }\n}\n"
+          "text": "query Libro($id: ID!) {\n  libro(id: $id) {\n    titolo\n    autori { nome }\n  }\n}"
         }
       ]
     },
@@ -285,7 +285,7 @@
       "content": [
         {
           "type": "text",
-          "text": "[editor]\ntema = carta\ndimensione = 14\n\n; un commento\n[export]\nstile = classico\n"
+          "text": "[editor]\ntema = carta\ndimensione = 14\n\n; un commento\n[export]\nstile = classico"
         }
       ]
     },
@@ -310,7 +310,7 @@
       "content": [
         {
           "type": "text",
-          "text": "public class Saluto {\n    public static void main(String[] args) {\n        String nome = \"mondo\";\n        System.out.println(\"Ciao, \" + nome + \"!\");\n    }\n}\n"
+          "text": "public class Saluto {\n    public static void main(String[] args) {\n        String nome = \"mondo\";\n        System.out.println(\"Ciao, \" + nome + \"!\");\n    }\n}"
         }
       ]
     },
@@ -335,7 +335,7 @@
       "content": [
         {
           "type": "text",
-          "text": "const somma = (a, b) => a + b;\n\nasync function carica(url) {\n  const risposta = await fetch(url);\n  return risposta.json();\n}\n\nconsole.log(`Totale: ${somma(2, 3)}`);\n"
+          "text": "const somma = (a, b) => a + b;\n\nasync function carica(url) {\n  const risposta = await fetch(url);\n  return risposta.json();\n}\n\nconsole.log(`Totale: ${somma(2, 3)}`);"
         }
       ]
     },
@@ -360,7 +360,7 @@
       "content": [
         {
           "type": "text",
-          "text": "{\n  \"titolo\": \"Il quaderno rosso\",\n  \"capitoli\": 12,\n  \"bozza\": true,\n  \"etichette\": [\"romanzo\", \"prima stesura\"],\n  \"note\": null\n}\n"
+          "text": "{\n  \"titolo\": \"Il quaderno rosso\",\n  \"capitoli\": 12,\n  \"bozza\": true,\n  \"etichette\": [\"romanzo\", \"prima stesura\"],\n  \"note\": null\n}"
         }
       ]
     },
@@ -385,7 +385,7 @@
       "content": [
         {
           "type": "text",
-          "text": "fun main() {\n    val nomi = listOf(\"Anna\", \"Bruno\")\n    nomi.forEachIndexed { i, n -> println(\"$i: $n\") }\n}\n"
+          "text": "fun main() {\n    val nomi = listOf(\"Anna\", \"Bruno\")\n    nomi.forEachIndexed { i, n -> println(\"$i: $n\") }\n}"
         }
       ]
     },
@@ -410,7 +410,7 @@
       "content": [
         {
           "type": "text",
-          "text": "@colore: #3b82f6;\n\n.bottone {\n  color: @colore;\n  &:hover { color: darken(@colore, 10%); }\n}\n"
+          "text": "@colore: #3b82f6;\n\n.bottone {\n  color: @colore;\n  &:hover { color: darken(@colore, 10%); }\n}"
         }
       ]
     },
@@ -435,7 +435,7 @@
       "content": [
         {
           "type": "text",
-          "text": "local function fattoriale(n)\n  if n <= 1 then return 1 end\n  return n * fattoriale(n - 1)\nend\n\nprint(fattoriale(5))\n"
+          "text": "local function fattoriale(n)\n  if n <= 1 then return 1 end\n  return n * fattoriale(n - 1)\nend\n\nprint(fattoriale(5))"
         }
       ]
     },
@@ -460,7 +460,7 @@
       "content": [
         {
           "type": "text",
-          "text": "CC = gcc\nCFLAGS = -Wall -O2\n\nall: programma\n\nprogramma: main.o\n\t$(CC) $(CFLAGS) -o $@ $^\n\nclean:\n\trm -f *.o programma\n"
+          "text": "CC = gcc\nCFLAGS = -Wall -O2\n\nall: programma\n\nprogramma: main.o\n\t$(CC) $(CFLAGS) -o $@ $^\n\nclean:\n\trm -f *.o programma"
         }
       ]
     },
@@ -485,7 +485,7 @@
       "content": [
         {
           "type": "text",
-          "text": "# Titolo\n\nUn paragrafo con **grassetto** e un [collegamento](https://example.com).\n\n- voce uno\n- voce due\n"
+          "text": "# Titolo\n\nUn paragrafo con **grassetto** e un [collegamento](https://example.com).\n\n- voce uno\n- voce due"
         }
       ]
     },
@@ -510,7 +510,7 @@
       "content": [
         {
           "type": "text",
-          "text": "#import <Foundation/Foundation.h>\n\nint main(int argc, const char * argv[]) {\n    @autoreleasepool {\n        NSLog(@\"Ciao, %@!\", @\"mondo\");\n    }\n    return 0;\n}\n"
+          "text": "#import <Foundation/Foundation.h>\n\nint main(int argc, const char * argv[]) {\n    @autoreleasepool {\n        NSLog(@\"Ciao, %@!\", @\"mondo\");\n    }\n    return 0;\n}"
         }
       ]
     },
@@ -535,7 +535,7 @@
       "content": [
         {
           "type": "text",
-          "text": "use strict;\nuse warnings;\n\nmy @nomi = (\"Anna\", \"Bruno\");\nforeach my $n (@nomi) {\n    print \"Ciao, $n!\\n\";\n}\n"
+          "text": "use strict;\nuse warnings;\n\nmy @nomi = (\"Anna\", \"Bruno\");\nforeach my $n (@nomi) {\n    print \"Ciao, $n!\\n\";\n}"
         }
       ]
     },
@@ -560,7 +560,7 @@
       "content": [
         {
           "type": "text",
-          "text": "<?php\nfunction saluta(string $nome): string {\n    return \"Ciao, {$nome}!\";\n}\n\necho saluta(\"mondo\");\n"
+          "text": "<?php\nfunction saluta(string $nome): string {\n    return \"Ciao, {$nome}!\";\n}\n\necho saluta(\"mondo\");"
         }
       ]
     },
@@ -585,7 +585,7 @@
       "content": [
         {
           "type": "text",
-          "text": "<ul>\n<?php foreach ($libri as $libro): ?>\n  <li><?= htmlspecialchars($libro['titolo']) ?></li>\n<?php endforeach; ?>\n</ul>\n"
+          "text": "<ul>\n<?php foreach ($libri as $libro): ?>\n  <li><?= htmlspecialchars($libro['titolo']) ?></li>\n<?php endforeach; ?>\n</ul>"
         }
       ]
     },
@@ -610,7 +610,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Questo è testo semplice.\nNessuna evidenziazione, solo righe\n    e rientri.\n"
+          "text": "Questo è testo semplice.\nNessuna evidenziazione, solo righe\n    e rientri."
         }
       ]
     },
@@ -635,7 +635,7 @@
       "content": [
         {
           "type": "text",
-          "text": "from dataclasses import dataclass\n\n@dataclass\nclass Libro:\n    titolo: str\n    pagine: int = 0\n\n    def descrizione(self) -> str:\n        return f\"{self.titolo} ({self.pagine} pagine)\"\n"
+          "text": "from dataclasses import dataclass\n\n@dataclass\nclass Libro:\n    titolo: str\n    pagine: int = 0\n\n    def descrizione(self) -> str:\n        return f\"{self.titolo} ({self.pagine} pagine)\""
         }
       ]
     },
@@ -660,7 +660,7 @@
       "content": [
         {
           "type": "text",
-          "text": ">>> nomi = [\"Anna\", \"Bruno\"]\n>>> [n.upper() for n in nomi]\n['ANNA', 'BRUNO']\n>>> len(nomi)\n2\n"
+          "text": ">>> nomi = [\"Anna\", \"Bruno\"]\n>>> [n.upper() for n in nomi]\n['ANNA', 'BRUNO']\n>>> len(nomi)\n2"
         }
       ]
     },
@@ -685,7 +685,7 @@
       "content": [
         {
           "type": "text",
-          "text": "voti <- c(7, 8, 6, 9)\nmedia <- mean(voti)\ncat(\"La media è\", media, \"\\n\")\n\ndf <- data.frame(nome = c(\"Anna\", \"Bruno\"), voto = c(8, 7))\n"
+          "text": "voti <- c(7, 8, 6, 9)\nmedia <- mean(voti)\ncat(\"La media è\", media, \"\\n\")\n\ndf <- data.frame(nome = c(\"Anna\", \"Bruno\"), voto = c(8, 7))"
         }
       ]
     },
@@ -710,7 +710,7 @@
       "content": [
         {
           "type": "text",
-          "text": "class Libro\n  attr_reader :titolo\n\n  def initialize(titolo)\n    @titolo = titolo\n  end\n\n  def to_s = \"Libro: #{@titolo}\"\nend\n\nputs Libro.new(\"Il quaderno rosso\")\n"
+          "text": "class Libro\n  attr_reader :titolo\n\n  def initialize(titolo)\n    @titolo = titolo\n  end\n\n  def to_s = \"Libro: #{@titolo}\"\nend\n\nputs Libro.new(\"Il quaderno rosso\")"
         }
       ]
     },
@@ -735,7 +735,7 @@
       "content": [
         {
           "type": "text",
-          "text": "use std::collections::HashMap;\n\nfn conta(testo: &str) -> HashMap<String, usize> {\n    let mut mappa = HashMap::new();\n    for parola in testo.split_whitespace() {\n        *mappa.entry(parola.to_lowercase()).or_insert(0) += 1;\n    }\n    mappa\n}\n"
+          "text": "use std::collections::HashMap;\n\nfn conta(testo: &str) -> HashMap<String, usize> {\n    let mut mappa = HashMap::new();\n    for parola in testo.split_whitespace() {\n        *mappa.entry(parola.to_lowercase()).or_insert(0) += 1;\n    }\n    mappa\n}"
         }
       ]
     },
@@ -760,7 +760,7 @@
       "content": [
         {
           "type": "text",
-          "text": "$colore: #10b981;\n\n.scheda {\n  border: 1px solid $colore;\n  .titolo { font-weight: 600; }\n  &:hover { background: lighten($colore, 40%); }\n}\n"
+          "text": "$colore: #10b981;\n\n.scheda {\n  border: 1px solid $colore;\n  .titolo { font-weight: 600; }\n  &:hover { background: lighten($colore, 40%); }\n}"
         }
       ]
     },
@@ -785,7 +785,7 @@
       "content": [
         {
           "type": "text",
-          "text": "$ ls -la\ntotal 8\ndrwxr-xr-x  2 utente  staff   64 14 dic 10:00 .\n$ echo \"Ciao\" | tr a-z A-Z\nCIAO\n"
+          "text": "$ ls -la\ntotal 8\ndrwxr-xr-x  2 utente  staff   64 14 dic 10:00 .\n$ echo \"Ciao\" | tr a-z A-Z\nCIAO"
         }
       ]
     },
@@ -810,7 +810,7 @@
       "content": [
         {
           "type": "text",
-          "text": "SELECT l.titolo, COUNT(c.id) AS capitoli\nFROM libri AS l\nLEFT JOIN capitoli AS c ON c.libro_id = l.id\nWHERE l.anno >= 2020\nGROUP BY l.titolo\nORDER BY capitoli DESC;\n"
+          "text": "SELECT l.titolo, COUNT(c.id) AS capitoli\nFROM libri AS l\nLEFT JOIN capitoli AS c ON c.libro_id = l.id\nWHERE l.anno >= 2020\nGROUP BY l.titolo\nORDER BY capitoli DESC;"
         }
       ]
     },
@@ -835,7 +835,7 @@
       "content": [
         {
           "type": "text",
-          "text": "struct Libro {\n    let titolo: String\n    var pagine: Int = 0\n}\n\nlet libro = Libro(titolo: \"Il quaderno rosso\", pagine: 240)\nprint(\"\\(libro.titolo): \\(libro.pagine)\")\n"
+          "text": "struct Libro {\n    let titolo: String\n    var pagine: Int = 0\n}\n\nlet libro = Libro(titolo: \"Il quaderno rosso\", pagine: 240)\nprint(\"\\(libro.titolo): \\(libro.pagine)\")"
         }
       ]
     },
@@ -860,7 +860,7 @@
       "content": [
         {
           "type": "text",
-          "text": "interface Libro {\n  titolo: string;\n  pagine?: number;\n}\n\nfunction descrivi(l: Libro): string {\n  return `${l.titolo} (${l.pagine ?? 0} pagine)`;\n}\n"
+          "text": "interface Libro {\n  titolo: string;\n  pagine?: number;\n}\n\nfunction descrivi(l: Libro): string {\n  return `${l.titolo} (${l.pagine ?? 0} pagine)`;\n}"
         }
       ]
     },
@@ -885,7 +885,7 @@
       "content": [
         {
           "type": "text",
-          "text": "Module Saluto\n    Sub Main()\n        Dim nome As String = \"mondo\"\n        Console.WriteLine(\"Ciao, \" & nome & \"!\")\n    End Sub\nEnd Module\n"
+          "text": "Module Saluto\n    Sub Main()\n        Dim nome As String = \"mondo\"\n        Console.WriteLine(\"Ciao, \" & nome & \"!\")\n    End Sub\nEnd Module"
         }
       ]
     },
@@ -910,7 +910,7 @@
       "content": [
         {
           "type": "text",
-          "text": "(module\n  (func $somma (param $a i32) (param $b i32) (result i32)\n    local.get $a\n    local.get $b\n    i32.add)\n  (export \"somma\" (func $somma)))\n"
+          "text": "(module\n  (func $somma (param $a i32) (param $b i32) (result i32)\n    local.get $a\n    local.get $b\n    i32.add)\n  (export \"somma\" (func $somma)))"
         }
       ]
     },
@@ -935,7 +935,7 @@
       "content": [
         {
           "type": "text",
-          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<libro anno=\"2026\">\n  <titolo>Il quaderno rosso</titolo>\n  <!-- un commento -->\n  <capitolo numero=\"1\">Inizio</capitolo>\n</libro>\n"
+          "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<libro anno=\"2026\">\n  <titolo>Il quaderno rosso</titolo>\n  <!-- un commento -->\n  <capitolo numero=\"1\">Inizio</capitolo>\n</libro>"
         }
       ]
     },
@@ -960,7 +960,7 @@
       "content": [
         {
           "type": "text",
-          "text": "titolo: Il quaderno rosso\ncapitoli: 12\netichette:\n  - romanzo\n  - bozza\nimpostazioni: {lingua: it, bozza: true}\n"
+          "text": "titolo: Il quaderno rosso\ncapitoli: 12\netichette:\n  - romanzo\n  - bozza\nimpostazioni: {lingua: it, bozza: true}"
         }
       ]
     },
@@ -985,7 +985,7 @@
       "content": [
         {
           "type": "text",
-          "text": "solo testo,\n    con rientri\n"
+          "text": "solo testo,\n    con rientri"
         }
       ]
     }

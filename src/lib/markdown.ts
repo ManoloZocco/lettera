@@ -1,5 +1,5 @@
 import TurndownService from "turndown";
-import { marked } from "marked";
+import { marked, Renderer } from "marked";
 import type { TokenizerThis, RendererThis, Tokens, Token } from "marked";
 import { toLocalFileUrl } from "@/lib/local-file-url";
 import { sanitizeHtml } from "./sanitize";
@@ -28,6 +28,136 @@ const turndown = new TurndownService({
     // it isn't part of the standard DOM (or turndown's public) types.
     return (node as HTMLElement & { isBlock?: boolean }).isBlock ? "\n\n" : "";
   }
+});
+
+// --- What turndown leaves readable as something else ---
+
+/** An address in running text: marked takes it whole, so an escaped `_` inside it would stay in the link. */
+const URL_START = /(?:https?:\/\/|www\.)[a-zA-Z0-9-]/g;
+
+/**
+ * Turndown's escapes, plus the ones it lacks: a text that Markdown would read
+ * as a tag (`<nome>` vanished when the file was opened again), an entity
+ * (`&copy;`) or a list or heading marker with nothing after it.
+ */
+turndown.escape = (text) =>
+  unescapeUrls(TurndownService.prototype.escape(text))
+    .replace(/<(?=[a-zA-Z/!?])/g, "\\<")
+    .replace(/&(?=#?[a-zA-Z0-9]+;)/g, "\\&")
+    .replace(/^(\d+)\)(?= |$)/, "$1\\)")
+    .replace(/^(\d+)\.$/, "$1\\.")
+    .replace(/^(?:\+|#{1,6})$/, "\\$&");
+
+/** Takes back the escapes of the `_` between two letters or digits in an address. */
+function unescapeUrls(text: string): string {
+  if (!text.includes("\\_")) return text;
+  let out = "";
+  let from = 0;
+  for (const { index } of text.matchAll(URL_START)) {
+    if (index < from) continue;
+    const length = text.slice(index).search(/[\s<]/);
+    const end = length === -1 ? text.length : index + length;
+    out += text.slice(from, index) + text.slice(index, end).replace(/(?<=[a-zA-Z0-9])\\_(?=[a-zA-Z0-9])/g, "_");
+    from = end;
+  }
+  return out + text.slice(from);
+}
+
+const INLINE = new Set(["STRONG", "B", "EM", "I", "S", "DEL", "U", "A", "MARK", "SUP", "SUB", "CODE", "SPAN"]);
+const ASTERISKS = new Set(["STRONG", "B", "EM", "I"]);
+type Side = "first" | "last";
+
+const isPlainSpan = (node: Node) => node.nodeName === "SPAN" && !(node as HTMLElement).hasAttribute("data-type");
+/** The first (or last) character of a text, both halves of a surrogate pair included. */
+const edgeOf = (text: string, side: Side) => (side === "first" ? /^./su.exec(text) : /.$/su.exec(text.slice(-2)))?.[0] ?? "";
+
+/** Whether the text of `node` begins (or ends) with a letter, a digit or a space, which turndown moves outside. */
+function hasPlainEdge(node: Node, side: Side): boolean {
+  for (let child = node[`${side}Child`]; child; child = side === "first" ? child.nextSibling : child.previousSibling) {
+    if (child.nodeType === 3) {
+      if (child.nodeValue) return /[\p{Alphabetic}\p{N}\s]/u.test(edgeOf(child.nodeValue, side));
+    } else {
+      const isRun = ASTERISKS.has(child.nodeName) && needsNoTag(child);
+      return (isRun || isPlainSpan(child)) && hasPlainEdge(child, side);
+    }
+  }
+  return false;
+}
+
+/** Whether what is written before (or after) `node` lets a delimiter open (or close) next to punctuation. */
+function hasOpenSide(node: Node, side: Side): boolean {
+  const next = (n: Node) => (side === "first" ? n.previousSibling : n.nextSibling);
+  let from = node;
+  for (;;) {
+    let beside = next(from);
+    while (beside && beside.nodeType === 3 && !beside.nodeValue) beside = next(beside);
+    while (beside && isPlainSpan(beside)) beside = side === "first" ? beside.lastChild : beside.firstChild;
+    if (beside) {
+      if (beside.nodeType !== 3) return !INLINE.has(beside.nodeName);
+      return /[\s!-/:-@[-^`{-}«»“”‘’–—…]/.test(edgeOf(beside.nodeValue ?? "", side === "first" ? "last" : "first"));
+    }
+    const parent = from.parentNode;
+    if (!parent || !INLINE.has(parent.nodeName)) return true;
+    const sameRun = ASTERISKS.has(parent.nodeName) && ASTERISKS.has(node.nodeName);
+    if (!sameRun && !isPlainSpan(parent)) return ["A", "U", "MARK"].includes(parent.nodeName);
+    from = parent;
+  }
+}
+
+/**
+ * Whether `node` is italic inside bold, or bold inside italic, and touches the
+ * text beside it: marked pairs the asterisks of `**a*b****c*` the wrong way.
+ */
+function isMixedRun(node: Node): boolean {
+  if (!node.parentNode || !ASTERISKS.has(node.nodeName) || !ASTERISKS.has(node.parentNode.nodeName)) return false;
+  return (
+    (node.previousSibling !== null && !/\s$/.test(node.previousSibling.textContent ?? "")) ||
+    (node.nextSibling !== null && !/^\s/.test(node.nextSibling.textContent ?? ""))
+  );
+}
+
+/** Whether Markdown sees the delimiters of `node`. */
+function needsNoTag(node: Node): boolean {
+  return (
+    !isMixedRun(node) &&
+    (["first", "last"] as const).every((side) => hasPlainEdge(node, side) || hasOpenSide(node, side))
+  );
+}
+
+/**
+ * `content` between two delimiters or, where Markdown would not see them as
+ * such, between two tags. A delimiter next to punctuation has to have a space
+ * or punctuation on its other side too: `**Nota:**testo` was read back with
+ * its asterisks in sight.
+ */
+function delimited(content: string, node: Node, delimiter: string, tag: string): string {
+  if (!content.trim()) return "";
+  return needsNoTag(node) ? delimiter + content + delimiter : `<${tag}>${content}</${tag}>`;
+}
+
+turndown.addRule("strong", {
+  filter: ["strong", "b"],
+  replacement: (content, node) => delimited(content, node, "**", "strong"),
+});
+
+turndown.addRule("emphasis", {
+  filter: ["em", "i"],
+  replacement: (content, node) => delimited(content, node, "*", "em"),
+});
+
+/** `^2^` and `~2~` hold one word, taken as it is: anything else needs the tag. */
+function script(content: string, node: Node, delimiter: string, tag: string): string {
+  const plain = content === node.textContent && !/[\s^~]/.test(content);
+  return plain ? delimiter + content + delimiter : `<${tag}>${content}</${tag}>`;
+}
+
+// A heading is one line, and marked drops the "#" that end it.
+turndown.addRule("heading", {
+  filter: ["h1", "h2", "h3", "h4", "h5", "h6"],
+  replacement: (content, node) => {
+    const line = content.replace(/ {2}\n/g, "<br>").replace(/(^|\s)(#+)$/, "$1\\$2");
+    return `\n\n${"#".repeat(Number(node.nodeName.charAt(1)))} ${line}\n\n`;
+  },
 });
 
 // Task list items
@@ -67,13 +197,14 @@ turndown.addRule("variable", {
 // Strikethrough
 turndown.addRule("strikethrough", {
   filter: ["s", "del"],
-  replacement: (content) => `~~${content}~~`,
+  replacement: (content, node) =>
+    content.includes("~") ? `<del>${content}</del>` : delimited(content, node, "~~", "del"),
 });
 
 // Highlight/mark
 turndown.addRule("highlight", {
   filter: "mark",
-  replacement: (content) => `==${content}==`,
+  replacement: (content) => (content.includes("=") ? `<mark>${content}</mark>` : `==${content}==`),
 });
 
 // Layout Row
@@ -214,13 +345,13 @@ turndown.addRule("superscript", {
   filter: (node) => {
     return node.nodeName === "SUP" && !node.hasAttribute("data-footnote-ref");
   },
-  replacement: (content) => `^${content}^`,
+  replacement: (content, node) => script(content, node, "^", "sup"),
 });
 
 // Subscript
 turndown.addRule("subscript", {
   filter: "sub",
-  replacement: (content) => `~${content}~`,
+  replacement: (content, node) => script(content, node, "~", "sub"),
 });
 
 // Underline
@@ -244,13 +375,15 @@ turndown.addRule("gfmTable", {
       matrix.push(
         cells.map((c) => {
           // Use turndown to convert cell HTML → inline markdown
+          // A cell is one line: its line breaks and paragraphs become <br>.
+          // Not around a block, whose own syntax needs lines that a cell has not.
+          const lineBreak = c.querySelector("pre, div, table") ? " " : "<br>";
           // A bare "|" would end the cell early and shift the rest of the row.
-          const cellMd = turndown
+          return turndown
             .turndown(c.innerHTML)
-            .replace(/\n/g, " ")
+            .replace(lineBreak === " " ? /\n/g : /\s*\n\s*/g, lineBreak)
             .replace(/\|/g, "\\|")
             .trim();
-          return cellMd;
         }),
       );
     }
@@ -302,19 +435,33 @@ turndown.addRule("tableSection", {
   replacement: () => "",
 });
 
+/** An address with spaces goes between angle brackets, and so does one with parentheses that do not match. */
+function imageAddress(src: string): string {
+  let open = 0;
+  let matched = true;
+  for (const c of src) {
+    if (c === "(") open++;
+    else if (c === ")" && --open < 0) matched = false;
+  }
+  if (matched && open === 0 && !/[\s<>]/.test(src)) return src;
+  return `<${src.replace(/[<>\r\n]/g, encodeURIComponent)}>`;
+}
+
 // Images: serialize with relative src + metadata as JSON comment
 turndown.addRule("imageWithMetadata", {
   filter: "img",
   replacement: (_content, node) => {
     const el = node as HTMLElement;
     const src = el.getAttribute("data-relative-src") || el.getAttribute("src") || "";
-    const alt = el.getAttribute("alt") || "";
-    const title = el.getAttribute("title");
+    const alt = (el.getAttribute("alt") || "")
+      .replace(/\s*\n\s*/g, " ")
+      .replace(/[\\`*[\]]|<(?=[a-zA-Z/!?])|&(?=#?[a-zA-Z0-9]+;)/g, "\\$&");
+    const title = (el.getAttribute("title") || "").replace(/\s*\n\s*/g, " ").replace(/[\\"]/g, "\\$&");
 
     // Build base markdown image
     const imgMd = title
-      ? `![${alt}](${src} "${title}")`
-      : `![${alt}](${src})`;
+      ? `![${alt}](${imageAddress(src)} "${title}")`
+      : `![${alt}](${imageAddress(src)})`;
 
     // Collect metadata for JSON comment
     const meta: Record<string, string | number | boolean> = {};
@@ -333,7 +480,8 @@ turndown.addRule("imageWithMetadata", {
     }
 
     if (Object.keys(meta).length === 0) return imgMd;
-    return `${imgMd}<!-- img:${JSON.stringify(meta)} -->`;
+    // A caption with "-->" would end the comment there.
+    return `${imgMd}<!-- img:${JSON.stringify(meta).replace(/>/g, "\\u003e")} -->`;
   },
 });
 
@@ -397,12 +545,24 @@ function footnoteDisplayIndex(label: string): number {
 marked.use({
   renderer: {
     // Intercept fenced code blocks with lang "mermaid" → emit diagram div
-    code({ text, lang }: { text: string; lang?: string | undefined }) {
+    code(token: Tokens.Code) {
+      const { text, lang } = token;
       if (lang === "mermaid") {
         return `<div data-type="mermaid-diagram" class="lettera-mermaid-diagram"><pre><code>${escapeHtml(text)}</code></pre></div>\n`;
       }
-      // Default: return false to let marked handle it
-      return false;
+      // marked ends the code with a line break, which the editor would show as
+      // one more, empty line.
+      return Renderer.prototype.code.call(this, token).replace(/\n<\/code><\/pre>\n$/, "</code></pre>\n");
+    },
+    // The editor's image is a block: inside a <p> it would leave an empty
+    // paragraph above itself every time the file is opened.
+    paragraph({ tokens }: Tokens.Paragraph) {
+      const onlyImages =
+        tokens.some((token) => token.type === "image") &&
+        tokens.every(
+          (token) => token.type === "image" || /^<!--/.test(token.raw) || (token.type === "text" && !token.raw.trim()),
+        );
+      return onlyImages ? `${this.parser.parseInline(tokens)}\n` : false;
     },
     // GFM checkbox list items: marked's default output is a bare <li> with a
     // plain <input type="checkbox">, which TipTap's TaskItem.parseHTML never
@@ -781,7 +941,10 @@ export function extractFrontmatter(md: string): { frontmatter: string; body: str
  * reaches the editor, so any save path that skips this drops it from the file.
  */
 export function composeMarkdownFile(markdown: string, frontmatter?: string): string {
-  return frontmatter ? `${frontmatter}\n\n${markdown}` : markdown;
+  if (frontmatter) return `${frontmatter}\n\n${markdown}`;
+  // A document that begins with a horizontal line, and has another one, would
+  // be read back with all that is between them as its frontmatter.
+  return extractFrontmatter(markdown).frontmatter ? `***${markdown.slice(3)}` : markdown;
 }
 
 /**
@@ -818,10 +981,17 @@ export function sanitizeStoredHtml(html: string): string {
 
 // --- File format detection ---
 
+/** The tags an HTML document can begin with: the editor's blocks, and the ones of a page. */
+const HTML_START =
+  /^<(?:!doctype|html|head|body|meta|title|style|p|h[1-6]|div|section|article|header|footer|main|nav|figure|ul|ol|dl|table|blockquote|pre|hr|img)(?=[\s/>])/i;
+
+/**
+ * A text that begins with the tag of a block is HTML from an old save. One
+ * that begins with `<u>`, `<strong>`, a comment or an address is Markdown: it
+ * opened as HTML, with all its lines in one.
+ */
 export function isMarkdownContent(content: string): boolean {
-  // If it starts with HTML tags, it's likely HTML from a previous save
-  const trimmed = content.trimStart();
-  return !trimmed.startsWith("<");
+  return !HTML_START.test(content.trimStart());
 }
 
 // --- Image path resolution (for loading) ---
@@ -841,14 +1011,14 @@ function mergeImageMetadataComments(html: string): string {
         let attrs = "";
         if (meta.width != null) attrs += ` data-width="${meta.width}"`;
         if (meta.widthPreset) attrs += ` data-width-preset="${meta.widthPreset}"`;
-        if (meta.caption) attrs += ` data-caption="${meta.caption.replace(/"/g, "&quot;")}"`;
+        if (meta.caption) attrs += ` data-caption="${meta.caption.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"`;
         if (meta.placeholder) {
           attrs += ` data-placeholder="true"`;
           if (meta.phWidth != null) attrs += ` data-ph-width="${meta.phWidth}"`;
           if (meta.phHeight != null) attrs += ` data-ph-height="${meta.phHeight}"`;
         }
         // Insert attrs before the closing >
-        return imgTag.replace(/>$/, `${attrs}>`);
+        return `${imgTag.slice(0, -1)}${attrs}>`;
       } catch {
         // Invalid JSON — return original img without modification
         return imgTag;

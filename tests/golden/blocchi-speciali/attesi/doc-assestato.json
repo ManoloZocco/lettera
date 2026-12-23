@@ -365,12 +365,6 @@
       ]
     },
     {
-      "type": "paragraph",
-      "attrs": {
-        "textAlign": null
-      }
-    },
-    {
       "type": "image",
       "attrs": {
         "src": "localfile://localhost/golden/blocchi-speciali/lago.png",

@@ -87,6 +87,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Nei Markdown scritti con altri programmi, un'immagine in una cartella come «Perché» o con «&» nel nome non si vedeva. Ora si vede, e il suo indirizzo nel file resta com'era.",
       },
+      {
+        tag: "fixed",
+        title: "Riaprendo un file ritrovi esattamente ciò che avevi scritto",
+        description:
+          "Una parola fra i segni di minore e maggiore, come «<nome>», spariva alla riapertura, e un grassetto attaccato a un'altra parola mostrava i suoi asterischi. Un documento che cominciava con una parola sottolineata si riapriva su una riga sola. Ora testo, titoli, celle di tabella e descrizioni delle immagini tornano come li hai lasciati, senza righe vuote in più sopra le immagini o in fondo al codice.",
+      },
     ],
   },
   {

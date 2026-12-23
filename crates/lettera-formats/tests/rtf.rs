@@ -1459,8 +1459,8 @@ fn random_bytes_after_the_header_never_panic() {
 // What survives being saved as Markdown and opened again.
 
 /// What Markdown cannot hold, taken out of a document: the alignment of a paragraph, the kind of
-/// marker of an ordered list, the tables that have no header row get an empty one (a pipe table
-/// needs a header), a picture is preceded by an empty paragraph, and a code block ends with a line break.
+/// marker of an ordered list, and the tables that have no header row get an empty one (a pipe table
+/// needs a header).
 fn what_markdown_keeps(node: &Node) -> Node {
     let mut out = node.clone();
     out.content.clear();
@@ -1471,17 +1471,6 @@ fn what_markdown_keeps(node: &Node) -> Node {
         }
         if child.kind == NodeType::OrderedList {
             child.attrs.insert("type", Value::Null);
-        }
-        // Reading a fenced block gives its text with the line break before the closing fence.
-        if child.kind == NodeType::CodeBlock {
-            for text in &mut child.content {
-                if let Some(t) = text.text.as_mut() {
-                    t.push('\n');
-                }
-            }
-        }
-        if child.kind == NodeType::Image && matches!(node.kind, NodeType::Doc) {
-            out.content.push(Node::new(NodeType::Paragraph));
         }
         if child.kind == NodeType::Table {
             let first_is_header = child.content.first().and_then(|r| r.content.first()).is_some_and(|c| c.kind == NodeType::TableHeader);
