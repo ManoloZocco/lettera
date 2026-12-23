@@ -233,8 +233,8 @@ impl<'x> Walker<'x, '_> {
         }
     }
 
-    /// The picture of a frame: the first of its images that is a PNG or a JPEG (LibreOffice writes an SVG
-    /// with a PNG after it).
+    /// The picture of a frame: the first of its images in a format that the document can have (LibreOffice
+    /// writes an SVG with a PNG after it).
     fn picture(&mut self, frame: Element<'x>, content: &mut Content<'x>) {
         let images = || frame.elements().filter(|e| e.is(DRAW, "image"));
         if images().next().is_none() {
@@ -268,7 +268,7 @@ impl<'x> Walker<'x, '_> {
         self.import.losses.picture_left_out();
     }
 
-    /// The `image` node of a `draw:image` not read before, if it is a PNG or a JPEG.
+    /// The `image` node of a `draw:image` not read before, if the document can have its format.
     fn new_picture(&mut self, image: Element<'x>, href: &str) -> Option<Node> {
         let data = match image.find(OFFICE, "binary-data") {
             Some(binary) => base64(&binary.text()),

@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { JSONContent } from "@tiptap/core";
 import { exportJsonToHtml } from "@/lib/export-schema";
 import { toLocalFileUrl } from "@/lib/local-file-url";
-import type { ImportExtension } from "@/lib/document-formats";
+import { IMPORT_EXTENSIONS, type ImportExtension } from "@/lib/document-formats";
 import { getExtension, getFolderPath, joinPath } from "@/lib/path-utils";
 
 export interface RustImport {
@@ -15,12 +15,13 @@ export interface RustImport {
 /** The errors of `import_document` that say something to the user. After any other one, TypeScript has a try. */
 const FINAL_ERRORS = ["ENCRYPTED", "FILE_TOO_LARGE"];
 
-/** Whether the hidden setting `rustImport` hands this file to the Rust reader. */
+/** Whether the Rust reader takes this file: yes, unless the hidden setting `rustImport` turns its format off. */
 export function usesRustImport(
   path: string,
   enabled: Partial<Record<ImportExtension, boolean>> | undefined,
 ): boolean {
-  return enabled?.[getExtension(path) as ImportExtension] === true;
+  const extension = getExtension(path) as ImportExtension;
+  return IMPORT_EXTENSIONS.includes(extension) && enabled?.[extension] !== false;
 }
 
 /**

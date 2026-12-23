@@ -617,7 +617,7 @@
   "import.warnings": "Alcuni elementi non importati: {{list}}",
   "import.encrypted": "Il file è protetto da una password: toglila nel programma con cui è stato scritto e riprova",
   "import.lost.damaged": "parti del file, che è danneggiato",
-  "import.lost.pictures": "immagini in formati diversi da PNG e JPEG ({{count}})",
+  "import.lost.pictures": "immagini in formati che Lettera non mostra ({{count}})",
   "import.lost.notePictures": "immagini nelle note",
   "import.lost.equations": "aspetto delle formule (resta il testo)",
   "import.lost.symbols": "simboli di caratteri speciali ({{count}})",

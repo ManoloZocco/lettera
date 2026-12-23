@@ -57,6 +57,13 @@ describe("Titlebar tabs", () => {
     ]);
   });
 
+  it("calls an imported document by the name of its file, and an empty one untitled", () => {
+    const fresh = (id: string, title: string) => ({ ...tab(id, title), path: "__new__" });
+    useAppStore.setState({ tabs: [fresh("a", "Tesi finale"), fresh("b", "Untitled")], activeTabId: "b" });
+    render();
+    expect(tabs().map((t) => t.textContent)).toEqual(["Tesi finale", "editor.untitled"]);
+  });
+
   it("says which tabs have unsaved changes", () => {
     useAppStore.setState({ tabs: [tab("a", "Uno", true), tab("b", "Due")], activeTabId: "b" });
     render();

@@ -75,7 +75,7 @@ pub struct Imported {
 pub enum Warning {
     /// The file is damaged: some of it may be missing.
     Damaged,
-    /// This many pictures were not PNG or JPEG.
+    /// This many pictures were in a format that the document cannot have, like EMF or TIFF.
     PicturesLeftOut(usize),
     /// There were pictures in footnotes, which hold only text.
     NotePicturesLeftOut,
@@ -91,7 +91,7 @@ impl fmt::Display for Warning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Warning::Damaged => f.write_str("the file is damaged, and some of it may be missing"),
-            Warning::PicturesLeftOut(n) => write!(f, "pictures left out because they are not PNG or JPEG: {n}"),
+            Warning::PicturesLeftOut(n) => write!(f, "pictures left out because of their format: {n}"),
             Warning::NotePicturesLeftOut => f.write_str("pictures in footnotes were left out"),
             Warning::EquationsAsText => f.write_str("equations were read as plain text"),
             Warning::SymbolsLeftOut(n) => write!(f, "characters of symbol fonts left out: {n}"),
@@ -148,12 +148,20 @@ impl Losses {
     }
 }
 
-/// The extension of a picture that the document can have: a PNG or a JPEG.
+/// The extension of a picture that the document can have: a PNG, JPEG, GIF, WebP or BMP, which every web view
+/// shows. The others that word processors write (EMF, WMF, TIFF) would be broken pictures.
 pub(crate) fn picture_extension(data: &[u8]) -> Option<&'static str> {
     if data.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some("png")
     } else if data.starts_with(b"\xFF\xD8\xFF") {
         Some("jpeg")
+    } else if data.starts_with(b"GIF87a") || data.starts_with(b"GIF89a") {
+        Some("gif")
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        Some("webp")
+    } else if data.starts_with(b"BM") && data.get(6..10) == Some(&[0; 4]) {
+        // Two letters are not enough of a signature: the four reserved bytes are zero in every BMP.
+        Some("bmp")
     } else {
         None
     }
@@ -192,7 +200,7 @@ impl Import {
         push_text(out, text, style, href);
     }
 
-    /// A picture of the text: a file of the document, if it is a PNG or a JPEG.
+    /// A picture of the text: a file of the document, if its format is one that the document can have.
     pub(crate) fn picture(&mut self, data: Vec<u8>, alt: &str) -> Option<Inline> {
         let Some(extension) = picture_extension(&data) else {
             self.losses.picture_left_out();
@@ -234,5 +242,33 @@ impl Import {
         let document = node(NodeType::Doc, blocks);
         validate(&document).map_err(Error::Invalid)?;
         Ok(Imported { document, images: self.images, warnings: self.losses.warnings() })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pictures_are_told_by_their_first_bytes() {
+        for (data, extension) in [
+            (&b"\x89PNG\r\n\x1a\n...."[..], Some("png")),
+            (b"\xFF\xD8\xFF\xE0", Some("jpeg")),
+            (b"GIF87a\x01\0", Some("gif")),
+            (b"GIF89a\x01\0", Some("gif")),
+            (b"RIFF\x10\0\0\0WEBPVP8 ", Some("webp")),
+            (b"BM\x46\0\0\0\0\0\0\0\x36\0\0\0", Some("bmp")),
+            // A sound, a text, a TIFF, an EMF, an SVG and pieces of signatures.
+            (b"RIFF\x10\0\0\0WAVEfmt ", None),
+            (b"BMW is not a picture", None),
+            (b"II*\0\x08\0\0\0", None),
+            (b"\x01\0\0\0\x6c\0\0\0", None),
+            (b"<svg/>", None),
+            (b"RIFF", None),
+            (b"BM", None),
+            (b"", None),
+        ] {
+            assert_eq!(picture_extension(data), extension, "{data:?}");
+        }
     }
 }

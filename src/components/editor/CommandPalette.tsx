@@ -34,6 +34,7 @@ import {
   serializeCardDocument,
 } from "@/components/card-mode/useCardDocument";
 import { buildCrashReport, formatCrashReportForClipboard } from "@/lib/crash-reporter";
+import { tabLabel } from "@/lib/path-utils";
 
 interface Command {
   id: string;
@@ -381,7 +382,7 @@ export function CommandPalette({
     const fileCommands: Command[] = [
       ...tabs.map(tab => ({
         id: `open-tab-${tab.id}`,
-        label: tab.title || t("editor.untitled"),
+        label: tabLabel(tab, t("editor.untitled")),
         icon: <FileText size={14} className="text-primary" aria-hidden="true" />,
         category: t("start.recent"),
         keywords: [tab.path, "tab", "open"],

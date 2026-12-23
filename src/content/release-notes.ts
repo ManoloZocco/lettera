@@ -61,8 +61,20 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "0.2.90",
-    date: "2026-12-22",
+    date: "2026-12-23",
     highlights: [
+      {
+        tag: "improved",
+        title: "I documenti Word, ODT e RTF si importano senza perdere pezzi",
+        description:
+          "L'importazione è stata riscritta e conserva ciò che prima in vari casi si perdeva: tabelle, anche con celle unite, elenchi numerati e annidati, note, testo sottolineato e barrato, apici e pedici. Le immagini si vedono subito, anche se il nome del file ha spazi o accenti, e importare un altro file con lo stesso nome non sostituisce più le immagini del primo. Se qualcosa non si può tenere, Lettera ti dice che cosa; se il file è protetto da una password, te lo dice con un messaggio chiaro.",
+      },
+      {
+        tag: "fixed",
+        title: "Un documento importato porta il nome del suo file",
+        description:
+          "La scheda di un documento importato si chiamava «Senza titolo», e con più file importati non si capiva quale fosse quale. Ora mostra il nome del file di partenza, lo stesso che Lettera propone quando lo salvi.",
+      },
       {
         tag: "fixed",
         title: "Con due dispositivi le parole si contano una volta sola",

@@ -1,10 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/stores/app-store";
-
-function stripExtension(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(0, dot) : name;
-}
+import { tabLabel } from "@/lib/path-utils";
 
 export function DocumentTitle() {
   const { t } = useTranslation();
@@ -27,9 +23,7 @@ export function DocumentTitle() {
     );
   }
 
-  const fromPath = activeTab.path ? activeTab.path.split("/").pop() ?? "" : "";
-  const rawName = activeTab.title?.trim() || fromPath;
-  const displayName = stripExtension(rawName) || t("editor.untitled");
+  const displayName = tabLabel(activeTab, t("editor.untitled"));
 
   return (
     <span

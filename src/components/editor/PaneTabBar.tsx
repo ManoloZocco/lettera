@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/stores/app-store";
 import { flushEditorContent } from "@/lib/editor-content-flush";
 import { FileText, X, Plus, Columns2, ArrowRightLeft, FolderOpen } from "lucide-react";
-import { NEW_FILE, getFolderPath, joinPath, stripExtension } from "@/lib/path-utils";
+import { NEW_FILE, getFolderPath, joinPath, stripExtension, tabLabel } from "@/lib/path-utils";
 import { renamePath, revealPath } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { usePlatform } from "@/hooks/usePlatform";
@@ -252,7 +252,7 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
         {tabs.map((tab, index) => {
           const isActive = tab.id === pane.activeTabId;
           const isNew = tab.path === NEW_FILE;
-          const title = isNew ? t("editor.untitled") : tab.title;
+          const title = tabLabel(tab, t("editor.untitled"));
           const isRenaming = renamingTabId === tab.id;
 
           return (

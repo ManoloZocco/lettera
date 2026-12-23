@@ -28,7 +28,7 @@ import {
 } from "@/lib/ambient-mix";
 import { machineLocalSettings, type ConfigLocation } from "@/lib/config-location";
 import type { ImportExtension } from "@/lib/document-formats";
-import { NEW_FILE, getFileName, getFolderPath, getPathSeparator, stripExtension } from "@/lib/path-utils";
+import { NEW_FILE, UNTITLED, getFileName, getFolderPath, getPathSeparator, stripExtension } from "@/lib/path-utils";
 import { isBlankHtml } from "@/lib/html-content";
 import { isInsideVault, normalizeVaultPath } from "@/lib/vault";
 import { isImageFile } from "@/lib/file-icons";
@@ -200,9 +200,9 @@ export interface AppSettings {
   welcomeSeen: boolean;
 
   /**
-   * Hidden, only in settings.json: the formats that are imported by the Rust
-   * readers (`{ "docx": true }`) instead of the TypeScript ones. It goes away
-   * with the TypeScript importers.
+   * Hidden, only in settings.json: `{ "docx": false }` imports that format with
+   * the TypeScript reader instead of the Rust one. It goes away with the
+   * TypeScript importers.
    */
   rustImport?: Partial<Record<ImportExtension, boolean>>;
 }
@@ -2320,7 +2320,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     get().newDocument("");
   },
 
-  newDocument: (content, title = "Untitled", parsedDoc) => {
+  newDocument: (content, title = UNTITLED, parsedDoc) => {
     const newTab: Tab = {
       id: generateTabId(),
       path: NEW_FILE,

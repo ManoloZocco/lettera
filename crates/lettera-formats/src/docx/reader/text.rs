@@ -453,7 +453,7 @@ impl<'x> Walker<'x, '_> {
         }
     }
 
-    /// The `image` node of the picture that the relationship `id` points to, if it is a PNG or a JPEG.
+    /// The `image` node of the picture that the relationship `id` points to, if the document can have its format.
     fn picture(&mut self, id: &'x str) -> Option<Node> {
         if let Some(known) = self.pictures.get(&(self.part, id)) {
             return known.clone();

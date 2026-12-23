@@ -51,18 +51,24 @@ describe("openImportedFile with the Rust readers", () => {
     });
   });
 
-  it("does not use them unless the hidden setting names the format", async () => {
+  it.each(["rtf", "odt", "docx"])("uses them for .%s files without any setting", async (extension) => {
     answer(imported([paragraph("Letto da Rust")]));
-    expect((await open("/casa/tesi.rtf"))?.content).toContain(TYPESCRIPT_TEXT);
-    expect((await open("/casa/tesi.rtf", { docx: true }))?.content).toContain(TYPESCRIPT_TEXT);
+    expect((await open(`/casa/tesi.${extension}`))?.content).toContain("Letto da Rust");
+    expect((await open(`/casa/tesi.${extension}`, {}))?.content).toContain("Letto da Rust");
+  });
+
+  it("does not use them for a format that the hidden setting turns off", async () => {
+    answer(imported([paragraph("Letto da Rust")]));
+    expect((await open("/casa/tesi.rtf", { rtf: false }))?.content).toContain(TYPESCRIPT_TEXT);
     expect(usedRust()).toBe(false);
+    expect((await open("/casa/tesi.rtf", { docx: false }))?.content).toContain("Letto da Rust");
   });
 
   it("opens the document as it is, in a new tab with the name of the file", async () => {
     // Two spaces and a tab, which HTML would read as one space.
     const document = [paragraph("Letto  da\tRust")];
     answer(imported(document));
-    const tab = await open("/casa/Tesi finale.RTF", { rtf: true });
+    const tab = await open("/casa/Tesi finale.RTF");
     expect(tab).toMatchObject({ title: "Tesi finale", content: expect.stringContaining("Letto  da\tRust") });
     expect(tab?.parsedDoc).toEqual({ html: tab?.content, json: { type: "doc", content: document } });
     expect(toast.success).toHaveBeenCalled();
@@ -75,7 +81,7 @@ describe("openImportedFile with the Rust readers", () => {
     const image = { type: "image", attrs: { src: "img001.png", alt: "Un gatto" } };
     const cell = { type: "tableCell", content: [structuredClone(image)] };
     answer(imported([image, { type: "table", content: [{ type: "tableRow", content: [cell] }] }], [], "tesi_assets"));
-    const html = (await open(path, { docx: true }))?.content ?? "";
+    const html = (await open(path))?.content ?? "";
     expect(html.split(`src="${url}"`)).toHaveLength(3);
     expect(htmlToMarkdown(html)).toContain("![Un gatto](tesi_assets/img001.png)");
   });
@@ -83,9 +89,9 @@ describe("openImportedFile with the Rust readers", () => {
   it("says in the user's language what was lost", async () => {
     await i18n.changeLanguage("it");
     answer(imported([paragraph("a")], [{ kind: "damaged" }, { kind: "pictures", count: 3 }]));
-    await open("/casa/tesi.odt", { odt: true });
+    await open("/casa/tesi.odt");
     expect(toast.warning).toHaveBeenCalledWith(
-      "Alcuni elementi non importati: parti del file, che è danneggiato, immagini in formati diversi da PNG e JPEG (3)",
+      "Alcuni elementi non importati: parti del file, che è danneggiato, immagini in formati che Lettera non mostra (3)",
       expect.anything(),
     );
   });
@@ -100,13 +106,13 @@ describe("openImportedFile with the Rust readers", () => {
 
   it("lets TypeScript try when they fail", async () => {
     answer(() => Promise.reject("not a file in the RTF format"));
-    expect((await open("/casa/tesi.rtf", { rtf: true }))?.content).toContain(TYPESCRIPT_TEXT);
+    expect((await open("/casa/tesi.rtf"))?.content).toContain(TYPESCRIPT_TEXT);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("lets TypeScript try with a document that the editor does not know", async () => {
     answer(imported([{ type: "sconosciuto" }]));
-    expect((await open("/casa/tesi.rtf", { rtf: true }))?.content).toContain(TYPESCRIPT_TEXT);
+    expect((await open("/casa/tesi.rtf"))?.content).toContain(TYPESCRIPT_TEXT);
   });
 
   it.each([
@@ -114,7 +120,7 @@ describe("openImportedFile with the Rust readers", () => {
     ["FILE_TOO_LARGE", "import.fileTooLarge"],
   ])("tells the user about %s, without a second try", async (error, key) => {
     answer(() => Promise.reject(error));
-    expect(await open("/casa/tesi.rtf", { rtf: true })).toBeUndefined();
+    expect(await open("/casa/tesi.rtf")).toBeUndefined();
     expect(toast.error).toHaveBeenCalledWith(i18n.t(key));
     expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
   });

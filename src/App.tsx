@@ -51,6 +51,7 @@ const WelcomeWindow = lazy(() =>
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Toaster } from "sonner";
 import { useTranslation } from "react-i18next";
+import { tabLabel } from "@/lib/path-utils";
 import { perfMonitor } from "@/lib/debug/perf-monitor";
 import { markWriteReady } from "@/lib/write-ready";
 import { AfterWriteReady } from "@/components/AfterWriteReady";
@@ -301,9 +302,10 @@ function MainApp({ configLoaded }: { configLoaded: boolean }) {
 
   const showEditor = tabCount > 0;
   const view = mainView({ showEditor, sessionRestoring, configLoaded });
-  const activeTabTitle = useAppStore(
-    (s) => s.tabs.find((tab) => tab.id === s.activeTabId)?.title ?? null,
-  );
+  const activeTabTitle = useAppStore((s) => {
+    const tab = s.tabs.find((candidate) => candidate.id === s.activeTabId);
+    return tab ? tabLabel(tab, t("editor.untitled")) : null;
+  });
 
   // The page title is what a screen reader says when the window is focused.
   useEffect(() => {

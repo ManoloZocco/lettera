@@ -9,7 +9,7 @@ import { DocumentTitle } from "./DocumentTitle";
 import { SyncIndicator } from "./SyncIndicator";
 import { FileText, X, Plus, Settings, Columns2, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NEW_FILE, getFolderPath, joinPath, stripExtension } from "@/lib/path-utils";
+import { NEW_FILE, getFolderPath, joinPath, stripExtension, tabLabel } from "@/lib/path-utils";
 import { renamePath, revealPath } from "@/lib/tauri";
 import { openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
 import { revealLabelKey } from "@/lib/platform";
@@ -296,7 +296,7 @@ export function Titlebar() {
                 {tabs.map((tab, index) => {
                   const isActive = tab.id === activeTabId;
                   const isNew = tab.path === NEW_FILE;
-                  const title = isNew ? t("editor.untitled") : tab.title;
+                  const title = tabLabel(tab, t("editor.untitled"));
                   const isRenaming = renamingTabId === tab.id;
 
                   return (

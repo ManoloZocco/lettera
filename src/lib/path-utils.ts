@@ -1,6 +1,14 @@
 /** Sentinel value for unsaved new documents */
 export const NEW_FILE = "__new__";
 
+/** The title of a new document that has no name yet. */
+export const UNTITLED = "Untitled";
+
+/** What a tab is called: a document that was never saved may still have a name, that of the file it was imported from. */
+export function tabLabel(tab: { path: string; title: string }, untitled: string): string {
+  return !tab.title || (tab.path === NEW_FILE && tab.title === UNTITLED) ? untitled : tab.title;
+}
+
 export function getFileName(path: string): string {
   return path.split(/[/\\]/).pop() ?? "Untitled";
 }

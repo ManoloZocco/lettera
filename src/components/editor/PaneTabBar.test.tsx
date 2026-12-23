@@ -58,6 +58,19 @@ describe("PaneTabBar", () => {
       el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, ...init }));
     });
 
+  it("calls an imported document by the name of its file, and an empty one untitled", () => {
+    const fresh = (id: string, title: string) => ({ ...tab(id, title), path: "__new__" });
+    act(() =>
+      useAppStore.setState({
+        panes: [
+          { tabs: [fresh("a", "Tesi finale"), fresh("b", "Untitled")], activeTabId: "b" },
+          { tabs: [], activeTabId: null },
+        ],
+      }),
+    );
+    expect(tabs().map((t) => t.textContent)).toEqual(["Tesi finale", "editor.untitled"]);
+  });
+
   it("is a labelled tablist with one tab stop, the selected tab", () => {
     expect(container!.querySelector('[role="tablist"]')?.getAttribute("aria-label")).toBe("tabs.listPane:1");
     expect(tabs().map((t) => [t.getAttribute("aria-selected"), t.tabIndex])).toEqual([
