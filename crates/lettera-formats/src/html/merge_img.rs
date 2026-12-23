@@ -84,11 +84,7 @@ pub(crate) fn merge_image_metadata_comments(html: &str) -> String {
 fn merged(tag: &str, json: &str) -> String {
     attributes(json).map_or_else(
         || tag.to_owned(),
-        |attrs| {
-            // `tag.replace(/>$/, `${attrs}>`)`: the replacement string has `$` patterns.
-            let before = &tag[..tag.len() - 1];
-            format!("{before}{}", replacement_patterns(&format!("{attrs}>"), ">", before))
-        },
+        |attrs| format!("{}{attrs}>", &tag[..tag.len() - 1]),
     )
 }
 
@@ -114,7 +110,7 @@ fn attributes(json: &str) -> Option<String> {
     }
     if let Some(c) = truthy("caption") {
         let Value::String(text) = c else { return None };
-        attrs.push_str(&format!(" data-caption=\"{}\"", text.replace('"', "&quot;")));
+        attrs.push_str(&format!(" data-caption=\"{}\"", text.replace('&', "&amp;").replace('"', "&quot;")));
     }
     if truthy("placeholder").is_some() {
         attrs.push_str(" data-placeholder=\"true\"");
@@ -126,38 +122,6 @@ fn attributes(json: &str) -> Option<String> {
         }
     }
     Some(attrs)
-}
-
-/// The special patterns of the replacement string of `String.prototype.replace` for a match with no
-/// groups: `$$`, `$&`, `` $` `` and `$'`; the others stay as they are.
-fn replacement_patterns(replacement: &str, matched: &str, before: &str) -> String {
-    let mut out = String::with_capacity(replacement.len());
-    let mut chars = replacement.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c != '$' {
-            out.push(c);
-            continue;
-        }
-        match chars.peek() {
-            Some('$') => {
-                chars.next();
-                out.push('$');
-            }
-            Some('&') => {
-                chars.next();
-                out.push_str(matched);
-            }
-            Some('`') => {
-                chars.next();
-                out.push_str(before);
-            }
-            Some('\'') => {
-                chars.next();
-            }
-            _ => out.push('$'),
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -175,7 +139,7 @@ mod tests {
         assert_eq!(merge_image_metadata_comments("<img src=x><!--img:null-->"), "<img src=x>");
         assert_eq!(
             merge_image_metadata_comments("<img src=x><!--img:{\"caption\":\"a$&b\"}-->"),
-            "<img src=x data-caption=\"a>b\">"
+            "<img src=x data-caption=\"a$&amp;b\">"
         );
     }
 }

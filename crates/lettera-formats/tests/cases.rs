@@ -37,7 +37,8 @@ fn nested_marks_open_and_close_in_order() {
         md(
             r##"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"x","marks":[{"type":"bold"},{"type":"italic"},{"type":"strike"}]},{"type":"text","text":"y","marks":[{"type":"italic"}]},{"type":"text","text":"z","marks":[{"type":"bold"}]}]}]}"##
         ),
-        "***~~x~~****y***z**"
+        // Between asterisks, `~~x~~` next to a letter would be read back only by marked, not by CommonMark.
+        "<strong><em>~~x~~</em></strong>*y***z**"
     );
 }
 

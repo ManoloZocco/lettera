@@ -117,6 +117,11 @@ fn extract_frontmatter(text: &str) -> &str {
     body
 }
 
+/// `extractFrontmatter(text).frontmatter` is not empty.
+pub(crate) fn has_frontmatter(text: &str) -> bool {
+    extract_frontmatter(text).len() < text.len()
+}
+
 /// The document that the editor would open from HTML (sanitized, with its tabs kept).
 pub fn to_document(html: &str) -> Result<Node, Error> {
     Ok(run(Source::Html, html, None)?.doc)

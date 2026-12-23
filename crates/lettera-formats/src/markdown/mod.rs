@@ -74,6 +74,9 @@ pub fn write(doc: &Node, frontmatter: Option<&str>) -> Result<String, Error> {
     let body = tab::restore(&turndown::convert(built.tree, built.root));
     Ok(match frontmatter {
         Some(f) if !f.is_empty() => format!("{f}\n\n{body}"),
+        // A document that begins with a horizontal line, and has another one, would be read back with all that is
+        // between them as its frontmatter.
+        _ if crate::html::has_frontmatter(&body) => format!("***{}", &body[3..]),
         _ => body,
     })
 }

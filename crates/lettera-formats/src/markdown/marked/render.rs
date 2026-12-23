@@ -141,6 +141,11 @@ impl<'a> Parser<'a> {
                 } => self.list(*ordered, *start, items, out)?,
                 Tok::Checkbox { checked, .. } => self.checkbox(*checked, out),
                 Tok::Html { text, .. } => out.extend_from_slice(text),
+                // The editor's image is a block: inside a <p> it would leave an empty paragraph above itself.
+                Tok::Paragraph { tokens, .. } if only_images(&lists[*tokens]) => {
+                    self.parse_inline(&lists[*tokens], out, false)?;
+                    s(out, "\n");
+                }
                 Tok::Paragraph { tokens, .. } => {
                     s(out, "<p>");
                     self.parse_inline(&lists[*tokens], out, false)?;
@@ -441,8 +446,8 @@ impl<'a> Parser<'a> {
             Some(l) => &l[..l.iter().take_while(|&&c| !js::is_space(c)).count()],
             None => &[],
         };
-        let mut code = js::rtrim_once(text, 0x0a).to_vec();
-        code.push(0x0a);
+        // marked adds a line break here, which the editor would show as one more, empty line.
+        let code = js::rtrim_once(text, 0x0a);
         if language.is_empty() {
             s(out, "<pre><code>");
         } else {
@@ -450,7 +455,7 @@ impl<'a> Parser<'a> {
             escape_entities(language, false, out);
             s(out, "\">");
         }
-        escape_entities(&code, true, out);
+        escape_entities(code, true, out);
         s(out, "</code></pre>\n");
     }
 
@@ -589,4 +594,16 @@ fn token_name(t: &Tok) -> &'static str {
         Tok::LayoutRow { .. } => "layoutRow",
         Tok::LayoutColumn { .. } => "layoutColumn",
     }
+}
+
+/// Whether a paragraph holds images, their metadata comments and nothing else.
+fn only_images(tokens: &[Tok]) -> bool {
+    let comment: Vec<u16> = "<!--".encode_utf16().collect();
+    tokens.iter().any(|t| matches!(t, Tok::Image { .. }))
+        && tokens.iter().all(|t| match t {
+            Tok::Image { .. } => true,
+            Tok::Html { raw, .. } => raw.starts_with(&comment),
+            Tok::Text { raw, .. } => js::trim(raw).is_empty(),
+            _ => false,
+        })
 }

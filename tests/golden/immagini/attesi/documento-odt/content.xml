@@ -71,7 +71,6 @@
 <office:text>
 <text:h text:outline-level="1" text:style-name="Heading_20_1">Immagini</text:h>
 <text:p text:style-name="Text_20_body">Un'immagine relativa, a dimensione naturale:</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P1">
 <draw:frame draw:name="Image1" draw:style-name="Frame" draw:z-index="0" svg:height="1.588cm" svg:width="3.175cm" text:anchor-type="as-char">
 <draw:image xlink:actuate="onLoad" xlink:href="Pictures/image1.png" xlink:show="embed" xlink:type="simple"/>
@@ -80,7 +79,6 @@
 </draw:frame>
 </text:p>
 <text:p text:style-name="Text_20_body">Con didascalia e larghezza al 50%:</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P2">
 <draw:frame draw:name="Image2" draw:style-name="Frame" draw:z-index="0" svg:height="7.964cm" svg:width="7.964cm" text:anchor-type="as-char">
 <draw:image xlink:actuate="onLoad" xlink:href="Pictures/image2.png" xlink:show="embed" xlink:type="simple"/>
@@ -90,7 +88,6 @@
 </text:p>
 <text:p text:style-name="Caption">Il tramonto, visto dal molo</text:p>
 <text:p text:style-name="Text_20_body">Con preimpostazione di larghezza piena:</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P2">
 <draw:frame draw:name="Image3" draw:style-name="Frame" draw:z-index="0" svg:height="7.964cm" svg:width="15.928cm" text:anchor-type="as-char">
 <draw:image xlink:actuate="onLoad" xlink:href="Pictures/image1.png" xlink:show="embed" xlink:type="simple"/>
@@ -100,7 +97,6 @@
 </text:p>
 <text:p text:style-name="Caption">Il lago, a tutta larghezza</text:p>
 <text:p text:style-name="Text_20_body">Un'immagine incorporata (data URI):</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P1">
 <draw:frame draw:name="Image4" draw:style-name="Frame" draw:z-index="0" svg:height="0.529cm" svg:width="1.058cm" text:anchor-type="as-char">
 <draw:image xlink:actuate="onLoad" xlink:href="Pictures/image3.png" xlink:show="embed" xlink:type="simple"/>
@@ -109,17 +105,14 @@
 </draw:frame>
 </text:p>
 <text:p text:style-name="Text_20_body">Un'immagine SVG incorporata, che l'esportazione non sa incorporare:</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P1">
 <text:span text:style-name="T1">[Un cerchio]</text:span>
 </text:p>
 <text:p text:style-name="Text_20_body">Un'immagine che manca sul disco:</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P1">
 <text:span text:style-name="T1">[Un file che non c'è]</text:span>
 </text:p>
 <text:p text:style-name="Text_20_body">Un'immagine remota (l'esportazione non la scarica nei test):</text:p>
-<text:p text:style-name="Text_20_body"/>
 <text:p text:style-name="P1">
 <text:span text:style-name="T1">[Remota]</text:span>
 </text:p>
