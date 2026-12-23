@@ -10985,6 +10985,51 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown read in Rust > leaves to TypeScript an empty file, one that holds HTML, and all of them if the hidden setting says so"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e lettore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown read in Rust > sends the file and its folder, and keeps the document next to its own HTML"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e lettore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown read in Rust > still opens the file with TypeScript after an error"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e lettore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown read in Rust > still opens the file with TypeScript after no answer"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e lettore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-rust.test.ts#Markdown read in Rust > still opens the file with TypeScript after something that is not a document"
+gruppo = "D"
+origine = "src/lib/markdown-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e lettore Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown-rust.test.ts#Markdown written in Rust > does not take an answer without text for an empty document ([object ArrayBuffer])"
 gruppo = "D"
 origine = "src/lib/markdown-rust.test.ts"

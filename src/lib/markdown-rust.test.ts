@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import { invoke } from "@tauri-apps/api/core";
 import { createDocumentExtensions } from "@/components/editor/document-extensions";
-import { documentToMarkdownFile } from "@/lib/markdown-rust";
+import { documentFromFile, documentToMarkdownFile } from "@/lib/markdown-rust";
 import { liveTabDocument } from "@/lib/tab-text";
 import { deletePath, renamePath, saveAllDocuments, saveDocument, saveTab } from "@/lib/tauri";
 import { useAppStore, type Tab } from "@/stores/app-store";
@@ -61,6 +61,36 @@ describe("Markdown written in Rust", () => {
     expect(await documentToMarkdownFile({ html: SOURCE.html })).toBe("Perché");
     useAppStore.setState((s) => ({ settings: { ...s.settings, rustMarkdown: { write: false } } }));
     expect(await documentToMarkdownFile(SOURCE)).toBe("Perché");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("Markdown read in Rust", () => {
+  const FILE = "---\na: 1\n---\n\nPerché";
+
+  it("sends the file and its folder, and keeps the document next to its own HTML", async () => {
+    vi.mocked(invoke).mockResolvedValue(bytes(JSON.stringify(JSON_DOC)));
+    expect(await documentFromFile(FILE, "/note/a.md")).toEqual({ content: SOURCE.html, parsedDoc: SOURCE, frontmatter: "---\na: 1\n---" });
+    const [command, body] = vi.mocked(invoke).mock.calls[0]!;
+    expect(command).toBe("markdown_to_document");
+    expect(JSON.parse(new TextDecoder().decode(body as Uint8Array))).toEqual({ text: FILE, folder: "/note" });
+  });
+
+  it.each([
+    ["an error", () => Promise.reject(new Error("too deep"))],
+    ["no answer", () => Promise.resolve(undefined)],
+    ["something that is not a document", () => Promise.resolve(bytes('{"type":"doc","content":[{"type":"sconosciuto"}]}'))],
+  ])("still opens the file with TypeScript after %s", async (_what, answer) => {
+    vi.mocked(invoke).mockImplementation(answer);
+    const { content, frontmatter } = await documentFromFile(FILE, "/note/a.md");
+    expect([content.trim(), frontmatter]).toEqual([SOURCE.html, "---\na: 1\n---"]);
+  });
+
+  it("leaves to TypeScript an empty file, one that holds HTML, and all of them if the hidden setting says so", async () => {
+    expect((await documentFromFile("---\na: 1\n---\n", "/a.md")).content).toBe("");
+    expect((await documentFromFile("<p>Uno<script>x</script></p>", "/a.md")).content).toBe("<p>Uno</p>");
+    useAppStore.setState((s) => ({ settings: { ...s.settings, rustMarkdown: { read: false } } }));
+    expect((await documentFromFile("Perché", "/a.md")).content.trim()).toBe(SOURCE.html);
     expect(invoke).not.toHaveBeenCalled();
   });
 });

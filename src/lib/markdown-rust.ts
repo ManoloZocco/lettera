@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
-import { useAppStore } from "@/stores/app-store";
+import type { JSONContent } from "@tiptap/core";
+import { composeMarkdownFile, extractFrontmatter, htmlToMarkdown, isMarkdownContent, markdownToRichTab, resolveImagePaths, sanitizeStoredHtml } from "@/lib/markdown";
+import { getFolderPath } from "@/lib/path-utils";
+import { useAppStore, type Tab } from "@/stores/app-store";
 
 /** A document in the two forms the app has of it: `json` is missing when nobody holds it for this very `html`. */
 export interface DocumentSource {
@@ -8,7 +10,7 @@ export interface DocumentSource {
   json?: Record<string, unknown>;
 }
 
-/** A novel takes some 10 ms. A save that never ends would hold up all the next ones of its file. */
+/** A novel takes some tens of ms. A save that never ends would hold up all the next ones of its file. */
 const MAX_CONVERSION_MS = 5_000;
 
 function withinTime<T>(conversion: Promise<T>): Promise<T> {
@@ -37,4 +39,30 @@ export async function documentToMarkdownFile({ html, json }: DocumentSource, fro
     }
   }
   return composeMarkdownFile(htmlToMarkdown(html), frontmatter);
+}
+
+/**
+ * The rich-text fields of a tab for the text of a file, Markdown or HTML. The
+ * Rust reader gives Markdown already parsed, so the editor does not parse the
+ * HTML again; the TypeScript one steps in as in `documentToMarkdownFile`.
+ */
+export async function documentFromFile(text: string, path: string): Promise<Pick<Tab, "content" | "frontmatter" | "parsedDoc">> {
+  const folder = getFolderPath(path);
+  if (!isMarkdownContent(text)) return { content: resolveImagePaths(sanitizeStoredHtml(text), folder) };
+  const { frontmatter, body } = extractFrontmatter(text);
+  if (body.trim() && useAppStore.getState().settings.rustMarkdown?.read !== false) {
+    try {
+      const request = new TextEncoder().encode(JSON.stringify({ text, folder }));
+      const [bytes, { exportJsonToHtml }] = await Promise.all([
+        withinTime(invoke<ArrayBuffer>("markdown_to_document", request)),
+        import("@/lib/export-schema"),
+      ]);
+      const json = JSON.parse(new TextDecoder().decode(bytes)) as JSONContent;
+      const html = exportJsonToHtml(json);
+      return { content: html, parsedDoc: { html, json }, ...(frontmatter ? { frontmatter } : {}) };
+    } catch (err) {
+      console.warn("The Rust reader could not read the document, trying the TypeScript one:", err);
+    }
+  }
+  return markdownToRichTab(text, path);
 }

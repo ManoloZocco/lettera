@@ -320,6 +320,7 @@ pub fn run() {
             import::import_document,
             export::export_document,
             markdown::document_to_markdown,
+            markdown::markdown_to_document,
             files::copy_file,
             files::hard_link_file,
             settings::load_settings,

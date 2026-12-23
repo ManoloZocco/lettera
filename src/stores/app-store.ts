@@ -6,7 +6,7 @@ import { readFile, registerTrustedScope, type TextFileEncoding } from "@/lib/tau
 import type { CodeLanguageId } from "@/lib/code-languages";
 import { resolveOpenKind, loadCodeTabFields, codeOpenErrorMessage } from "@/lib/code-file-open";
 import { toLocalFileUrl } from "@/lib/local-file-url";
-import { markdownToHtml, markdownToRichTab, isMarkdownContent, resolveImagePaths, extractFrontmatter, sanitizeStoredHtml } from "@/lib/markdown";
+import { markdownToRichTab } from "@/lib/markdown";
 import type { KeybindingsMap, ActionId } from "@/lib/keybindings";
 import type { SnippetsList } from "@/lib/snippets";
 import type { WritingStats } from "@/lib/writing-stats";
@@ -208,8 +208,8 @@ export interface AppSettings {
   rustImport?: Partial<Record<ImportExtension, boolean>>;
   /** Hidden like `rustImport`, for the DOCX and ODT writers. */
   rustExport?: Partial<Record<OfficeFormat, boolean>>;
-  /** Hidden like `rustImport`: `{ "write": false }` saves Markdown with the TypeScript writer. */
-  rustMarkdown?: { write?: boolean };
+  /** Hidden like `rustImport`: `{ "read": false }` opens Markdown with the TypeScript reader, `write` saves it. */
+  rustMarkdown?: { read?: boolean; write?: boolean };
 }
 
 export interface ThemeSchedule {
@@ -1774,6 +1774,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
       let content: string;
       let tabFrontmatter: string | undefined;
+      let parsedDoc: Tab["parsedDoc"];
       if (isImageFile(name)) {
         content = `__IMAGE__:${toLocalFileUrl(path)}`;
       } else if ((await resolveOpenKind(path, get().activeProjectDir)) === "code") {
@@ -1813,19 +1814,11 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           }
           return;
         }
-        let body = raw;
-        if (isMarkdownContent(raw)) {
-          const extracted = extractFrontmatter(raw);
-          if (extracted.frontmatter) {
-            tabFrontmatter = extracted.frontmatter;
-            body = extracted.body;
-          }
-        }
-        const html = isMarkdownContent(raw) ? markdownToHtml(body) : sanitizeStoredHtml(raw);
-        content = resolveImagePaths(html, folderPath);
+        const { documentFromFile } = await import("@/lib/markdown-rust");
+        ({ content, frontmatter: tabFrontmatter, parsedDoc } = await documentFromFile(raw, path));
       }
 
-      const newTab: Tab = { id: generateTabId(), path, content, title, isUnsaved: false, ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}) };
+      const newTab: Tab = { id: generateTabId(), path, content, parsedDoc, title, isUnsaved: false, ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}) };
       const newPanes = [...get().panes] as [PaneState, PaneState];
       newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
       const update: Partial<AppState> = { panes: newPanes };
@@ -2040,6 +2033,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
       let content: string;
       let tabFrontmatter: string | undefined;
+      let parsedDoc: Tab["parsedDoc"];
       let codeFields: Awaited<ReturnType<typeof loadCodeTabFields>> | undefined;
       const openKind = isImageFile(name) ? null : await resolveOpenKind(path, get().activeProjectDir);
 
@@ -2131,23 +2125,15 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           });
         }
 
-        // Normal markdown/text: strip frontmatter before converting to HTML
-        let body = raw;
-        if (isMarkdownContent(raw)) {
-          const extracted = extractFrontmatter(raw);
-          if (extracted.frontmatter) {
-            tabFrontmatter = extracted.frontmatter;
-            body = extracted.body;
-          }
-        }
-        const html = isMarkdownContent(raw) ? markdownToHtml(body) : sanitizeStoredHtml(raw);
-        content = resolveImagePaths(html, folderPath);
+        const { documentFromFile } = await import("@/lib/markdown-rust");
+        ({ content, frontmatter: tabFrontmatter, parsedDoc } = await documentFromFile(raw, path));
       }
 
       const newTab: Tab = {
         id: generateTabId(),
         path,
         content,
+        parsedDoc,
         title,
         isUnsaved: false,
         ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}),
@@ -2244,18 +2230,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
     try {
       const raw = await readFile(path);
-      const folderPath = getFolderPath(path);
-      let body = raw;
-      let reloadFrontmatter: string | undefined;
-      if (isMarkdownContent(raw)) {
-        const extracted = extractFrontmatter(raw);
-        if (extracted.frontmatter) {
-          reloadFrontmatter = extracted.frontmatter;
-          body = extracted.body;
-        }
-      }
-      const html = isMarkdownContent(raw) ? markdownToHtml(body) : sanitizeStoredHtml(raw);
-      const content = resolveImagePaths(html, folderPath);
+      const { documentFromFile } = await import("@/lib/markdown-rust");
+      const { content, frontmatter: reloadFrontmatter, parsedDoc } = await documentFromFile(raw, path);
       const mtime = await import("@/lib/tauri").then((m) => m.getFileMtime(path));
       if (!wasEdited && hasEdits()) return false;
 
@@ -2264,7 +2240,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           ...pane,
           tabs: pane.tabs.map((t) =>
             t.path === path && !t.isCardMode
-              ? { ...t, content, isUnsaved: false, lastKnownMtime: mtime ?? t.lastKnownMtime, ...(reloadFrontmatter !== undefined ? { frontmatter: reloadFrontmatter } : {}) }
+              ? { ...t, content, parsedDoc, isUnsaved: false, lastKnownMtime: mtime ?? t.lastKnownMtime, ...(reloadFrontmatter !== undefined ? { frontmatter: reloadFrontmatter } : {}) }
               : t,
           ),
         })) as [PaneState, PaneState];
