@@ -3567,6 +3567,7 @@ dependencies = [
  "trash",
  "url",
  "window-vibrancy 0.5.3",
+ "zip",
 ]
 
 [[package]]
@@ -3586,6 +3587,7 @@ dependencies = [
  "lettera-model",
  "quick-xml",
  "regress",
+ "serde",
  "serde_json",
  "zip",
 ]

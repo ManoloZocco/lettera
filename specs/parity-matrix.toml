@@ -9266,6 +9266,69 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > does not use Rust for a format that the hidden setting turns off"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > has the docx file written in Rust, without any setting"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > has the odt file written in Rust, without any setting"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > leaves out a language and page numbers that are off"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > lets TypeScript write the docx file when Rust fails"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > lets TypeScript write the odt file when Rust fails"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/export-rust.test.ts#buildOfficeDocument > sends the pictures that it can read, one after the other"
+gruppo = "D"
+origine = "src/lib/export-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il passaggio fra interfaccia TS e scrittori Rust, e il ripiego, spariscono con la WebView"
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/export-webview.test.ts#office export without Node Buffer > builds a DOCX"
 gruppo = "D"
 origine = "src/lib/export-webview.test.ts"

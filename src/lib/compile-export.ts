@@ -2,10 +2,8 @@ import { chapterHtml, type CompileDocument } from "@/lib/compile";
 import type { CompileConfig } from "@/lib/binder";
 import type { DocxStyle, SpellcheckLanguage } from "@/stores/app-store";
 import type { DocNode } from "./export-document";
-import { loadExportImages } from "./export-images";
+import { buildOfficeDocument, type OfficeFormat } from "./export-office";
 import { htmlToExportJson } from "./export-schema";
-
-export type CompiledDocumentFormat = "docx" | "odt";
 
 export interface CompiledExportContext {
   /** Folder the binder paths are relative to; needed to find images. */
@@ -61,15 +59,13 @@ export function buildCompiledJson(
 
 /** Exports a compiled manuscript as DOCX or ODT, honouring the compile page settings. */
 export async function exportCompiledDocument(
-  format: CompiledDocumentFormat,
+  format: OfficeFormat,
   docs: CompileDocument[],
   config: CompileConfig,
   title: string,
   context: CompiledExportContext = {},
 ): Promise<Uint8Array> {
-  const json = buildCompiledJson(docs, config, context.projectDir);
-  const images = await loadExportImages(json);
-  const options = {
+  return buildOfficeDocument(format, buildCompiledJson(docs, config, context.projectDir), {
     title,
     style: context.style,
     language: context.language,
@@ -78,13 +74,6 @@ export async function exportCompiledDocument(
     fontSizePt: config.fontSizePt,
     lineSpacing: config.lineSpacing,
     margins: config.margins,
-    pageNumbers: config.pageNumbers ? config.pageNumberPosition : (false as const),
-    images,
-  };
-  if (format === "odt") {
-    const { buildOdt } = await import("./export-odt");
-    return buildOdt(json, options);
-  }
-  const { buildDocx } = await import("./export-docx");
-  return buildDocx(json, options);
+    pageNumbers: config.pageNumbers && config.pageNumberPosition,
+  });
 }

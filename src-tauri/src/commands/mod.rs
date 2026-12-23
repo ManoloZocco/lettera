@@ -7,6 +7,7 @@ pub mod ambient;
 pub mod clipboard;
 pub mod compile;
 pub mod diagnostics;
+pub mod export;
 pub mod files;
 pub mod fonts;
 pub mod images;

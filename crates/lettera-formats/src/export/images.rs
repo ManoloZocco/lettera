@@ -7,6 +7,7 @@ use lettera_model::{Node, NodeType, Value};
 
 /// The formats that both Word and Writer accept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(rename_all = "camelCase"))]
 pub enum ImageType {
     /// PNG.
     Png,

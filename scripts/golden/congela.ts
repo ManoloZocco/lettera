@@ -54,6 +54,9 @@ export function elencaDocumenti(): string[] {
 /** L'app com'è per chi scrive in italiano, e senza rete (i test non scaricano immagini). */
 export function preparaAmbiente(): void {
   useAppStore.getState().setSpellcheckLanguage("it");
+  // Gli attesi e l'oracolo sono quelli del TypeScript: il Rust si confronta con loro.
+  const spento = { docx: false, odt: false, rtf: false };
+  useAppStore.setState((s) => ({ settings: { ...s.settings, rustImport: spento, rustExport: spento } }));
   vi.stubGlobal("fetch", () => Promise.reject(new Error("rete spenta")));
 }
 
