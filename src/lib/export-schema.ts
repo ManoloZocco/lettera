@@ -4,7 +4,7 @@
  * registered in TipTapEditor.tsx; behaviour-only extensions (placeholder,
  * typography, focus…) are left out because they add nothing to the schema.
  */
-import { generateJSON, type Extensions } from "@tiptap/core";
+import { generateHTML, generateJSON, type Extensions, type JSONContent } from "@tiptap/core";
 import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
 import Superscript from "@tiptap/extension-superscript";
@@ -67,4 +67,9 @@ function exportExtensions(): Extensions {
 
 export function htmlToExportJson(html: string): DocNode {
   return generateJSON(html, exportExtensions()) as DocNode;
+}
+
+/** The HTML that the editor would give for a document in its own JSON. */
+export function exportJsonToHtml(json: JSONContent): string {
+  return generateHTML(json, exportExtensions());
 }

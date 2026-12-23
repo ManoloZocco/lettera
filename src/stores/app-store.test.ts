@@ -13,6 +13,31 @@ const RECENT: RecentFile = {
   lastOpened: "2026-08-02T00:00:00.000Z",
 };
 
+describe("resetSettings", () => {
+  it("keeps the vault, recent and pinned files, and nothing else", () => {
+    const { loadSettings, resetSettings } = useAppStore.getState();
+    loadSettings({
+      vaultFolder: "/Users/qui/Scrittura",
+      configLocation: "vault",
+      syncPromptDismissed: true,
+      recentFiles: [RECENT],
+      pinnedFiles: ["/local/pinned.md"],
+      fontSize: 21,
+    });
+    resetSettings();
+
+    const { settings } = useAppStore.getState();
+    expect(settings).toMatchObject({
+      vaultFolder: "/Users/qui/Scrittura",
+      configLocation: "vault",
+      syncPromptDismissed: true,
+      recentFiles: [RECENT],
+      pinnedFiles: ["/local/pinned.md"],
+    });
+    expect(settings.fontSize).not.toBe(21);
+  });
+});
+
 describe("importSettings", () => {
   beforeEach(() => {
     useAppStore.getState().loadSettings({

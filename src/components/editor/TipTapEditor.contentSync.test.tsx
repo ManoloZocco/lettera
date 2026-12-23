@@ -342,6 +342,15 @@ describe("TipTapEditor deferred content sync", () => {
       expect(storeTab(0, "a").parsedDoc).toBeDefined();
     });
 
+    it("starts from the parsed document of an import, which keeps what HTML loses", async () => {
+      const text = "due  spazi";
+      const json = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] };
+      const a = { ...tab("a", "/doc/a.md", `<p>${text}</p>`), parsedDoc: { html: `<p>${text}</p>`, json } };
+      const editor = await mount([{ tabs: [a], activeTabId: "a" }, { tabs: [], activeTabId: null }]);
+      await act(async () => sleep(IDLE_MS * 2));
+      expect(editor.getText()).toBe(text);
+    });
+
     it("keeps what is typed in the first moments, with its undo history", async () => {
       const a = tab("a", "/doc/a.md", "<p>uno</p>");
       const editor = await mount([{ tabs: [a], activeTabId: "a" }, { tabs: [], activeTabId: null }]);

@@ -3541,6 +3541,8 @@ dependencies = [
  "grep-regex",
  "grep-searcher",
  "ignore",
+ "lettera-formats",
+ "lettera-model",
  "lewton",
  "log",
  "objc2 0.6.4",

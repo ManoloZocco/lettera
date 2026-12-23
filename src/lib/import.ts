@@ -7,6 +7,7 @@ import { parseOdt } from "@/lib/import-odt";
 import { getFileName, getFolderPath, stripExtension, getExtension, joinPath } from "@/lib/path-utils";
 import { MARKDOWN_EXTENSIONS, IMPORT_EXTENSIONS, CODE_EXTENSIONS } from "@/lib/document-formats";
 import { sanitizeHtml } from "@/lib/sanitize";
+import { importWithRust, usesRustImport } from "@/lib/import-rust";
 
 // ── Shared types ──────────────────────────────────────────
 
@@ -295,14 +296,25 @@ export async function openImportedFile(
   useAppStore.getState().setImportState("importing");
 
   try {
-    const result = await importFile(filePath);
-    const html = markdownToHtml(result.markdown);
+    const { settings, newDocument } = useAppStore.getState();
+    const fromRust = usesRustImport(filePath, settings.rustImport) ? await importWithRust(filePath) : null;
 
-    useAppStore.getState().newDocument(html, result.title);
+    let warnings: string[];
+    if (fromRust) {
+      const { parsedDoc } = fromRust;
+      newDocument(parsedDoc.html, stripExtension(getFileName(filePath)), parsedDoc);
+      warnings = fromRust.warnings.map(({ kind, count }) =>
+        t(`import.lost.${kind}`, count === undefined ? {} : { count: String(count) }),
+      );
+    } else {
+      const result = await importFile(filePath);
+      newDocument(markdownToHtml(result.markdown), result.title);
+      warnings = result.warnings;
+    }
 
-    if (result.warnings.length > 0) {
+    if (warnings.length > 0) {
       toast.warning(
-        t("import.warnings", { list: result.warnings.join(", ") }),
+        t("import.warnings", { list: warnings.join(", ") }),
         { duration: 8000 },
       );
     } else {
@@ -312,6 +324,8 @@ export async function openImportedFile(
     const msg = err instanceof Error ? err.message : String(err);
     if (msg === "FILE_TOO_LARGE") {
       toast.error(t("import.fileTooLarge"));
+    } else if (msg === "ENCRYPTED") {
+      toast.error(t("import.encrypted"));
     } else if (msg === "UNSUPPORTED_FORMAT") {
       toast.error(t("import.unsupportedFormat"));
     } else {

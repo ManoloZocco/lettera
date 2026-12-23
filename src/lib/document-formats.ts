@@ -18,6 +18,7 @@ export const PROSE_TEXT_EXTENSIONS = ["txt", "text"] as const;
 
 /** Documents converted to Markdown on open (import pipeline). */
 export const IMPORT_EXTENSIONS = ["docx", "odt", "rtf"] as const;
+export type ImportExtension = (typeof IMPORT_EXTENSIONS)[number];
 
 /**
  * Extensions opened verbatim in the code view. Used for dialog filters and

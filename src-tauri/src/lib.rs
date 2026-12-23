@@ -11,6 +11,7 @@ use commands::clipboard;
 use commands::compile;
 use commands::diagnostics;
 use commands::files;
+use commands::import;
 use commands::fonts;
 use commands::images;
 use commands::menu as menu_commands;
@@ -314,6 +315,7 @@ pub fn run() {
             files::get_file_previews,
             files::register_trusted_scope,
             files::list_vault_files,
+            import::import_document,
             files::copy_file,
             files::hard_link_file,
             settings::load_settings,
