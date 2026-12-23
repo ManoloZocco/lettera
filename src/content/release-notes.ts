@@ -81,6 +81,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Rinominare, spostare o eliminare un file durante un salvataggio non fa più ricomparire quello vecchio, e «Salva e chiudi» conserva anche ciò che scrivi mentre il salvataggio è in corso.",
       },
+      {
+        tag: "fixed",
+        title: "Immagini con accenti, spazi o simboli nel percorso",
+        description:
+          "Nei Markdown scritti con altri programmi, un'immagine in una cartella come «Perché» o con «&» nel nome non si vedeva. Ora si vede, e il suo indirizzo nel file resta com'era.",
+      },
     ],
   },
   {

@@ -487,7 +487,7 @@ pub const SPECIAL: &[&str] = &[
     "<img src=\"C:\\a.png\">",
     "<img src=\"a&amp;b.png\">",
     "<img src=\"è.png\">",
-    "<img src=\"a%20b.png\">",
+    "<img src=\"a%20b.png\">", "<img src=\"Perch%C3%A9/a.png\">", "<img src=\"%C3%zz&amp;%41.png\">", "<img src=\"%F0%9F%98%80 &lt;è&gt;%2F..%5C&#39;.png\">",
     "<img src=\"a.png\"><img src=\"localfile://localhost/x.png\">",
     "<img data-x=\"src=&quot;a&quot;\" src=\"b.png\">",
     "<img src=\"a.png\" alt=\"1\"><img alt=\"2\" src=\"b.png\">",
