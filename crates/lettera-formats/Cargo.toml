@@ -24,6 +24,11 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 
 # The XML of the ODT files that are read, in the version that `Cargo.lock` already had.
 quick-xml = "0.41"
+# Reads the options of an export from JSON, by the names that the app gives them.
+serde = { version = "1", features = ["derive"], optional = true }
+
+[features]
+serde = ["dep:serde"]
 
 [lints]
 workspace = true

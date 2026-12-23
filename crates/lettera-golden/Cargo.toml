@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
-lettera-formats = { path = "../lettera-formats" }
+lettera-formats = { path = "../lettera-formats", features = ["serde"] }
 lettera-lang = { path = "../lettera-lang" }
 serde = "1"
 lettera-project = { path = "../lettera-project" }

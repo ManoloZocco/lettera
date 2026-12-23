@@ -24,7 +24,10 @@ pub async fn import_document(path: String) -> Result<tauri::ipc::Response, Strin
     // Off the async workers, and with a panic that becomes an error like the others.
     tauri::async_runtime::spawn_blocking(move || import(Path::new(&path)))
         .await
-        .map_err(|e| format!("The importer stopped: {e}"))?
+        .map_err(|e| format!("The importer stopped: {e}"))
+        .and_then(|imported| imported)
+        // The caller tells the user nothing of a fallback: the log is the only one to know.
+        .inspect_err(|e| log::warn!("The Rust reader could not import: {e}"))
         .map(|json| tauri::ipc::Response::new(json.into_bytes()))
 }
 

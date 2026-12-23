@@ -25,6 +25,7 @@ pub(crate) use package::{Package, PackageError};
 
 /// The style preset of the exported file.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(rename_all = "camelCase"))]
 pub enum Style {
     /// Georgia and dark headings.
     #[default]
@@ -59,6 +60,7 @@ impl Style {
 
 /// The language of the document. No language (`None` in the options) is the "disabled" of the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(rename_all = "camelCase"))]
 pub enum Language {
     /// Italian.
     It,
@@ -90,6 +92,7 @@ impl Language {
 
 /// Line spacing of the body text. Without one the body keeps a comfortable 1.15.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(rename_all = "camelCase"))]
 pub enum LineSpacing {
     /// 1.
     Single,
@@ -101,6 +104,7 @@ pub enum LineSpacing {
 
 /// Page margins: the same values that the compiled HTML and PDF use.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(rename_all = "camelCase"))]
 pub enum Margins {
     /// 0.7 inches.
     Narrow,
@@ -113,6 +117,7 @@ pub enum Margins {
 
 /// Where page numbers go. No page numbers is `None` in the options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Deserialize), serde(rename_all = "camelCase"))]
 pub enum PageNumbers {
     /// Centred at the bottom.
     BottomCenter,

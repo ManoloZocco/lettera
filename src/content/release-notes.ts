@@ -60,6 +60,18 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.91",
+    date: "2026-12-23",
+    highlights: [
+      {
+        tag: "improved",
+        title: "L'esportazione in Word e ODT è stata riscritta",
+        description:
+          "I file DOCX e ODT, anche quelli compilati da un progetto, li prepara un motore nuovo. L'aspetto dei documenti non cambia. Si corregge anche un difetto: un ODT con certe emoji poteva uscire rovinato e non aprirsi.",
+      },
+    ],
+  },
+  {
     version: "0.2.90",
     date: "2026-12-23",
     highlights: [

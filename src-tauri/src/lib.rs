@@ -10,6 +10,7 @@ use commands::ambient;
 use commands::clipboard;
 use commands::compile;
 use commands::diagnostics;
+use commands::export;
 use commands::files;
 use commands::import;
 use commands::fonts;
@@ -316,6 +317,7 @@ pub fn run() {
             files::register_trusted_scope,
             files::list_vault_files,
             import::import_document,
+            export::export_document,
             files::copy_file,
             files::hard_link_file,
             settings::load_settings,

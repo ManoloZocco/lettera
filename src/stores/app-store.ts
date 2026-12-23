@@ -28,6 +28,7 @@ import {
 } from "@/lib/ambient-mix";
 import { machineLocalSettings, type ConfigLocation } from "@/lib/config-location";
 import type { ImportExtension } from "@/lib/document-formats";
+import type { OfficeFormat } from "@/lib/export-office";
 import { NEW_FILE, UNTITLED, getFileName, getFolderPath, getPathSeparator, stripExtension } from "@/lib/path-utils";
 import { isBlankHtml } from "@/lib/html-content";
 import { isInsideVault, normalizeVaultPath } from "@/lib/vault";
@@ -205,6 +206,8 @@ export interface AppSettings {
    * TypeScript importers.
    */
   rustImport?: Partial<Record<ImportExtension, boolean>>;
+  /** Hidden like `rustImport`, for the DOCX and ODT writers. */
+  rustExport?: Partial<Record<OfficeFormat, boolean>>;
 }
 
 export interface ThemeSchedule {

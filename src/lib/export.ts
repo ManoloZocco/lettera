@@ -1,8 +1,8 @@
 import type { Editor } from "@tiptap/react";
 import type { DocxStyle, ExportPdfLineSpacing, PdfMargins } from "@/stores/app-store";
 import { useAppStore } from "@/stores/app-store";
-import type { DocNode, DocumentExportOptions } from "./export-document";
-import { loadExportImages } from "./export-images";
+import type { DocNode } from "./export-document";
+import { buildOfficeDocument, type OfficeFormat } from "./export-office";
 import { escapeHtml } from "@/lib/html-content";
 
 export interface PdfExportDefaults {
@@ -98,36 +98,20 @@ ${html}
 
 // --- DOCX / ODT Export ---
 
-/** Options shared by the single-document DOCX and ODT exports. */
-function documentOptions(title: string, style: DocxStyle): DocumentExportOptions {
+function exportOffice(format: OfficeFormat, editor: Editor, title: string, style: DocxStyle): Promise<Uint8Array> {
   const state = useAppStore.getState();
-  return {
+  return buildOfficeDocument(format, editor.getJSON() as DocNode, {
     title,
     style,
     language: state.settings.spellcheckLanguage,
     variables: state.projectManifest?.compileConfig?.variables ?? {},
-  };
+  });
 }
 
-export async function exportDocx(
-  editor: Editor,
-  title: string,
-  style: DocxStyle = "classic",
-): Promise<Uint8Array> {
-  const json = editor.getJSON() as DocNode;
-  const { buildDocx } = await import("./export-docx");
-  const images = await loadExportImages(json);
-  return buildDocx(json, { ...documentOptions(title, style), images });
+export function exportDocx(editor: Editor, title: string, style: DocxStyle = "classic"): Promise<Uint8Array> {
+  return exportOffice("docx", editor, title, style);
 }
 
-export async function exportOdt(
-  editor: Editor,
-  title: string,
-  style: DocxStyle = "classic",
-): Promise<Uint8Array> {
-  const json = editor.getJSON() as DocNode;
-  const { buildOdt } = await import("./export-odt");
-  const images = await loadExportImages(json);
-  return buildOdt(json, { ...documentOptions(title, style), images });
+export function exportOdt(editor: Editor, title: string, style: DocxStyle = "classic"): Promise<Uint8Array> {
+  return exportOffice("odt", editor, title, style);
 }
-
