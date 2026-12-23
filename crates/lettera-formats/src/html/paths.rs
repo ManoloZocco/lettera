@@ -32,6 +32,36 @@ pub(crate) fn to_local_file_url(absolute_path: &str) -> String {
     format!("localfile://localhost{slash}{encoded}")
 }
 
+/// `pathInSrc(src)`: the path of the file in a relative `src`, without the entities of the HTML and the escapes of
+/// the address. A `%` that is not an escape leaves them all as they are, like `decodeURIComponent` that throws.
+fn path_in_src(src: &str) -> String {
+    let path = src
+        .replace("&nbsp;", "\u{a0}")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&amp;", "&");
+    decode_uri_component(&path).unwrap_or(path)
+}
+
+/// `decodeURIComponent`, with `None` where it throws.
+fn decode_uri_component(s: &str) -> Option<String> {
+    let digit = |b: Option<&u8>| b.and_then(|b| char::from(*b).to_digit(16)).and_then(|d| u8::try_from(d).ok());
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while let Some(&b) = bytes.get(i) {
+        if b == b'%' {
+            out.push(digit(bytes.get(i + 1))? * 16 + digit(bytes.get(i + 2))?);
+            i += 3;
+        } else {
+            out.push(b);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
 /// The first of the sorted positions that is at or after `from`.
 fn first_from(positions: &[usize], from: usize) -> Option<usize> {
     positions.get(positions.partition_point(|&p| p < from)).copied()
@@ -77,7 +107,7 @@ pub(crate) fn resolve_image_paths(html: &str, doc_dir: &str) -> String {
             out.push_str(&html[start..=h]);
         } else {
             let mut absolute = String::from(doc_dir);
-            for part in src.split('/') {
+            for part in path_in_src(src).split('/') {
                 absolute.push_str(separator);
                 absolute.push_str(part);
             }
@@ -101,6 +131,16 @@ mod tests {
             resolve_image_paths("<p><img src=\"img/a b.png\" alt=\"x\"></p>", "/Users/me/doc"),
             "<p><img src=\"localfile://localhost/Users/me/doc/img/a%20b.png\" data-relative-src=\"img/a b.png\" alt=\"x\"></p>"
         );
+        for (src, address) in [
+            ("Perch%C3%A9/a%20b.png", "Perch%C3%A9/a%20b.png"),
+            ("Perché.png", "Perch%C3%A9.png"),
+            ("sale&amp;pepe.png", "sale%26pepe.png"),
+            ("100%.png", "100%25.png"),
+            ("%C3.png", "%25C3.png"),
+        ] {
+            let html = resolve_image_paths(&format!("<img src=\"{src}\">"), "/d");
+            assert_eq!(html, format!("<img src=\"localfile://localhost/d/{address}\" data-relative-src=\"{src}\">"));
+        }
         assert_eq!(resolve_image_paths("<img src=\"https://x/y.png\">", "/d"), "<img src=\"https://x/y.png\">");
         assert_eq!(
             resolve_image_paths("<img src=\"a.png\">", "C:\\Users\\me"),

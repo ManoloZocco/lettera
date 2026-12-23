@@ -371,6 +371,21 @@ describe('image placeholder round-trip', () => {
     expect(resolved).toContain('data-relative-src="assets/photo.png"');
   });
 
+  it.each([
+    ['![x](Perché/foto.png)', 'Perch%C3%A9/foto.png'],
+    ['![x](Perch%C3%A9/foto.png)', 'Perch%C3%A9/foto.png'],
+    ['![x](<due parole.png>)', 'due%20parole.png'],
+    ['![x](sale&pepe.png)', 'sale%26pepe.png'],
+    ['![x](100%.png)', '100%25.png'],
+  ])('finds the file of a relative image whatever its name: %s', (md, address) => {
+    expect(resolveImagePaths(markdownToHtml(md), '/docs')).toContain(`src="localfile://localhost/docs/${address}"`);
+  });
+
+  it('writes the address of an image back as it was', () => {
+    const md = '![x](Perch%C3%A9/due%20parole&altro.png)';
+    expect(htmlToMarkdown(resolveImagePaths(markdownToHtml(md), '/docs'))).toBe(md);
+  });
+
   it('regression: width/widthPreset/caption metadata survives markdownToHtml + resolveImagePaths (DOMPurify strips HTML comments, so the comment must be parsed before sanitizing, not after)', () => {
     const md = '![alt](assets/photo.png)<!-- img:{"width":80,"widthPreset":"wide","caption":"hello"} -->';
     const html = markdownToHtml(md);

@@ -858,6 +858,26 @@ function mergeImageMetadataComments(html: string): string {
 }
 
 /**
+ * The path in the `src` attribute of a relative image. In the HTML it has its
+ * entities, and marked writes accents and spaces as in a web address
+ * (`Perch%C3%A9/a%20b.png`): the file on disk has neither.
+ */
+function pathInSrc(src: string): string {
+  const path = src
+    .replace(/&nbsp;/g, "\u00a0")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    // A "%" that stands for itself, as in "100%.png".
+    return path;
+  }
+}
+
+/**
  * Resolves relative image paths in HTML to localfile:// URLs for webview rendering.
  * Adds data-relative-src to preserve the original relative path for round-trip.
  *
@@ -880,7 +900,7 @@ export function resolveImagePaths(html: string, docDir: string): string {
       }
 
       // Resolve relative path to absolute, then to localfile:// URL
-      const absolutePath = [docDir, ...src.split("/")].join(sep);
+      const absolutePath = [docDir, ...pathInSrc(src).split("/")].join(sep);
       const localUrl = toLocalFileUrl(absolutePath);
 
       return `<img${before}src="${localUrl}" data-relative-src="${src}"${after}>`;

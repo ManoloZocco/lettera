@@ -11156,6 +11156,51 @@ motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, sparis
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/markdown.test.ts#image placeholder round-trip > finds the file of a relative image whatever its name: ![x](100%.png)"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "Fase 1"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown.test.ts#image placeholder round-trip > finds the file of a relative image whatever its name: ![x](<due parole.png>)"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "Fase 1"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown.test.ts#image placeholder round-trip > finds the file of a relative image whatever its name: ![x](Perch%C3%A9/foto.png)"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "Fase 1"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown.test.ts#image placeholder round-trip > finds the file of a relative image whatever its name: ![x](Perché/foto.png)"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "Fase 1"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown.test.ts#image placeholder round-trip > finds the file of a relative image whatever its name: ![x](sale&pepe.png)"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "Fase 1"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown.test.ts#image placeholder round-trip > leaves remote https image srcs untouched by resolveImagePaths"
 gruppo = "A"
 origine = "src/lib/markdown.test.ts"
@@ -11199,6 +11244,15 @@ destinazione = "crates/lettera-formats/tests/read_html.rs::relative_asset_paths_
 stato = "portata"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/markdown.test.ts#image placeholder round-trip > writes the address of an image back as it was"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "Fase 1"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/lib/markdown.test.ts#markdownToHtml > should convert variable HTML span to markdown syntax"
