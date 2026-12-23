@@ -71,9 +71,15 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "improved",
-        title: "Il salvataggio non rallenta la scrittura",
+        title: "Documenti lunghi più rapidi da aprire e da salvare",
         description:
-          "Il testo da salvare lo prepara un motore nuovo, mentre continui a scrivere: nei documenti lunghi spariscono i piccoli scatti a ogni salvataggio automatico. I file restano uguali a prima.",
+          "I file Markdown li legge e li scrive un motore nuovo: un romanzo si apre in meno di metà del tempo e il salvataggio automatico non interrompe la scrittura. I file restano uguali a prima.",
+      },
+      {
+        tag: "fixed",
+        title: "Salvataggi al sicuro mentre rinomini o chiudi",
+        description:
+          "Rinominare, spostare o eliminare un file durante un salvataggio non fa più ricomparire quello vecchio, e «Salva e chiudi» conserva anche ciò che scrivi mentre il salvataggio è in corso.",
       },
     ],
   },
