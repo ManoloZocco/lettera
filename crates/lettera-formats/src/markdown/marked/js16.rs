@@ -159,14 +159,6 @@ pub(super) fn rtrim(s: &[u16], c: u16) -> &[u16] {
     &s[..s.len() - n]
 }
 
-/// `s.replace(/c$/, '')`: removes a single trailing `c`.
-pub(super) fn rtrim_once(s: &[u16], c: u16) -> &[u16] {
-    match s.split_last() {
-        Some((&last, rest)) if last == c => rest,
-        _ => s,
-    }
-}
-
 /// How many code points the string has (`[...s].length`): a surrogate pair counts as one.
 pub(super) fn code_point_count(s: &[u16]) -> usize {
     char::decode_utf16(s.iter().copied()).count()

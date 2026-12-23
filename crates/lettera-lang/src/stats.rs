@@ -6,8 +6,6 @@
 //! drops them.
 //!
 //! What differs from the app on purpose:
-//! - days are civil days: the app mixes local time and UTC, and west of Greenwich it is off by one day when the
-//!   clocks change;
 //! - a date that is not `YYYY-MM-DD` with a day that exists does not make anything fail: in
 //!   [`longest_streak`] it is a day on its own, which neither continues nor breaks the others;
 //! - a file without a required field, or with a value of the wrong type, is an error when it is read: the app

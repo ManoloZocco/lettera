@@ -131,7 +131,8 @@ export async function getFileMtime(path: string): Promise<number | null> {
 }
 
 export async function writeBinaryFile(path: string, data: Uint8Array): Promise<void> {
-  return invoke<void>("write_binary_file", { path, data: Array.from(data) });
+  // The bytes go as they are: a JSON list of numbers is several times as long, and is built while the user types.
+  return invoke<void>("write_binary_file", data, { headers: { path: encodeURIComponent(path) } });
 }
 
 export async function createDirectory(path: string): Promise<void> {

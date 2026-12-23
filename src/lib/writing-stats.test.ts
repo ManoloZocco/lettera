@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyRetention,
+  calculateCurrentStreak,
+  calculateLongestStreak,
   getAllTimeWords,
   mergeWritingStats,
   receiveWritingStats,
+  todayKey,
   upsertDailyRecord,
   type WritingStats,
 } from "./writing-stats";
@@ -17,6 +20,33 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
 });
 afterEach(() => vi.useRealTimers());
+
+describe("the day of a record", () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+
+  it.each([
+    ["Europe/Rome", "2026-06-15T22:30:00Z", "2026-06-16"],
+    ["America/New_York", "2026-06-16T02:30:00Z", "2026-06-15"],
+  ])("is the one of the calendar in %s", (tz, now, day) => {
+    process.env.TZ = tz;
+    vi.setSystemTime(new Date(now));
+    expect(todayKey()).toBe(day);
+  });
+
+  it.each(["Europe/Rome", "America/New_York", "Pacific/Auckland"])("follows the one before across the clock change in %s", (tz) => {
+    process.env.TZ = tz;
+    vi.setSystemTime(new Date("2026-03-31T10:00:00Z"));
+    const daily = Array.from({ length: 31 }, (_, i) => `2026-03-${String(i + 1).padStart(2, "0")}`).flatMap(
+      (date) => write(empty, date, 500).daily,
+    );
+    expect(calculateLongestStreak(daily, 500)).toBe(31);
+    expect(calculateCurrentStreak(daily, 500)).toBe(31);
+  });
+});
 
 describe("applyRetention", () => {
   it("never loses a word, whatever day the app is opened on", () => {

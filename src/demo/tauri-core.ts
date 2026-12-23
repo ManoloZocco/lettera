@@ -9,7 +9,7 @@ import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from "@tau
 export * from "@tauri-apps/api/core";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each command has its own arguments
-export type DemoHandler = (args: any) => unknown;
+export type DemoHandler = (args: any, headers?: any) => unknown;
 
 let backend: Record<string, DemoHandler> = {};
 
@@ -19,7 +19,7 @@ export function setDemoBackend(handlers: Record<string, DemoHandler>): void {
 
 export async function invoke<T>(cmd: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
   const handler = backend[cmd];
-  if (handler) return (await handler(args ?? {})) as T;
+  if (handler) return (await handler(args ?? {}, Object.fromEntries(new Headers(options?.headers)))) as T;
   return tauriInvoke<T>(cmd, args, options);
 }
 

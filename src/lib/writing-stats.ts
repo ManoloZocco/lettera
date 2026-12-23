@@ -58,14 +58,21 @@ export interface WritingStats {
 
 // ── Date helpers ──────────────────────────────────────────
 
+/** The day of the user's calendar: in UTC, what is written in Italy after midnight went to the day before. */
 export function todayKey(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  return shiftDay(`${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`, 0);
+}
+
+/** The day `n` days after a "YYYY-MM-DD" one, whatever the clock does in between. */
+function shiftDay(key: string, n: number): string {
+  const [year = NaN, month = NaN, day = NaN] = key.split("-").map(Number);
+  const time = Date.UTC(year, month - 1, day + n);
+  return Number.isNaN(time) ? "" : new Date(time).toISOString().slice(0, 10);
 }
 
 function daysAgo(n: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  return shiftDay(todayKey(), -n);
 }
 
 // ── Counts by device ──────────────────────────────────────
@@ -194,15 +201,11 @@ export function calculateCurrentStreak(daily: DailyRecord[], dailyGoal: number):
       if (record.wordsWritten >= dailyGoal) {
         streak++;
         // Move expected date to previous day
-        const d = new Date(expectedDate);
-        d.setDate(d.getDate() - 1);
-        expectedDate = d.toISOString().slice(0, 10);
+        expectedDate = shiftDay(expectedDate, -1);
       } else {
         // Today hasn't met goal yet — still counts as "in progress"
         if (record.date === today) {
-          const d = new Date(expectedDate);
-          d.setDate(d.getDate() - 1);
-          expectedDate = d.toISOString().slice(0, 10);
+          expectedDate = shiftDay(expectedDate, -1);
           continue;
         }
         break;
@@ -234,14 +237,10 @@ export function calculateLongestStreak(daily: DailyRecord[], dailyGoal: number):
     if (expectedDate === "" || record.date === expectedDate) {
       current++;
       longest = Math.max(longest, current);
-      const d = new Date(record.date);
-      d.setDate(d.getDate() + 1);
-      expectedDate = d.toISOString().slice(0, 10);
+      expectedDate = shiftDay(record.date, 1);
     } else {
       current = 1;
-      const d = new Date(record.date);
-      d.setDate(d.getDate() + 1);
-      expectedDate = d.toISOString().slice(0, 10);
+      expectedDate = shiftDay(record.date, 1);
     }
   }
 

@@ -100,8 +100,9 @@ export function createBackend(seed: DemoSeed): Record<string, DemoHandler> {
     write_file: ({ path, content }: { path: string; content: string }) => (write(path, content), null),
     atomic_write_file: ({ path, content }: { path: string; content: string }) => (write(path, content), null),
     write_text_file: ({ path, text }: { path: string; text: string }) => (write(path, text), null),
-    write_binary_file: ({ path, data }: { path: string; data: number[] }) => {
-      binaries.set(path, Uint8Array.from(data));
+    write_binary_file: (data: Uint8Array, headers: Record<string, string>) => {
+      const path = decodeURIComponent(headers.path ?? "");
+      binaries.set(path, data.slice());
       addParents(path);
       return null;
     },

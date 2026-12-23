@@ -6,7 +6,7 @@ import { ChevronRight, History, FolderOpen, RotateCcw, Loader2 } from "lucide-re
 import { useAppStore } from "@/stores/app-store";
 import { readDirectory, readFile, atomicWriteFile, loadJsonFile, revealPath, registerTrustedScope } from "@/lib/tauri";
 import { joinPath, getFileName, getFolderPath } from "@/lib/path-utils";
-import { parseBackupTimestamp, SNAPSHOT_MANIFEST_NAME, type SnapshotManifest } from "@/lib/backup";
+import { parseBackupTimestamp, readableManifest, SNAPSHOT_MANIFEST_NAME, type SnapshotManifest } from "@/lib/backup";
 import { cn } from "@/lib/utils";
 import { usePlatform } from "@/hooks/usePlatform";
 import { revealLabelKey } from "@/lib/platform";
@@ -49,8 +49,9 @@ export function BackupRestorePanel() {
       const infos = await Promise.all(
         dirs.map(async (dir): Promise<SnapshotInfo> => {
           const snapshotPath = joinPath(backupDir, dir.name);
-          const manifest = await loadJsonFile<SnapshotManifest>(
-            joinPath(snapshotPath, SNAPSHOT_MANIFEST_NAME),
+          // One that cannot be read must not hide the other snapshots.
+          const manifest = readableManifest(
+            await loadJsonFile<unknown>(joinPath(snapshotPath, SNAPSHOT_MANIFEST_NAME)).catch(() => null),
           );
           // The manifest is the authority: since the snapshot mirrors the
           // vault's own tree, its files can sit several folders down, where a

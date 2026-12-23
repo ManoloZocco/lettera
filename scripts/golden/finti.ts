@@ -38,7 +38,16 @@ export const pluginFs = {
  * codice (`@/lib/tauri` compreso) è quello dell'app. Un comando che qui non c'è è un errore:
  * vuol dire che il corpus ha toccato qualcosa che dipende dalla WebView.
  */
-export async function invokeFinto(comando: string, args?: Record<string, unknown>): Promise<unknown> {
+export async function invokeFinto(
+  comando: string,
+  args?: Record<string, unknown> | Uint8Array,
+  opzioni?: { headers: { path: string } },
+): Promise<unknown> {
+  if (args instanceof Uint8Array) {
+    if (comando !== "write_binary_file") throw new Error(`Comando Tauri non previsto nel congela: ${comando}`);
+    registro.immaginiSalvate.set(decodeURIComponent(opzioni!.headers.path), args.slice());
+    return undefined;
+  }
   const percorso = String(args?.path ?? "");
   switch (comando) {
     case "read_file":
@@ -50,9 +59,6 @@ export async function invokeFinto(comando: string, args?: Record<string, unknown
       if (!mime) throw new Error(`Unsupported image format: ${ext}`);
       return `data:${mime};base64,${(await readFile(percorsoReale(percorso))).toString("base64")}`;
     }
-    case "write_binary_file":
-      registro.immaginiSalvate.set(percorso, Uint8Array.from(args!.data as number[]));
-      return undefined;
     case "create_directory":
       return undefined;
     default:

@@ -9,7 +9,7 @@ use lettera_model::{js_number, json_string};
 
 use crate::js;
 use super::tree::{Id, Tag, NONE};
-use super::turndown::{starts_html, trim_newlines, Converter, Side};
+use super::turndown::{resolve_marks, starts_html, trim_newlines, Converter, Side, LINK_ESCAPE, LINK_START};
 
 /// Which rule applies to an element. The order of the variants is the search order.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -178,7 +178,7 @@ impl Converter {
             RuleKind::LayoutRow => format!("\n::: layout-row\n{}\n:::\n\n", js::trim(content)),
             RuleKind::Highlight if content.contains('=') => format!("<mark>{content}</mark>"),
             RuleKind::Highlight => format!("=={content}=="),
-            RuleKind::Strikethrough if content.contains('~') => format!("<del>{content}</del>"),
+            RuleKind::Strikethrough if content.contains('~') || self.touches_tilde(id) => format!("<del>{content}</del>"),
             RuleKind::Strikethrough => self.delimited(content, id, "~~", "del"),
             RuleKind::Variable => {
                 format!("{{{{{}}}}}", self.tree.attr(id, "data-key").unwrap_or(""))
@@ -313,7 +313,7 @@ impl Converter {
         format!("\n\n{fence}{language}\n{body}\n{fence}\n\n")
     }
 
-    /// `rules.inlineLink` (turndown.browser.es.js:145), with `linkStyle: "inlined"`.
+    /// `rules.inlineLink` (turndown.browser.es.js:145), with `linkStyle: "inlined"`, and the marks of `markdown.ts`.
     fn inline_link(&self, content: &str, id: Id) -> String {
         let a = &self.tree;
         let href = escape_link_destination(a.attr(id, "href").unwrap_or(""));
@@ -323,7 +323,8 @@ impl Converter {
         } else {
             format!(" \"{title}\"")
         };
-        format!("[{content}]({href}{title_part})")
+        let content = content.replace(LINK_ESCAPE, "\\").replace(LINK_START, "");
+        format!("{LINK_START}[{content}]({href}{title_part})")
     }
 
     // --- the rules of `src/lib/markdown.ts` ---
@@ -423,9 +424,25 @@ impl Converter {
         }
     }
 
+    /// `touchesTilde`: whether a `~` would come right before or after a node, and make its delimiters longer.
+    fn touches_tilde(&self, id: Id) -> bool {
+        let is_tilde = |beside: Id, side: Side| {
+            beside != NONE
+                && if !self.tree.is_text(beside) {
+                    matches!(self.tree.tag(beside), Some(Tag::S | Tag::Sub))
+                } else if side == Side::Left {
+                    self.tree.data(beside).ends_with('~')
+                } else {
+                    self.tree.data(beside).starts_with('~')
+                }
+        };
+        is_tilde(self.tree.prev_sibling(id), Side::Left) || is_tilde(self.tree.next_sibling(id), Side::Right)
+    }
+
     /// `script`: `^2^` and `~2~` hold one word, taken as it is: anything else needs the tag.
     fn script(&self, content: &str, id: Id, delimiter: &str, tag: &str) -> String {
-        let plain = !content.contains(|c| js::is_space(c) || matches!(c, '^' | '~')) && content == self.tree.text_content(id);
+        let plain = !content.contains(|c| js::is_space(c) || matches!(c, '^' | '~')) && content == self.tree.text_content(id)
+            && !(delimiter == "~" && self.touches_tilde(id));
         if plain {
             format!("{delimiter}{content}{delimiter}")
         } else {
@@ -568,7 +585,7 @@ impl Converter {
                 let has_block = self
                     .tree
                     .has_descendant(c, &|a, d| matches!(a.tag(d), Some(Tag::Pre | Tag::Div | Tag::Table)));
-                let md = self.convert_children(c);
+                let md = resolve_marks(self.convert_children(c));
                 let line = if has_block { md.replace('\n', " ") } else { join_lines(&md, "<br>") };
                 // A vertical bar would break the cell and shift the rest of the row.
                 r.push(js::trim(&line.replace('|', "\\|")).to_owned());
@@ -643,11 +660,11 @@ impl Converter {
         let src = non_empty("data-relative-src")
             .or_else(|| non_empty("src"))
             .unwrap_or("");
-        let src = image_address(src);
-        let alt = image_alt(&join_lines(non_empty("alt").unwrap_or(""), " "));
+        let src = image_address(&escape_entities(src));
+        let alt = escape_entities(&image_alt(&join_lines(non_empty("alt").unwrap_or(""), " ")));
         let img = match non_empty("title") {
             Some(title) => {
-                let title = join_lines(title, " ").replace('\\', "\\\\").replace('"', "\\\"");
+                let title = escape_entities(&join_lines(title, " ").replace('\\', "\\\\").replace('"', "\\\""));
                 format!("![{alt}]({src} \"{title}\")")
             }
             None => format!("![{alt}]({src})"),
@@ -701,12 +718,28 @@ fn join_lines(text: &str, separator: &str) -> String {
     out
 }
 
+/// `escapeEntities`: in the address and in the texts of an image marked reads the entities even after a backslash.
+fn escape_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, c) in text.char_indices() {
+        out.push(c);
+        if c == '&' && starts_html(c, &text[i + 1..]) {
+            out.push_str("amp;");
+        }
+    }
+    out
+}
+
 /// The description of an image, with the escapes that it needs.
 fn image_alt(alt: &str) -> String {
     let mut out = String::with_capacity(alt.len());
     for (i, c) in alt.char_indices() {
         let after = &alt[i + c.len_utf8()..];
-        if matches!(c, '\\' | '`' | '*' | '[' | ']') || starts_html(c, after) {
+        if matches!(c, '\\' | '`' | '*' | '_' | '[' | ']' | '~' | '$' | '^')
+            || (c == '=' && after.starts_with('='))
+            || (c == '{' && after.starts_with('{'))
+            || (c == '<' && starts_html(c, after))
+        {
             out.push('\\');
         }
         out.push(c);

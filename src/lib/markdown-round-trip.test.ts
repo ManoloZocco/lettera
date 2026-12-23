@@ -31,6 +31,35 @@ describe("quello che si scrive si ritrova riaprendo il file", () => {
     expect(htmlToMarkdown("<p><strong>a</strong> e <em>b</em>, x<sup>2</sup></p>")).toBe("**a** e *b*, x^2^");
   });
 
+  it.each([
+    "http://a.it/_next/a", "http://a.it/x__y", "http://a.it/x_(y)_z", "http://a.it/*a*/b", "mario_rossi@example.it", "(vedi mario_rossi@a.it).",
+  ])("l'indirizzo %s non prende barre rovesciate", (address) => {
+    const div = document.createElement("div");
+    div.innerHTML = roundTrip(`<p>${address}</p>`);
+    expect(div.textContent).toBe(address);
+    expect(div.querySelector("a")?.getAttribute("href")).toContain(address.replace(/^\(vedi |\)\.$/g, ""));
+  });
+
+  it("nel testo di un link gli indirizzi tengono i loro segni", () => {
+    const link = '<a href="http://a.it/*a*/_b_">http://a.it/*a*/_b_</a>';
+    expect(roundTrip(`<p>${link}</p>`)).toBe(`<p>${link}</p>`);
+  });
+
+  it.each(["<del>x y</del><sub>a</sub>", "<sub>b</sub>~", "~<del>a</del>", 'Guarda!<a href="u">x</a>'])("%s resta com'è", (inline) => {
+    expect(roundTrip(`<p>${inline}</p>`)).toBe(`<p>${inline}</p>`);
+  });
+
+  it.each(["_a_ b", "==a== $x$ {{k}} ~b~ ^c^", "<b>", "&copy; x"])("la descrizione e il titolo %s restano testo", (text) => {
+    const img = document.createElement("img");
+    img.setAttribute("src", "a&copy;.png");
+    img.alt = img.title = text;
+    const div = document.createElement("div");
+    div.innerHTML = roundTrip(img.outerHTML);
+    expect(div.querySelector("img")?.alt).toBe(text);
+    expect(div.querySelector("img")?.title).toBe(text);
+    expect(div.querySelector("img")?.getAttribute("src")).toBe("a&copy;.png");
+  });
+
   it("un titolo resta un titolo solo, con il suo cancelletto finale", () => {
     expect(roundTrip("<h2>a<br>b</h2>")).toBe("<h2>a<br>b</h2>");
     expect(roundTrip("<h2>a #</h2>")).toBe("<h2>a #</h2>");

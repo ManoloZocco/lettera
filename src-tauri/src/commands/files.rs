@@ -300,7 +300,19 @@ pub async fn read_image_base64(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn write_binary_file(path: String, data: Vec<u8>) -> Result<(), String> {
+pub async fn write_binary_file(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let path = request.headers().get("path").and_then(|p| p.to_str().ok()).ok_or("The path is missing")?;
+    let path = percent_encoding::percent_decode_str(path)
+        .decode_utf8()
+        .map_err(|e| format!("Invalid path: {}", e))?
+        .into_owned();
+    let data = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        // Where the webview cannot send bytes, Tauri turns them into a list of numbers.
+        tauri::ipc::InvokeBody::Json(list) => {
+            serde_json::from_value(list.clone()).map_err(|e| format!("Invalid data: {}", e))?
+        }
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let validated = validate_write_path(&path)?;
         fs::write(&validated, &data)
