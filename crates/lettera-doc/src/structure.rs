@@ -28,14 +28,6 @@ impl Markup {
         Markup { def, attrs: None }
     }
 
-    /// The type and the attributes of a node.
-    pub fn of(node: &Node) -> Self {
-        Markup {
-            def: node.def(),
-            attrs: Some(node.attrs().clone()),
-        }
-    }
-
     pub(crate) fn node(&self, content: Fragment) -> Node {
         Node::new(self.def, self.attrs.as_ref(), content, Vec::new())
     }
@@ -418,7 +410,7 @@ impl Transform {
                 .content_match_at(before.index(before.depth()))?;
             self.clear_incompatible(pos + depth - 1, def, at, how == Newlines::ToSpaces)?;
         }
-        let from = self.maps()[since..].map(left, Bias::After);
+        let from = self.mapped(since, left);
         let to = self.maps()[since..].map(pos + depth, Bias::Before);
         self.step(Step::Replace {
             from,

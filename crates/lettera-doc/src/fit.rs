@@ -516,12 +516,13 @@ fn content_at(mut content: &Fragment, depth: usize) -> Option<&Fragment> {
 /// The node with the levels open at its start completed, and those at its end too unless they
 /// stay open (`open_end` > 0).
 fn close_node_start(node: &Node, open_start: usize, open_end: isize) -> Result<Node, Error> {
-    let start = ContentMatch::start(node.def());
     if open_start == 0 {
         // A container whose only child has already been placed elsewhere: ProseMirror leaves it
         // empty even when it cannot be (a table cell, for example).
-        if node.content().is_empty() && open_end <= 0 && !start.valid_end() {
-            return Ok(node.copy(start.fill_before(&[], true).ok_or(NO_FIT)?));
+        let needs_content = !ContentMatch::start(node.def()).valid_end();
+        if node.content().is_empty() && open_end <= 0 && needs_content {
+            let filled = content::completed(node.def(), node.content(), true);
+            return Ok(node.copy(filled.ok_or(NO_FIT)?));
         }
         return Ok(node.clone());
     }
@@ -532,17 +533,7 @@ fn close_node_start(node: &Node, open_start: usize, open_end: isize) -> Result<N
         let first = close_node_start(first, open_start - 1, open_end)?;
         content = content.replace_child(0, first);
     }
-    content = start
-        .fill_before(content.nodes(), false)
-        .ok_or(NO_FIT)?
-        .append(&content);
-    if open_end <= 0 {
-        let end = start
-            .match_fragment(&content)
-            .and_then(|m| m.fill_before(&[], true))
-            .ok_or(NO_FIT)?;
-        content = content.append(&end);
-    }
+    let content = content::completed(node.def(), &content, open_end <= 0).ok_or(NO_FIT)?;
     Ok(node.copy(content))
 }
 
@@ -598,16 +589,7 @@ fn close_fragment(
         content = content.replace_child(0, first);
     }
     if let Some(parent) = parent.filter(|_| depth > new_open) {
-        let at = ContentMatch::start(parent.def());
-        content = at
-            .fill_before(content.nodes(), false)
-            .ok_or(NO_FIT)?
-            .append(&content);
-        let end = at
-            .match_fragment(&content)
-            .and_then(|m| m.fill_before(&[], true))
-            .ok_or(NO_FIT)?;
-        content = content.append(&end);
+        content = content::completed(parent.def(), &content, true).ok_or(NO_FIT)?;
     }
     Ok(content)
 }

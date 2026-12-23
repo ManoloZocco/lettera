@@ -44,10 +44,16 @@ fn first(tr: &mut Transaction, commands: &[Command]) -> Done {
     Ok(false)
 }
 
-fn for_items(tr: &mut Transaction, command: fn(&mut Transaction, &NodeType) -> Done) -> Done {
-    // The items of a task list come first, as in the editor of the app.
-    for (item, _) in ITEMS.iter().rev() {
-        if tr.attempt(|tr| command(tr, item))? {
+type ForItem = fn(&mut Transaction, &NodeType, &[NodeType]) -> Done;
+
+/// Tries a command for each type of item, until one has something to do.
+fn any_item<'a>(
+    tr: &mut Transaction,
+    items: impl IntoIterator<Item = &'a (NodeType, &'a [NodeType])>,
+    command: ForItem,
+) -> Done {
+    for (item, lists) in items {
+        if tr.attempt(|tr| command(tr, item, lists))? {
             return Ok(true);
         }
     }
@@ -65,7 +71,11 @@ pub fn enter(tr: &mut Transaction) -> Done {
         &[
             exit_empty_line,
             exit_code_after_empty_lines,
-            |tr| for_items(tr, |tr, item| split_list_item(tr, node_def(item)?)),
+            |tr| {
+                any_item(tr, ITEMS.iter().rev(), |tr, item, _| {
+                    split_list_item(tr, node_def(item)?)
+                })
+            },
             newline_in_code,
             create_paragraph_near,
             lift_empty_block,
@@ -108,14 +118,7 @@ pub fn backspace(tr: &mut Transaction) -> Done {
         tr,
         &[
             clear_code_block,
-            |tr| {
-                for (item, lists) in &ITEMS {
-                    if tr.attempt(|tr| backspace_in_list(tr, item, lists))? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            },
+            |tr| any_item(tr, &ITEMS, backspace_in_list),
             backspace_in_quote,
             clear_first_block,
             delete_selection,
@@ -130,22 +133,8 @@ pub fn delete(tr: &mut Transaction) -> Done {
     first(
         tr,
         &[
-            |tr| {
-                for (item, lists) in ITEMS.iter().rev() {
-                    if hoist_nested_list(tr, item, lists)? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            },
-            |tr| {
-                for (item, _) in &ITEMS {
-                    if tr.attempt(|tr| delete_in_list(tr, item))? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            },
+            |tr| any_item(tr, ITEMS.iter().rev(), hoist_nested_list),
+            |tr| any_item(tr, &ITEMS, |tr, item, _| delete_in_list(tr, item)),
             delete_selection,
             delete_current_node,
             join_forward,
@@ -161,14 +150,7 @@ pub fn tab(tr: &mut Transaction) -> Done {
         &[
             indent_code,
             |tr| tr.attempt(|tr| sink_list_item(tr, &NodeType::TaskItem)),
-            |tr| {
-                for (item, lists) in &ITEMS {
-                    if tr.attempt(|tr| move_into_list(tr, item, lists))? {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            },
+            |tr| any_item(tr, &ITEMS, move_into_list),
             |tr| sink_list_item(tr, &NodeType::ListItem),
             |tr| {
                 if can_write_tab(tr)? {
@@ -186,7 +168,11 @@ pub fn shift_tab(tr: &mut Transaction) -> Done {
         tr,
         &[
             unindent_code,
-            |tr| for_items(tr, lift_list_item),
+            |tr| {
+                any_item(tr, ITEMS.iter().rev(), |tr, item, _| {
+                    lift_list_item(tr, item)
+                })
+            },
             |tr| {
                 remove_tab(tr)?;
                 Ok(true)
@@ -202,7 +188,7 @@ fn exit_code_after_empty_lines(tr: &mut Transaction) -> Done {
     };
     let block = cursor.parent();
     let at_end = cursor.parent_offset() == block.content().size();
-    if block.kind() != &NodeType::CodeBlock || !at_end || !text_of(block).ends_with("\n\n") {
+    if block.kind() != &NodeType::CodeBlock || !at_end || !block.text_content().ends_with("\n\n") {
         return Ok(false);
     }
     tr.delete(cursor.pos() - 2, cursor.pos())?;
@@ -230,7 +216,7 @@ fn clear_first_block(tr: &mut Transaction) -> Done {
     let block = cursor.parent();
     let depth = cursor.depth();
     if !block.is_textblock()
-        || !text_of(block).is_empty()
+        || !block.text_content().is_empty()
         || block.kind() == &NodeType::Paragraph
         || depth == 0
     {
@@ -277,13 +263,12 @@ fn backspace_in_list(tr: &mut Transaction, item: &NodeType, lists: &[NodeType]) 
     let start = cursor.before(depth);
     let list = tr.doc().resolve(start - 1)?;
     let mut last = None;
-    list.parent()
-        .nodes_between(0, list.parent().content().size(), |node, pos, _, _| {
-            if node.kind() == item {
-                last = Some(pos + node.size() - 1);
-            }
-            true
-        });
+    list.parent().descendants(|node, pos| {
+        if node.kind() == item {
+            last = Some(pos + node.size() - 1);
+        }
+        true
+    });
     let Some(last) = last else { return Ok(false) };
     let target = list.start(list.depth()) + last;
     let block = cursor.parent().clone();
@@ -539,8 +524,4 @@ fn remove_tab(tr: &mut Transaction) -> Result<(), Error> {
         return Ok(());
     };
     tr.delete(at, at + 1)
-}
-
-fn text_of(node: &Node) -> String {
-    node.text_between(0, node.content().size(), "")
 }

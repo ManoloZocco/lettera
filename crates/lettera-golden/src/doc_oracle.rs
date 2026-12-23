@@ -315,7 +315,12 @@ fn check_one(doc: &Node, op: &Value, out: &Value) -> Result<Node, Failure> {
         check_undo(&tr)?;
         return Ok(doc.clone());
     }
-    let steps: Result<Vec<_>, _> = tr.steps().iter().map(step_json).collect();
+    // ProseMirror has a step for each change of marks, we have one for all.
+    let steps = tr.steps().iter().flat_map(|step| match step {
+        Step::MarkSet(steps) => steps.as_slice(),
+        step => std::slice::from_ref(step),
+    });
+    let steps: Result<Vec<_>, _> = steps.map(step_json).collect();
     same("steps", &json!(steps?), &out["steps"])?;
     same(
         "document",

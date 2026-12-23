@@ -186,3 +186,19 @@ impl ContentMatch {
         None
     }
 }
+
+/// The content with what has to come before it, and after it too if `to_end`, to be that of a
+/// node of this type.
+pub(crate) fn completed(
+    def: &'static NodeDef,
+    content: &Fragment,
+    to_end: bool,
+) -> Option<Fragment> {
+    let start = ContentMatch::start(def);
+    let mut content = start.fill_before(content.nodes(), false)?.append(content);
+    if to_end {
+        let end = start.match_fragment(&content)?.fill_before(&[], true)?;
+        content = content.append(&end);
+    }
+    Some(content)
+}

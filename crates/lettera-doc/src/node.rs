@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use lettera_model::{schema, AttrDef, Attrs, NodeDef, NodeType};
 
-use crate::content::{self, ContentMatch};
+use crate::content::{self, completed, ContentMatch};
 use crate::fragment::Fragment;
 use crate::mark::Mark;
 use crate::resolve::ResolvedPos;
@@ -124,14 +124,13 @@ impl Node {
         attrs: Option<&Attrs>,
         content: Fragment,
     ) -> Option<Self> {
-        let start = ContentMatch::start(def);
-        let content = if content.is_empty() {
-            content
-        } else {
-            start.fill_before(content.nodes(), false)?.append(&content)
-        };
-        let after = start.match_fragment(&content)?.fill_before(&[], true)?;
-        Some(Self::new(def, attrs, content.append(&after), Vec::new()))
+        let content = completed(def, &content, true)?;
+        Some(Self::new(def, attrs, content, Vec::new()))
+    }
+
+    /// A node with the default attributes and no marks.
+    pub(crate) fn plain(def: &'static NodeDef, content: impl Into<Fragment>) -> Self {
+        Self::new(def, None, content.into(), Vec::new())
     }
 
     /// Reads a document of the model. Like the editor, it drops the attributes that the schema
@@ -300,8 +299,8 @@ impl Node {
         )
     }
 
-    /// The byte at which a UTF-16 offset falls, or an error with `Err(())` inside a character.
-    /// Past the end, the end.
+    /// The byte at which a UTF-16 offset falls; past the end, the end. Inside a character it is
+    /// an error, with the byte after it.
     fn byte_offset(&self, offset: usize) -> Result<usize, usize> {
         let text = &self.0.text;
         if text.len() == self.0.size {
@@ -318,9 +317,10 @@ impl Node {
             units += c.len_utf16();
         }
         if units > offset {
-            return Err(text.len());
+            Err(text.len())
+        } else {
+            Ok(text.len())
         }
-        Ok(text.len())
     }
 
     /// True if the offset does not split a character of this text.
@@ -412,6 +412,17 @@ impl Node {
     pub fn text_between(&self, from: usize, to: usize, separator: &str) -> String {
         self.content()
             .text_between(from, to, separator, &|_| String::new())
+    }
+
+    /// Visits all the nodes inside this one, with their positions. If `f` answers false, it does
+    /// not enter the node.
+    pub fn descendants(&self, mut f: impl FnMut(&Node, usize) -> bool) {
+        self.nodes_between(0, self.content().size(), |node, pos, _, _| f(node, pos));
+    }
+
+    /// All the text inside.
+    pub fn text_content(&self) -> String {
+        self.text_between(0, self.content().size(), "")
     }
 
     /// The state of the content automaton after the first `index` children.

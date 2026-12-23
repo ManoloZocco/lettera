@@ -102,12 +102,7 @@ pub fn join_backward(tr: &mut Transaction) -> Done {
         return Ok(false);
     };
     let Some(cut) = find_cut(&cursor, Bias::Before)? else {
-        let range = cursor.block_range(&cursor, ANY);
-        let Some((range, target)) = range.and_then(|r| lift_target(&r).map(|t| (r, t))) else {
-            return Ok(false);
-        };
-        tr.lift(&range, target)?;
-        return Ok(true);
+        return lift_range(tr, &cursor, &cursor);
     };
     let Some(before) = cut.node_before() else {
         return Ok(false);
@@ -246,7 +241,7 @@ fn delete_barrier(tr: &mut Transaction, cut: &ResolvedPos, side: Bias) -> Done {
         if let Some(wrappers) = wrappers {
             let mut wrap = Fragment::empty();
             for def in wrappers.iter().rev() {
-                wrap = Node::new(def, None, wrap, Vec::new()).into();
+                wrap = Node::plain(def, wrap).into();
             }
             tr.step(Step::ReplaceAround {
                 from: cut.pos() - 1,
@@ -469,7 +464,11 @@ fn select_textblock_side(tr: &mut Transaction, side: Bias) -> Done {
 /// Takes the selected blocks out of the block around them.
 pub fn lift(tr: &mut Transaction) -> Done {
     let (from, to) = tr.selection_ends()?;
-    let Some(range) = from.block_range(&to, ANY) else {
+    lift_range(tr, &from, &to)
+}
+
+fn lift_range(tr: &mut Transaction, from: &ResolvedPos, to: &ResolvedPos) -> Done {
+    let Some(range) = from.block_range(to, ANY) else {
         return Ok(false);
     };
     let Some(target) = lift_target(&range) else {
@@ -547,14 +546,7 @@ pub fn lift_empty_block(tr: &mut Transaction) -> Done {
             return Ok(true);
         }
     }
-    let Some(range) = cursor.block_range(&cursor, ANY) else {
-        return Ok(false);
-    };
-    let Some(target) = lift_target(&range) else {
-        return Ok(false);
-    };
-    tr.lift(&range, target)?;
-    Ok(true)
+    lift_range(tr, &cursor, &cursor)
 }
 
 /// Enter: splits the block at the cursor. After the end of a heading comes a paragraph.
@@ -726,7 +718,7 @@ pub fn clear_nodes(tr: &mut Transaction) -> Done {
                     .default_type();
                 let block = tr.doc().node_at(range.start());
                 if let (Some(default), Some(block)) = (default, block) {
-                    let plain = Node::new(default, None, Fragment::empty(), Vec::new());
+                    let plain = Node::plain(default, Fragment::empty());
                     if !block.same_markup(&plain) && valid_content(default, block.content()) {
                         tr.set_node_markup(range.start(), Some(default), None)?;
                     }
@@ -842,7 +834,7 @@ fn exit_below(
     }
     let pos = tr.mapped(since, after.pos());
     if !reuse {
-        let empty = Node::new(paragraph, None, Fragment::empty(), Vec::new());
+        let empty = Node::plain(paragraph, Fragment::empty());
         tr.insert(pos, empty)?;
     }
     tr.set_selection(Selection::cursor(pos + 1))?;

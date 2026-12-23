@@ -40,24 +40,6 @@ impl Slice {
             .saturating_sub(self.open_start + self.open_end)
     }
 
-    /// A slice open as deep as possible on both sides.
-    pub fn max_open(content: Fragment) -> Self {
-        fn depth(content: &Fragment, side: fn(&Fragment) -> Option<&Node>) -> usize {
-            let mut depth = 0;
-            let mut node = side(content);
-            while let Some(inner) = node.filter(|n| !n.is_leaf()) {
-                depth += 1;
-                node = side(inner.content());
-            }
-            depth
-        }
-        Slice {
-            open_start: depth(&content, Fragment::first),
-            open_end: depth(&content, Fragment::last),
-            content,
-        }
-    }
-
     /// With a fragment inserted at a position. `None` if it does not fit there.
     pub(crate) fn insert_at(
         &self,

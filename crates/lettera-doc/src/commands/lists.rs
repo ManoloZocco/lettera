@@ -1,6 +1,6 @@
 //! Commands on lists.
 
-use lettera_model::{Attrs, NodeDef, NodeType};
+use lettera_model::{NodeDef, NodeType};
 
 use super::{find_ancestor, marks_kept_on_split, split_attrs, Done};
 use crate::content::valid_content;
@@ -224,7 +224,7 @@ fn lift_to_outer_list(tr: &mut Transaction, mut range: NodeRange) -> Done {
         let last = range.parent().child(range.end_index() - 1);
         let Some(last) = last else { return Ok(false) };
         let list = range.parent().copy(Fragment::empty());
-        let wrapper = Node::new(last.def(), None, list.into(), Vec::new());
+        let wrapper = Node::plain(last.def(), list);
         tr.step(Step::ReplaceAround {
             from: end - 1,
             to: end_of_list,
@@ -331,12 +331,11 @@ pub fn sink_list_item(tr: &mut Transaction, item: &NodeType) -> Done {
     // If the item before already ends with a list of the same type, the items go there.
     let nested = before.content().last().filter(|n| n.kind() == list.kind());
     let inner = nested.and_then(|n| n.content().last());
-    let empty = |def, content| Node::new(def, None, content, Vec::new());
     let inner = inner.map_or(Fragment::empty(), |n| {
-        empty(n.def(), Fragment::empty()).into()
+        Node::plain(n.def(), Fragment::empty()).into()
     });
     let open = if nested.is_some() { 3 } else { 1 };
-    let content = empty(before.def(), empty(list.def(), inner).into());
+    let content = Node::plain(before.def(), Node::plain(list.def(), inner));
     let (start, end) = (range.start(), range.end());
     tr.step(Step::ReplaceAround {
         from: start - open,
@@ -461,7 +460,7 @@ fn convert_list(tr: &mut Transaction, old: &Node, pos: usize, new: &Node) -> Res
             return Ok(None);
         }
         let mut found = None;
-        new.nodes_between(0, new.content().size(), |node, start, _, _| {
+        new.descendants(|node, start| {
             if node.is_same(at.parent()) {
                 found = Some(pos + start + 2 + at.parent_offset());
             }
@@ -527,7 +526,7 @@ fn flush(items: &mut Vec<Node>, pending: &mut Vec<Node>, item: &'static NodeDef)
         if !valid_content(item, &content) {
             return None;
         }
-        items.push(Node::new(item, None::<&Attrs>, content, Vec::new()));
+        items.push(Node::plain(item, content));
     }
     Some(())
 }

@@ -4,14 +4,14 @@ use std::ops::{Deref, DerefMut};
 
 use lettera_model::MarkType;
 
-use crate::map::{Bias, Mapping};
+use crate::map::Bias;
 use crate::mark::Mark;
 use crate::node::Node;
 use crate::resolve::ResolvedPos;
 use crate::selection::{side_after, Selection};
 use crate::slice::Slice;
 use crate::step::Step;
-use crate::transform::{MarkFilter, Transform};
+use crate::transform::Transform;
 use crate::Error;
 
 /// What is being edited at one moment: immutable, and cheap to clone.
@@ -62,7 +62,6 @@ impl State {
             change: Transform::new(self.doc.clone()),
             selection: self.selection,
             selection_at: 0,
-            selection_set: false,
             stored_marks: self.stored_marks.clone(),
             marks_at: 0,
         }
@@ -90,7 +89,6 @@ pub struct Transaction {
     /// Valid after `selection_at` steps; [`Transaction::selection`] moves it past the others.
     selection: Selection,
     selection_at: usize,
-    selection_set: bool,
     /// Valid only if there have been no steps since.
     stored_marks: Option<Vec<Mark>>,
     marks_at: usize,
@@ -137,14 +135,8 @@ impl Transaction {
         selection.ends(self.doc())?;
         self.selection = selection;
         self.selection_at = self.steps().len();
-        self.selection_set = true;
         self.stored_marks = None;
         Ok(())
-    }
-
-    /// True if the selection has been set, and not only moved by the changes.
-    pub fn selection_set(&self) -> bool {
-        self.selection_set
     }
 
     /// The marks chosen for the next text. A change to the document forgets them.
@@ -225,12 +217,7 @@ impl Transaction {
     pub fn replace_selection_with(&mut self, node: Node, inherit: bool) -> Result<(), Error> {
         let (from, to) = self.selection_ends()?;
         let node = if inherit {
-            let marks = match self.stored_marks() {
-                Some(marks) => marks.to_vec(),
-                None if from.pos() == to.pos() => from.marks(),
-                None => from.marks_across(&to).unwrap_or_default(),
-            };
-            node.with_marks(marks)
+            node.with_marks(self.marks_for(&from, &to))
         } else {
             node
         };
@@ -263,18 +250,7 @@ impl Transaction {
         if text.is_empty() {
             return self.delete_range(from, to);
         }
-        let marks = match self.stored_marks() {
-            Some(marks) => marks.to_vec(),
-            None => {
-                let start = self.doc().resolve(from)?;
-                if from == to {
-                    start.marks()
-                } else {
-                    let end = self.doc().resolve(to)?;
-                    start.marks_across(&end).unwrap_or_default()
-                }
-            }
-        };
+        let marks = self.marks_for(&self.doc().resolve(from)?, &self.doc().resolve(to)?);
         let Some(node) = Node::new_text(text, marks) else {
             return Ok(());
         };
@@ -321,14 +297,12 @@ impl Transaction {
         Ok(done)
     }
 
-    /// Removes the marks of a type from the selection.
-    pub(crate) fn remove_selected_mark(&mut self, kind: &MarkType) -> Result<(), Error> {
-        let (from, to) = self.selection().range(self.doc());
-        self.remove_mark(from, to, MarkFilter::Kind(kind))
-    }
-
-    /// The position after the steps from `since` on.
-    pub(crate) fn mapped(&self, since: usize, pos: usize) -> usize {
-        self.maps()[since..].map(pos, Bias::After)
+    /// The marks of a text that takes the place of a range.
+    fn marks_for(&self, from: &ResolvedPos, to: &ResolvedPos) -> Vec<Mark> {
+        match self.stored_marks() {
+            Some(marks) => marks.to_vec(),
+            None if from.pos() == to.pos() => from.marks(),
+            None => from.marks_across(to).unwrap_or_default(),
+        }
     }
 }

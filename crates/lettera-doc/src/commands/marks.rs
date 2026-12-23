@@ -17,11 +17,7 @@ pub fn is_mark_active(tr: &Transaction, kind: &MarkType, wanted: &Attrs) -> Resu
     let matches = |m: &Mark| m.kind() == kind && includes(m.attrs(), wanted);
     let (from, to) = tr.selection().range(tr.doc());
     if from == to {
-        let marks = match tr.stored_marks() {
-            Some(marks) => marks.to_vec(),
-            None => tr.doc().resolve(from)?.marks(),
-        };
-        return Ok(marks.iter().any(matches));
+        return Ok(tr.active_marks()?.iter().any(matches));
     }
     // The text that cannot have the mark does not count: code in a selection that is all bold.
     let (mut total, mut matched, mut excluded) = (0, 0, 0);
@@ -85,11 +81,16 @@ pub fn set_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done {
         tr.add_stored_mark(&mark)?;
         return Ok(true);
     }
-    let mut ranges = Vec::new();
+    // One range for all the text in a row that gets the same mark.
+    let mut ranges: Vec<(usize, usize, Result<Mark, Error>)> = Vec::new();
     tr.doc().nodes_between(from, to, |node, pos, _, _| {
         if node.is_inline() {
-            let old = node.marks().iter().find(|m| m.kind() == kind);
-            ranges.push((pos.max(from), (pos + node.size()).min(to), merged(old)));
+            let mark = merged(node.marks().iter().find(|m| m.kind() == kind));
+            let end = (pos + node.size()).min(to);
+            match ranges.last_mut() {
+                Some((_, last, same)) if *same == mark => *last = end.max(*last),
+                _ => ranges.push((pos.max(from), end, mark)),
+            }
         }
         true
     });
@@ -101,7 +102,8 @@ pub fn set_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done {
 
 /// Removes the marks of a type from the selected text, or from the next one.
 pub fn unset_mark(tr: &mut Transaction, kind: &MarkType) -> Done {
-    tr.remove_selected_mark(kind)?;
+    let (from, to) = tr.selection().range(tr.doc());
+    tr.remove_mark(from, to, MarkFilter::Kind(kind))?;
     tr.remove_stored_mark(kind)?;
     Ok(true)
 }

@@ -60,8 +60,7 @@ pub enum Step {
         /// The mark.
         mark: Mark,
     },
-    /// Several `AddMark` and `RemoveMark` together: the inverse of adding a mark that removed
-    /// others.
+    /// Several `AddMark` and `RemoveMark` together, one after the other.
     MarkSet(Vec<Step>),
     /// Sets an attribute of the node at a position.
     Attr {
@@ -125,13 +124,7 @@ impl Step {
             Step::RemoveMark { from, to, mark } => map_inline(doc, *from, *to, &|node, _| {
                 node.with_marks(mark.remove_from(node.marks()))
             }),
-            Step::MarkSet(steps) => {
-                let mut doc = doc.clone();
-                for step in steps {
-                    doc = step.apply(&doc)?;
-                }
-                Ok(doc)
-            }
+            Step::MarkSet(steps) => for_each_mark(doc, steps, |_, _, _| Ok(())),
             Step::Attr { pos, attr, value } => {
                 let node = doc.node_at(*pos).ok_or(Error::NoNode(*pos))?;
                 let mut attrs = node.attrs().clone();
@@ -149,6 +142,15 @@ impl Step {
                 doc.replace(*pos, *pos + 1, &slice)
             }
         }
+    }
+
+    /// A step on marks, at other positions.
+    fn with_positions(&self, f: impl Fn(usize) -> usize) -> Step {
+        let mut step = self.clone();
+        if let Step::AddMark { from, to, .. } | Step::RemoveMark { from, to, .. } = &mut step {
+            (*from, *to) = (f(*from), f(*to));
+        }
+        step
     }
 
     /// How the step moves the positions.
@@ -248,14 +250,18 @@ impl Step {
             }
             // Each step is undone on the document that it found, starting from the last.
             Step::MarkSet(steps) => {
-                let mut doc = doc.clone();
                 let mut inverted = Vec::with_capacity(steps.len());
-                for step in steps {
-                    inverted.push(step.invert(&doc)?);
-                    doc = step.apply(&doc)?;
-                }
+                for_each_mark(doc, steps, |step, doc, offset| {
+                    let on = |step: &Step| step.with_positions(|pos| pos + offset);
+                    match step.invert(doc)? {
+                        // The other way round, because the whole list is reversed at the end.
+                        Step::MarkSet(steps) => inverted.extend(steps.iter().rev().map(on)),
+                        step => inverted.push(on(&step)),
+                    }
+                    Ok(())
+                })?;
                 inverted.reverse();
-                Step::MarkSet(inverted)
+                one_or_set(inverted)
             }
             Step::Attr { pos, attr, .. } => {
                 let node = doc.node_at(*pos).ok_or(Error::NoNode(*pos))?;
@@ -428,35 +434,81 @@ pub(crate) fn mark_step(add: bool, from: usize, to: usize, mark: Mark) -> Step {
 
 /// Adds a mark step to the list, extending the last one if it continues it.
 pub(crate) fn push_mark(steps: &mut Vec<Step>, add: bool, from: usize, to: usize, mark: &Mark) {
-    if let Some(last) = steps.last_mut() {
-        match last {
-            Step::AddMark {
+    match (steps.last_mut(), add) {
+        (
+            Some(Step::AddMark {
                 to: end, mark: m, ..
-            } if add && *end == from && m == mark => {
-                *end = to;
-                return;
-            }
-            Step::RemoveMark {
+            }),
+            true,
+        )
+        | (
+            Some(Step::RemoveMark {
                 to: end, mark: m, ..
-            } if !add && *end == from && m == mark => {
-                *end = to;
-                return;
-            }
-            _ => {}
+            }),
+            false,
+        ) if *end == from && m == mark => {
+            *end = to;
+            return;
         }
+        _ => {}
     }
     steps.push(mark_step(add, from, to, mark.clone()));
 }
 
-fn one_or_set(mut steps: Vec<Step>) -> Step {
-    match steps.pop() {
-        Some(only) if steps.is_empty() => only,
-        Some(last) => {
-            steps.push(last);
-            Step::MarkSet(steps)
-        }
-        None => Step::MarkSet(steps),
+pub(crate) fn one_or_set(mut steps: Vec<Step>) -> Step {
+    if steps.len() == 1 {
+        steps.remove(0)
+    } else {
+        Step::MarkSet(steps)
     }
+}
+
+/// Applies the steps of a `MarkSet`, giving each one to `f` with the document it finds. The steps
+/// that touch the same child of the root, one after the other, work on that child alone, which `f`
+/// sees as a document with its own positions, `offset` less than those of the step: with a step
+/// for each paragraph of a novel, remaking the root every time would take too long.
+fn for_each_mark(
+    doc: &Node,
+    steps: &[Step],
+    mut f: impl FnMut(&Step, &Node, usize) -> Result<(), Error>,
+) -> Result<Node, Error> {
+    let mut children = doc.content().nodes().to_vec();
+    let starts: Vec<usize> = children
+        .iter()
+        .scan(0, |pos, child| {
+            let start = *pos;
+            *pos += child.size();
+            Some(start)
+        })
+        .collect();
+    for step in steps {
+        let range = match step {
+            Step::AddMark { from, to, .. } | Step::RemoveMark { from, to, .. } => {
+                Some((*from, *to))
+            }
+            _ => None,
+        };
+        // The child that holds the whole step, edges excluded.
+        let inside = range
+            .filter(|_| !doc.def().inline_content)
+            .and_then(|(from, to)| {
+                let index = starts
+                    .partition_point(|&start| start < from)
+                    .checked_sub(1)?;
+                let (start, child) = (starts[index], children.get(index)?);
+                (to < start + child.size()).then_some((index, start + 1))
+            });
+        if let Some((index, offset)) = inside {
+            let step = step.with_positions(|pos| pos - offset);
+            f(&step, &children[index], offset)?;
+            children[index] = step.apply(&children[index])?;
+        } else {
+            let whole = doc.copy(Fragment::from_nodes(std::mem::take(&mut children)));
+            f(step, &whole, 0)?;
+            children = step.apply(&whole)?.content().nodes().to_vec();
+        }
+    }
+    Ok(doc.copy(Fragment::from_nodes(children)))
 }
 
 /// The document with `f` applied to the inline nodes of a range.

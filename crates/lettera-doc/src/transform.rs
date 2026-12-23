@@ -10,7 +10,7 @@ use crate::mark::Mark;
 use crate::node::Node;
 use crate::resolve::ResolvedPos;
 use crate::slice::Slice;
-use crate::step::{push_mark, Step};
+use crate::step::{one_or_set, push_mark, Step};
 use crate::structure::insert_point;
 use crate::Error;
 
@@ -125,6 +125,11 @@ impl Transform {
     /// True if there are steps.
     pub fn doc_changed(&self) -> bool {
         !self.steps.is_empty()
+    }
+
+    /// Where a position goes with the steps from `since` on.
+    pub(crate) fn mapped(&self, since: usize, pos: usize) -> usize {
+        self.maps[since..].map(pos, Bias::After)
     }
 
     /// Applies a step.
@@ -348,7 +353,7 @@ impl Transform {
             }
             true
         });
-        steps.into_iter().try_for_each(|step| self.step(step))
+        self.mark_steps(steps)
     }
 
     /// Removes marks from the inline content of a range.
@@ -391,13 +396,21 @@ impl Transform {
             }
             true
         });
-        matched.into_iter().try_for_each(|m| {
-            self.step(Step::RemoveMark {
-                from: m.from,
-                to: m.to,
-                mark: m.mark,
-            })
-        })
+        let steps = matched.into_iter().map(|m| Step::RemoveMark {
+            from: m.from,
+            to: m.to,
+            mark: m.mark,
+        });
+        self.mark_steps(steps.collect())
+    }
+
+    /// Several changes of marks, as one step: one for each block of a long selection would keep
+    /// as many versions of the document.
+    fn mark_steps(&mut self, steps: Vec<Step>) -> Result<(), Error> {
+        if steps.is_empty() {
+            return Ok(());
+        }
+        self.step(one_or_set(steps))
     }
 
     /// Removes from the node at a position what a node of another type, after the content read by
@@ -470,13 +483,13 @@ impl Transform {
             match how {
                 Newlines::ToBreaks => {
                     for (at, len) in child.text().map(newlines).unwrap_or_default() {
-                        let start = self.maps[since..].map(offset + at, Bias::After);
-                        let node = Node::new(def, None, Fragment::empty(), Vec::new());
+                        let start = self.mapped(since, offset + at);
+                        let node = Node::plain(def, Fragment::empty());
                         self.replace_with(start, start + len, node)?;
                     }
                 }
                 Newlines::FromBreaks if child.kind() == &def.kind => {
-                    let start = self.maps[since..].map(offset, Bias::After);
+                    let start = self.mapped(since, offset);
                     if let Some(text) = Node::new_text("\n", Vec::new()) {
                         self.replace_with(start, start + 1, text)?;
                     }
@@ -512,7 +525,7 @@ impl Transform {
             if node.same_markup(&wanted) {
                 continue;
             }
-            let start = self.doc.resolve(self.maps[since..].map(pos, Bias::After))?;
+            let start = self.doc.resolve(self.mapped(since, pos))?;
             let index = start.index(start.depth());
             if !start.parent().can_replace_with(index, index + 1, &def.kind) {
                 continue;
@@ -521,15 +534,15 @@ impl Transform {
             if how == Newlines::FromBreaks {
                 self.convert_newlines(&node, pos, since, how)?;
             }
-            let start = self.maps[since..].map(pos, Bias::After);
+            let start = self.mapped(since, pos);
             self.clear_incompatible(
                 start,
                 def,
                 ContentMatch::start(def),
                 how == Newlines::ToSpaces,
             )?;
-            let start = self.maps[since..].map(pos, Bias::After);
-            let end = self.maps[since..].map(pos + node.size(), Bias::After);
+            let start = self.mapped(since, pos);
+            let end = self.mapped(since, pos + node.size());
             let markup = wanted.with_marks(node.marks().to_vec());
             self.step(rewrap(start, end, markup))?;
             if how == Newlines::ToBreaks {
