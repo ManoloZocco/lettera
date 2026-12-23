@@ -8,6 +8,7 @@ vi.mock("@/lib/tauri", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tauri")>()),
   readFile: (...args: unknown[]) => readFile(...args),
   getFileMtime: (...args: unknown[]) => getFileMtime(...args),
+  registerTrustedScope: async () => {},
 }));
 
 import { useAppStore } from "./app-store";
@@ -105,6 +106,19 @@ describe("reloadTabFromDisk", () => {
     expect(useAppStore.getState().panes[0].tabs[0]?.isUnsaved).toBe(false);
   });
 
+  // Otherwise the tab would hold the old text with the new date, and the next save would overwrite the disk.
+  it("knows only the version it has read, if the file changes again meanwhile", async () => {
+    getFileMtime.mockResolvedValue(2000);
+    readFile.mockImplementation(async () => {
+      getFileMtime.mockResolvedValue(3000);
+      return "di fuori\n";
+    });
+
+    await useAppStore.getState().reloadTabFromDisk(PATH);
+
+    expect(useAppStore.getState().panes[0].tabs[0]?.lastKnownMtime).toBe(2000);
+  });
+
   it("forgets the frontmatter that is no longer in the file", async () => {
     useAppStore.getState().updateActiveTabInPane(0, { frontmatter: "---\ntitle: vecchio\n---" });
     readFile.mockResolvedValue("di fuori\n");
@@ -114,5 +128,34 @@ describe("reloadTabFromDisk", () => {
 
     // Saving would write it back.
     expect(useAppStore.getState().panes[0].tabs[0]?.frontmatter).toBe("");
+  });
+});
+
+describe("openFile", () => {
+  beforeEach(() => {
+    readFile.mockReset().mockResolvedValue("ciao\n");
+    getFileMtime.mockReset().mockResolvedValue(2000);
+    useAppStore.setState({
+      panes: [{ tabs: [], activeTabId: null }, { tabs: [], activeTabId: null }],
+      tabs: [], activeTabId: null, activePaneIndex: 0, editorsByPane: [null, null], editor: null,
+    } as never);
+  });
+
+  it("knows only the version it has read, if the file changes meanwhile", async () => {
+    readFile.mockImplementation(async () => {
+      getFileMtime.mockResolvedValue(3000);
+      return "ciao\n";
+    });
+
+    await useAppStore.getState().openFile(PATH);
+
+    expect(useAppStore.getState().panes[0].tabs[0]).toMatchObject({ path: PATH, lastKnownMtime: 2000 });
+  });
+
+  it("opens one tab when the same file is asked for twice", async () => {
+    const { openFile, openFileInPane } = useAppStore.getState();
+    await Promise.all([openFile(PATH), openFile(PATH), openFileInPane(PATH, 0)]);
+
+    expect(useAppStore.getState().panes[0].tabs).toHaveLength(1);
   });
 });

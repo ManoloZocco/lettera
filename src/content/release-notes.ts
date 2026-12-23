@@ -83,6 +83,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Un file modificato altrove non viene sovrascritto",
+        description:
+          "Se un altro programma o la sincronizzazione cambiavano un file proprio mentre Lettera lo apriva, la scheda teneva il testo vecchio e il salvataggio successivo cancellava quello nuovo. Ora Lettera se ne accorge. Un doppio clic su un file lento non apre più due schede uguali.",
+      },
+      {
+        tag: "fixed",
         title: "Immagini con accenti, spazi o simboli nel percorso",
         description:
           "Nei Markdown scritti con altri programmi, un'immagine in una cartella come «Perché» o con «&» nel nome non si vedeva. Ora si vede, e il suo indirizzo nel file resta com'era.",

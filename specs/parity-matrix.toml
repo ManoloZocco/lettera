@@ -15152,6 +15152,24 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/stores/reload-from-disk.test.ts#openFile > knows only the version it has read, if the file changes meanwhile"
+gruppo = "B"
+origine = "src/stores/reload-from-disk.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/stores/reload-from-disk.test.ts#openFile > opens one tab when the same file is asked for twice"
+gruppo = "B"
+origine = "src/stores/reload-from-disk.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > forgets the frontmatter that is no longer in the file"
 gruppo = "B"
 origine = "src/stores/reload-from-disk.test.ts"
@@ -15168,6 +15186,15 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > knows only the version it has read, if the file changes again meanwhile"
+gruppo = "B"
+origine = "src/stores/reload-from-disk.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > leaves a clean tab clean after loading the external version"

@@ -326,6 +326,15 @@ function copyEditedTwin(path: string): boolean {
   return true;
 }
 
+/**
+ * When the file was last changed, to ask before reading it: a change that arrives during the
+ * conversion is then newer than what the tab knows, and is noticed instead of being overwritten.
+ */
+async function mtimeBeforeReading(path: string): Promise<number | undefined> {
+  const { getFileMtime } = await import("@/lib/tauri");
+  return (await getFileMtime(path)) ?? undefined;
+}
+
 export type SplitMode = "none" | "horizontal" | "vertical";
 
 function safeSetLocalStorage(key: string, value: string): void {
@@ -1754,14 +1763,13 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   },
 
   openFileInPane: async (path, paneIndex) => {
-    // Check if the file is already open in this pane
-    const state = get();
-    const pane = state.panes[paneIndex];
-    const existing = pane.tabs.find((t) => t.path === path);
-    if (existing) {
-      get().switchTabInPane(existing.id, paneIndex);
-      return;
-    }
+    // Check if the file is already open in this pane, now and after the reads
+    const openedMeanwhile = () => {
+      const existing = get().panes[paneIndex].tabs.find((t) => t.path === path);
+      if (existing) get().switchTabInPane(existing.id, paneIndex);
+      return !!existing;
+    };
+    if (openedMeanwhile()) return;
 
     if (copyEditedTwin(path)) return;
 
@@ -1775,10 +1783,12 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       let content: string;
       let tabFrontmatter: string | undefined;
       let parsedDoc: Tab["parsedDoc"];
+      let mtime: number | undefined;
       if (isImageFile(name)) {
         content = `__IMAGE__:${toLocalFileUrl(path)}`;
       } else if ((await resolveOpenKind(path, get().activeProjectDir)) === "code") {
         let fields: Awaited<ReturnType<typeof loadCodeTabFields>>;
+        mtime = await mtimeBeforeReading(path);
         try {
           fields = await loadCodeTabFields(path);
         } catch (err) {
@@ -1786,7 +1796,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           toast.error(codeOpenErrorMessage(err));
           return;
         }
-        const newTab: Tab = { id: generateTabId(), path, title, isUnsaved: false, ...fields };
+        if (openedMeanwhile()) return;
+        const newTab: Tab = { id: generateTabId(), path, title, isUnsaved: false, lastKnownMtime: mtime, ...fields };
         const newPanes = [...get().panes] as [PaneState, PaneState];
         newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
         const update: Partial<AppState> = { panes: newPanes };
@@ -1799,12 +1810,13 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           update.isUnsaved = false;
         }
         set(update);
-        void get().refreshTabMtime(path);
         return;
       } else {
+        mtime = await mtimeBeforeReading(path);
         const raw = await readFile(path);
         const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
         if (isCardModeDocument(raw)) {
+          if (openedMeanwhile()) return;
           const newTab: Tab = { id: generateTabId(), path, content: raw, title, isUnsaved: false, isCardMode: true };
           const newPanes = [...get().panes] as [PaneState, PaneState];
           newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
@@ -1818,7 +1830,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         ({ content, frontmatter: tabFrontmatter, parsedDoc } = await documentFromFile(raw, path));
       }
 
-      const newTab: Tab = { id: generateTabId(), path, content, parsedDoc, title, isUnsaved: false, ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}) };
+      if (openedMeanwhile()) return;
+      const newTab: Tab = { id: generateTabId(), path, content, parsedDoc, title, isUnsaved: false, lastKnownMtime: mtime, ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}) };
       const newPanes = [...get().panes] as [PaneState, PaneState];
       newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
       const update: Partial<AppState> = { panes: newPanes };
@@ -1831,7 +1844,6 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         update.isUnsaved = false;
       }
       set(update);
-      void get().refreshTabMtime(path);
     } catch (err) {
       console.error("Failed to open file in pane:", err);
     }
@@ -2011,14 +2023,15 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
   // File operations — pane-aware
   openFile: async (path: string) => {
-    const state = get();
-    const pi = state.activePaneIndex;
-    // If a tab for this path already exists in the active pane, switch to it
-    const existing = state.panes[pi].tabs.find((t) => t.path === path);
-    if (existing) {
-      get().switchTab(existing.id);
-      return;
-    }
+    // If a tab for this path already exists in the active pane, switch to it. Asked again after
+    // the reads: a double click opens the same file twice.
+    const openedMeanwhile = () => {
+      const { panes, activePaneIndex } = get();
+      const existing = panes[activePaneIndex].tabs.find((t) => t.path === path);
+      if (existing) get().switchTab(existing.id);
+      return !!existing;
+    };
+    if (openedMeanwhile()) return;
 
     if (copyEditedTwin(path)) return;
 
@@ -2034,6 +2047,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       let content: string;
       let tabFrontmatter: string | undefined;
       let parsedDoc: Tab["parsedDoc"];
+      let mtime: number | undefined;
       let codeFields: Awaited<ReturnType<typeof loadCodeTabFields>> | undefined;
       const openKind = isImageFile(name) ? null : await resolveOpenKind(path, get().activeProjectDir);
 
@@ -2047,6 +2061,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         return;
       } else if (openKind === "code") {
         // Plain text and source code: kept verbatim for the code view
+        mtime = await mtimeBeforeReading(path);
         try {
           codeFields = await loadCodeTabFields(path);
         } catch (err) {
@@ -2057,12 +2072,14 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         content = codeFields.content;
       } else {
         // Text files: read as string
+        mtime = await mtimeBeforeReading(path);
         const raw = await readFile(path);
 
         // Check for Card Mode frontmatter BEFORE converting to HTML
         const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
 
         if (isCardModeDocument(raw)) {
+          if (openedMeanwhile()) return;
           // Store raw markdown — CardModeView will parse it
           const newTab: Tab = {
             id: generateTabId(),
@@ -2129,6 +2146,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         ({ content, frontmatter: tabFrontmatter, parsedDoc } = await documentFromFile(raw, path));
       }
 
+      if (openedMeanwhile()) return;
       const newTab: Tab = {
         id: generateTabId(),
         path,
@@ -2136,6 +2154,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         parsedDoc,
         title,
         isUnsaved: false,
+        lastKnownMtime: mtime,
         ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}),
         ...codeFields,
       };
@@ -2154,8 +2173,6 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           isUnsaved: false,
         };
       });
-
-      void get().refreshTabMtime(path);
 
       get().addRecentFile({
         name,
@@ -2198,8 +2215,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
     if (state.panes.some((pane) => pane.tabs.some((t) => t.path === path && isCodeTab(t)))) {
       try {
+        const mtime = await mtimeBeforeReading(path);
         const { content, textEncoding } = await loadCodeTabFields(path);
-        const mtime = await import("@/lib/tauri").then((m) => m.getFileMtime(path));
         if (!wasEdited && hasEdits()) return false;
         // The code view follows the store, so updating the tab is enough.
         set((s) => {
@@ -2229,10 +2246,10 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     }
 
     try {
+      const mtime = await mtimeBeforeReading(path);
       const raw = await readFile(path);
       const { documentFromFile } = await import("@/lib/markdown-rust");
       const { content, frontmatter: reloadFrontmatter, parsedDoc } = await documentFromFile(raw, path);
-      const mtime = await import("@/lib/tauri").then((m) => m.getFileMtime(path));
       if (!wasEdited && hasEdits()) return false;
 
       set((s) => {
@@ -2264,7 +2281,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         const paneEditor = after.editorsByPane[idx as 0 | 1];
         if (!paneEditor || activeTab?.path !== path || activeTab.isCardMode) return;
         // A view still on the tab being left loads the fresh content when it swaps.
-        if (holdsActiveTab(paneEditor, activeTab.id)) paneEditor.commands.setContent(content, { emitUpdate: false });
+        if (holdsActiveTab(paneEditor, activeTab.id)) paneEditor.commands.setContent(parsedDoc?.json ?? content, { emitUpdate: false });
       });
       return true;
     } catch (err) {
