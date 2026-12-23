@@ -38,12 +38,12 @@ function predefinito(nome: string, v: unknown): string {
   throw new Error(`Default non gestito per l'attributo «${nome}»: ${JSON.stringify(v)}`);
 }
 
-function attributi(tipo: NodeType | MarkType): string {
+function attributi(tipo: NodeType | MarkType, persi: Set<string>): string {
   const righe = Object.entries(tipo.attrs).map(([nome, a]) => {
     if (!a.hasDefault || a.default === undefined) {
       throw new Error(`«${tipo.name}.${nome}» non ha un default: lo schema Rust non lo sa rappresentare.`);
     }
-    return `            AttrDef { name: ${rustStr(nome)}, default: ${predefinito(`${tipo.name}.${nome}`, a.default)} },`;
+    return `            AttrDef { name: ${rustStr(nome)}, default: ${predefinito(`${tipo.name}.${nome}`, a.default)}, keep_on_split: ${!persi.has(`${tipo.name}.${nome}`)} },`;
   });
   return righe.length ? `&[\n${righe.join("\n")}\n        ]` : "&[]";
 }
@@ -71,7 +71,19 @@ it("scrive schema_generated.rs", () => {
   const editor = new Editor({ element: document.createElement("div"), extensions: createDocumentExtensions({ placeholder: "" }) });
   const schema = editor.schema;
 
+  // Gli attributi che un nodo diviso non passa al nuovo (la spunta di una voce), e i mark che non
+  // continuano nel nuovo paragrafo.
+  const { attributes, splittableMarks } = editor.extensionManager;
+  const persi = new Set(attributes.filter((a) => a.attribute.keepOnSplit === false).map((a) => `${a.type}.${a.name}`));
+
+  const aCapo = schema.linebreakReplacement;
+  if (!aCapo) throw new Error("Nessun nodo sostituisce l'a capo: lettera-doc se lo aspetta.");
+
   const nodi = Object.values(schema.nodes).map((t) => {
+    // Proprietà di ProseMirror che lo schema Rust non rappresenta: se un'estensione le usa, si aggiungono.
+    for (const p of ["definingAsContext", "definingForContent", "whitespace", "leafText"] as const) {
+      if (t.spec[p] !== undefined) throw new Error(`«${t.name}» usa ${p}: lo schema Rust non lo rappresenta.`);
+    }
     const gruppi = (t.spec.group ?? "").split(" ").filter(Boolean).map(rustStr).join(", ");
     const mark = t.markSet === null ? "None" : `Some(&[${t.markSet.map((m) => `MarkType::${variante(m.name)}`).join(", ")}])`;
     return `    NodeDef {
@@ -85,8 +97,9 @@ it("scrive schema_generated.rs", () => {
         code: ${!!t.spec.code},
         isolating: ${!!t.spec.isolating},
         defining: ${!!t.spec.defining},
+        selectable: ${t.spec.selectable !== false},
         marks: ${mark},
-        attrs: ${attributi(t)},
+        attrs: ${attributi(t, persi)},
         states: ${automa(t.contentMatch)},
     },`;
   });
@@ -97,7 +110,9 @@ it("scrive schema_generated.rs", () => {
         kind: MarkType::${variante(t.name)},
         name: ${rustStr(t.name)},
         excludes: &[${esclude}],
-        attrs: ${attributi(t)},
+        inclusive: ${t.spec.inclusive !== false},
+        keep_on_split: ${splittableMarks.includes(t.name)},
+        attrs: ${attributi(t, persi)},
     },`;
   });
 
@@ -110,6 +125,9 @@ use crate::{MarkType, NodeType};
 
 /// The root node of the document.
 pub(crate) const ROOT_NODE: NodeType = NodeType::${variante(schema.topNodeType.name)};
+
+/// The node that stands for a newline where the text cannot contain one.
+pub(crate) const LINEBREAK_NODE: NodeType = NodeType::${variante(aCapo.name)};
 
 /// The nodes, in the order of the ProseMirror schema.
 #[rustfmt::skip]

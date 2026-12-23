@@ -1,6 +1,7 @@
 //! Development tools for the golden corpus (they are not part of the app).
 //!
 //! - [`compare`]: the operations of `compare` (Rust side against TS oracle);
+//! - [`doc_oracle`] and [`state_oracle`]: the oracle of `lettera-doc` against ProseMirror and TipTap;
 //! - [`generate_docx`]: random documents and options for the oracle of DOCX writing;
 //! - [`generate_lang`]: random cases for the oracle of `lettera-lang`;
 //! - [`generate_md`]: random documents for the oracle of Markdown writing;
@@ -18,6 +19,7 @@
 //!   `scripts/golden/normalizza.ts`.
 
 pub mod compare;
+pub mod doc_oracle;
 pub mod generate_config;
 pub mod generate_docx;
 pub mod generate_html;
@@ -32,3 +34,4 @@ pub mod normalize;
 pub mod odt;
 pub mod office_oracle;
 pub mod oracle;
+pub mod state_oracle;

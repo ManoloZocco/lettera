@@ -3,7 +3,7 @@
 //! The tables live in `schema_generated.rs`, which the script `scripts/modello/schema.run.ts`
 //! derives from the real editor (`createDocumentExtensions`): they are not written by hand.
 
-use crate::schema_generated::{MARKS, NODES, ROOT_NODE};
+use crate::schema_generated::{LINEBREAK_NODE, MARKS, NODES, ROOT_NODE};
 use crate::value::{Attrs, Value};
 use crate::{MarkType, NodeType};
 
@@ -11,12 +11,14 @@ use crate::{MarkType, NodeType};
 #[derive(Debug)]
 pub struct Schema {
     root: NodeType,
+    linebreak: NodeType,
     nodes: &'static [NodeDef],
     marks: &'static [MarkDef],
 }
 
 static SCHEMA: Schema = Schema {
     root: ROOT_NODE,
+    linebreak: LINEBREAK_NODE,
     nodes: NODES,
     marks: MARKS,
 };
@@ -30,6 +32,12 @@ impl Schema {
     /// The type of the root node (`doc`).
     pub fn root(&self) -> &NodeType {
         &self.root
+    }
+
+    /// The type of the node that stands for a newline where the text cannot contain one
+    /// (`hardBreak`): it becomes `\n` when a paragraph turns into a code block, and back.
+    pub fn linebreak(&self) -> &NodeType {
+        &self.linebreak
     }
 
     /// All the node types, in the order of the ProseMirror schema.
@@ -54,7 +62,7 @@ impl Schema {
     }
 
     /// The position of a mark in the schema: the marks of a node are in this order.
-    pub(crate) fn mark_rank(&self, kind: &MarkType) -> Option<usize> {
+    pub fn mark_rank(&self, kind: &MarkType) -> Option<usize> {
         self.marks.iter().position(|d| d.kind == *kind)
     }
 }
@@ -83,6 +91,8 @@ pub struct NodeDef {
     pub isolating: bool,
     /// True if it keeps its own shape when the content is replaced.
     pub defining: bool,
+    /// True if the node can be selected as a whole.
+    pub selectable: bool,
     /// The marks allowed on the children; `None` if all.
     pub marks: Option<&'static [MarkType]>,
     /// The attributes, in the order in which TipTap writes them.
@@ -101,6 +111,10 @@ pub struct MarkDef {
     pub name: &'static str,
     /// The marks that this one excludes. It includes itself, unless the schema says otherwise.
     pub excludes: &'static [MarkType],
+    /// True if text typed at the end of the mark carries it too.
+    pub inclusive: bool,
+    /// True if it continues in the block that Enter starts.
+    pub keep_on_split: bool,
     /// The attributes, in the order in which TipTap writes them.
     pub attrs: &'static [AttrDef],
 }
@@ -113,6 +127,8 @@ pub struct AttrDef {
     pub name: &'static str,
     /// The default value.
     pub default: DefaultValue,
+    /// True if a node that is split passes it to the new one.
+    pub keep_on_split: bool,
 }
 
 /// The default value of an attribute. Only simple values are allowed: the script that
@@ -170,7 +186,7 @@ impl NodeDef {
     }
 
     /// The automaton state reached by reading a child, or `None` if it cannot be here.
-    pub(crate) fn step(&self, state: usize, child: &NodeType) -> Option<usize> {
+    pub fn step(&self, state: usize, child: &NodeType) -> Option<usize> {
         let s = self.states.get(state)?;
         s.edges
             .iter()
@@ -179,12 +195,12 @@ impl NodeDef {
     }
 
     /// True if the children can end in the given state.
-    pub(crate) fn valid_end(&self, state: usize) -> bool {
+    pub fn valid_end(&self, state: usize) -> bool {
         self.states.get(state).is_some_and(|s| s.valid_end)
     }
 
     /// Does the node allow this mark on its children?
-    pub(crate) fn allows_mark(&self, kind: &MarkType) -> bool {
+    pub fn allows_mark(&self, kind: &MarkType) -> bool {
         self.marks.map_or(true, |allowed| allowed.contains(kind))
     }
 

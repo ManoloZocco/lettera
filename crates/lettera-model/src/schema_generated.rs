@@ -8,6 +8,9 @@ use crate::{MarkType, NodeType};
 /// The root node of the document.
 pub(crate) const ROOT_NODE: NodeType = NodeType::Doc;
 
+/// The node that stands for a newline where the text cannot contain one.
+pub(crate) const LINEBREAK_NODE: NodeType = NodeType::HardBreak;
+
 /// The nodes, in the order of the ProseMirror schema.
 #[rustfmt::skip]
 pub(crate) static NODES: &[NodeDef] = &[
@@ -22,9 +25,10 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: None,
         attrs: &[
-            AttrDef { name: "textAlign", default: DefaultValue::Null },
+            AttrDef { name: "textAlign", default: DefaultValue::Null, keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
@@ -41,6 +45,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -59,6 +64,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -77,6 +83,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -95,6 +102,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: false,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -112,10 +120,11 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: None,
         attrs: &[
-            AttrDef { name: "textAlign", default: DefaultValue::Null },
-            AttrDef { name: "level", default: DefaultValue::Integer(1) },
+            AttrDef { name: "textAlign", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "level", default: DefaultValue::Integer(1), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
@@ -132,6 +141,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -149,6 +159,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -167,10 +178,11 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "start", default: DefaultValue::Integer(1) },
-            AttrDef { name: "type", default: DefaultValue::Null },
+            AttrDef { name: "start", default: DefaultValue::Integer(1), keep_on_split: true },
+            AttrDef { name: "type", default: DefaultValue::Null, keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::ListItem, 1)] },
@@ -188,6 +200,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -205,19 +218,20 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "src", default: DefaultValue::Null },
-            AttrDef { name: "alt", default: DefaultValue::Null },
-            AttrDef { name: "title", default: DefaultValue::Null },
-            AttrDef { name: "width", default: DefaultValue::Null },
-            AttrDef { name: "height", default: DefaultValue::Null },
-            AttrDef { name: "relativeSrc", default: DefaultValue::Null },
-            AttrDef { name: "widthPreset", default: DefaultValue::Null },
-            AttrDef { name: "caption", default: DefaultValue::Null },
-            AttrDef { name: "placeholder", default: DefaultValue::Bool(false) },
-            AttrDef { name: "phWidth", default: DefaultValue::Null },
-            AttrDef { name: "phHeight", default: DefaultValue::Null },
+            AttrDef { name: "src", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "alt", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "title", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "width", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "height", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "relativeSrc", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "widthPreset", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "caption", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "placeholder", default: DefaultValue::Bool(false), keep_on_split: true },
+            AttrDef { name: "phWidth", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "phHeight", default: DefaultValue::Null, keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[] },
@@ -234,6 +248,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -252,9 +267,10 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "checked", default: DefaultValue::Bool(false) },
+            AttrDef { name: "checked", default: DefaultValue::Bool(false), keep_on_split: false },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1)] },
@@ -272,15 +288,16 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: true,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "padding", default: DefaultValue::Integer(8) },
-            AttrDef { name: "lineHeight", default: DefaultValue::Decimal(1.4) },
-            AttrDef { name: "borderStyle", default: DefaultValue::Text("all") },
-            AttrDef { name: "borderColor", default: DefaultValue::Text("#d0d0d0") },
-            AttrDef { name: "borderWidth", default: DefaultValue::Integer(1) },
-            AttrDef { name: "align", default: DefaultValue::Text("left") },
-            AttrDef { name: "valign", default: DefaultValue::Text("top") },
+            AttrDef { name: "padding", default: DefaultValue::Integer(8), keep_on_split: true },
+            AttrDef { name: "lineHeight", default: DefaultValue::Decimal(1.4), keep_on_split: true },
+            AttrDef { name: "borderStyle", default: DefaultValue::Text("all"), keep_on_split: true },
+            AttrDef { name: "borderColor", default: DefaultValue::Text("#d0d0d0"), keep_on_split: true },
+            AttrDef { name: "borderWidth", default: DefaultValue::Integer(1), keep_on_split: true },
+            AttrDef { name: "align", default: DefaultValue::Text("left"), keep_on_split: true },
+            AttrDef { name: "valign", default: DefaultValue::Text("top"), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::TableRow, 1)] },
@@ -298,6 +315,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -315,13 +333,14 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: true,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "colspan", default: DefaultValue::Integer(1) },
-            AttrDef { name: "rowspan", default: DefaultValue::Integer(1) },
-            AttrDef { name: "colwidth", default: DefaultValue::Null },
-            AttrDef { name: "align", default: DefaultValue::Null },
-            AttrDef { name: "backgroundColor", default: DefaultValue::Null },
+            AttrDef { name: "colspan", default: DefaultValue::Integer(1), keep_on_split: true },
+            AttrDef { name: "rowspan", default: DefaultValue::Integer(1), keep_on_split: true },
+            AttrDef { name: "colwidth", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "align", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "backgroundColor", default: DefaultValue::Null, keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
@@ -339,13 +358,14 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: true,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "colspan", default: DefaultValue::Integer(1) },
-            AttrDef { name: "rowspan", default: DefaultValue::Integer(1) },
-            AttrDef { name: "colwidth", default: DefaultValue::Null },
-            AttrDef { name: "align", default: DefaultValue::Null },
-            AttrDef { name: "backgroundColor", default: DefaultValue::Null },
+            AttrDef { name: "colspan", default: DefaultValue::Integer(1), keep_on_split: true },
+            AttrDef { name: "rowspan", default: DefaultValue::Integer(1), keep_on_split: true },
+            AttrDef { name: "colwidth", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "align", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "backgroundColor", default: DefaultValue::Null, keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
@@ -363,9 +383,10 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: true,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "language", default: DefaultValue::Null },
+            AttrDef { name: "language", default: DefaultValue::Null, keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[(NodeType::Text, 0)] },
@@ -382,6 +403,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: true,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -399,6 +421,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: true,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -416,6 +439,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: true,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -433,9 +457,10 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "type", default: DefaultValue::Text("info") },
+            AttrDef { name: "type", default: DefaultValue::Text("info"), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
@@ -453,10 +478,11 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "id", default: DefaultValue::Null },
-            AttrDef { name: "index", default: DefaultValue::Integer(1) },
+            AttrDef { name: "id", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "index", default: DefaultValue::Integer(1), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[] },
@@ -473,10 +499,11 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: None,
         attrs: &[
-            AttrDef { name: "id", default: DefaultValue::Null },
-            AttrDef { name: "index", default: DefaultValue::Integer(1) },
+            AttrDef { name: "id", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "index", default: DefaultValue::Integer(1), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[(NodeType::HardBreak, 0), (NodeType::Text, 0), (NodeType::MathInline, 0), (NodeType::FootnoteRef, 0), (NodeType::Variable, 0)] },
@@ -493,6 +520,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -510,9 +538,10 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: false,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "key", default: DefaultValue::Text("") },
+            AttrDef { name: "key", default: DefaultValue::Text(""), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: true, edges: &[] },
@@ -529,6 +558,7 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[],
         states: &[
@@ -547,9 +577,10 @@ pub(crate) static NODES: &[NodeDef] = &[
         code: false,
         isolating: false,
         defining: true,
+        selectable: true,
         marks: Some(&[]),
         attrs: &[
-            AttrDef { name: "width", default: DefaultValue::Text("50%") },
+            AttrDef { name: "width", default: DefaultValue::Text("50%"), keep_on_split: true },
         ],
         states: &[
             ContentState { valid_end: false, edges: &[(NodeType::Paragraph, 1), (NodeType::Blockquote, 1), (NodeType::BulletList, 1), (NodeType::Heading, 1), (NodeType::HorizontalRule, 1), (NodeType::OrderedList, 1), (NodeType::Image, 1), (NodeType::TaskList, 1), (NodeType::Table, 1), (NodeType::CodeBlock, 1), (NodeType::MathBlock, 1), (NodeType::MermaidDiagram, 1), (NodeType::Callout, 1), (NodeType::FootnoteContent, 1), (NodeType::LayoutRow, 1), (NodeType::LayoutColumn, 1)] },
@@ -566,70 +597,90 @@ pub(crate) static MARKS: &[MarkDef] = &[
         kind: MarkType::Link,
         name: "link",
         excludes: &[MarkType::Link],
+        inclusive: true,
+        keep_on_split: false,
         attrs: &[
-            AttrDef { name: "href", default: DefaultValue::Null },
-            AttrDef { name: "target", default: DefaultValue::Text("_blank") },
-            AttrDef { name: "rel", default: DefaultValue::Text("noopener noreferrer nofollow") },
-            AttrDef { name: "class", default: DefaultValue::Text("lettera-link") },
-            AttrDef { name: "title", default: DefaultValue::Null },
+            AttrDef { name: "href", default: DefaultValue::Null, keep_on_split: true },
+            AttrDef { name: "target", default: DefaultValue::Text("_blank"), keep_on_split: true },
+            AttrDef { name: "rel", default: DefaultValue::Text("noopener noreferrer nofollow"), keep_on_split: true },
+            AttrDef { name: "class", default: DefaultValue::Text("lettera-link"), keep_on_split: true },
+            AttrDef { name: "title", default: DefaultValue::Null, keep_on_split: true },
         ],
     },
     MarkDef {
         kind: MarkType::Highlight,
         name: "highlight",
         excludes: &[MarkType::Highlight],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[
-            AttrDef { name: "color", default: DefaultValue::Null },
+            AttrDef { name: "color", default: DefaultValue::Null, keep_on_split: true },
         ],
     },
     MarkDef {
         kind: MarkType::TextStyle,
         name: "textStyle",
         excludes: &[MarkType::TextStyle],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[
-            AttrDef { name: "color", default: DefaultValue::Null },
+            AttrDef { name: "color", default: DefaultValue::Null, keep_on_split: true },
         ],
     },
     MarkDef {
         kind: MarkType::Bold,
         name: "bold",
         excludes: &[MarkType::Bold],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
     MarkDef {
         kind: MarkType::Code,
         name: "code",
         excludes: &[MarkType::Bold, MarkType::Italic, MarkType::Strike, MarkType::Underline, MarkType::Highlight, MarkType::Superscript, MarkType::Subscript, MarkType::TextStyle],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
     MarkDef {
         kind: MarkType::Italic,
         name: "italic",
         excludes: &[MarkType::Italic],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
     MarkDef {
         kind: MarkType::Strike,
         name: "strike",
         excludes: &[MarkType::Strike],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
     MarkDef {
         kind: MarkType::Underline,
         name: "underline",
         excludes: &[MarkType::Underline],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
     MarkDef {
         kind: MarkType::Superscript,
         name: "superscript",
         excludes: &[MarkType::Superscript],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
     MarkDef {
         kind: MarkType::Subscript,
         name: "subscript",
         excludes: &[MarkType::Subscript],
+        inclusive: true,
+        keep_on_split: true,
         attrs: &[],
     },
 ];

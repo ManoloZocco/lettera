@@ -3579,6 +3579,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "lettera-doc"
+version = "0.1.0"
+dependencies = [
+ "lettera-model",
+ "proptest",
+]
+
+[[package]]
 name = "lettera-formats"
 version = "0.1.0"
 dependencies = [
@@ -3597,6 +3605,7 @@ name = "lettera-golden"
 version = "0.1.0"
 dependencies = [
  "lettera-config",
+ "lettera-doc",
  "lettera-formats",
  "lettera-lang",
  "lettera-model",

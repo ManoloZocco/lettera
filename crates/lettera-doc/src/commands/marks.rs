@@ -1,0 +1,165 @@
+//! Commands on marks: bold, links, colours.
+
+use lettera_model::{schema, Attrs, MarkType};
+
+use super::{includes, with_attrs, Done};
+use crate::mark::Mark;
+use crate::node::Node;
+use crate::resolve::ResolvedPos;
+use crate::selection::Selection;
+use crate::state::Transaction;
+use crate::transform::MarkFilter;
+use crate::Error;
+
+/// Does the selected text have a mark of this type, with these attributes? With only a cursor,
+/// would the next text have it?
+pub fn is_mark_active(tr: &Transaction, kind: &MarkType, wanted: &Attrs) -> Result<bool, Error> {
+    let matches = |m: &Mark| m.kind() == kind && includes(m.attrs(), wanted);
+    let (from, to) = tr.selection().range(tr.doc());
+    if from == to {
+        let marks = match tr.stored_marks() {
+            Some(marks) => marks.to_vec(),
+            None => tr.doc().resolve(from)?.marks(),
+        };
+        return Ok(marks.iter().any(matches));
+    }
+    // The text that cannot have the mark does not count: code in a selection that is all bold.
+    let (mut total, mut matched, mut excluded) = (0, 0, 0);
+    tr.doc().nodes_between(from, to, |node, pos, _, _| {
+        if node.def().inline_content && !node.def().allows_mark(kind) {
+            return false;
+        }
+        if node.is_text() || !node.marks().is_empty() {
+            let size = (pos + node.size()).min(to) - pos.max(from);
+            total += size;
+            for mark in node.marks() {
+                if matches(mark) {
+                    matched += size;
+                }
+                if mark.kind() != kind && mark.def().excludes.contains(kind) {
+                    excluded += size;
+                }
+            }
+        }
+        true
+    });
+    Ok(total > 0 && matched > 0 && matched + excluded >= total)
+}
+
+/// Can some of what is selected have the mark?
+fn can_set_mark(tr: &Transaction, kind: &MarkType) -> Result<bool, Error> {
+    let allowed = |marks: &[Mark]| {
+        marks.iter().any(|m| m.kind() == kind)
+            || !marks.iter().any(|m| m.def().excludes.contains(kind))
+    };
+    if let Some(cursor) = tr.cursor()? {
+        let marks = tr.active_marks()?;
+        return Ok(cursor.parent().def().allows_mark(kind) && allowed(&marks));
+    }
+    let (from, to) = tr.selection().range(tr.doc());
+    let mut found = false;
+    tr.doc().nodes_between(from, to, |node, _, parent, _| {
+        if !found && node.is_inline() {
+            found = parent.def().allows_mark(kind) && allowed(node.marks());
+        }
+        !found
+    });
+    Ok(found)
+}
+
+/// Gives a mark to the selected text, or to the next one if there is only a cursor. Where there
+/// already is one of the same type, the attributes that are not given stay.
+pub fn set_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done {
+    if !can_set_mark(tr, kind)? {
+        return Ok(false);
+    }
+    let (from, to) = tr.selection().range(tr.doc());
+    let merged = |old: Option<&Mark>| match old {
+        Some(old) => Mark::new(kind, &with_attrs(old.attrs(), attrs)),
+        None => Mark::new(kind, attrs),
+    };
+    if from == to {
+        let mut marks = tr.stored_marks().unwrap_or(&[]).to_vec();
+        marks.extend(tr.doc().resolve(from)?.marks());
+        let mark = merged(marks.iter().find(|m| m.kind() == kind))?;
+        tr.add_stored_mark(&mark)?;
+        return Ok(true);
+    }
+    let mut ranges = Vec::new();
+    tr.doc().nodes_between(from, to, |node, pos, _, _| {
+        if node.is_inline() {
+            let old = node.marks().iter().find(|m| m.kind() == kind);
+            ranges.push((pos.max(from), (pos + node.size()).min(to), merged(old)));
+        }
+        true
+    });
+    for (from, to, mark) in ranges {
+        tr.add_mark(from, to, &mark?)?;
+    }
+    Ok(true)
+}
+
+/// Removes the marks of a type from the selected text, or from the next one.
+pub fn unset_mark(tr: &mut Transaction, kind: &MarkType) -> Done {
+    tr.remove_selected_mark(kind)?;
+    tr.remove_stored_mark(kind)?;
+    Ok(true)
+}
+
+/// Gives a mark to the selected text, or removes it if all of it already has it.
+pub fn toggle_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done {
+    if is_mark_active(tr, kind, attrs)? {
+        unset_mark(tr, kind)
+    } else {
+        set_mark(tr, kind, attrs)
+    }
+}
+
+/// Removes all the marks from the selected text.
+pub fn unset_all_marks(tr: &mut Transaction) -> Done {
+    let (from, to) = tr.selection().range(tr.doc());
+    if from == to {
+        return Ok(true);
+    }
+    for def in schema().marks() {
+        tr.remove_mark(from, to, MarkFilter::Kind(&def.kind))?;
+    }
+    Ok(true)
+}
+
+/// The text around a position that has the same mark: a whole link, for example.
+pub fn mark_range(pos: &ResolvedPos, kind: &MarkType) -> Option<(usize, usize)> {
+    let nodes = pos.parent().content().nodes();
+    let index = pos.index(pos.depth());
+    let before = match pos.text_offset() {
+        0 => index.checked_sub(1),
+        _ => Some(index),
+    };
+    let find = |node: &Node| node.marks().iter().find(|m| m.kind() == kind).cloned();
+    let (start, mark) = [Some(index), before]
+        .into_iter()
+        .flatten()
+        .find_map(|i| Some((i, find(nodes.get(i)?)?)))?;
+    let has = |node: &&Node| node.marks().contains(&mark);
+    let first = start - nodes[..start].iter().rev().take_while(has).count();
+    let last = start + nodes[start..].iter().take_while(has).count();
+    let depth = pos.depth();
+    Some((
+        pos.pos_at_index(first, depth),
+        pos.pos_at_index(last, depth),
+    ))
+}
+
+/// Extends the selection to all the text around it that has the same mark.
+pub fn extend_mark_range(tr: &mut Transaction, kind: &MarkType) -> Done {
+    let (from, to) = tr.selection_ends()?;
+    if let Some((start, end)) = mark_range(&from, kind) {
+        if start <= from.pos() && end >= to.pos() {
+            tr.set_selection(Selection::Text {
+                anchor: start,
+                head: end,
+            })?;
+        }
+    }
+    Ok(true)
+}

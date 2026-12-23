@@ -1,0 +1,17 @@
+[package]
+name = "lettera-doc"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Editing for Lettera documents: positions, steps, transactions, selections, undo, commands"
+publish = false
+
+[dependencies]
+lettera-model = { path = "../lettera-model" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+proptest = { version = "1", default-features = false, features = ["std"] }

@@ -11,6 +11,7 @@ publish = false
 lettera-model = { path = "../lettera-model" }
 lettera-formats = { path = "../lettera-formats", features = ["serde"] }
 lettera-lang = { path = "../lettera-lang" }
+lettera-doc = { path = "../lettera-doc" }
 serde = "1"
 lettera-project = { path = "../lettera-project" }
 lettera-config = { path = "../lettera-config" }
