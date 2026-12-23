@@ -61,7 +61,8 @@ fn text_that_looks_like_syntax_stays_text() {
         assert_survives("heading", json!([text(s, &[])]));
     }
     // An address becomes a link, with the same text.
-    for s in ["http://a.it/x_y_z", "vedi http://a.it/x_y_z ora", "(vedi https://a.it/b_c)"] {
+    for s in ["http://a.it/x_y_z", "vedi http://a.it/x_y_z ora", "(vedi https://a.it/b_c)", "http://a.it/_next/a", "http://a.it/x_(y)_z", "http://a.it/*a*/b",
+        "mario_rossi@example.it", "(vedi mario_rossi@a.it)."] {
         assert_text_survives(s);
     }
     assert_survives("heading", json!([text("a #", &[])]));
@@ -110,10 +111,22 @@ fn a_mark_survives_around_its_own_delimiters_and_spaces() {
 }
 
 #[test]
+fn tildes_and_exclamation_marks_do_not_join_what_follows() {
+    assert_survives("paragraph", json!([text("x y", &["strike"]), text("a", &["subscript"])]));
+    assert_survives("paragraph", json!([text("b", &["subscript"]), text("~", &[])]));
+    assert_survives("paragraph", json!([text("~", &[]), text("a", &["strike"])]));
+    let link = json!({"type": "text", "text": "x", "marks": [{"type": "link", "attrs": {"href": "u"}}]});
+    assert_survives("paragraph", json!([text("Guarda!", &[]), link]));
+    let address = json!({"type": "text", "text": "http://a.it/*a*/_b_", "marks": [{"type": "link", "attrs": {"href": "http://a.it/*a*/_b_"}}]});
+    assert_survives("paragraph", json!([address]));
+}
+
+#[test]
 fn an_image_keeps_its_description_title_caption_and_address() {
     for (name, value) in [
         ("alt", "a]b"), ("alt", "a[b"), ("alt", "a\\"), ("alt", "a*b*"), ("alt", "<b>"), ("title", "a\"b"), ("title", "a\\"), ("caption", "a > b"),
         ("caption", "a &amp; b"), ("caption", "$& e $$"),
+        ("alt", "_a_ b"), ("alt", "==a== $x$ {{k}} ~b~ ^c^"), ("alt", "&copy; x"), ("title", "&copy; x"),
         ("caption", "a \" b"),
     ] {
         let (md, back) = trip(json!({"type": "image", "attrs": {"src": "a.png", name: value}}));

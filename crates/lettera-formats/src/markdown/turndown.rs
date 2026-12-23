@@ -150,18 +150,89 @@ pub(super) fn starts_html(c: char, after: &str) -> bool {
     }
 }
 
-/// Whether an address (`URL_START` of `markdown.ts`) starts here.
-fn starts_url(s: &str) -> bool {
+/// A backslash that the text of an address needs only inside a link (`LINK_ESCAPE` of `markdown.ts`): marked takes an
+/// address as it is written, and a backslash in it would end up in the link.
+pub(super) const LINK_ESCAPE: char = '\u{FDD3}';
+/// Where a link begins (`LINK_START`): after a `!` it would be an image.
+pub(super) const LINK_START: char = '\u{FDD4}';
+
+/// `resolveMarks`: puts what the two marks stand for, outside links.
+pub(super) fn resolve_marks(markdown: String) -> String {
+    if !markdown.contains([LINK_ESCAPE, LINK_START]) {
+        return markdown;
+    }
+    markdown.replace("!\u{FDD4}", "\\!").replace([LINK_ESCAPE, LINK_START], "")
+}
+
+/// The end of the web address that starts at the beginning of `s`, if there is one.
+fn web_address(s: &str) -> Option<usize> {
     ["https://", "http://", "www."]
         .iter()
         .find_map(|p| s.strip_prefix(p))
-        .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-'))
+        .filter(|r| r.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-'))?;
+    Some(s.find(|c| js::is_space(c) || c == '<').unwrap_or(s.len()))
+}
+
+/// The end of the mail address that starts at the beginning of `s`: `[\w.+-]+@[\w-]+(\.[\w-]+)+`.
+fn mail_address(s: &str) -> Option<usize> {
+    let word = |s: &str, more: &str| {
+        s.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_') || more.contains(c))).unwrap_or(s.len())
+    };
+    let name = word(s, ".+");
+    if name == 0 || !s[name..].starts_with('@') {
+        return None;
+    }
+    let host = name + 1;
+    let mut end = host + word(&s[host..], "");
+    let first = end;
+    if first == host {
+        return None;
+    }
+    while s[end..].starts_with('.') {
+        let label = word(&s[end + 1..], "");
+        if label == 0 {
+            break;
+        }
+        end += 1 + label;
+    }
+    (end > first).then_some(end)
+}
+
+/// The addresses of a text (`ADDRESS` of `markdown.ts`), as ranges of bytes.
+fn addresses(text: &str) -> Vec<(usize, usize)> {
+    let mut found = Vec::new();
+    if !text.contains("://") && !text.contains("www.") && !text.contains('@') {
+        return found;
+    }
+    let mail = text.contains('@');
+    // The characters before this one belong to a word that is not a mail address.
+    let mut tried = 0;
+    let mut i = 0;
+    while i < text.len() {
+        let rest = &text[i..];
+        let mut end = web_address(rest);
+        if end.is_none() && mail && i >= tried {
+            end = mail_address(rest);
+            if end.is_none() {
+                let word = rest.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+')));
+                tried = i + word.unwrap_or(rest.len());
+            }
+        }
+        match end {
+            Some(end) => {
+                found.push((i, i + end));
+                i += end;
+            }
+            None => i += rest.chars().next().map_or(1, char::len_utf8),
+        }
+    }
+    found
 }
 
 /// `turndown.escape` of `markdown.ts`. `escapeMarkdown` (turndown.browser.es.js:61): the twelve replacements of `markdownEscapes`,
 /// one after the other. Those anchored at the start (`^`) exclude each other and do not depend
 /// on the others, so they reduce to a single scan. Then the ones of the app: tags, entities, the markers of a list or
-/// of a heading with nothing after them, and no escape for the `_` between two letters or digits of an address.
+/// of a heading with nothing after them, and [`LINK_ESCAPE`] for the escapes inside an address.
 pub(super) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 8);
     let mut rest = text;
@@ -199,20 +270,19 @@ pub(super) fn escape(text: &str) -> String {
             rest = &text[n..];
         }
     }
-    let mut in_url = false;
-    let mut before = ' ';
+    let start = text.len() - rest.len();
+    let addresses = addresses(text);
+    let mut next_address = addresses.iter().peekable();
     for (i, c) in rest.char_indices() {
-        let after = &rest[i + c.len_utf8()..];
-        in_url = if in_url { !js::is_space(c) && c != '<' } else { matches!(c, 'h' | 'w') && starts_url(&rest[i..]) };
-        let inside_address = in_url
-            && c == '_'
-            && before.is_ascii_alphanumeric()
-            && after.starts_with(|n: char| n.is_ascii_alphanumeric());
-        if (matches!(c, '\\' | '*' | '`' | '[' | ']' | '_') && !inside_address) || starts_html(c, after) {
+        let at = start + i;
+        while next_address.next_if(|a| a.1 <= at).is_some() {}
+        let in_address = next_address.peek().is_some_and(|a| a.0 <= at);
+        if matches!(c, '\\' | '*' | '`' | '[' | ']' | '_') {
+            out.push(if in_address { LINK_ESCAPE } else { '\\' });
+        } else if starts_html(c, &rest[i + c.len_utf8()..]) {
             out.push('\\');
         }
         out.push(c);
-        before = c;
     }
     out
 }

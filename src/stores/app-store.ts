@@ -2240,7 +2240,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           ...pane,
           tabs: pane.tabs.map((t) =>
             t.path === path && !t.isCardMode
-              ? { ...t, content, parsedDoc, isUnsaved: false, lastKnownMtime: mtime ?? t.lastKnownMtime, ...(reloadFrontmatter !== undefined ? { frontmatter: reloadFrontmatter } : {}) }
+              ? { ...t, content, parsedDoc, isUnsaved: false, lastKnownMtime: mtime ?? t.lastKnownMtime, frontmatter: reloadFrontmatter ?? "" }
               : t,
           ),
         })) as [PaneState, PaneState];

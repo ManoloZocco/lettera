@@ -42,6 +42,13 @@ export interface SnapshotManifest {
   basedOn?: string;
 }
 
+/** A manifest read from disk, or null if it is not one: the next snapshot is then a full one. */
+export function readableManifest(value: unknown): SnapshotManifest | null {
+  const files = (value as SnapshotManifest | null)?.files;
+  const isFile = (file: SnapshotManifestFile | null) => typeof file?.name === "string";
+  return Array.isArray(files) && files.every(isFile) ? (value as SnapshotManifest) : null;
+}
+
 /** One vault file as the walker reports it. */
 export interface SnapshotCandidate {
   key: string;

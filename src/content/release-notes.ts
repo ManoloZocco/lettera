@@ -93,6 +93,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Una parola fra i segni di minore e maggiore, come «<nome>», spariva alla riapertura, e un grassetto attaccato a un'altra parola mostrava i suoi asterischi. Un documento che cominciava con una parola sottolineata si riapriva su una riga sola. Ora testo, titoli, celle di tabella e descrizioni delle immagini tornano come li hai lasciati, senza righe vuote in più sopra le immagini o in fondo al codice.",
       },
+      {
+        tag: "fixed",
+        title: "Le parole scritte dopo mezzanotte contano per il giorno giusto",
+        description:
+          "Le statistiche seguivano l'ora di Greenwich: in Italia ciò che scrivevi nella prima ora o due del giorno finiva in quello prima. Ora vale il tuo calendario, anche per i giorni di fila.",
+      },
+      {
+        tag: "fixed",
+        title: "Un backup rovinato non nasconde gli altri",
+        description:
+          "Se l'elenco dei file di un backup era illeggibile, le Impostazioni non mostravano più nessuna copia da ripristinare. Ora le altre restano, e un file che manca dalla copia precedente si copia di nuovo.",
+      },
     ],
   },
   {

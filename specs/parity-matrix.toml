@@ -7736,6 +7736,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/backup.test.ts#readableManifest > takes a manifest as it is and refuses what is not one"
+gruppo = "A"
+origine = "src/lib/backup.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/bare-latex.test.ts#findBareLatexRuns > does not swallow the following capitalized sentence"
 gruppo = "A"
 origine = "src/lib/bare-latex.test.ts"
@@ -11093,6 +11102,33 @@ motivo = "la scelta fra HTML e Markdown all'apertura è ancora in TS (markdown-r
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > <del>x y</del><sub>a</sub> resta com'è"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > <sub>b</sub>~ resta com'è"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > Guarda!<a href=\"u\">x</a> resta com'è"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > i segni semplici restano quelli di prima"
 gruppo = "A"
 origine = "src/lib/markdown-round-trip.test.ts"
@@ -11237,7 +11273,106 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > l'indirizzo (vedi mario_rossi@a.it). non prende barre rovesciate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > l'indirizzo http://a.it/*a*/b non prende barre rovesciate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > l'indirizzo http://a.it/_next/a non prende barre rovesciate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > l'indirizzo http://a.it/x_(y)_z non prende barre rovesciate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > l'indirizzo http://a.it/x__y non prende barre rovesciate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > l'indirizzo mario_rossi@example.it non prende barre rovesciate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > la descrizione e il titolo &copy; x restano testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > la descrizione e il titolo <b> restano testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > la descrizione e il titolo ==a== $x$ {{k}} ~b~ ^c^ restano testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > la descrizione e il titolo _a_ b restano testo"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > le righe di una cella restano separate"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > nel testo di un link gli indirizzi tengono i loro segni"
 gruppo = "A"
 origine = "src/lib/markdown-round-trip.test.ts"
 destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
@@ -11274,6 +11409,15 @@ classificato_da = "persona"
 
 [[voce]]
 id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > un'immagine tiene descrizione, titolo, didascalia e percorso"
+gruppo = "A"
+origine = "src/lib/markdown-round-trip.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/markdown-round-trip.test.ts#quello che si scrive si ritrova riaprendo il file > ~<del>a</del> resta com'è"
 gruppo = "A"
 origine = "src/lib/markdown-round-trip.test.ts"
 destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs"
@@ -14567,6 +14711,51 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/writing-stats.test.ts#the day of a record > follows the one before across the clock change in America/New_York"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#the day of a record > follows the one before across the clock change in Europe/Rome"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#the day of a record > follows the one before across the clock change in Pacific/Auckland"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#the day of a record > is the one of the calendar in America/New_York"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/writing-stats.test.ts#the day of a record > is the one of the calendar in Europe/Rome"
+gruppo = "A"
+origine = "src/lib/writing-stats.test.ts"
+destinazione = "crates/lettera-lang/tests/stats.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/stores/ambient-sound-migration.test.ts#ambient settings from before the mixer > are migrated when they arrive from the settings window too"
 gruppo = "A"
 origine = "src/stores/ambient-sound-migration.test.ts"
@@ -14907,6 +15096,15 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > forgets the frontmatter that is no longer in the file"
+gruppo = "B"
+origine = "src/stores/reload-from-disk.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/stores/reload-from-disk.test.ts#reloadTabFromDisk > keeps what is typed while the external version is being read"

@@ -32,8 +32,24 @@ const turndown = new TurndownService({
 
 // --- What turndown leaves readable as something else ---
 
-/** An address in running text: marked takes it whole, so an escaped `_` inside it would stay in the link. */
-const URL_START = /(?:https?:\/\/|www\.)[a-zA-Z0-9-]/g;
+/**
+ * A web or mail address in running text: marked takes it as it is written, so
+ * a backslash in it would end up in the link. Inside a link of its own the
+ * text is read like any other, and the escapes are needed: they wait there as
+ * `LINK_ESCAPE`, until the link rule or `htmlToMarkdown` decides.
+ */
+const ADDRESS =
+  /(?:https?:\/\/|www\.)[a-zA-Z0-9-][^\s<]*|(?:[a-zA-Z0-9.+-]|\\_)+@(?:[a-zA-Z0-9-]|\\_)+(?:\.(?:[a-zA-Z0-9-]|\\_)+)+/g;
+/** Like the marks of `tab-characters.ts`, two noncharacters: no document holds them. */
+const LINK_ESCAPE = "\uFDD3";
+/** Where a link begins: after a "!" it would be an image. */
+const LINK_START = "\uFDD4";
+
+/** Puts what the two marks stand for, outside links. */
+function resolveMarks(markdown: string): string {
+  if (!/[\uFDD3\uFDD4]/.test(markdown)) return markdown;
+  return markdown.replace(/!\uFDD4/g, "\\!").replace(/[\uFDD3\uFDD4]/g, "");
+}
 
 /**
  * Turndown's escapes, plus the ones it lacks: a text that Markdown would read
@@ -41,27 +57,14 @@ const URL_START = /(?:https?:\/\/|www\.)[a-zA-Z0-9-]/g;
  * (`&copy;`) or a list or heading marker with nothing after it.
  */
 turndown.escape = (text) =>
-  unescapeUrls(TurndownService.prototype.escape(text))
+  TurndownService.prototype
+    .escape(text)
+    .replace(ADDRESS, (address) => address.replace(/\\([\\*_[\]`])/g, `${LINK_ESCAPE}$1`))
     .replace(/<(?=[a-zA-Z/!?])/g, "\\<")
     .replace(/&(?=#?[a-zA-Z0-9]+;)/g, "\\&")
     .replace(/^(\d+)\)(?= |$)/, "$1\\)")
     .replace(/^(\d+)\.$/, "$1\\.")
     .replace(/^(?:\+|#{1,6})$/, "\\$&");
-
-/** Takes back the escapes of the `_` between two letters or digits in an address. */
-function unescapeUrls(text: string): string {
-  if (!text.includes("\\_")) return text;
-  let out = "";
-  let from = 0;
-  for (const { index } of text.matchAll(URL_START)) {
-    if (index < from) continue;
-    const length = text.slice(index).search(/[\s<]/);
-    const end = length === -1 ? text.length : index + length;
-    out += text.slice(from, index) + text.slice(index, end).replace(/(?<=[a-zA-Z0-9])\\_(?=[a-zA-Z0-9])/g, "_");
-    from = end;
-  }
-  return out + text.slice(from);
-}
 
 const INLINE = new Set(["STRONG", "B", "EM", "I", "S", "DEL", "U", "A", "MARK", "SUP", "SUB", "CODE", "SPAN"]);
 const ASTERISKS = new Set(["STRONG", "B", "EM", "I"]);
@@ -145,9 +148,27 @@ turndown.addRule("emphasis", {
   replacement: (content, node) => delimited(content, node, "*", "em"),
 });
 
+/** Whether a "~" would come right before or after `node`, and make its delimiters longer. */
+function touchesTilde(node: Node): boolean {
+  const isTilde = (beside: Node | null, side: Side) =>
+    beside !== null &&
+    (["S", "DEL", "SUB"].includes(beside.nodeName) ||
+      (beside.nodeType === 3 && edgeOf(beside.nodeValue ?? "", side) === "~"));
+  return isTilde(node.previousSibling, "last") || isTilde(node.nextSibling, "first");
+}
+
+const linkRule = turndown.rules.forNode(new DOMParser().parseFromString('<a href="x">x</a>', "text/html").querySelector("a")!);
+
+turndown.addRule("link", {
+  filter: (node) => node.nodeName === "A" && !!node.getAttribute("href"),
+  replacement: (content, node, options) =>
+    LINK_START + linkRule.replacement!(content.replace(/\uFDD3/g, "\\").replace(/\uFDD4/g, ""), node, options),
+});
+
 /** `^2^` and `~2~` hold one word, taken as it is: anything else needs the tag. */
 function script(content: string, node: Node, delimiter: string, tag: string): string {
-  const plain = content === node.textContent && !/[\s^~]/.test(content);
+  const plain =
+    content === node.textContent && !/[\s^~]/.test(content) && !(delimiter === "~" && touchesTilde(node));
   return plain ? delimiter + content + delimiter : `<${tag}>${content}</${tag}>`;
 }
 
@@ -198,7 +219,7 @@ turndown.addRule("variable", {
 turndown.addRule("strikethrough", {
   filter: ["s", "del"],
   replacement: (content, node) =>
-    content.includes("~") ? `<del>${content}</del>` : delimited(content, node, "~~", "del"),
+    content.includes("~") || touchesTilde(node) ? `<del>${content}</del>` : delimited(content, node, "~~", "del"),
 });
 
 // Highlight/mark
@@ -379,8 +400,7 @@ turndown.addRule("gfmTable", {
           // Not around a block, whose own syntax needs lines that a cell has not.
           const lineBreak = c.querySelector("pre, div, table") ? " " : "<br>";
           // A bare "|" would end the cell early and shift the rest of the row.
-          return turndown
-            .turndown(c.innerHTML)
+          return resolveMarks(turndown.turndown(c.innerHTML))
             .replace(lineBreak === " " ? /\n/g : /\s*\n\s*/g, lineBreak)
             .replace(/\|/g, "\\|")
             .trim();
@@ -435,6 +455,9 @@ turndown.addRule("tableSection", {
   replacement: () => "",
 });
 
+/** In the address and in the texts of an image marked reads the entities even after a backslash. */
+const escapeEntities = (text: string) => text.replace(/&(?=#?[a-zA-Z0-9]+;)/g, "&amp;");
+
 /** An address with spaces goes between angle brackets, and so does one with parentheses that do not match. */
 function imageAddress(src: string): string {
   let open = 0;
@@ -443,8 +466,9 @@ function imageAddress(src: string): string {
     if (c === "(") open++;
     else if (c === ")" && --open < 0) matched = false;
   }
-  if (matched && open === 0 && !/[\s<>]/.test(src)) return src;
-  return `<${src.replace(/[<>\r\n]/g, encodeURIComponent)}>`;
+  const address = escapeEntities(src);
+  if (matched && open === 0 && !/[\s<>]/.test(src)) return address;
+  return `<${address.replace(/[<>\r\n]/g, encodeURIComponent)}>`;
 }
 
 // Images: serialize with relative src + metadata as JSON comment
@@ -453,10 +477,12 @@ turndown.addRule("imageWithMetadata", {
   replacement: (_content, node) => {
     const el = node as HTMLElement;
     const src = el.getAttribute("data-relative-src") || el.getAttribute("src") || "";
-    const alt = (el.getAttribute("alt") || "")
-      .replace(/\s*\n\s*/g, " ")
-      .replace(/[\\`*[\]]|<(?=[a-zA-Z/!?])|&(?=#?[a-zA-Z0-9]+;)/g, "\\$&");
-    const title = (el.getAttribute("title") || "").replace(/\s*\n\s*/g, " ").replace(/[\\"]/g, "\\$&");
+    const alt = escapeEntities(
+      (el.getAttribute("alt") || "")
+        .replace(/\s*\n\s*/g, " ")
+        .replace(/[\\`*_[\]~$^]|=(?==)|\{(?=\{)|<(?=[a-zA-Z/!?])/g, "\\$&"),
+    );
+    const title = escapeEntities((el.getAttribute("title") || "").replace(/\s*\n\s*/g, " ").replace(/[\\"]/g, "\\$&"));
 
     // Build base markdown image
     const imgMd = title
@@ -500,7 +526,7 @@ export function startInParagraph(src: string, mark: RegExp): number | undefined 
 
 export function htmlToMarkdown(html: string): string {
   if (!html || html === "<p></p>") return "";
-  return restoreTabs(turndown.turndown(protectTabs(prepareForTurndown(html))));
+  return restoreTabs(resolveMarks(turndown.turndown(protectTabs(prepareForTurndown(html)))));
 }
 
 /**
@@ -552,7 +578,8 @@ marked.use({
       }
       // marked ends the code with a line break, which the editor would show as
       // one more, empty line.
-      return Renderer.prototype.code.call(this, token).replace(/\n<\/code><\/pre>\n$/, "</code></pre>\n");
+      const whole = { ...token, text: `${text}\n` };
+      return Renderer.prototype.code.call(this, whole).replace(/\n<\/code><\/pre>\n$/, "</code></pre>\n");
     },
     // The editor's image is a block: inside a <p> it would leave an empty
     // paragraph above itself every time the file is opened.

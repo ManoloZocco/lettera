@@ -71,7 +71,7 @@ pub fn write(doc: &Node, frontmatter: Option<&str>) -> Result<String, Error> {
     if built.has_tab {
         tab::protect(&mut built.tree, built.root);
     }
-    let body = tab::restore(&turndown::convert(built.tree, built.root));
+    let body = tab::restore(&turndown::resolve_marks(turndown::convert(built.tree, built.root)));
     Ok(match frontmatter {
         Some(f) if !f.is_empty() => format!("{f}\n\n{body}"),
         // A document that begins with a horizontal line, and has another one, would be read back with all that is

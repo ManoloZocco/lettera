@@ -104,4 +104,15 @@ describe("reloadTabFromDisk", () => {
     expect(editor.getText()).toBe("di fuori");
     expect(useAppStore.getState().panes[0].tabs[0]?.isUnsaved).toBe(false);
   });
+
+  it("forgets the frontmatter that is no longer in the file", async () => {
+    useAppStore.getState().updateActiveTabInPane(0, { frontmatter: "---\ntitle: vecchio\n---" });
+    readFile.mockResolvedValue("di fuori\n");
+    getFileMtime.mockResolvedValue(2000);
+
+    await useAppStore.getState().reloadTabFromDisk(PATH);
+
+    // Saving would write it back.
+    expect(useAppStore.getState().panes[0].tabs[0]?.frontmatter).toBe("");
+  });
 });

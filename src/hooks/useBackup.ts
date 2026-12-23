@@ -20,6 +20,7 @@ import {
   uniqueSnapshotName,
   incrementalSnapshotPlan,
   parseBackupTimestamp,
+  readableManifest,
   SNAPSHOT_GUEST_DIR,
   SNAPSHOT_MANIFEST_NAME,
   type SnapshotManifest,
@@ -43,9 +44,9 @@ async function findPreviousSnapshot(
     if (!latest) return null;
 
     const path = joinPath(backupDir, latest.name);
-    const manifest = await loadJsonFile<SnapshotManifest>(
-      joinPath(path, SNAPSHOT_MANIFEST_NAME),
-    ).catch(() => null);
+    const manifest = readableManifest(
+      await loadJsonFile<unknown>(joinPath(path, SNAPSHOT_MANIFEST_NAME)).catch(() => null),
+    );
 
     return { name: latest.name, path, manifest };
   } catch {
@@ -133,7 +134,10 @@ export function useBackup() {
             try {
               if (step.action === "link" && previous) {
                 const held = heldByPrevious.get(step.key);
-                await hardLinkFile(joinPath(previous.path, held?.name ?? step.key), destination);
+                // The copy in the last snapshot may be gone: the file itself is there.
+                await hardLinkFile(joinPath(previous.path, held?.name ?? step.key), destination).catch(() =>
+                  copyFile(source, destination),
+                );
               } else {
                 await copyFile(source, destination);
               }

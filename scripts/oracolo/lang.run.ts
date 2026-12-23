@@ -7,7 +7,7 @@
  *  - `ORACOLO_LANG_INGRESSO`: file JSON con un array di casi `{ op, ... }` (vedi `generate_lang.rs`);
  *  - `ORACOLO_LANG_USCITA`: file JSON da scrivere, un elemento per caso: `{ out }`, oppure `{ errore }`.
  *
- * Gira con `TZ=UTC`: il TS mescola ora locale e UTC, e solo lì i due conti sui giorni coincidono.
+ * Gira con `TZ=America/New_York`, dove l'ora cambia: i giorni sono quelli del calendario in ogni fuso.
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { Editor } from "@tiptap/core";
@@ -116,7 +116,7 @@ describe("oracolo TS: parole e statistiche", () => {
     const ingresso = process.env.ORACOLO_LANG_INGRESSO;
     const uscita = process.env.ORACOLO_LANG_USCITA;
     if (!ingresso || !uscita) throw new Error("Servono ORACOLO_LANG_INGRESSO e ORACOLO_LANG_USCITA");
-    process.env.TZ = "UTC";
+    process.env.TZ = "America/New_York";
     const casi = JSON.parse(await readFile(ingresso, "utf8")) as Caso[];
     const editor = new Editor({ element: document.createElement("div"), extensions: createDocumentExtensions({ placeholder: "" }) });
 

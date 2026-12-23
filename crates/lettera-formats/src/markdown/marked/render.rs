@@ -446,8 +446,7 @@ impl<'a> Parser<'a> {
             Some(l) => &l[..l.iter().take_while(|&&c| !js::is_space(c)).count()],
             None => &[],
         };
-        // marked adds a line break here, which the editor would show as one more, empty line.
-        let code = js::rtrim_once(text, 0x0a);
+        // marked adds a line break after the code, which the editor would show as one more, empty line.
         if language.is_empty() {
             s(out, "<pre><code>");
         } else {
@@ -455,7 +454,7 @@ impl<'a> Parser<'a> {
             escape_entities(language, false, out);
             s(out, "\">");
         }
-        escape_entities(code, true, out);
+        escape_entities(text, true, out);
         s(out, "</code></pre>\n");
     }
 

@@ -5,6 +5,7 @@ import {
   getSnapshotsToPurge,
   incrementalSnapshotPlan,
   parseBackupTimestamp,
+  readableManifest,
   type SnapshotManifest,
 } from "./backup";
 
@@ -21,6 +22,16 @@ function manifest(files: { key: string; size: number; modifiedAt: number }[]): S
     })),
   };
 }
+
+describe("readableManifest", () => {
+  it("takes a manifest as it is and refuses what is not one", () => {
+    const good = manifest([{ key: "uno.md", size: 1, modifiedAt: 1 }]);
+    expect(readableManifest(good)).toBe(good);
+    for (const bad of [null, undefined, "x", {}, { files: null }, { files: {} }, { files: [null] }, { files: [{ key: "a" }] }]) {
+      expect(readableManifest(bad)).toBeNull();
+    }
+  });
+});
 
 describe("incrementalSnapshotPlan", () => {
   it("copies everything when there is no previous snapshot", () => {
