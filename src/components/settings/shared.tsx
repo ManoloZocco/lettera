@@ -112,7 +112,7 @@ export function SettingsFooter() {
   const handleReset = async () => {
     const message = t(
       "settings.reset.confirm",
-      "Reset all settings to defaults? Recent and pinned files will be kept.",
+      "Reset all settings to defaults? The vault and your recent and pinned files will be kept.",
     );
     let ok = false;
     try {

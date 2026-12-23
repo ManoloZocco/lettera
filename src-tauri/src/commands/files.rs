@@ -57,7 +57,7 @@ pub struct FileEntry {
 // ── Path sandboxing ───────────────────────────────────────
 // Reject paths that are not within a trusted scope.
 
-fn validate_path(path: &str) -> Result<PathBuf, String> {
+pub(super) fn validate_path(path: &str) -> Result<PathBuf, String> {
     let p = PathBuf::from(path);
     
     // If the path exists, we can canonicalize it directly.
@@ -496,24 +496,24 @@ pub async fn atomic_write_file(path: String, content: String) -> Result<(), Stri
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
-/// Largest file `read_text_file` will load into memory.
-const MAX_TEXT_FILE_BYTES: u64 = 50 * 1024 * 1024;
+/// Largest file that is loaded into memory to be opened or imported.
+pub(super) const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Reads a whole file, or fails with `FILE_TOO_LARGE` before loading it.
+pub(super) fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
+    let failed = |e| format!("Failed to read file {}: {}", path.display(), e);
+    if fs::metadata(path).map_err(failed)?.len() > MAX_FILE_BYTES {
+        return Err("FILE_TOO_LARGE".to_string());
+    }
+    fs::read(path).map_err(failed)
+}
 
 /// Reads a source/plain-text file verbatim and reports the encoding it was
 /// stored in, so `write_text_file` can put it back byte-for-byte.
 #[tauri::command]
 pub async fn read_text_file(path: String) -> Result<DecodedText, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let validated = validate_path(&path)?;
-        let size = fs::metadata(&validated)
-            .map_err(|e| format!("Failed to read file {}: {}", path, e))?
-            .len();
-        if size > MAX_TEXT_FILE_BYTES {
-            return Err("FILE_TOO_LARGE".to_string());
-        }
-        let bytes = fs::read(&validated)
-            .map_err(|e| format!("Failed to read file {}: {}", path, e))?;
-        decode_text(&bytes)
+        decode_text(&read_capped(&validate_path(&path)?)?)
     })
     .await
     .map_err(|e| format!("Task join error: {}", e))?

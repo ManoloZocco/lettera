@@ -27,6 +27,7 @@ import {
   type SavedAmbientMix,
 } from "@/lib/ambient-mix";
 import { machineLocalSettings, type ConfigLocation } from "@/lib/config-location";
+import type { ImportExtension } from "@/lib/document-formats";
 import { NEW_FILE, getFileName, getFolderPath, getPathSeparator, stripExtension } from "@/lib/path-utils";
 import { isBlankHtml } from "@/lib/html-content";
 import { isInsideVault, normalizeVaultPath } from "@/lib/vault";
@@ -197,6 +198,13 @@ export interface AppSettings {
    * in-app "Show the welcome window again" action flips it back to `false`.
    */
   welcomeSeen: boolean;
+
+  /**
+   * Hidden, only in settings.json: the formats that are imported by the Rust
+   * readers (`{ "docx": true }`) instead of the TypeScript ones. It goes away
+   * with the TypeScript importers.
+   */
+  rustImport?: Partial<Record<ImportExtension, boolean>>;
 }
 
 export interface ThemeSchedule {
@@ -406,7 +414,7 @@ interface AppState {
   loadSettings: (settings: Partial<AppSettings>) => void;
   syncSettings: (settings: Partial<AppSettings>) => void;
 
-  /** Reset all settings to their defaults, preserving recentFiles & pinnedFiles. */
+  /** Reset all settings to their defaults, preserving recent and pinned files and the vault. */
   resetSettings: () => void;
   /** Deep-merge an imported settings payload over the defaults. */
   importSettings: (incoming: Partial<AppSettings>) => void;
@@ -538,7 +546,7 @@ interface AppState {
   /** Opens a blank sheet. */
   newFile: () => void;
   /** Opens an untitled document with this text already in it: a template, an import, a backup. */
-  newDocument: (content: string, title?: string) => void;
+  newDocument: (content: string, title?: string, parsedDoc?: Tab["parsedDoc"]) => void;
   /**
    * Re-reads a file from disk and replaces the content of every tab bound to
    * that path (both panes). Used when an external change is detected.
@@ -968,6 +976,15 @@ function migrateSettingsFile(settings: Partial<AppSettings>): Partial<AppSetting
   return migrateSoundSettings(rest);
 }
 
+/** What a reset or an import leaves alone: the user's recent and pinned files, and where things are on this machine. */
+function notPreferences(settings: AppSettings) {
+  return {
+    recentFiles: settings.recentFiles,
+    pinnedFiles: settings.pinnedFiles,
+    ...machineLocalSettings(settings),
+  };
+}
+
 export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) => ({
   // Settings
   settings: DEFAULT_SETTINGS,
@@ -1296,9 +1313,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     set((state) => ({
       settings: {
         ...DEFAULT_SETTINGS,
-        // Preserve items that aren't "preferences" — user data stays intact.
-        recentFiles: state.settings.recentFiles,
-        pinnedFiles: state.settings.pinnedFiles,
+        ...notPreferences(state.settings),
       },
     })),
   importSettings: (incoming) =>
@@ -1309,14 +1324,10 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const merged: AppSettings = {
         ...DEFAULT_SETTINGS,
         ...safe,
-        // Imports don't destroy user data (recents / pinned).
-        recentFiles: state.settings.recentFiles,
-        pinnedFiles: state.settings.pinnedFiles,
-        // Nor say where things are on this machine: an export from another
-        // computer names a vault that is not here, and one from before the
-        // vault would bring back the retired cloud folder, whose import
-        // would then count the writing stats twice.
-        ...machineLocalSettings(state.settings),
+        // An export from another computer names a vault that is not here, and
+        // one from before the vault would bring back the retired cloud folder,
+        // whose import would then count the writing stats twice.
+        ...notPreferences(state.settings),
         // deep-merge nested objects
         themeSchedule: {
           ...DEFAULT_SETTINGS.themeSchedule,
@@ -2309,13 +2320,14 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     get().newDocument("");
   },
 
-  newDocument: (content, title = "Untitled") => {
+  newDocument: (content, title = "Untitled", parsedDoc) => {
     const newTab: Tab = {
       id: generateTabId(),
       path: NEW_FILE,
       content,
       title,
       isUnsaved: false,
+      parsedDoc,
     };
 
     set((state) => {

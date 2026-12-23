@@ -116,9 +116,9 @@ classificato_da = "persona"
 id = "importazione:docx-collegamento-all-app"
 gruppo = "C"
 origine = "l'importazione di un .docx nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
-destinazione = "Fase 1, quando l'app userà docx::read al posto di mammoth"
+destinazione = "Fase 1, quando rustImport.docx sarà il predefinito; prove in src-tauri/src/commands/import.rs e src/lib/import-rust.test.ts"
 stato = "aperta"
-motivo = "docx::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password, di vecchio .doc e di file troppo rovinato; le immagini che non sono PNG o JPEG non si leggono"
+motivo = "collegato con import_document e src/lib/import-rust.ts, ma spento: si accende con rustImport.docx in settings.json, che nessuna voce delle Impostazioni mostra. Avvisi tradotti, messaggio per i file con password, ripiego sulla strada TS per ogni altro errore. Le immagini si vedono subito, la cartella ha un nome senza spazi né accenti e non si sovrascrive quella di un altro file; le immagini che non sono PNG o JPEG non si leggono"
 classificato_da = "persona"
 
 [[voce]]
@@ -134,9 +134,9 @@ classificato_da = "persona"
 id = "importazione:odt-collegamento-all-app"
 gruppo = "C"
 origine = "l'importazione di un .odt nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
-destinazione = "Fase 1, quando l'app userà odt::read al posto di import-odt.ts"
+destinazione = "Fase 1, quando rustImport.odt sarà il predefinito; prove in src-tauri/src/commands/import.rs e src/lib/import-rust.test.ts"
 stato = "aperta"
-motivo = "odt::read restituisce il documento, le immagini e gli avvisi in Imported; manca il collegamento a src/lib/import.ts, con gli errori di file protetto da password e file troppo rovinato; SVG e le altre immagini che non sono PNG o JPEG non si leggono"
+motivo = "collegato con import_document e src/lib/import-rust.ts, ma spento: si accende con rustImport.odt in settings.json, che nessuna voce delle Impostazioni mostra. Avvisi tradotti, messaggio per i file con password, ripiego sulla strada TS per ogni altro errore. Le immagini si vedono subito, la cartella ha un nome senza spazi né accenti e non si sovrascrive quella di un altro file; le immagini che non sono PNG o JPEG non si leggono"
 classificato_da = "persona"
 
 [[voce]]
@@ -152,9 +152,9 @@ classificato_da = "persona"
 id = "importazione:rtf-collegamento-all-app"
 gruppo = "C"
 origine = "l'importazione di un .rtf nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
-destinazione = "Fase 1, quando l'app userà rtf::read al posto della catena di oggi"
+destinazione = "Fase 1, quando rustImport.rtf sarà il predefinito; prove in src-tauri/src/commands/import.rs e src/lib/import-rust.test.ts"
 stato = "aperta"
-motivo = "rtf::read restituisce il documento, le immagini (img001.png, img002.jpeg) e gli avvisi in Imported; manca il collegamento a src/lib/import.ts e il modo di far vedere gli avvisi all'utente; EMF e WMF non si leggono e le equazioni di Word escono come testo"
+motivo = "collegato con import_document e src/lib/import-rust.ts, ma spento: si accende con rustImport.rtf in settings.json, che nessuna voce delle Impostazioni mostra. Avvisi tradotti, messaggio per i file con password, ripiego sulla strada TS per ogni altro errore. Le immagini si vedono subito, la cartella ha un nome senza spazi né accenti e non si sovrascrive quella di un altro file; le immagini che non sono PNG o JPEG non si leggono"
 classificato_da = "persona"
 
 [[voce]]
@@ -1983,6 +1983,15 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > on the first open of a tab > starts from the parsed document of an import, which keeps what HTML loses"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > opens a file in the other pane from the sidebar with the edits not saved yet"
@@ -9878,6 +9887,96 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > does not use them unless the hidden setting names the format"
+gruppo = "D"
+origine = "src/lib/import-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "l'interruttore rustImport esiste solo finché convivono i lettori TS e Rust"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > has words for every loss in both languages"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > lets TypeScript try when they fail"
+gruppo = "D"
+origine = "src/lib/import-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il ripiego sulla strada TS sparisce con i lettori TS"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > lets TypeScript try with a document that the editor does not know"
+gruppo = "D"
+origine = "src/lib/import-rust.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "il ripiego sulla strada TS sparisce con i lettori TS"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > opens the document as it is, in a new tab with the name of the file"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > says in the user's language what was lost"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > shows the pictures in /casa/mia/tesi.docx at once, and saves them with a relative path"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > shows the pictures in C:\\casa\\tesi.docx at once, and saves them with a relative path"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > tells the user about ENCRYPTED, without a second try"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/import-rust.test.ts#openImportedFile with the Rust readers > tells the user about FILE_TOO_LARGE, without a second try"
+gruppo = "C"
+origine = "src/lib/import-rust.test.ts"
+destinazione = "shell nativa, sopra import::Imported"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/keybindings.test.ts#displayShortcut > draws the palette's shortcuts with Apple's marks on macOS"
 gruppo = "A"
 origine = "src/lib/keybindings.test.ts"
@@ -14034,6 +14133,15 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/stores/app-store.test.ts#resetSettings > keeps the vault, recent and pinned files, and nothing else"
+gruppo = "A"
+origine = "src/stores/app-store.test.ts"
+destinazione = "crates/lettera-config/tests/settings.rs::reset_keeps_recent_and_pinned_files_and_the_vault"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/stores/app-store.test.ts#setCurrentFolder > closes the project when the new folder is outside it"

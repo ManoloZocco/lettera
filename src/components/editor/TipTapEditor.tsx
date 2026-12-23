@@ -210,9 +210,18 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
     return () => window.removeEventListener("keydown", handler);
   }, [distractionFree, dfFontSize, dfWidth, setDfFontSize, setDfWidth]);
 
+  // A tab may come with its document already parsed (an import): made from it,
+  // the editor keeps what HTML would lose, like two spaces in a row.
+  const [initialContent] = useState(() => {
+    const s = useAppStore.getState();
+    const { tabs, activeTabId } = paneIndex !== undefined ? s.panes[paneIndex] : s;
+    const parsedDoc = tabs.find((tab) => tab.id === activeTabId)?.parsedDoc;
+    return parsedDoc?.html === content ? parsedDoc.json : content;
+  });
+
   const editor = useEditor({
     extensions: createDocumentExtensions({ placeholder: t("editor.placeholder"), exitHints: { callout: t("editor.calloutExitHint"), blockquote: t("editor.blockquoteExitHint") } }),
-    content,
+    content: initialContent,
     autofocus: "start",
     editorProps: {
       handleClick: (view, _pos, _event) => {

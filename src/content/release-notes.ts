@@ -99,6 +99,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Il riquadro della schermata iniziale che propone di scegliere un vault tornava a ogni riavvio anche dopo averlo chiuso.",
       },
+      {
+        tag: "fixed",
+        title: "Ripristinare le impostazioni non fa più dimenticare il vault",
+        description:
+          "«Ripristina predefiniti» toglieva anche la cartella del vault, che andava scelta di nuovo. Ora restano il vault, i file recenti e quelli fissati, e tornano ai valori iniziali solo le preferenze.",
+      },
     ],
   },
   {

@@ -58,6 +58,10 @@ brotli-decompressor = "5"
 # (see crates/sync-peer) for cross-machine testing.
 sync-core = { path = "../crates/sync-core" }
 
+# The document model and the readers of RTF, ODT and DOCX (commands/import.rs).
+lettera-model = { path = "../crates/lettera-model" }
+lettera-formats = { path = "../crates/lettera-formats" }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 

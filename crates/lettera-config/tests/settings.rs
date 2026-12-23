@@ -169,14 +169,19 @@ fn an_old_imported_file_is_migrated() {
 }
 
 #[test]
-fn reset_keeps_recent_and_pinned_files_only() {
+fn reset_keeps_recent_and_pinned_files_and_the_vault() {
     let mut settings = with_user_data();
-    settings.apply(&object(r#"{"x":1}"#), &mut ids());
+    let vault = r#"{"x":1,"vaultFolder":"/qui","configLocation":"vault","syncPromptDismissed":true}"#;
+    settings.apply(&object(vault), &mut ids());
     let before = settings.clone();
     settings.reset();
     let expected = Settings {
         recent_files: before.recent_files,
         pinned_files: before.pinned_files,
+        vault_folder: "/qui".to_string(),
+        config_location: ConfigLocation::Vault,
+        sync_folder_migrated: true,
+        sync_prompt_dismissed: true,
         ..Settings::default()
     };
     assert_eq!(settings, expected);

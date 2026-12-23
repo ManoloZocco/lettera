@@ -514,20 +514,8 @@ impl Settings {
         context.rejected
     }
 
-    /// `resetSettings`: the defaults, keeping recent and pinned files.
+    /// `resetSettings`: the defaults, keeping recent and pinned files and what belongs to this machine.
     pub fn reset(&mut self) {
-        *self = Settings {
-            recent_files: std::mem::take(&mut self.recent_files),
-            pinned_files: std::mem::take(&mut self.pinned_files),
-            ..Settings::default()
-        };
-    }
-
-    /// `importSettings`: the defaults with the imported file over them, keeping recent and pinned files and
-    /// what belongs to this machine.
-    pub fn import(&mut self, incoming: &Object, new_id: &mut dyn FnMut() -> String) -> Vec<Rejected> {
-        let mut safe = strip_machine_local(incoming);
-        safe.remove(|k| matches!(k, "recentFiles" | "pinnedFiles"));
         let before = std::mem::take(self);
         self.recent_files = before.recent_files;
         self.pinned_files = before.pinned_files;
@@ -536,6 +524,14 @@ impl Settings {
         self.sync_folder = before.sync_folder;
         self.sync_folder_migrated = before.sync_folder_migrated;
         self.sync_prompt_dismissed = before.sync_prompt_dismissed;
+    }
+
+    /// `importSettings`: the defaults with the imported file over them, keeping recent and pinned files and
+    /// what belongs to this machine.
+    pub fn import(&mut self, incoming: &Object, new_id: &mut dyn FnMut() -> String) -> Vec<Rejected> {
+        let mut safe = strip_machine_local(incoming);
+        safe.remove(|k| matches!(k, "recentFiles" | "pinnedFiles"));
+        self.reset();
         self.apply(&safe, new_id)
     }
 
