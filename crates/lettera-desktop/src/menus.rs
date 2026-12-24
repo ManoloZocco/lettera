@@ -10,7 +10,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -252,6 +252,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("menu.window.minimize"), Minimize),
             MenuItem::action(t("menu.window.maximize"), Zoom),
         ]),
+        Menu::new(t("menu.help.title")).items([MenuItem::action(t("menu.help.whatsNew"), ShowNews)]),
     ]);
     menus
 }

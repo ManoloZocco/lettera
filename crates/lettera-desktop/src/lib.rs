@@ -23,6 +23,7 @@ mod menus;
 mod mixer;
 mod modes;
 mod keys;
+mod news;
 mod notices;
 mod pages;
 mod palette;
@@ -126,6 +127,9 @@ pub fn open_window(start: Start, cx: &mut App) {
         cx.new(|cx| {
             let mut this = LetteraWindow::new(window, cx);
             this.start(start, window, cx);
+            if news::are_to_show(cx) {
+                this.show_news(window, cx);
+            }
             this
         })
     });

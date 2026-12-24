@@ -34,6 +34,7 @@ use crate::files::Tree;
 use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::modes::{self, Modes};
+use crate::news::{self, NewsPanel};
 use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
@@ -141,6 +142,7 @@ pub struct LetteraWindow {
     pub(crate) said: SharedString,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
     pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
+    pub(crate) news: Option<(Entity<NewsPanel>, Subscription)>,
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
     pub(crate) compile: Option<(Entity<CompilePanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
@@ -255,6 +257,7 @@ impl LetteraWindow {
             settings: None,
             versions: None,
             backups: None,
+            news: None,
             compile: None,
             palette_now: look::palette(window, cx),
             focus,
@@ -434,6 +437,7 @@ impl LetteraWindow {
     /// Opens the settings, or closes them.
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.versions, self.backups, self.compile) = (None, None, None, None);
+        self.news = None;
         if self.settings.take().is_none()
             && let Some(panel) = SettingsPanel::new(window, cx)
         {
@@ -451,6 +455,7 @@ impl LetteraWindow {
     /// Opens the versions of the active document, or closes them.
     pub fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.settings, self.backups, self.compile) = (None, None, None, None);
+        self.news = None;
         if self.versions.take().is_none() {
             let (id, file, document) = match self.panes.active() {
                 Some(tab) => {
@@ -474,9 +479,24 @@ impl LetteraWindow {
         cx.notify();
     }
 
+    /// Opens what is new.
+    pub fn show_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.palette, self.settings, self.versions, self.backups, self.compile) = (None, None, None, None, None);
+        let panel = NewsPanel::new(cx);
+        let events = cx.subscribe_in(&panel, window, |this, _, _: &news::Closed, window, cx| {
+            this.news = None;
+            this.give_keys(window, cx);
+            cx.notify();
+        });
+        self.news = Some((panel, events));
+        self.give_keys(window, cx);
+        cx.notify();
+    }
+
     /// Opens the backups, to take a file back.
     pub fn show_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.settings, self.versions, self.compile) = (None, None, None, None);
+        self.news = None;
         let panel = BackupsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, chosen: &restore::Chosen, window, cx| match chosen {
             restore::Chosen::Nothing => {
@@ -656,6 +676,8 @@ impl LetteraWindow {
             versions.focus_handle(cx)
         } else if let Some((backups, _)) = &self.backups {
             backups.focus_handle(cx)
+        } else if let Some((news, _)) = &self.news {
+            news.focus_handle(cx)
         } else if let Some((compile, _)) = &self.compile {
             compile.focus_handle(cx)
         } else {
@@ -666,7 +688,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     pub(crate) fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.compile.is_some()
+        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.news.is_some() || self.compile.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.

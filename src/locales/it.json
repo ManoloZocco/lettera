@@ -4,6 +4,7 @@
   "app.tagline": "Un editor markdown premium per chi ama scrivere.",
   "about.license": "© Manolo Zocco · Software libero, GNU GPL 3.0 o successiva",
   "about.soundCredit": "Suoni di digitazione Cherry MX dai pacchetti Mechvibes (licenza MIT).",
+  "about.spellingCredit": "Dizionari ortografici di LibreOffice (LibreItalia, SCOWL, Grammalecte, RLA-ES, igerman98 e frami, Università del Minho, VERO), ciascuno sotto la propria licenza libera; autori e licenze sono elencati nel file NOTICE.md dei dizionari.",
   "about.thesaurusCredit": "Thesaurus: sinonimi italiani dal Wikizionario (CC BY-SA 4.0) e dal thesaurus italiano di LibreOffice, curato da LibreItalia (GPL 3); forme flesse da Morph-it! di Marco Baroni ed Eros Zanchetta (CC BY-SA 2.0) e dal Wikizionario; sinonimi inglesi da Open English WordNet (CC BY 4.0), basato su Princeton WordNet; ordine con le frequenze di wordfreq (CC BY-SA 4.0). I file di dati restano sotto queste licenze.",
   "common.ok": "OK",
   "common.cancel": "Annulla",

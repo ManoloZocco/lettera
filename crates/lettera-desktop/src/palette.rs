@@ -180,6 +180,7 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
     let words = ["project", "binder", "progetto", "crea", "create", "manifest", "manoscritto"];
     add("command.createProject", "file", &words, Box::new(menus::CreateProject));
     add("command.openSettings", "app", &["preferences", "preferenze", "impostazioni"], Box::new(menus::OpenSettings));
+    add("help.whatsNew", "app", &["novità", "news", "release", "versione", "version"], Box::new(menus::ShowNews));
     if text {
         add("versions.title", "file", &["history", "cronologia", "backup"], Box::new(menus::ShowVersions));
         add("command.find", "edit", &[], Box::new(menus::Find));

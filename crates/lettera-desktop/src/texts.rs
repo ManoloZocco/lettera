@@ -98,6 +98,18 @@ impl Texts {
         out
     }
 
+    /// A day written as `2026-12-24`, for people.
+    pub fn date_of(&self, date: &str) -> SharedString {
+        let mut parts = date.split('-').map(|part| part.parse::<usize>().unwrap_or(0));
+        let [year, month, day] = [(); 3].map(|()| parts.next().unwrap_or(0));
+        let index = month.saturating_sub(1).min(11);
+        match self.italian {
+            true => format!("{day} {} {year}", ITALIAN_MONTHS[index]),
+            false => format!("{} {day}, {year}", ENGLISH_MONTHS[index]),
+        }
+        .into()
+    }
+
     /// A moment, for people.
     pub fn date(&self, at: &DateTime) -> SharedString {
         let index = (at.month as usize).saturating_sub(1).min(11);

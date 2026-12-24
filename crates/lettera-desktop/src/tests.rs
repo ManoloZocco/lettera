@@ -4109,3 +4109,34 @@ fn code_has_no_spelling(cx: &mut TestAppContext) {
         assert_eq!(wrong, None);
     }
 }
+
+#[gpui::test]
+fn the_news_are_shown_once_after_a_new_version(cx: &mut TestAppContext) {
+    use crate::news::are_to_show;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let current = crate::settings_panel::version();
+    let ask = |test: &mut Test| {
+        let shown = test.cx.update(|_, cx| are_to_show(cx));
+        test.cx.run_until_parked();
+        shown
+    };
+    // Who opens it for the first time knows no other version.
+    assert!(!ask(&mut test));
+    assert_eq!(test.settings_now().last_seen_version.as_deref(), Some(current));
+
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |s| s.last_seen_version = Some("0.2.0".into())));
+    assert!(ask(&mut test));
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.show_news(window, cx));
+    test.cx.run_until_parked();
+    let title = &test.names("Dialog")[0];
+    assert!(title.starts_with("Novità di Lettera 0.2."), "{title}");
+    test.click("news-all");
+    assert_eq!(test.cx.opened_url().as_deref(), Some("https://github.com/ManoloZocco/Lettera/releases"));
+    // The keys are for the panel, and not for the document under it.
+    test.keys("pagedown end home down x").keys("escape");
+    assert_eq!((test.names("Dialog").len(), test.shown(0)), (0, "uno".into()));
+    assert!(!ask(&mut test));
+}

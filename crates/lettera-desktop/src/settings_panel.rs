@@ -20,7 +20,7 @@ use lettera_theme::{Color, Palette, Theme};
 use crate::look::{self, color};
 use crate::mixer::Mixer;
 use crate::snippets::SnippetList;
-use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups};
+use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups, ShowNews};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
 use crate::environment::MACHINE;
@@ -356,6 +356,7 @@ impl Rows<'_> {
     fn about(&mut self) {
         let version = format!("{} {} · {}", self.texts.get("about.version"), version(), *SYSTEM);
         self.rows.push(Row { id: "about", label: "Lettera".into(), about: Some(version.into()), control: Control::Page(None) });
+        self.add("about.whatsNew", None, Control::Open(|window, cx| window.dispatch_action(Box::new(ShowNews), cx)));
         for (key, page) in [
             ("about.links.releases", "https://github.com/ManoloZocco/Lettera/releases"),
             ("about.links.installGuide", "https://github.com/ManoloZocco/Lettera#readme"),
@@ -363,7 +364,7 @@ impl Rows<'_> {
         ] {
             self.add(key, None, Control::Page(Some(page)));
         }
-        let credits = ["about.soundCredit", "about.thesaurusCredit"].map(|key| self.texts.get(key));
+        let credits = ["about.soundCredit", "about.thesaurusCredit", "about.spellingCredit"].map(|key| self.texts.get(key));
         self.add("about.license", None, Control::Page(None));
         if let Some(license) = self.rows.last_mut() {
             license.about = Some(credits.join("\n").into());
