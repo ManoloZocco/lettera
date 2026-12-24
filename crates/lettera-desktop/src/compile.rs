@@ -18,6 +18,7 @@ use crate::export::Format;
 use crate::look::{self, color};
 use crate::manuscript::{self, Project, Separator, Style, Trouble, is_project};
 use crate::notices::Remedy;
+use crate::pages::{Make, PagesView};
 use crate::palette::field_style;
 use crate::ui::{Keys, button, choice, dialog, option, step_inside, steps, switch};
 use crate::{Environment, LetteraWindow};
@@ -38,6 +39,8 @@ type Set = Rc<dyn Fn(&mut Style)>;
 
 pub struct CompilePanel {
     project: Project,
+    /// What it will be on the paper.
+    pages: Entity<PagesView>,
     /// The chapter that the keys are at.
     at: usize,
     /// The names of the variables, with the fields of their values.
@@ -108,8 +111,11 @@ impl CompilePanel {
                 }
             })
             .detach();
+            let this = cx.weak_entity();
+            let source = Rc::new(move |cx: &mut App| this.read_with(cx, Self::make_pages).ok().flatten());
             let mut this = Self {
                 project,
+                pages: cx.new(|cx| PagesView::new(source, cx)),
                 at: 0,
                 variables: Vec::new(),
                 new,
@@ -123,6 +129,11 @@ impl CompilePanel {
             }
             this
         }))
+    }
+
+    #[cfg(test)]
+    pub fn count_pages(&self, cx: &App) -> Option<usize> {
+        self.pages.read(cx).count()
     }
 
     #[cfg(test)]
@@ -145,6 +156,19 @@ impl CompilePanel {
         cx.notify();
     }
 
+    fn make_pages(&self, cx: &App) -> Option<Make> {
+        let chapters = self.project.wanted();
+        let (folder, title, style) = (self.project.folder.clone(), self.project.title.clone(), self.project.style.clone());
+        let settings = cx.global::<Environment>().settings.clone();
+        (!chapters.is_empty()).then(|| Box::new(move || manuscript::pages(&folder, &chapters, &title, &style, &settings)) as Make)
+    }
+
+    /// The manuscript is not the one of before.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.pages.update(cx, |pages, cx| pages.refresh(cx));
+        cx.notify();
+    }
+
     // The chapters.
 
     fn toggle(&mut self, at: usize, cx: &mut Context<Self>) {
@@ -154,7 +178,7 @@ impl CompilePanel {
             chosen.insert(id.clone());
         }
         self.at = at;
-        cx.notify();
+        self.changed(cx);
     }
 
     fn are_all_chosen(&self) -> bool {
@@ -167,7 +191,7 @@ impl CompilePanel {
         } else {
             self.project.chosen = self.project.chapters.iter().map(|chapter| chapter.file.id.clone()).collect();
         }
-        cx.notify();
+        self.changed(cx);
     }
 
     fn move_to(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
@@ -183,6 +207,7 @@ impl CompilePanel {
             .replace("{{title}}", &chapter.file.title)
             .into();
         self.project.chapters.insert(to, chapter);
+        self.changed(cx);
         self.go_to(to, cx);
     }
 
@@ -324,7 +349,7 @@ impl CompilePanel {
 
     fn change(&mut self, set: impl Fn(&mut Style), cx: &mut Context<Self>) {
         set(&mut self.project.style);
-        cx.notify();
+        self.changed(cx);
     }
 
     /// A few things to choose from. The names that are not in the texts are shown as they are.
@@ -408,7 +433,7 @@ impl CompilePanel {
             if matches!(event, EditorEvent::Changed) {
                 let value = field.read(cx).text();
                 this.project.style.variables.insert(key.clone(), value);
-                cx.notify();
+                this.changed(cx);
             }
         });
         self.variables.push((name, field, events));
@@ -429,7 +454,7 @@ impl CompilePanel {
             window.focus(&name.focus_handle(cx), cx);
             self.new = [name, value];
         }
-        cx.notify();
+        self.changed(cx);
     }
 
     fn variable_rows(&self, colors: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -447,7 +472,7 @@ impl CompilePanel {
                     this.project.style.variables.remove(&key);
                     // This button goes away with its row.
                     window.focus(&this.new[0].focus_handle(cx), cx);
-                    cx.notify();
+                    this.changed(cx);
                 }));
             let name = div().w(px(80.)).flex_none().truncate().font_family("JetBrains Mono").text_size(px(11.)).child(name.clone());
             div().flex().items_center().gap_1().child(name).child(boxed(field)).child(gone).into_any_element()
@@ -512,10 +537,10 @@ impl Render for CompilePanel {
         let colors = look::palette(window, cx);
         let border = color(colors.border);
         let is_empty = self.project.wanted().is_empty();
-        let chapters = self.chapters(&colors, cx).w(px(420.)).border_r_1().border_color(border);
+        let chapters = self.chapters(&colors, cx).w(px(330.)).border_r_1().border_color(border);
         let style = self.style(&colors, cx);
-        let style = div().id("compile-style").flex_1().min_w_0().overflow_y_scroll().p_3().flex().flex_col().gap_2().text_size(px(12.)).children(style);
-        let body = div().flex().h(px(460.)).child(chapters).child(style).into_any_element();
+        let style = div().id("compile-style").w(px(290.)).border_l_1().border_color(border).overflow_y_scroll().p_3().flex().flex_col().gap_2().text_size(px(12.)).children(style);
+        let body = div().flex().h(px(500.)).child(chapters).child(div().flex_1().min_w_0().child(self.pages.clone())).child(style).into_any_element();
         let none = is_empty.then(|| {
             let text = texts_get("compile.noDocuments", cx);
             div().id("compile-none").role(Role::Status).aria_label(text.clone()).flex_1().text_color(color(colors.muted_foreground)).child(text)
@@ -533,7 +558,7 @@ impl Render for CompilePanel {
         let foot = foot.children(none).when(!is_empty, |foot| foot.child(export).children(formats)).into_any_element();
         let title = format!("{}: {}", texts_get("compile.title", cx), self.project.title).into();
         let keys: Keys<Self> = (|cx| cx.emit(Closed), Self::step);
-        dialog(("compile", title, px(860.)), Some(&self.focus), keys, &colors, vec![body, foot], cx)
+        dialog(("compile", title, px(1020.)), Some(&self.focus), keys, &colors, vec![body, foot], cx)
     }
 }
 

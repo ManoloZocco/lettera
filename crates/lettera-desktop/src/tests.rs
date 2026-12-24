@@ -2504,3 +2504,23 @@ fn a_ruined_project_is_said_and_left_alone(cx: &mut TestAppContext) {
     assert_eq!(test.notices(), ["Il file lettera.json di questo progetto non si legge: è rimasto com'era"]);
     assert_eq!(test.on_disk("libro/lettera.json"), "{ rovinato");
 }
+
+#[gpui::test]
+fn the_pages_of_a_manuscript_follow_what_is_chosen(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &CHAPTERS, cx);
+    test.cx.executor().allow_parking();
+    let count = |test: &mut Test| test.window.read_with(test.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).count_pages(cx));
+    test.click("project");
+    assert_eq!(count(&mut test), None);
+    assert!(test.names("Status").contains(&"Impaginazione del volume in corso...".into()));
+    test.wait(1.);
+    assert_eq!(count(&mut test), Some(2));
+    test.wait(0.1);
+    assert_eq!(test.names("Image"), ["1 / 2", "2 / 2"]);
+    test.click("compile.separator-1").wait(1.);
+    assert_eq!(count(&mut test), Some(1));
+    test.click("chapters-all").wait(1.);
+    assert_eq!(count(&mut test), None);
+    assert!(test.names("Status").contains(&"Nessuna anteprima disponibile".into()));
+}

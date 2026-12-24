@@ -10,6 +10,7 @@ use lettera_disk::{FileEntry, atomic_write, read_capped, read_folder};
 use lettera_formats::export::{ExportOptions, LineSpacing, Margins, PageNumbers};
 use lettera_formats::{docx, markdown, odt};
 use lettera_model::{Node, NodeType, Value};
+use lettera_pdf::Pages;
 use lettera_project::binder::{DirEntry, MANIFEST_NAME, Manifest, new_manifest, sync};
 use lettera_project::compile;
 use lettera_project::json::{Json, Object};
@@ -365,7 +366,6 @@ fn fill(node: &mut Node, variables: &BTreeMap<String, String>) {
 
 /// The file of the manuscript, from the chapters that the user wants, in their order.
 pub fn bytes(folder: &Path, chapters: &[Arc<Chapter>], title: &str, style: &Style, format: Format, settings: &Settings) -> Result<Vec<u8>, String> {
-    let variables = || style.variables.clone().into_iter().collect::<HashMap<_, _>>();
     let doc = || join(folder, chapters, style);
     match format {
         Format::Markdown => {
@@ -398,7 +398,7 @@ pub fn bytes(folder: &Path, chapters: &[Arc<Chapter>], title: &str, style: &Styl
         Format::Word | Format::Odt => {
             let doc = doc();
             let options = ExportOptions {
-                variables: Some(variables()),
+                variables: Some(style.variables.clone().into_iter().collect()),
                 body_font: Some(style.font.clone()),
                 font_size_pt: Some(style.size),
                 line_spacing: Some(style.spacing),
@@ -412,28 +412,31 @@ pub fn bytes(folder: &Path, chapters: &[Arc<Chapter>], title: &str, style: &Styl
                 odt::write(&doc, &options).map_err(|error| error.to_string())
             }
         }
-        Format::Pdf => {
-            let options = lettera_pdf::Options {
-                title: title.to_owned(),
-                language: export::language(settings),
-                size: style.size,
-                line_height: match style.spacing {
-                    LineSpacing::Single => 1.,
-                    LineSpacing::OnePointFive => 1.5,
-                    LineSpacing::Double => 2.,
-                },
-                margin: 72. * style.inches(),
-                page_numbers: style.numbers.then_some(match style.numbers_at {
-                    PageNumbers::BottomCenter => lettera_pdf::PageNumbers::Center,
-                    PageNumbers::BottomRight => lettera_pdf::PageNumbers::Right,
-                }),
-                font: Some(style.font.clone()),
-                variables: variables(),
-                ..lettera_pdf::Options::default()
-            };
-            export::pages(&doc(), None, &options)
-        }
+        Format::Pdf => export::to_pdf(&pages(folder, chapters, title, style, settings)?),
     }
+}
+
+/// The pages of the manuscript.
+pub fn pages(folder: &Path, chapters: &[Arc<Chapter>], title: &str, style: &Style, settings: &Settings) -> Result<Pages, String> {
+    let options = lettera_pdf::Options {
+        title: title.to_owned(),
+        language: export::language(settings),
+        size: style.size,
+        line_height: match style.spacing {
+            LineSpacing::Single => 1.,
+            LineSpacing::OnePointFive => 1.5,
+            LineSpacing::Double => 2.,
+        },
+        margin: 72. * style.inches(),
+        page_numbers: style.numbers.then_some(match style.numbers_at {
+            PageNumbers::BottomCenter => lettera_pdf::PageNumbers::Center,
+            PageNumbers::BottomRight => lettera_pdf::PageNumbers::Right,
+        }),
+        font: Some(style.font.clone()),
+        variables: style.variables.clone().into_iter().collect(),
+        ..lettera_pdf::Options::default()
+    };
+    export::pages(&join(folder, chapters, style), None, &options)
 }
 
 #[cfg(test)]

@@ -20,6 +20,7 @@ mod menus;
 mod modes;
 mod keys;
 mod notices;
+mod pages;
 mod palette;
 pub mod pictures;
 mod popup;

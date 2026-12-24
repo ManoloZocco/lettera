@@ -105,9 +105,59 @@ impl Error {
     }
 }
 
-/// The PDF file of a document. A formula that Typst does not take leaves its source, and a
-/// picture that it cannot read leaves its caption.
+/// The pages of a document.
+pub struct Pages(PagedDocument);
+
+/// How a page looks, with four bytes for each pixel: red, green, blue, and how opaque it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Picture {
+    /// In pixels.
+    pub width: u32,
+    /// In pixels.
+    pub height: u32,
+    /// The rows from the top.
+    pub pixels: Vec<u8>,
+}
+
+impl Pages {
+    /// How many they are.
+    pub fn count(&self) -> usize {
+        self.0.pages().len()
+    }
+
+    /// The PDF file.
+    pub fn to_pdf(&self) -> Result<Vec<u8>, Error> {
+        let file = typst_pdf::pdf(&self.0, &typst_pdf::PdfOptions::default()).map_err(Error::new);
+        typst::comemo::evict(0);
+        file
+    }
+
+    /// A page as a picture, `width` pixels wide. `None` if it is not there.
+    pub fn picture(&self, page: usize, width: u32) -> Option<Picture> {
+        let page = self.0.pages().get(page)?;
+        let scale = f64::from(width) / page.frame.width().to_pt();
+        // More than what a screen has would only take the memory.
+        let options = typst_render::RenderOptions {
+            pixel_per_pt: scale.clamp(0.01, 8.).into(),
+            ..Default::default()
+        };
+        let picture = typst_render::render(page, &options);
+        Some(Picture {
+            width: picture.width(),
+            height: picture.height(),
+            pixels: picture.take_demultiplied(),
+        })
+    }
+}
+
+/// The PDF file of a document, as [`lay_out`] makes its pages.
 pub fn write(doc: &Node, options: &Options, resources: &Resources) -> Result<Vec<u8>, Error> {
+    lay_out(doc, options, resources)?.to_pdf()
+}
+
+/// Makes the pages of a document. A formula that Typst does not take leaves its source, and a
+/// picture that it cannot read leaves its caption.
+pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<Pages, Error> {
     let mut world = world::Pages::new(resources)?;
     let mut lay_out = |doc: &Node, refused: &HashSet<String>| {
         let has_picture = |src: &str| resources.pictures.contains_key(src);
@@ -137,10 +187,7 @@ pub fn write(doc: &Node, options: &Options, resources: &Resources) -> Result<Vec
         }
         lay_out(doc, &refused)
     });
-    let file = pages.and_then(|pages| {
-        typst_pdf::pdf(&pages, &typst_pdf::PdfOptions::default()).map_err(Error::new)
-    });
     // What Typst remembers for the next time would stay in memory.
     typst::comemo::evict(0);
-    file
+    pages.map(Pages)
 }

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use lettera_formats::markdown::read;
-use lettera_pdf::{Look, Options, Resources, write};
+use lettera_pdf::{Look, Options, Resources, lay_out, write};
 
 fn resources() -> Resources {
     Resources {
@@ -79,4 +79,18 @@ fn a_picture_that_is_not_a_picture_leaves_its_caption() {
         write(&doc, &Options::default(), &resources).unwrap().len(),
         without.len()
     );
+}
+
+#[test]
+fn a_page_can_be_seen_as_a_picture() {
+    let doc = read("# Uno\n\nParole.", None).unwrap();
+    let pages = lay_out(&doc, &Options::default(), &resources()).unwrap();
+    assert_eq!(pages.count(), 1);
+    let picture = pages.picture(0, 300).unwrap();
+    assert_eq!((picture.width, picture.height), (300, 424));
+    assert_eq!(picture.pixels.len(), 300 * 424 * 4);
+    let is_white = |pixel: &&[u8]| **pixel == [255; 4];
+    let white = picture.pixels.chunks(4).filter(is_white).count();
+    assert!(white > 300 * 380 && white < 300 * 424, "{white}");
+    assert!(pages.picture(1, 300).is_none());
 }

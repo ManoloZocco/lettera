@@ -863,10 +863,10 @@ classificato_da = "persona"
 id = "test:src/components/compile/CompileDialog.test.tsx#CompileDialog Integration > should compile PDF via tauri on config change after debounce"
 gruppo = "C"
 origine = "src/components/compile/CompileDialog.test.tsx"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_pages_of_a_manuscript_follow_what_is_chosen"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/compile/CompileDocumentList.test.tsx#CompileDocumentList > disables the moves that would leave the list"
@@ -906,21 +906,21 @@ classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/compile/CompilePreview.test.tsx#CompilePreview PDF Integration > on Windows the preview goes through the http form of the local-file scheme"
-gruppo = "C"
+gruppo = "D"
 origine = "src/components/compile/CompilePreview.test.tsx"
 destinazione = ""
-stato = "aperta"
-motivo = ""
-classificato_da = "import"
+stato = "obsoleta"
+motivo = "le pagine le disegna l'app: nessun indirizzo da dare a una WebView"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/compile/CompilePreview.test.tsx#CompilePreview PDF Integration > should show blur loader during compilation and render iframe when path is ready"
 gruppo = "C"
 origine = "src/components/compile/CompilePreview.test.tsx"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_pages_of_a_manuscript_follow_what_is_chosen"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/dialogs/UpdateBanner.test.tsx#UpdateBanner > con cause diverse nomina tutti i documenti non salvati"
