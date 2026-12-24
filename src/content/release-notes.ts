@@ -151,7 +151,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Tabelle con i bordi nel PDF del progetto",
         description:
-          "Compilando un progetto in PDF o in HTML, le tabelle uscivano senza bordi e le attività e le note senza il loro aspetto. In HTML anche i riquadri e le colonne perdevano la forma. Ora il documento compilato ha lo stesso aspetto della stampa.",
+          "Compilando un progetto in PDF o in HTML, le tabelle uscivano senza bordi e le attività e le note senza il loro aspetto. In HTML anche i riquadri e le colonne perdevano la forma. Ora il documento compilato ha lo stesso aspetto della stampa, e il PDF usa davvero il carattere scelto: Literata, Inter e gli altri inclusi in Lettera diventavano Georgia.",
       },
       {
         tag: "fixed",

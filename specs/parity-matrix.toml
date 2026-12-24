@@ -8222,6 +8222,24 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/bundled-fonts.test.ts#i caratteri dell'app per il PDF > se uno non si legge restano gli altri"
+gruppo = "D"
+origine = "src/lib/bundled-fonts.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "I caratteri passano al PDF come file (Resources.fonts di lettera-pdf), senza foglio di stile"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/bundled-fonts.test.ts#i caratteri dell'app per il PDF > stanno dentro le loro regole, senza quelli di altri"
+gruppo = "D"
+origine = "src/lib/bundled-fonts.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "I caratteri passano al PDF come file (Resources.fonts di lettera-pdf), senza foglio di stile"
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/code-languages.test.ts#codeLanguageForPath > /a/Makefile -> plain"
 gruppo = "A"
 origine = "src/lib/code-languages.test.ts"

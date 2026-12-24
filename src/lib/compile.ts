@@ -1,5 +1,6 @@
 import { readFile, fileExists } from "@/lib/tauri";
 import { getFolderPath, joinPath } from "@/lib/path-utils";
+import { bundledFontsCss } from "@/lib/bundled-fonts";
 import { extractFrontmatter, markdownToHtml, isMarkdownContent, resolveImagePaths } from "@/lib/markdown";
 import { escapeHtml } from "@/lib/html-content";
 import { fromLocalFileUrl, toFileUrl } from "@/lib/local-file-url";
@@ -176,7 +177,8 @@ export interface PdfManuscript {
  * `file://` URLs, its diagrams are drawn in SVG and its formulas with KaTeX,
  * as in the editor, with KaTeX's stylesheet and fonts (Chrome's MathML would
  * lose the alignment of equation systems, boxed results and the rules of
- * arrays). The stylesheet also has the look of the blocks, as when printing.
+ * arrays). The stylesheet also has the app's fonts and the look of the blocks,
+ * as when printing.
  */
 export async function preparePdfDocuments(
   docs: CompileDocument[],
@@ -198,9 +200,10 @@ export async function preparePdfDocuments(
   }
   await measureFormulas(pages.map(({ page }) => page));
   const hasFormulas = pages.some(({ page }) => page.querySelector(".katex"));
+  const formulas = hasFormulas ? (await import("@/lib/katex-assets")).katexCssWithFonts : "";
   return {
     documents: pages.map(({ doc, page }) => ({ ...doc, html: page.innerHTML })),
-    stylesheet: (hasFormulas ? (await import("@/lib/katex-assets")).katexCssWithFonts : "") + printedContentCss("body"),
+    stylesheet: (await bundledFontsCss()) + formulas + printedContentCss("body"),
   };
 }
 
