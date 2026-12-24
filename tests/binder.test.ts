@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { parseManifest, serializeManifest, loadProjectManifest, saveProjectManifest, type BinderManifest } from "../src/lib/binder";
+import { parseManifest, serializeManifest, loadProjectManifest, saveProjectManifest, createProjectFromFolder, ProjectExistsError, type BinderManifest } from "../src/lib/binder";
 import { readFile, fileExists, saveJsonFile, registerTrustedScope } from "../src/lib/tauri";
 
 vi.mock("../src/lib/tauri", () => ({
@@ -45,6 +45,14 @@ describe("Binder I/O", () => {
     vi.mocked(fileExists).mockResolvedValue(false);
     const result = await loadProjectManifest("/fake/dir");
     expect(result).toBeNull();
+  });
+
+  it("non riscrive un lettera.json rovinato quando si crea il progetto", async () => {
+    vi.mocked(fileExists).mockResolvedValue(true);
+    vi.mocked(readFile).mockResolvedValue("{ rovinato");
+    expect(await loadProjectManifest("/fake/dir")).toBeNull();
+    await expect(createProjectFromFolder("/fake/dir", "Libro")).rejects.toBeInstanceOf(ProjectExistsError);
+    expect(saveJsonFile).not.toHaveBeenCalled();
   });
 
   it("saveProjectManifest writes to correct path", async () => {

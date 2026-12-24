@@ -69,6 +69,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Scegliendo più file nell'elenco, quelli che erano già in evidenza ne uscivano. Ora restano, e si aggiungono gli altri.",
       },
+      {
+        tag: "fixed",
+        title: "«Crea progetto» non riscrive più un progetto rovinato",
+        description:
+          "Se il file lettera.json non si leggeva, creare il progetto lo rifaceva da capo e si perdevano l'ordine e i titoli dei capitoli. Ora resta com'è e Lettera lo dice.",
+      },
     ],
   },
   {

@@ -179,6 +179,9 @@ export async function syncManifestWithFolder(
   };
 }
 
+/** The folder already has a `lettera.json`, readable or not. */
+export class ProjectExistsError extends Error {}
+
 /**
  * Turn `projectDir` into a Binder project: scan its text documents, build the
  * manifest tree and write `lettera.json` at the folder root.
@@ -191,9 +194,10 @@ export async function createProjectFromFolder(
   title: string,
 ): Promise<BinderManifest> {
   await registerTrustedScope(projectDir);
-  const existing = await loadProjectManifest(projectDir);
-  if (existing) {
-    throw new Error(`A Lettera project already exists in ${projectDir}`);
+  // Also when it cannot be read: writing it again would lose the order and the
+  // titles of the chapters.
+  if (await fileExists(joinPath(projectDir, MANIFEST_FILENAME))) {
+    throw new ProjectExistsError(`A Lettera project already exists in ${projectDir}`);
   }
 
   const entries = await readDirectory(projectDir);

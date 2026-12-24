@@ -116,6 +116,13 @@ impl Manifest {
         }
     }
 
+    /// Puts the settings of the compilation in place of those it has. The rest stays as it is.
+    pub fn set_compile_config(&mut self, config: Json) {
+        if let Json::Object(object) = &mut self.0 {
+            object.set("compileConfig", config);
+        }
+    }
+
     /// The text to write, `JSON.stringify(manifest, null, 2)`.
     pub fn to_json(&self) -> String {
         self.0.to_pretty()

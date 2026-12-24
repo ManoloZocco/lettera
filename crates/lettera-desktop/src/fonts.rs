@@ -2,8 +2,10 @@
 //! `scripts/caratteri-nativi.py` makes them.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use gpui::App;
+use resvg::usvg::fontdb;
 
 macro_rules! fonts {
     ($($file:literal),* $(,)?) => { [$(include_bytes!(concat!("../fonts/", $file, ".woff2")).as_slice()),*] };
@@ -25,9 +27,26 @@ fn decoded() -> Vec<Cow<'static, [u8]>> {
     files.filter_map(|file| wuff::decompress_woff2(file).ok()).map(Cow::Owned).collect()
 }
 
-/// The files of the fonts for the pages of a PDF, with the one of the formulas.
-pub fn for_pages() -> Vec<Vec<u8>> {
-    decoded().into_iter().map(Cow::into_owned).chain([FORMULAS.to_vec()]).collect()
+/// The files of the fonts for the pages of a PDF, with the one of the formulas, and those of a font of
+/// the system.
+pub fn for_pages(wanted: Option<&str>) -> Vec<Vec<u8>> {
+    let ours = ["Literata", "Inter"];
+    let system = wanted.filter(|name| !ours.contains(name)).map(of_the_system).unwrap_or_default();
+    decoded().into_iter().map(Cow::into_owned).chain([FORMULAS.to_vec()]).chain(system).collect()
+}
+
+/// The files of a font of the system, each one once: a file may have more than one weight.
+fn of_the_system(family: &str) -> Vec<Vec<u8>> {
+    let mut system = fontdb::Database::new();
+    system.load_system_fonts();
+    let faces = system.faces().filter(|face| face.families.iter().any(|(name, _)| name == family));
+    let files: BTreeSet<_> = faces
+        .filter_map(|face| match &face.source {
+            fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => Some(path.clone()),
+            fontdb::Source::Binary(_) => None,
+        })
+        .collect();
+    files.into_iter().filter_map(|file| std::fs::read(file).ok()).collect()
 }
 
 pub fn load(cx: &App) {

@@ -23,6 +23,15 @@ pub enum Look {
     Modern,
 }
 
+/// Where the numbers of the pages are, at the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageNumbers {
+    /// In the middle.
+    Center,
+    /// On the right.
+    Right,
+}
+
 /// The settings of the pages.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
@@ -41,7 +50,9 @@ pub struct Options {
     /// How wide and high the pages are, in points.
     pub paper: (f64, f64),
     /// The numbers at the bottom of the pages.
-    pub page_numbers: bool,
+    pub page_numbers: Option<PageNumbers>,
+    /// The font of the text, if it is not that of the look. Its files are among the resources.
+    pub font: Option<String>,
     /// What takes the place of the variables.
     pub variables: HashMap<String, String>,
 }
@@ -59,7 +70,8 @@ impl Default for Options {
             line_height: 1.5,
             margin: 72.,
             paper: A4,
-            page_numbers: true,
+            page_numbers: Some(PageNumbers::Center),
+            font: None,
             variables: HashMap::new(),
         }
     }

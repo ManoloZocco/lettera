@@ -771,6 +771,8 @@
   "project.create.noFolder": "Open a workspace folder first to create a project.",
   "project.create.success": "Project \"{{title}}\" created",
   "project.create.error": "Could not create the project",
+  "project.unreadable": "This project's lettera.json cannot be read: it was left as it is",
+  "project.saveFailed": "The manuscript settings were not saved",
   "compile.title": "Compile Project",
   "compile.documents": "Documents",
   "compile.settings": "Settings",

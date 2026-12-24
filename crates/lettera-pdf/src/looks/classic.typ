@@ -1,9 +1,9 @@
 #let (muted, accent, surface, rule) = (rgb("#5f5f5f"), rgb("#1a1a1a"), rgb("#f4f2ee"), rgb("#9a9a9a"))
 #include-common
-#set text(font: "Literata", fill: rgb("#1a1a1a"), hyphenate: true, number-type: "old-style")
+#set text(font: doc-font, fill: rgb("#1a1a1a"), hyphenate: true, number-type: "old-style")
 #set par(justify: true, first-line-indent: 1.4em, spacing: (doc-line-height - 1) * 1em)
 #show link: it => underline(stroke: 0.4pt, offset: 0.15em, it)
-#show heading: set text(font: "Literata", hyphenate: false, number-type: "lining")
+#show heading: set text(font: doc-font, hyphenate: false, number-type: "lining")
 #show heading: set par(first-line-indent: 0pt, justify: false, leading: 0.2em)
 #show heading.where(level: 1): it => align(center, block(above: 2.6em, below: 2em, text(size: 1.35em, weight: "regular", it.body)))
 #show heading.where(level: 2): it => block(above: 1.9em, below: 1em, text(size: 1.15em, weight: "semibold", it.body))

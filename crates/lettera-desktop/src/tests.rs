@@ -1395,6 +1395,8 @@ fn a_file_is_taken_back_from_a_backup(cx: &mut TestAppContext) {
     test.keys("tab down enter").answer("Ripristina");
     assert_eq!((test.shown(0), test.on_disk("vault/uno.md")), ("prima".into(), "prima".into()));
     assert_eq!(test.notices(), ["File ripristinato", "Aggiornato dal disco"]);
+    // After a click the keys are still for the list.
+    test.click("backup-file-0").keys("down up");
     // A copy that an older version emptied does not take the place of a good file.
     let copy = std::fs::read_dir(folder.path().join("copie/backup")).unwrap().next().unwrap().unwrap().path();
     std::fs::write(copy.join("due.md"), "").unwrap();
@@ -2425,4 +2427,80 @@ fn only_the_page(cx: &mut TestAppContext) {
     assert_eq!(bars(&mut test), (1, 1));
     test.write("x").wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "xuno");
+}
+
+// The manuscript of a project.
+
+impl Test<'_> {
+    fn chapters(&mut self) -> Vec<String> {
+        self.names("ListBoxOption")
+    }
+}
+
+const CHAPTERS: [(&str, &str); 2] = [("Alba.md", "Due parole"), ("Notte.md", "Ciao {{nome}}, bene")];
+
+#[gpui::test]
+fn a_folder_becomes_a_project_and_its_chapters_one_file(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &CHAPTERS, cx);
+    test.cx.dispatch_action(crate::menus::CompileProject);
+    test.cx.run_until_parked();
+    assert!(!folder.path().join("libro/lettera.json").exists(), "it asks before it writes");
+    test.remedy();
+    assert_eq!(test.notices(), ["Progetto \"libro\" creato"]);
+    assert_eq!(test.chapters(), ["Alba, 2 parole", "Notte, 3 parole"]);
+    // The order, with the keys and with the buttons; and where it went, for who does not see it.
+    test.keys("alt-down");
+    assert_eq!(test.chapters(), ["Notte, 3 parole", "Alba, 2 parole"]);
+    assert!(test.names("Status").contains(&"Alba: posizione 2 di 2".into()), "{:?}", test.names("Status"));
+    test.click("chapter↑1").click("chapter↓0");
+    assert_eq!(test.chapters(), ["Notte, 3 parole", "Alba, 2 parole"]);
+    assert_eq!(test.names("Button").iter().filter(|name| name.starts_with("Sposta")).count(), 2);
+    test.click("compile.separator-1").click("compile.headingLevel-1");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let field = this.compile.as_ref().unwrap().0.read(cx).new_focus(0, cx);
+        window.focus(&field, cx);
+    });
+    test.write("no me!").keys("tab").write("Ada").keys("tab").press("enter");
+    test.click("compile-Markdown").save_panel("libro.md");
+    assert_eq!(test.on_disk("libro.md"), "## Notte\n\nCiao {{nome}}, bene\n\n---\n\n## Alba\n\nDue parole");
+    test.click("compile-HTML").save_panel("libro.html");
+    assert!(test.on_disk("libro.html").contains("Ciao Ada, bene"));
+    // Without chapters there is nothing to make.
+    test.click("chapters-all");
+    assert!(test.names("Button").iter().all(|name| !name.starts_with("Esporta")));
+    test.click("chapter-1").keys("escape");
+    assert!(test.window.read_with(test.cx, |this, _| this.compile.is_none()));
+    // The next time it is all there, with what is only in the window.
+    test.open("libro/Alba.md").write("Tre ");
+    test.click("project");
+    assert_eq!(test.chapters(), ["Notte, 3 parole", "Alba, 3 parole"]);
+    let (chosen, style) = test.window.read_with(test.cx, |this, cx| {
+        let project = this.compile.as_ref().unwrap().0.read(cx).project();
+        (project.wanted().iter().map(|chapter| chapter.file.title.clone()).collect::<Vec<_>>(), project.style.clone())
+    });
+    assert_eq!((chosen, style.level, style.variables["nome"].as_str()), (vec!["Alba".into()], 2, "Ada"));
+}
+
+#[gpui::test]
+fn a_chapter_that_is_gone_is_said_with_words(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &CHAPTERS, cx);
+    test.click("project").keys("escape");
+    std::fs::remove_file(folder.path().join("libro/Alba.md")).unwrap();
+    test.open("libro/Notte.md");
+    test.cx.dispatch_action(crate::menus::CompileProject);
+    test.cx.run_until_parked();
+    assert_eq!(test.chapters(), ["Alba, file mancante", "Notte, 3 parole"]);
+}
+
+#[gpui::test]
+fn a_ruined_project_is_said_and_left_alone(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &CHAPTERS, cx);
+    test.put("libro/lettera.json", "{ rovinato");
+    test.cx.dispatch_action(crate::menus::CreateProject);
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), ["Il file lettera.json di questo progetto non si legge: è rimasto com'era"]);
+    assert_eq!(test.on_disk("libro/lettera.json"), "{ rovinato");
 }

@@ -37,6 +37,7 @@ use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
+use crate::compile::CompilePanel;
 use crate::restore::{self, BackupsPanel};
 use crate::search::{Chosen as Place, SearchPanel};
 use crate::settings_panel::{Done, SettingsPanel};
@@ -128,6 +129,7 @@ pub struct LetteraWindow {
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
     pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
+    pub(crate) compile: Option<(Entity<CompilePanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
     palette_now: Palette,
     /// Where the keys go when there is no document.
@@ -233,6 +235,7 @@ impl LetteraWindow {
             settings: None,
             versions: None,
             backups: None,
+            compile: None,
             palette_now: look::palette(window, cx),
             focus,
             _watching: [active, light, quit],
@@ -347,6 +350,9 @@ impl LetteraWindow {
         if let Some((search, _)) = &self.search {
             search.update(cx, |search, cx| search.restyle(window, cx));
         }
+        if let Some((compile, _)) = &self.compile {
+            compile.update(cx, |compile, cx| compile.restyle(window, cx));
+        }
         self.tree.restyle(window, cx);
         self.palette_now = colors;
         cx.notify();
@@ -375,7 +381,7 @@ impl LetteraWindow {
 
     /// Opens the settings, or closes them.
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.versions, self.backups) = (None, None, None);
+        (self.palette, self.versions, self.backups, self.compile) = (None, None, None, None);
         if self.settings.take().is_none()
             && let Some(panel) = SettingsPanel::new(window, cx)
         {
@@ -392,7 +398,7 @@ impl LetteraWindow {
 
     /// Opens the versions of the active document, or closes them.
     pub fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.backups) = (None, None, None);
+        (self.palette, self.settings, self.backups, self.compile) = (None, None, None, None);
         if self.versions.take().is_none() {
             let (id, file, document) = match self.panes.active() {
                 Some(tab) => {
@@ -418,7 +424,7 @@ impl LetteraWindow {
 
     /// Opens the backups, to take a file back.
     pub fn show_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.versions) = (None, None, None);
+        (self.palette, self.settings, self.versions, self.compile) = (None, None, None, None);
         let panel = BackupsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, chosen: &restore::Chosen, window, cx| match chosen {
             restore::Chosen::Nothing => {
@@ -593,6 +599,8 @@ impl LetteraWindow {
             versions.focus_handle(cx)
         } else if let Some((backups, _)) = &self.backups {
             backups.focus_handle(cx)
+        } else if let Some((compile, _)) = &self.compile {
+            compile.focus_handle(cx)
         } else {
             shown.map_or_else(|| self.focus.clone(), |shown| shown.view.focus_handle(cx))
         };
@@ -601,7 +609,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.versions.is_some() || self.backups.is_some()
+        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.compile.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.
@@ -838,6 +846,7 @@ impl LetteraWindow {
         self.dismiss(key, cx);
         match remedy {
             Remedy::Reload(path) => self.reload(path.clone(), true, window, cx),
+            Remedy::CreateProject => self.compile_project(true, window, cx),
             Remedy::Move { from, to } => {
                 let failed = ("fileMenu.moveFailed", file_name(from).to_owned());
                 self.relocate(from.clone(), to.clone(), failed, false, window, cx);

@@ -16,6 +16,8 @@ use resvg::{tiny_skia, usvg};
 use crate::document::Document;
 use crate::{fonts, recent};
 
+/// The kind of the node that ends a page.
+pub const PAGE_BREAK: &str = "pageBreak";
 /// The longest side of a drawing that becomes a picture, in pixels.
 const MAX_SIDE: f32 = 4096.;
 
@@ -45,15 +47,16 @@ pub fn bytes(document: &Document, title: &str, home: Option<&str>, format: Forma
     let doc = || document.doc.to_model();
     match format {
         Format::Markdown => document.to_text().map(String::into_bytes),
-        Format::Html => Ok(page(doc(), title, home, settings).into_bytes()),
+        Format::Html => Ok(page(doc(), title, home, "", settings).into_bytes()),
         Format::Pdf => pdf(&doc(), title, home, settings, None),
         Format::Word => docx::write(&doc(), &options(&doc(), title, home, settings)).map_err(|e| e.to_string()),
         Format::Odt => odt::write(&doc(), &options(&doc(), title, home, settings)).map_err(|e| e.to_string()),
     }
 }
 
-/// A page that a browser opens with nothing else: the pictures are inside it.
-fn page(mut doc: Node, title: &str, home: Option<&str>, settings: &Settings) -> String {
+/// A page that a browser opens with nothing else: the pictures are inside it. `style` goes after the
+/// style that every page has.
+pub fn page(mut doc: Node, title: &str, home: Option<&str>, style: &str, settings: &Settings) -> String {
     let pictures: HashMap<String, String> = pictures(&doc, home)
         .filter(|(src, _)| !is_data(src))
         .filter_map(|(src, data)| {
@@ -81,11 +84,22 @@ fn page(mut doc: Node, title: &str, home: Option<&str>, settings: &Settings) -> 
     format!(
         "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"UTF-8\">\n\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\
-         <title>{name}</title>\n<style>\n{}</style>\n</head>\n<body>\n{}\n</body>\n</html>\n",
+         <title>{name}</title>\n<style>\n{}{style}</style>\n</head>\n<body>\n{}\n</body>\n</html>\n",
         language(settings),
         include_str!("page.css"),
-        html::write(&doc),
+        body(doc),
     )
+}
+
+/// The inside of a page. HTML has no node for the end of a page of paper.
+fn body(mut doc: Node) -> String {
+    let content = std::mem::take(&mut doc.content);
+    let is_break = |node: &Node| matches!(&node.kind, NodeType::Other(name) if name == PAGE_BREAK);
+    let parts = content.split(is_break).map(|part| {
+        doc.content = part.to_vec();
+        html::write(&doc)
+    });
+    parts.collect::<Vec<_>>().join("\n<div style=\"break-before: page;\"></div>\n")
 }
 
 fn embed(node: &mut Node, pictures: &HashMap<String, String>) {
@@ -139,7 +153,7 @@ pub fn from_address(src: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-fn options(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> ExportOptions {
+pub fn options(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> ExportOptions {
     ExportOptions {
         title: title.to_owned(),
         style: match settings.export_docx_style {
@@ -183,17 +197,22 @@ pub fn pdf(doc: &Node, title: &str, home: Option<&str>, settings: &Settings, pap
         paper: paper.unwrap_or(lettera_pdf::A4),
         ..lettera_pdf::Options::default()
     };
+    pages(doc, home, &options)
+}
+
+/// The pages, with settings of their own.
+pub fn pages(doc: &Node, home: Option<&str>, options: &lettera_pdf::Options) -> Result<Vec<u8>, String> {
     // Typst reads every format of the web, but not the bitmaps of Windows.
     let readable = |data: Vec<u8>| if data.starts_with(b"BM") { to_png(&data) } else { Some(data) };
     let resources = Resources {
-        fonts: fonts::for_pages(),
+        fonts: fonts::for_pages(options.font.as_deref()),
         pictures: pictures(doc, home).filter_map(|(src, data)| Some((src, readable(data)?))).collect(),
     };
-    lettera_pdf::write(doc, &options, &resources).map_err(|e| e.to_string())
+    lettera_pdf::write(doc, options, &resources).map_err(|e| e.to_string())
 }
 
 /// The language of what the user writes: that of the spelling, or of the app if the spelling is off.
-fn language(settings: &Settings) -> String {
+pub fn language(settings: &Settings) -> String {
     match settings.spellcheck_language {
         SpellcheckLanguage::Disabled => settings.language.clone(),
         ref language => language.as_str().to_owned(),

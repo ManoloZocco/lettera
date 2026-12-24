@@ -13,7 +13,7 @@ use lettera_project::date::DateTime;
 use crate::Environment;
 use crate::backup::{folders, manifest};
 use crate::look::{self, color};
-use crate::ui::{Keys, button, choice, dialog};
+use crate::ui::{Keys, PANEL_WIDTH, button, choice, dialog};
 
 /// A file that is in a backup.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,7 +118,7 @@ impl BackupsPanel {
         }
     }
 
-    fn other_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn other_list(&mut self, _next: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.in_files = !self.in_files;
         window.focus(&self.focus_handle(cx), cx);
     }
@@ -137,7 +137,7 @@ impl BackupsPanel {
                 return cx.stop_propagation();
             }
             "enter" | "left" | "right" => {
-                self.other_list(window, cx);
+                self.other_list(true, window, cx);
                 return cx.stop_propagation();
             }
             _ => return,
@@ -164,7 +164,7 @@ impl Render for BackupsPanel {
             let message = texts.get("settings.saving.noSnapshots");
             let quiet = color(colors.muted_foreground);
             let body = div().id("backups-none").role(Role::Status).aria_label(message.clone()).p_6().text_color(quiet).child(message);
-            return dialog(("backups", title), Some(&self.focus.0), keys, &colors, vec![body.into_any_element()], cx).into_any_element();
+            return dialog(("backups", title, PANEL_WIDTH), Some(&self.focus.0), keys, &colors, vec![body.into_any_element()], cx).into_any_element();
         }
         let dates = uniform_list(
             "backups-list",
@@ -225,6 +225,6 @@ impl Render for BackupsPanel {
             div().flex().justify_end().px_4().py_2().border_t_1().border_color(border).child(action).into_any_element()
         });
         let content = [Some(body.into_any_element()), foot].into_iter().flatten().collect();
-        dialog(("backups", title), None, keys, &colors, content, cx).into_any_element()
+        dialog(("backups", title, PANEL_WIDTH), None, keys, &colors, content, cx).into_any_element()
     }
 }

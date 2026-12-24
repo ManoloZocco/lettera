@@ -4,8 +4,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ScrollHandle, ScrollStrategy, UniformListScrollHandle, KeyDownEvent, Keystroke, Orientation,
-    PathPromptOptions, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Toggled, Window, div,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ScrollHandle, ScrollStrategy, UniformListScrollHandle, KeyDownEvent, Keystroke, Orientation,
+    PathPromptOptions, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Window, div,
     prelude::*, px, rgba, uniform_list,
 };
 use lettera_config::settings::{
@@ -19,7 +19,7 @@ use lettera_theme::{Color, Palette, Theme};
 use crate::look::{self, color};
 use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups};
 use crate::palette::{Dismiss, field_style};
-use crate::ui::button;
+use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
 use crate::environment::MACHINE;
 use crate::keys::{self, Shortcut};
 use crate::{Environment, LetteraWindow, Texts, backup};
@@ -566,32 +566,18 @@ impl SettingsPanel {
 
     /// The keys stay in the panel.
     fn step(&self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
-        // As many as there can be out of here: one round finds the panel again.
-        for _ in 0..500 {
-            if next { window.focus_next(cx) } else { window.focus_prev(cx) }
-            if self.focus.contains_focused(window, cx) {
-                // It may be below what is on the screen.
-                if let Some(row) = self.rows.iter().position(|row| row.contains_focused(window, cx)) {
-                    self.scroll.scroll_to_item(row);
-                }
-                return;
-            }
+        if !step_inside(&self.focus, next, window, cx) {
+            window.focus(&self.focus_handle(cx), cx);
+        } else if let Some(row) = self.rows.iter().position(|row| row.contains_focused(window, cx)) {
+            // It may be below what is on the screen.
+            self.scroll.scroll_to_item(row);
         }
-        window.focus(&self.focus_handle(cx), cx);
     }
 
     fn choices(&self, row: &Row, choices: Vec<Choice>, colors: &Palette) -> Stateful<Div> {
         let choices = choices.into_iter().enumerate().map(|(ix, choice)| {
             let set = choice.set;
-            button((row.id, ix), choice.label.clone(), colors)
-                .debug_selector(|| format!("{}-{ix}", row.id))
-                .aria_toggled(if choice.selected { Toggled::True } else { Toggled::False })
-                .gap_1p5()
-                .border_1()
-                .border_color(color(if choice.selected { colors.primary } else { colors.border }))
-                .when(choice.selected, |button| {
-                    button.bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary))
-                })
+            option((row.id, ix), choice.label.clone(), choice.selected, colors)
                 .children(choice.swatch.map(|swatch| div().size(px(12.)).rounded_full().bg(color(swatch))))
                 .child(choice.label)
                 .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
@@ -610,80 +596,16 @@ impl SettingsPanel {
     fn control(&self, row: &Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         match &row.control {
             Control::Switch(on, set) => {
-                let (on, set) = (*on, set.clone());
-                button(row.id, row.label.clone(), colors)
-                    .debug_selector(|| row.id.to_owned())
-                    .role(Role::Switch)
-                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                let set = set.clone();
+                switch(row.id, row.label.clone(), *on, colors)
                     .when_some(row.about.clone(), |switch, about| switch.aria_description(about))
-                    .child(
-                        div()
-                            .flex()
-                            .w(px(34.))
-                            .h(px(20.))
-                            .p(px(2.))
-                            .rounded_full()
-                            .bg(color(if on { colors.primary } else { colors.muted_foreground }))
-                            .when(on, |track| track.justify_end())
-                            .child(div().size(px(16.)).rounded_full().bg(color(colors.background))),
-                    )
                     .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
                     .into_any_element()
             }
             Control::Steps { value, range, text, less, more } => {
-                let sign = |sign: &'static str, set: &Set| {
-                    let (set, hover) = (set.clone(), color(colors.muted));
-                    // Not for the keys nor for a screen reader: for them there is one thing, with its arrows.
-                    div()
-                        .id((row.id, usize::from(sign == "+")))
-                        .debug_selector(|| format!("{}{sign}", row.id))
-                        .size(px(24.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_md()
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(hover))
-                        .child(sign)
-                        .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
-                };
-                let by_voice = |set: &Set| {
-                    let set = set.clone();
-                    move |_: Option<&gpui::accesskit::ActionData>, _: &mut Window, cx: &mut App| {
-                        change(cx, |settings| set(settings));
-                    }
-                };
-                let (down, up, ring) = (less.clone(), more.clone(), color(colors.primary));
-                div()
-                    .id(row.id)
-                    .role(Role::Slider)
-                    .aria_label(row.label.clone())
-                    .aria_value(text.clone())
-                    .aria_numeric_value(*value)
-                    .aria_min_numeric_value(range.0)
-                    .aria_max_numeric_value(range.1)
-                    .on_a11y_action(AccessibleAction::Decrement, by_voice(less))
-                    .on_a11y_action(AccessibleAction::Increment, by_voice(more))
-                    .tab_index(0)
-                    .flex()
-                    .items_center()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(color(colors.border))
-                    .focus_visible(move |s| s.border_color(ring))
-                    .on_key_down(move |event, _, cx| {
-                        let set = match event.keystroke.key.as_str() {
-                            "left" | "down" => &down,
-                            "right" | "up" => &up,
-                            _ => return,
-                        };
-                        cx.stop_propagation();
-                        change(cx, |settings| set(settings));
-                    })
-                    .child(sign("−", less))
-                    .child(div().min_w(px(56.)).flex().justify_center().child(text.clone()))
-                    .child(sign("+", more))
-                    .into_any_element()
+                let (less, more) = (less.clone(), more.clone());
+                let step: Step = Rc::new(move |up, cx| change(cx, |settings| if up { more(settings) } else { less(settings) }));
+                steps(row.id, row.label.clone(), (*value, text.clone()), *range, step, colors).into_any_element()
             }
             Control::Folder { path, none, clear, set } => {
                 let set = *set;
@@ -887,19 +809,8 @@ impl SettingsPanel {
             range
                 .map(|ix| {
                     let (family, name) = fonts[ix].clone();
-                    let selected = family == now;
-                    button(("font", ix), name.clone(), &colors_)
-                        .debug_selector(|| format!("font-{ix}"))
-                        .role(Role::ListBoxOption)
-                        // The arrows of the list go through them.
-                        .tab_stop(false)
-                        .aria_selected(selected)
-                        .aria_position_in_set(ix + 1)
-                        .aria_size_of_set(fonts.len())
-                        .w_full()
+                    choice("font", ix, fonts.len(), family == now, name.clone(), &colors_)
                         .h(px(26.))
-                        .justify_start()
-                        .when(selected, |row| row.aria_active_descendant().bg(color(colors_.primary.with_alpha(0.12))).text_color(color(colors_.primary)))
                         .child(name)
                         .on_click(move |_, _, cx| change(cx, |settings| settings.font_family = family.clone()))
                 })

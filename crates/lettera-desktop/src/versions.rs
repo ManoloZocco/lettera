@@ -21,7 +21,7 @@ use lettera_workspace::vault;
 use crate::backup::IGNORE_CASE;
 use crate::document::Document;
 use crate::look::{self, color};
-use crate::ui::{button, choice, dialog};
+use crate::ui::{PANEL_WIDTH, button, choice, dialog};
 use crate::{Environment, time};
 
 #[derive(Default)]
@@ -301,6 +301,6 @@ impl Render for VersionsPanel {
         // With no version there is nothing else for the keys.
         let focus = self.versions.is_empty().then_some(&self.focus);
         let content = [Some(body.into_any_element()), foot.map(IntoElement::into_any_element)].into_iter().flatten().collect();
-        dialog(("versions", title), focus, (|cx| cx.emit(Chosen::Nothing), |_, _, _| {}), &colors, content, cx)
+        dialog(("versions", title, PANEL_WIDTH), focus, (|cx| cx.emit(Chosen::Nothing), |_, _, _, _| {}), &colors, content, cx)
     }
 }

@@ -11,6 +11,8 @@ pub enum Remedy {
     Reload(String),
     /// Puts a file back where it was.
     Move { from: String, to: String },
+    /// Makes a project of the open folder.
+    CreateProject,
 }
 
 pub struct Notice {

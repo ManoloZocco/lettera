@@ -145,6 +145,10 @@ pub fn commands(rich: bool, text: bool, split: bool,
         add("command.exportWord", "export", &["docx"], Box::new(menus::ExportWord));
         add("command.exportODT", "export", &["odt"], Box::new(menus::ExportOdt));
     }
+    let words = ["compile", "compila", "manuscript", "manoscritto", "binder", "progetto", "project"];
+    add("command.compileProject", "file", &words, Box::new(menus::CompileProject));
+    let words = ["project", "binder", "progetto", "crea", "create", "manifest", "manoscritto"];
+    add("command.createProject", "file", &words, Box::new(menus::CreateProject));
     add("command.openSettings", "app", &["preferences", "preferenze", "impostazioni"], Box::new(menus::OpenSettings));
     if text {
         add("versions.title", "file", &["history", "cronologia", "backup"], Box::new(menus::ShowVersions));

@@ -23,9 +23,8 @@ export async function createProjectInCurrentFolder(): Promise<void> {
     return;
   }
 
+  const { loadProjectManifest, createProjectFromFolder, ProjectExistsError } = await import("@/lib/binder");
   try {
-    const { loadProjectManifest, createProjectFromFolder } = await import("@/lib/binder");
-
     // A manifest may exist on disk without being loaded (e.g. created by hand).
     const existing = await loadProjectManifest(folder);
     if (existing) {
@@ -41,6 +40,7 @@ export async function createProjectInCurrentFolder(): Promise<void> {
     store.setCompileDialogOpen(true);
   } catch (err) {
     console.error("Create project failed:", err);
-    toast.error(i18n.t("project.create.error"));
+    // A readable one was opened above: this one is damaged, and stays as it is.
+    toast.error(i18n.t(err instanceof ProjectExistsError ? "project.unreadable" : "project.create.error"));
   }
 }

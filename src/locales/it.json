@@ -773,6 +773,8 @@
   "project.create.noFolder": "Apri prima una cartella di lavoro per creare un progetto.",
   "project.create.success": "Progetto \"{{title}}\" creato",
   "project.create.error": "Impossibile creare il progetto",
+  "project.unreadable": "Il file lettera.json di questo progetto non si legge: è rimasto com'era",
+  "project.saveFailed": "Le impostazioni del manoscritto non sono state salvate",
   "compile.title": "Compila Progetto",
   "compile.documents": "Documenti",
   "compile.settings": "Impostazioni",

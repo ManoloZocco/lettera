@@ -1,7 +1,9 @@
 //! How a window looks.
 
+use std::rc::Rc;
+
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, Render, Role,
+    AccessibleAction, AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Render, Role, Toggled,
     ExternalPaths, FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
 };
 use lettera_theme::Palette;
@@ -13,7 +15,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -27,12 +29,16 @@ use crate::window::LetteraWindow;
 const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { 78. } else { 8. };
 
 pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    pressable(id, label, colors).tab_index(0)
+}
+
+/// What a click is for, that never has the keys.
+fn pressable(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     let hover = color(colors.muted);
     div()
         .id(id)
         .role(Role::Button)
         .aria_label(label)
-        .tab_index(0)
         .flex()
         .items_center()
         .justify_center()
@@ -44,15 +50,14 @@ pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors
         .focus_visible(|s| s.border_1())
 }
 
-/// A row of a list where one is chosen, that has the keys of the list.
+/// A row of a list where one is chosen. The keys are for the list, also after a click.
 pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, label: SharedString, colors: &Palette) -> Stateful<Div> {
-    button((id, at), label, colors)
+    pressable((id, at), label, colors)
         .debug_selector(|| format!("{id}-{at}"))
         .role(Role::ListBoxOption)
         .aria_selected(selected)
         .aria_position_in_set(at + 1)
         .aria_size_of_set(count)
-        .tab_stop(false)
         .w_full()
         .h(STATUS_HEIGHT)
         .justify_start()
@@ -61,12 +66,111 @@ pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, 
         })
 }
 
-/// What Escape and Tab do in a panel.
-pub(crate) type Keys<T> = (fn(&mut Context<T>), fn(&mut T, &mut Window, &mut Context<T>));
+/// Something that is on or off.
+pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &Palette) -> Stateful<Div> {
+    button(id, label, colors)
+        .debug_selector(|| id.to_owned())
+        .role(Role::Switch)
+        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .child(
+            div()
+                .flex()
+                .w(px(34.))
+                .h(px(20.))
+                .p(px(2.))
+                .rounded_full()
+                .bg(color(if on { colors.primary } else { colors.muted_foreground }))
+                .when(on, |track| track.justify_end())
+                .child(div().size(px(16.)).rounded_full().bg(color(colors.background))),
+        )
+}
+
+/// One of a few things to choose from, that are all on the screen.
+pub(crate) fn option((id, ix): (&'static str, usize), label: SharedString, selected: bool, colors: &Palette) -> Stateful<Div> {
+    button((id, ix), label, colors)
+        .debug_selector(|| format!("{id}-{ix}"))
+        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+        .gap_1p5()
+        .border_1()
+        .border_color(color(if selected { colors.primary } else { colors.border }))
+        .when(selected, |button| button.bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary)))
+}
+
+/// What makes a number bigger, or smaller.
+pub(crate) type Step = Rc<dyn Fn(bool, &mut App)>;
+
+/// A number with its text, between two signs.
+pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, SharedString), range: (f64, f64), step: Step, colors: &Palette) -> Stateful<Div> {
+    let sign = |sign: &'static str| {
+        let (step, hover) = (step.clone(), color(colors.muted));
+        // Not for the keys nor for a screen reader: for them there is one thing, with its arrows.
+        div()
+            .id((id, usize::from(sign == "+")))
+            .debug_selector(|| format!("{id}{sign}"))
+            .size(px(24.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .child(sign)
+            .on_click(move |_, _, cx| step(sign == "+", cx))
+    };
+    let by_voice = |more: bool| {
+        let step = step.clone();
+        move |_: Option<&gpui::accesskit::ActionData>, _: &mut Window, cx: &mut App| step(more, cx)
+    };
+    let (less, more, ring) = (sign("−"), sign("+"), color(colors.primary));
+    div()
+        .id(id)
+        .role(Role::Slider)
+        .aria_label(label)
+        .aria_value(text.clone())
+        .aria_numeric_value(value)
+        .aria_min_numeric_value(range.0)
+        .aria_max_numeric_value(range.1)
+        .on_a11y_action(AccessibleAction::Decrement, by_voice(false))
+        .on_a11y_action(AccessibleAction::Increment, by_voice(true))
+        .tab_index(0)
+        .flex()
+        .items_center()
+        .rounded_md()
+        .border_1()
+        .border_color(color(colors.border))
+        .focus_visible(move |s| s.border_color(ring))
+        .on_key_down(move |event, _, cx| {
+            let more = match event.keystroke.key.as_str() {
+                "left" | "down" => false,
+                "right" | "up" => true,
+                _ => return,
+            };
+            cx.stop_propagation();
+            step(more, cx);
+        })
+        .child(less)
+        .child(div().min_w(px(56.)).flex().justify_center().child(text))
+        .child(more)
+}
+
+/// Gives the keys to what comes next in a panel, without going out of it. False if there is nothing.
+pub(crate) fn step_inside(panel: &FocusHandle, next: bool, window: &mut Window, cx: &mut App) -> bool {
+    // As many as there can be out of here: one round finds the panel again.
+    (0..500).any(|_| {
+        if next { window.focus_next(cx) } else { window.focus_prev(cx) }
+        panel.contains_focused(window, cx)
+    })
+}
+
+/// How wide most panels are.
+pub(crate) const PANEL_WIDTH: Pixels = px(640.);
+
+/// What Escape and Tab do in a panel. Tab says if it goes on, and not back.
+pub(crate) type Keys<T> = (fn(&mut Context<T>), fn(&mut T, bool, &mut Window, &mut Context<T>));
 
 /// A panel over the documents. A click out of it, and Escape, are `cancel`; Tab, that must not leave it, is `step`. With `focus` it has the keys itself.
 pub(crate) fn dialog<T: 'static>(
-    (id, title): (&'static str, SharedString),
+    (id, title, width): (&'static str, SharedString, Pixels),
     focus: Option<&FocusHandle>,
     (cancel, step): Keys<T>,
     colors: &Palette,
@@ -77,8 +181,8 @@ pub(crate) fn dialog<T: 'static>(
     div()
         .key_context("Overlay")
         .on_action(cx.listener(move |_, _: &Dismiss, _, cx| cancel(cx)))
-        .on_action(cx.listener(move |this, _: &FocusNext, window, cx| step(this, window, cx)))
-        .on_action(cx.listener(move |this, _: &FocusPrevious, window, cx| step(this, window, cx)))
+        .on_action(cx.listener(move |this, _: &FocusNext, window, cx| step(this, true, window, cx)))
+        .on_action(cx.listener(move |this, _: &FocusPrevious, window, cx| step(this, false, window, cx)))
         .absolute()
         .inset_0()
         .occlude()
@@ -95,7 +199,7 @@ pub(crate) fn dialog<T: 'static>(
                 .when_some(focus, |panel, focus| panel.track_focus(focus))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .w(px(640.))
+                .w(width)
                 .max_w(relative(0.96))
                 .overflow_hidden()
                 .rounded_xl()
@@ -450,6 +554,8 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
+            .on_action(cx.listener(|this, _: &CompileProject, window, cx| this.compile_project(false, window, cx)))
+            .on_action(cx.listener(|this, _: &CreateProject, window, cx| this.compile_project(true, window, cx)))
             .on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx)))
             .on_action(cx.listener(|this, _: &ShowFiles, _, cx| this.open_panel(Panel::Files, cx)))
             .on_action(cx.listener(|this, _: &ShowSearch, window, cx| this.search_folder(window, cx)))
@@ -539,6 +645,7 @@ impl Render for LetteraWindow {
             .child(self.notices(&colors, cx))
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
+            .children(self.compile.as_ref().map(|(compile, _)| compile.clone()))
             .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
             .children(self.modes.menu.as_ref().map(|(menu, _)| menu.clone()))

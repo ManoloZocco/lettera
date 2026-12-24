@@ -1,6 +1,6 @@
 #let (muted, accent, surface, rule) = (rgb("#6b7280"), rgb("#0068c4"), rgb("#f4f5f7"), rgb("#d5d8dd"))
 #include-common
-#set text(font: "Inter", size: doc-size * 0.92, fill: rgb("#1f2328"), hyphenate: false)
+#set text(font: doc-font, size: doc-size * 0.92, fill: rgb("#1f2328"), hyphenate: false)
 #set par(justify: false, spacing: (doc-line-height - 1) * 1em + 0.75em)
 #show heading: set par(leading: 0.15em)
 #show heading.where(level: 1): it => block(above: 2.2em, below: 1.1em, text(size: 1.45em, weight: "bold", fill: accent, tracking: -0.015em, it.body))

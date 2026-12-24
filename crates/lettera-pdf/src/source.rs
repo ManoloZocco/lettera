@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use lettera_model::{Mark, MarkType, Node, NodeType, Value};
 
-use crate::{Look, Options, math};
+use crate::{Look, Options, PageNumbers, math};
 
 const COMMON: &str = include_str!("looks/common.typ");
 const CLASSIC: &str = include_str!("looks/classic.typ");
@@ -19,19 +19,27 @@ pub(crate) fn source(
     has_picture: &dyn Fn(&str) -> bool,
     refused: &HashSet<String>,
 ) -> String {
-    let look = match options.look {
-        Look::Classic => CLASSIC,
-        Look::Modern => MODERN,
+    let (look, font) = match options.look {
+        Look::Classic => (CLASSIC, "Literata"),
+        Look::Modern => (MODERN, "Inter"),
     };
+    // After the one that the user wants, for the letters that it does not have.
+    let fonts = options.font.iter().map(String::as_str).chain([font]);
+    let fonts: String = fonts.map(|font| quoted(font) + ", ").collect();
     let mut out = format!(
         "#let doc-title = {}\n#let doc-lang = {}\n#let doc-size = {}pt\n#let doc-line-height = {}\n\
-         #let doc-margin = {}pt\n#let doc-numbers = {}\n#let doc-paper = ({}pt, {}pt)\n",
+         #let doc-margin = {}pt\n#let doc-numbers = {}\n#let doc-paper = ({}pt, {}pt)\n\
+         #let doc-font = ({fonts})\n",
         quoted(&options.title),
         quoted(&options.language),
         options.size,
         options.line_height,
         options.margin,
-        options.page_numbers,
+        match options.page_numbers {
+            None => "none",
+            Some(PageNumbers::Center) => "center",
+            Some(PageNumbers::Right) => "right",
+        },
         options.paper.0,
         options.paper.1,
     );
@@ -258,6 +266,7 @@ impl<'a> Writer<'a> {
             }
             NodeType::Image => self.image(node),
             NodeType::HorizontalRule => self.out += "#divider",
+            NodeType::Other(name) if name == "pageBreak" => self.out += "#pagebreak(weak: true)",
             NodeType::LayoutRow => {
                 let columns = node.content.iter().map(|column| {
                     let share = number(column, "width").unwrap_or(50.).clamp(1., 100.);

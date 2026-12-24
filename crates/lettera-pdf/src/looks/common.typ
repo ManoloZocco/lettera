@@ -1,6 +1,6 @@
 #set document(title: doc-title)
-#set page(width: doc-paper.at(0), height: doc-paper.at(1), margin: doc-margin, footer: if doc-numbers {
-  context align(center, text(size: 0.8em, fill: muted, counter(page).display()))
+#set page(width: doc-paper.at(0), height: doc-paper.at(1), margin: doc-margin, footer: if doc-numbers != none {
+  context align(doc-numbers, text(size: 0.8em, fill: muted, counter(page).display()))
 })
 // As high as a line of the application, whatever the font is.
 #set text(size: doc-size, lang: doc-lang, top-edge: 0.75em, bottom-edge: -0.25em, costs: (widow: 200%, orphan: 200%))

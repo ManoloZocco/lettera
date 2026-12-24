@@ -16,6 +16,7 @@ use lettera_workspace::files::renamed_in_tree;
 use lettera_workspace::paths::{self, file_name, folder};
 
 use crate::look::{self, color};
+use crate::manuscript;
 use crate::menus::RenameTab;
 use crate::notices::Remedy;
 use crate::palette::{Dismiss, field_style};
@@ -78,6 +79,8 @@ pub struct Tree {
     /// The files that the user chose together, and the row where that began.
     chosen: HashSet<String>,
     anchor: Option<String>,
+    /// If the open folder is a project.
+    is_project: bool,
     pub(crate) focus: FocusHandle,
     scroll: UniformListScrollHandle,
     naming: Option<(Naming, Entity<EditorView>, [Subscription; 2])>,
@@ -94,6 +97,7 @@ impl Tree {
             at: None,
             chosen: HashSet::new(),
             anchor: None,
+            is_project: false,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             naming: None,
@@ -216,11 +220,12 @@ impl LetteraWindow {
             let files = cx.background_spawn(async move {
                 let mut files = read_tree(&path, &open);
                 sort(&mut files, by);
-                files
+                (files, manuscript::is_project(Path::new(&path)))
             });
-            let files = files.await;
+            let (files, is_project) = files.await;
             this.update(cx, |this, cx| {
                 if this.folder == Some(folder) {
+                    this.tree.is_project = is_project;
                     this.set_files(files, cx);
                 }
             })
@@ -930,6 +935,18 @@ impl LetteraWindow {
                 })))
         });
         let root = self.folder.clone().unwrap_or_default();
+        // To make a manuscript of the folder.
+        let project = self.folder.is_some().then(|| {
+            let (key, creating) = if self.tree.is_project { ("compile.title", false) } else { ("project.create.action", true) };
+            let name = self.texts(cx).get(key);
+            button("project", name.clone(), colors)
+                .debug_selector(|| "project".to_owned())
+                .flex_none()
+                .border_t_1()
+                .border_color(color(colors.border))
+                .child(name)
+                .on_click(cx.listener(move |this, _, window, cx| this.compile_project(creating, window, cx)))
+        });
         div()
             .flex()
             .flex_col()
@@ -981,6 +998,7 @@ impl LetteraWindow {
                         .child(rows.track_scroll(&self.tree.scroll).size_full()),
                 )
             })
+            .children(project)
             .children(self.tree.menu.as_ref().map(|(menu, _)| menu.clone()))
     }
 }
