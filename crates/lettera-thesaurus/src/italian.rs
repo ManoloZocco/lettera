@@ -538,6 +538,7 @@ impl Morphology {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::super::{lookup_in, test_dir};
     use super::*;

@@ -3,7 +3,7 @@
 Build the data files of Lettera's thesaurus (Italian and English synonyms).
 
 The app ships these files (src-tauri/resources/thesaurus/) and reads them from
-Rust (src-tauri/src/commands/thesaurus.rs) the first time the thesaurus is
+Rust (crates/lettera-thesaurus) the first time the thesaurus is
 opened: nothing is downloaded at runtime and the user's text never leaves the
 machine. This script turns the pinned sources below into those files; run it
 again only to move to newer sources, and commit what it writes.

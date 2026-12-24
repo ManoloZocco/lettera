@@ -46,7 +46,6 @@ lewton = "0.10"
 sha2 = "0.10"
 arboard = "3.4"
 # Decoder only: the thesaurus data (resources/thesaurus) is Brotli-compressed.
-brotli-decompressor = "5"
 
 # CRDT sync lives in its own Tauri-free crate so it can also run headlessly
 # (see crates/sync-peer) for cross-machine testing.
@@ -56,6 +55,7 @@ sync-core = { path = "../crates/sync-core" }
 # the writers of ODT and DOCX (commands/export.rs).
 lettera-model = { path = "../crates/lettera-model" }
 lettera-disk = { path = "../crates/lettera-disk" }
+lettera-thesaurus = { path = "../crates/lettera-thesaurus" }
 lettera-formats = { path = "../crates/lettera-formats", features = ["serde"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -63,7 +63,6 @@ objc2 = "0.6"
 
 [dev-dependencies]
 tempfile = "3.10"
-brotli = "8"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]

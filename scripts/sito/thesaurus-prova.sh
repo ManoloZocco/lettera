@@ -18,7 +18,7 @@ record() {
     sort -u > "$tmp/parole-$lang.txt"
   (cd "$root/src-tauri" &&
     DEMO_WORDS_FILE="$tmp/parole-$lang.txt" DEMO_THESAURUS_OUT="$out" DEMO_THESAURUS_LANG="$lang" \
-      cargo test --lib dump_for_demo -- --ignored --quiet)
+      cargo test -p lettera-thesaurus dump_for_demo -- --ignored --quiet)
   echo "Parole registrate ($lang): $(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))))" "$out")"
 }
 

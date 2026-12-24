@@ -3,8 +3,8 @@
 //! The data ships with the app (resources/thesaurus, built by
 //! scripts/thesaurus/build.py) and is read the first time a language is
 //! looked up, on a blocking thread, then kept for the session. Nothing goes
-//! over the network, and the webview never names a file: it sends a word and
-//! a language, both validated here.
+//! over the network: a lookup is a word and a language, both validated here, and
+//! the app says where its files are.
 //!
 //! A lookup brings the word back to its lemma ("cantavamo" → cantare) and,
 //! when asked to, puts every synonym in the same form ("canticchiavamo"). A
@@ -17,12 +17,12 @@ mod english;
 mod italian;
 mod table;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde::Serialize;
-use tauri::Manager;
+use unicode_normalization::UnicodeNormalization;
 
 use english::English;
 use italian::Italian;
@@ -155,30 +155,19 @@ fn english(dir: &Path) -> Result<Arc<English>, String> {
     cached(&ENGLISH, "en", || English::load(dir))
 }
 
-/// The folder the bundle copies resources/thesaurus to. A dev build that has
-/// not copied them yet reads them from the source tree.
-fn data_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let bundled = app
-        .path()
-        .resource_dir()
-        .map_err(|e| format!("No resource folder: {e}"))?
-        .join("thesaurus");
-    if bundled.is_dir() || !cfg!(debug_assertions) {
-        return Ok(bundled);
-    }
-    Ok(Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("resources")
-        .join("thesaurus"))
-}
-
-pub(crate) fn lookup_in(
+/// Synonyms of `word` in `lang` ("it" or "en"), from the files in `dir`. `before` is the word that
+/// precedes it in the text, used to tell "il calcio" from "io calcio";
+/// `adapt` puts the synonyms in the word's form.
+pub fn lookup_in(
     dir: &Path,
     word: &str,
     lang: &str,
     before: Option<&str>,
     adapt: bool,
 ) -> Result<Lookup, String> {
-    let word = word.trim();
+    // The files have composed accents; a text can have them apart.
+    let word: String = word.trim().nfc().collect();
+    let word = word.as_str();
     if !valid_query(word) {
         return Err("Invalid word".to_string());
     }
@@ -186,7 +175,7 @@ pub(crate) fn lookup_in(
     let before = before
         .map(str::trim)
         .filter(|b| b.chars().count() <= 32 && b.chars().all(|c| c.is_alphabetic() || c == '\'' || c == '’'))
-        .map(normalize);
+        .map(|before| normalize(&before.nfc().collect::<String>()));
     let mut entries = match lang {
         "it" => italian(dir)?.lookup(word, before.as_deref(), adapt),
         "en" => english(dir)?.lookup(word, before.as_deref(), adapt),
@@ -202,31 +191,13 @@ pub(crate) fn lookup_in(
     })
 }
 
-/// Synonyms of `word` in `lang` ("it" or "en"). `before` is the word that
-/// precedes it in the text, used to tell "il calcio" from "io calcio";
-/// `adapt` puts the synonyms in the word's form.
-#[tauri::command]
-pub async fn thesaurus_lookup(
-    app: tauri::AppHandle,
-    word: String,
-    lang: String,
-    before: Option<String>,
-    adapt: bool,
-) -> Result<Lookup, String> {
-    let dir = data_dir(&app)?;
-    tauri::async_runtime::spawn_blocking(move || lookup_in(&dir, &word, &lang, before.as_deref(), adapt))
-        .await
-        .map_err(|e| format!("Thesaurus task failed: {e}"))?
+#[cfg(test)]
+pub(crate) fn test_dir() -> std::path::PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/thesaurus")
 }
 
 #[cfg(test)]
-pub(crate) fn test_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("resources")
-        .join("thesaurus")
-}
-
-#[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -254,6 +225,8 @@ mod tests {
         );
         assert!(lookup_in(&dir, "l'amico", "it", None, true).is_ok());
         assert!(lookup_in(&dir, "perché", "it", None, true).is_ok());
+        let apart = lookup_in(&dir, "citta\u{300}", "it", None, true).unwrap();
+        assert!(!apart.entries.is_empty());
     }
 
     #[test]
@@ -263,7 +236,7 @@ mod tests {
         assert!(!a.entries.is_empty());
     }
 
-    /// cargo test --release --lib thesaurus::tests::timings -- --ignored --nocapture
+    /// cargo test --release -p lettera-thesaurus timings -- --ignored --nocapture
     #[test]
     #[ignore]
     fn timings() {
@@ -305,7 +278,7 @@ mod tests {
     /// Records real answers for the website's demo build (src/demo/seed/thesaurus.json, or
     /// thesaurus.en.json for the English demo; scripts/sito/thesaurus-prova.sh runs both):
     /// `DEMO_WORDS_FILE=<one word per line> DEMO_THESAURUS_OUT=<file.json>
-    /// [DEMO_THESAURUS_LANG=en] cargo test --lib dump_for_demo -- --ignored`.
+    /// [DEMO_THESAURUS_LANG=en] cargo test -p lettera-thesaurus dump_for_demo -- --ignored`.
     #[test]
     #[ignore]
     fn dump_for_demo() {
