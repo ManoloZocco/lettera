@@ -284,32 +284,20 @@ pub async fn rename_path(old_path: String, new_path: String) -> Result<(), Strin
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
-/// Moves a path to the OS trash so the user can recover it. Falls back to
-/// permanent removal only when the platform trash is unavailable.
-/// Pass `permanently: true` for internal cleanup (e.g. backup retention)
-/// that should not clutter the user's trash.
+/// Moves a path to the OS trash so the user can recover it. Without a trash
+/// it is the error `NO_TRASH`, and nothing is deleted: only the user can say
+/// that it may go for good. `permanently: true` skips the trash.
 #[tauri::command]
 pub async fn delete_path(path: String, permanently: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let validated = validate_entry(&path)?;
-        let remove_permanently = |p: &std::path::Path| {
-            if p.is_dir() {
-                fs::remove_dir_all(p)
-                    .map_err(|e| format!("Failed to delete directory {}: {}", path, e))
-            } else {
-                fs::remove_file(p).map_err(|e| format!("Failed to delete file {}: {}", path, e))
-            }
-        };
-
-        if permanently.unwrap_or(false) {
-            return remove_permanently(&validated);
+        if !permanently.unwrap_or(false) {
+            return lettera_disk::move_to_trash(&validated);
         }
-
-        match trash::delete(&validated) {
-            Ok(()) => Ok(()),
-            // Trash unavailable (e.g. headless/odd mount) — fall back so the
-            // user's explicit delete still succeeds.
-            Err(_) => remove_permanently(&validated),
+        if validated.is_dir() {
+            fs::remove_dir_all(&validated).map_err(|e| format!("Failed to delete directory {}: {}", path, e))
+        } else {
+            fs::remove_file(&validated).map_err(|e| format!("Failed to delete file {}: {}", path, e))
         }
     })
     .await

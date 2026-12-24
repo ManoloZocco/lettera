@@ -171,6 +171,9 @@ export async function renamePath(oldPath: string, newPath: string): Promise<void
   void pushRenamedFile(oldPath, newPath);
 }
 
+/** What `deletePath` rejects with where there is no trash: nothing was deleted. */
+export const NO_TRASH = "NO_TRASH";
+
 /**
  * Moves the path to the OS trash (recoverable by the user).
  *

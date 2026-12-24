@@ -1583,6 +1583,130 @@ fn the_headings_lead_to_their_place(cx: &mut TestAppContext) {
     assert!(!test.names("Button").iter().any(|name| name.starts_with("Il Due")));
 }
 
+/// Opens a folder `libro` with some files, and gives the keys to the tree.
+fn tree<'a>(folder: &'a TempDir, files: &[(&str, &str)], cx: &'a mut TestAppContext) -> Test<'a> {
+    let test = start(folder, settings(), cx);
+    for (name, text) in files {
+        std::fs::create_dir_all(folder.path().join("libro").join(name).parent().unwrap()).unwrap();
+        test.put(&format!("libro/{name}"), text);
+    }
+    let inside = test.path("libro");
+    test.window.update_in(test.cx, |this, window, cx| {
+        this.sidebar_open = true;
+        this.open_folder(inside, cx);
+        window.focus(&this.tree.focus, cx);
+    });
+    test.cx.run_until_parked();
+    test
+}
+
+impl Test<'_> {
+    /// What the tree shows.
+    fn tree(&mut self) -> Vec<String> {
+        self.cx.run_until_parked();
+        let names = self.names("TreeItem");
+        let mut places: Vec<_> = names
+            .into_iter()
+            .map(|name| {
+                let file = String::leak(format!("file-{}", name.split(',').next().unwrap()));
+                (self.cx.debug_bounds(file).unwrap().origin.y, name)
+            })
+            .collect();
+        places.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        places.into_iter().map(|(_, name)| name).collect()
+    }
+
+    /// Chooses from the menu of a file, by its name.
+    fn choose(&mut self, file: &'static str, item: &str) -> &mut Self {
+        self.cx.run_until_parked();
+        let place = self.cx.debug_bounds(file).unwrap().center();
+        self.cx.simulate_mouse_down(place, gpui::MouseButton::Right, Default::default());
+        self.cx.simulate_mouse_up(place, gpui::MouseButton::Right, Default::default());
+        self.cx.run_until_parked();
+        let menu = self.window.read_with(self.cx, |this, cx| this.tree.menu.as_ref().unwrap().0.read(cx).labels());
+        let at = menu.iter().position(|label| label.as_ref() == item).unwrap_or_else(|| panic!("{item} is not in {menu:?}"));
+        self.click(String::leak(format!("menu-{at}")))
+    }
+}
+
+#[gpui::test]
+fn the_keys_go_around_the_tree(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("parte/a/b/c/d/fondo.md", "in fondo"), ("uno.md", "uno")], cx);
+    assert_eq!(test.tree(), ["parte", "uno.md"]);
+    test.keys("down right right right right right right");
+    test.cx.run_until_parked();
+    test.keys("right");
+    // This one was too deep: it is read now.
+    test.cx.run_until_parked();
+    test.keys("right right right enter");
+    assert_eq!(test.shown(0), "in fondo");
+    assert_eq!(test.tree(), ["parte", "a", "b", "c", "d", "fondo.md", "uno.md"]);
+}
+
+#[gpui::test]
+fn files_are_made_and_named_in_the_tree(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("parte/uno.md", "uno"), ("due.md", "due")], cx);
+    test.choose("file-parte", "Nuovo file").write("Cap. 1/2.md").keys("enter");
+    assert_eq!(test.on_disk("libro/parte/Cap. 1-2.md"), "");
+    assert_eq!((test.tabs(0), test.tree()), (vec!["Cap. 1-2".to_owned()], ["parte", "Cap. 1-2.md", "uno.md", "due.md"].map(String::from).to_vec()));
+    test.write("testo").wait(2.1);
+    // The folder has another name, and so do the files in it.
+    test.choose("file-parte", "Rinomina").write("Parte 1.5").keys("enter");
+    test.open("libro/Parte 1.5/Cap. 1-2.md").write(" e altro").wait(2.1);
+    assert_eq!(test.on_disk("libro/Parte 1.5/Cap. 1-2.md"), "testo e altro");
+    assert_eq!(test.tree(), ["Parte 1.5", "Cap. 1-2.md", "uno.md", "due.md"]);
+    // The name of another file: nothing happens to it.
+    test.choose("file-due.md", "Rinomina").write("tre").keys("escape");
+    test.put("libro/tre.md", "tre");
+    test.choose("file-due.md", "Rinomina").write("tre").keys("enter");
+    assert_eq!((test.on_disk("libro/tre.md"), test.on_disk("libro/due.md")), ("tre".into(), "due".into()));
+    assert_eq!(test.notices(), ["Impossibile rinominare in «tre»"]);
+}
+
+#[gpui::test]
+fn files_are_copied_moved_and_thrown_away(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("parte/uno.md", "uno"), ("due.md", "due"), ("senza cestino.md", "tre")], cx);
+    std::fs::write(folder.path().join("libro/foto.png"), [0xFF, 0]).unwrap();
+    test.window.update_in(test.cx, |this, _, cx| this.read_files(cx));
+    test.choose("file-foto.png", "Duplica").choose("file-foto.png", "Duplica");
+    assert_eq!(std::fs::read(folder.path().join("libro/foto (copia 2).png")).unwrap(), [0xFF, 0]);
+    assert!(folder.path().join("libro/foto (copia).png").exists());
+    // Into a folder, and back.
+    test.open("libro/due.md");
+    let (from, to) = (test.path("libro/due.md"), test.path("libro/parte"));
+    test.window.update_in(test.cx, |this, window, cx| this.move_into(&from, &to, window, cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.on_disk("libro/parte/due.md"), "due");
+    test.write("altro ").wait(2.1).remedy();
+    test.cx.run_until_parked();
+    assert_eq!(test.on_disk("libro/due.md"), "altro due");
+    // The tab of a file that goes to the trash goes too.
+    test.choose("file-due.md", "Elimina").answer("Sposta nel Cestino");
+    assert!(!folder.path().join("libro/due.md").exists() && test.tabs(0).is_empty());
+    // Without a trash, only if the user says so again.
+    test.choose("file-senza cestino.md", "Elimina").answer("Sposta nel Cestino").answer("Annulla");
+    assert_eq!(test.on_disk("libro/senza cestino.md"), "tre");
+    test.choose("file-senza cestino.md", "Elimina").answer("Sposta nel Cestino").answer("Elimina per sempre");
+    assert!(!folder.path().join("libro/senza cestino.md").exists());
+}
+
+#[gpui::test]
+fn the_tree_is_filtered_and_sorted(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("parte/Lago.md", ""), ("alba.md", ""), ("zolla.md", "")], cx);
+    test.choose("file-zolla.md", "Metti in evidenza");
+    assert!(test.names("Group").contains(&"In evidenza".to_owned()));
+    test.click("tree-sort").click("menu-1");
+    assert_eq!(test.tree(), ["parte", "zolla.md", "alba.md"]);
+    let filter = test.window.read_with(test.cx, |this, cx| this.tree.filter_focus(cx).unwrap());
+    test.cx.update(|window, cx| window.focus(&filter, cx));
+    test.write("lago");
+    assert_eq!(test.tree(), ["parte", "Lago.md"]);
+}
+
 #[gpui::test]
 fn a_folder_among_the_files_is_the_folder_of_the_window(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();

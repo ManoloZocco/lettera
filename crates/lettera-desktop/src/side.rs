@@ -220,7 +220,7 @@ impl LetteraWindow {
         let width = cx.global::<Environment>().settings.sidebar_width as f32;
         let tabs = self.tabs(("sidebar.tabsLabel", PANELS), self.panel, &self.panel_focus, Self::show_panel, colors, cx);
         let panel = match self.panel {
-            Panel::Files => self.files_panel(colors, cx).into_any_element(),
+            Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
             Panel::Search => div().flex_1().min_h_0().children(self.search_panel(window, cx)).into_any_element(),
             Panel::Outline => self.outline_panel(colors, cx),
             Panel::Statistics => self.statistics_panel(colors, cx),

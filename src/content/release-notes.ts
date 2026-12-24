@@ -89,6 +89,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Duplicare, cestinare e aprire file dalla barra laterale",
+        description:
+          "«Duplica» funziona anche con le immagini e con i testi non UTF-8. Un file messo nel Cestino chiude la sua scheda, che prima poteva ricrearlo alla prima modifica; se ha modifiche non salvate resta aperta. Su un disco senza Cestino, come certe cartelle di rete, il file spariva per sempre mentre Lettera diceva di averlo cestinato: ora chiede prima. Le cartelle molto annidate non sembrano più vuote.",
+      },
+      {
+        tag: "fixed",
         title: "«Trova e sostituisci» non rovina più il testo",
         description:
           "Sostituendo una parola all'inizio di un paragrafo, il paragrafo si univa a quello prima. Ora non succede, e il testo nuovo entra com'è scritto e con lo stile di quello vecchio. «Sostituisci tutto» con il campo vuoto cancella le parole trovate, «Parola intera» riconosce le lettere accentate e certe espressioni regolari non bloccano più l'app.",

@@ -549,6 +549,12 @@ interface AppState {
   closeTabInPane: (tabId: string, paneIndex: 0 | 1) => void;
   reorderTabsInPane: (fromIndex: number, toIndex: number, paneIndex: 0 | 1) => void;
   renameTabPath: (oldPath: string, newPath: string) => void;
+  /**
+   * `path`, a file or a folder, went to the trash: its tabs close, or the next
+   * autosave would make the file again. A tab with unsaved changes stays,
+   * because no file has them.
+   */
+  closeDeletedTabs: (path: string) => void;
 
   // Derived from active tab (backward-compatible)
   currentFile: string | null;
@@ -1995,6 +2001,14 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         ...(paneIndex === state.activePaneIndex ? { tabs: newTabs } : {}),
       };
     });
+  },
+
+  closeDeletedTabs: (path) => {
+    flushEditorContent();
+    const gone = get()
+      .panes.flatMap((pane) => pane.tabs)
+      .filter((tab) => !tab.isUnsaved && tab.path !== NEW_FILE && getMovedTabPath(tab.path, path, "") !== tab.path);
+    for (const tab of gone) get().closeTab(tab.id);
   },
 
   renameTabPath: (oldPath, newPath) => {

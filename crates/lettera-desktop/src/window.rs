@@ -12,7 +12,7 @@ use gpui::{
     PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*, px,
 };
 use lettera_config::settings::Settings;
-use lettera_disk::{DAMAGED_COPY, FileEntry, READ_ONLY_FILE, read_folder};
+use lettera_disk::{DAMAGED_COPY, FileEntry, READ_ONLY_FILE};
 use lettera_doc::{Node, Selection, Typing};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::import::Warning;
@@ -28,6 +28,7 @@ use lettera_workspace::paths::{self, extension, file_name, folder};
 
 use crate::document::{Document, modified};
 use crate::export::{self, Format};
+use crate::files::Tree;
 use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::notices::{self, Notice, Remedy};
@@ -51,8 +52,6 @@ fn counted((before, after): &(Node, Node)) -> (usize, usize) {
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// How long after a change the words are counted, and the session is written.
 const PAUSE: Duration = Duration::from_millis(300);
-/// How deep the folder of the sidebar is read.
-const LEVELS: usize = 3;
 
 /// The editor of a tab. The document is in the tab: an editor is made when the tab is shown.
 struct Shown {
@@ -80,7 +79,7 @@ pub struct LetteraWindow {
     shown: HashMap<TabId, Shown>,
     waiting: HashMap<TabId, Waiting>,
     /// One save at a time, so that the last text is the last to be written.
-    turn: Arc<Mutex<()>>,
+    pub(crate) turn: Arc<Mutex<()>>,
     pub(crate) saving: usize,
     /// The questions that are on the screen: a key pressed twice does not ask twice.
     asking: HashSet<Option<TabId>>,
@@ -88,6 +87,7 @@ pub struct LetteraWindow {
     pub(crate) folder: Option<String>,
     pub(crate) files: Vec<FileEntry>,
     pub(crate) expanded: HashSet<String>,
+    pub(crate) tree: Tree,
     pub(crate) sidebar_open: bool,
     pub(crate) panel: Panel,
     /// What the panel of the statistics shows.
@@ -196,6 +196,7 @@ impl LetteraWindow {
             folder: None,
             files: Vec::new(),
             expanded: HashSet::new(),
+            tree: Tree::new(cx),
             sidebar_open: true,
             panel: Panel::Files,
             view: View::Today,
@@ -306,6 +307,7 @@ impl LetteraWindow {
         if let Some((search, _)) = &self.search {
             search.update(cx, |search, cx| search.restyle(window, cx));
         }
+        self.tree.restyle(window, cx);
         self.palette_now = colors;
         cx.notify();
     }
@@ -315,6 +317,7 @@ impl LetteraWindow {
         if new_language {
             // They have some words of their own.
             (self.start_screen, self.search) = (None, None);
+            self.tree = Tree::new(cx);
         }
         // The automatic save can be on again, or be sooner.
         self.waiting.clear();
@@ -778,6 +781,10 @@ impl LetteraWindow {
         self.dismiss(key, cx);
         match remedy {
             Remedy::Reload(path) => self.reload(path.clone(), true, window, cx),
+            Remedy::Move { from, to } => {
+                let failed = ("fileMenu.moveFailed", file_name(from).to_owned());
+                self.relocate(from.clone(), to.clone(), failed, false, window, cx);
+            },
         }
     }
 
@@ -830,38 +837,12 @@ impl LetteraWindow {
         let name = field.read(cx).text().trim().to_owned();
         let Some(tab) = self.panes.tab(id).filter(|tab| wanted && !name.is_empty() && name != tab.title) else { return };
         let Some(old) = tab.path.clone() else { return };
-        let (new, turn) = (paths::renamed(&old, &name), self.turn.clone());
-        cx.spawn_in(window, async move |this, cx| {
-            // A save that has started writes to the old name: it ends first.
-            let _turn = turn.lock().await;
-            let renamed = cx.background_spawn({
-                let (old, new) = (old.clone(), new.clone());
-                async move { lettera_disk::rename(Path::new(&old), Path::new(&new)) }
-            });
-            let renamed = renamed.await;
-            this.update_in(cx, |this, window, cx| match renamed {
-                Ok(()) => {
-                    this.panes.rename(&old, &new);
-                    cx.global_mut::<Environment>().change(|settings| recent::rename(settings, &old, &new));
-                    this.read_files(cx);
-                    // The keys stay where they are: the user may be writing by now.
-                    this.names_changed(window, cx);
-                }
-                Err(error) => {
-                    let texts = this.texts(cx);
-                    let taken = error == lettera_disk::FILE_EXISTS;
-                    let detail = if taken { texts.get("fileMenu.nameTaken") } else { error.into() };
-                    let text = texts.with("fileMenu.renameFailed", "name", &name);
-                    this.notify("rename", text, Some(detail), None, cx);
-                }
-            })
-            .ok();
-        })
-        .detach();
+        let new = paths::renamed(&old, &name);
+        self.relocate(old, new, ("fileMenu.renameFailed", name), false, window, cx);
     }
 
     /// What the window says of the document in front, outside of it.
-    fn names_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn names_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
         window.set_window_title(&title);
         window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
@@ -1039,22 +1020,6 @@ impl LetteraWindow {
         self.read_files(cx);
         self.remember_later(cx);
         cx.notify();
-    }
-
-    fn read_files(&mut self, cx: &mut Context<Self>) {
-        let Some(folder) = self.folder.clone() else { return };
-        cx.spawn(async move |this, cx| {
-            let path = folder.clone();
-            let files = cx.background_spawn(async move { read_folder(Path::new(&path), LEVELS) }).await;
-            this.update(cx, |this, cx| {
-                if this.folder == Some(folder) {
-                    this.files = files.unwrap_or_default();
-                    cx.notify();
-                }
-            })
-            .ok();
-        })
-        .detach();
     }
 
     fn open_link(&mut self, id: TabId, link: &str, window: &mut Window, cx: &mut Context<Self>) {

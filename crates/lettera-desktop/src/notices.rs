@@ -9,6 +9,8 @@ use gpui::{SharedString, Task};
 pub enum Remedy {
     /// Takes the file as it is on the disk.
     Reload(String),
+    /// Puts a file back where it was.
+    Move { from: String, to: String },
 }
 
 pub struct Notice {

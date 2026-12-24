@@ -57,13 +57,8 @@ pub fn read_folder(path: &Path, levels: usize) -> Result<Vec<FileEntry>, String>
         };
         let is_dir = file_type.is_some_and(|ft| ft.is_dir())
             || metadata.as_ref().is_some_and(|m| m.is_dir());
-        let children = if is_dir && levels > 0 {
-            Some(read_folder(&entry_path, levels - 1).unwrap_or_default())
-        } else if is_dir {
-            Some(Vec::new())
-        } else {
-            None
-        };
+        // A folder that is too deep has none, not an empty list: who shows it reads it on its own.
+        let children = (is_dir && levels > 0).then(|| read_folder(&entry_path, levels - 1).unwrap_or_default());
 
         let modified_at = if !is_dir {
             metadata
@@ -114,6 +109,39 @@ pub fn rename(old: &Path, new: &Path) -> Result<(), String> {
         return Err(FILE_EXISTS.into());
     }
     fs::rename(old, new).map_err(|e| format!("Failed to rename {} to {}: {}", old.display(), new.display(), e))
+}
+
+/// The error of a disk without a trash, such as many of the network ones.
+pub const NO_TRASH: &str = "NO_TRASH";
+
+/// Moves a file or a folder to the trash. Where there is none it is an error, [`NO_TRASH`]: what the user
+/// thinks is in the trash must be there.
+pub fn move_to_trash(path: &Path) -> Result<(), String> {
+    let moved = trash::delete(path);
+    // The Finder is asked first, for its «Put Back», but the user may not let Lettera command it.
+    #[cfg(target_os = "macos")]
+    let moved = moved.or_else(|_| {
+        use trash::macos::{DeleteMethod, TrashContextExtMacos};
+        let mut context = trash::TrashContext::new();
+        context.set_delete_method(DeleteMethod::NsFileManager);
+        context.delete(path)
+    });
+    moved.map_err(|_| NO_TRASH.to_owned())
+}
+
+/// The path for a copy of a file, beside it: `name` makes the name of the copy, without the extension, from
+/// that of the file and from how many copies there are already.
+pub fn free_name(path: &Path, name: impl Fn(&str, usize) -> String) -> PathBuf {
+    let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+    let extension = path.extension().map(|extension| format!(".{}", extension.to_string_lossy())).unwrap_or_default();
+    let mut copies = 0;
+    loop {
+        let free = path.with_file_name(format!("{}{extension}", name(&stem, copies)));
+        if fs::symlink_metadata(&free).is_err() {
+            return free;
+        }
+        copies += 1;
+    }
 }
 
 /// True when `error`, met opening a file for writing, means the user cannot

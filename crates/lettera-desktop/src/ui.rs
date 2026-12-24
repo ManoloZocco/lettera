@@ -2,14 +2,12 @@
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
-    FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba, uniform_list,
+    FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
 };
-use lettera_disk::FileEntry;
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
 use lettera_workspace::panes::{Split, TabId};
-use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
@@ -273,95 +271,6 @@ impl LetteraWindow {
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
             )
             .when(self.panes.split().is_none(), |bar| bar.child(self.tab_bar(0, colors, cx)))
-    }
-
-    /// A row for each file that can be seen, with how deep it is.
-    fn rows<'a>(&self, files: &'a [FileEntry], level: usize, rows: &mut Vec<(usize, &'a FileEntry)>) {
-        for file in files {
-            rows.push((level, file));
-            if self.expanded.contains(&file.path) {
-                self.rows(file.children.as_deref().unwrap_or_default(), level + 1, rows);
-            }
-        }
-    }
-
-    fn file_row(&self, level: usize, file: &FileEntry, colors: &Palette, cx: &Context<Self>) -> AnyElement {
-        let open = self.expanded.contains(&file.path);
-        let mark = if !file.is_directory { "" } else if open { "▾" } else { "▸" };
-        let (path, is_folder, hover) = (file.path.clone(), file.is_directory, color(colors.sidebar_accent));
-        let selected = self.panes.active().and_then(|tab| tab.path.as_deref()) == Some(file.path.as_str());
-        div()
-            .id(SharedString::from(file.path.clone()))
-            .debug_selector(|| format!("file-{}", file.name))
-            .role(Role::TreeItem)
-            .aria_label(file.name.clone())
-            .aria_level(level + 1)
-            .aria_selected(selected)
-            .when(is_folder, |row| row.aria_expanded(open))
-            .flex()
-            .items_center()
-            .w_full()
-            .h(px(26.))
-            .pl(px(8. + 14. * level as f32))
-            .pr_2()
-            .rounded_md()
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
-            .when(selected, |row| row.bg(hover))
-            .child(div().w(px(16.)).flex_none().child(mark))
-            .child(div().flex_1().truncate().child(file.name.clone()))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if !is_folder {
-                    return this.open(&path, None, window, cx).detach();
-                }
-                if !this.expanded.remove(&path) {
-                    this.expanded.insert(path.clone());
-                }
-                cx.notify();
-            }))
-            .into_any_element()
-    }
-
-    /// The files of the folder.
-    pub(crate) fn files_panel(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let texts = self.texts(cx);
-        let open = texts.get("start.openFolder");
-        let hint = texts.get(if self.folder.is_none() { "sidebar.openFolder" } else { "sidebar.emptyFolder" });
-        let tree = texts.get("sidebar.treeLabel");
-        let mut rows = Vec::new();
-        self.rows(&self.files, 0, &mut rows);
-        let (empty, count, colors_) = (rows.is_empty(), rows.len(), *colors);
-        // Only those that are on the screen are made.
-        let rows = uniform_list(
-            "files",
-            count,
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                let mut rows = Vec::new();
-                this.rows(&this.files, 0, &mut rows);
-                let shown = rows.get(range).unwrap_or_default();
-                shown.iter().map(|(level, file)| this.file_row(*level, file, &colors_, cx)).collect::<Vec<_>>()
-            }),
-        );
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .gap_1()
-            .children(self.folder.as_deref().map(|folder| {
-                div().px_2().py_1().truncate().font_weight(FontWeight::SEMIBOLD).child(file_name(folder).to_owned())
-            }))
-            .when(empty, |side| {
-                side.child(div().px_2().text_color(color(colors.muted_foreground)).child(hint))
-                    .child(button("open-folder", open.clone(), colors).child(open).on_click(cx.listener(|this, _, window, cx| {
-                        this.ask_folder(window, cx);
-                    })))
-            })
-            .when(!empty, |side| {
-                side.child(
-                    div().id("tree").role(Role::Tree).aria_label(tree).flex_1().min_h_0().child(rows.size_full()),
-                )
-            })
     }
 
     fn pane(&mut self, pane: usize, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {

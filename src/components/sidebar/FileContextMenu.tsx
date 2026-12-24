@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FilePlus, FolderPlus, FolderInput, Pencil, Trash2, Pin, PinOff, Copy, ExternalLink } from "lucide-react";
 import { getFileName, getFolderPath, joinPath, nameInFolder, stripExtension } from "@/lib/path-utils";
-import { readFile, writeFile, fileExists, createDirectory, renamePath, deletePath, readDirectory, registerTrustedScope } from "@/lib/tauri";
+import { copyFile, fileExists, createDirectory, renamePath, deletePath, deletePathPermanently, NO_TRASH, readDirectory, registerTrustedScope } from "@/lib/tauri";
 import { moveIntoFolder } from "./move-into-folder";
 import { useAppStore } from "@/stores/app-store";
 import { usePlatform } from "@/hooks/usePlatform";
@@ -127,23 +127,19 @@ export function FileContextMenu({
 
   const handleDuplicate = async () => {
     try {
-      const content = await readFile(targetPath);
-      const dir = getFolderPath(targetPath);
-      const name = getFileName(targetPath);
-      const ext = name.includes(".") ? name.split(".").pop() : "";
-      const base = stripExtension(name);
-      let newName = `${base} (copy)`;
-      if (ext) newName += `.${ext}`;
+      // `.gitignore` is all name: it has no extension.
+      const base = stripExtension(fileName);
+      const extension = fileName.slice(base.length);
+      let copies = 0;
+      let newPath: string;
+      do {
+        const name = t(copies ? "fileMenu.copyNameN" : "fileMenu.copyName", { name: base, n: copies + 1 });
+        newPath = joinPath(getFolderPath(targetPath), name + extension);
+        copies++;
+      } while (await fileExists(newPath));
 
-      let newPath = joinPath(dir, nameInFolder(newName));
-      let counter = 1;
-      while (await fileExists(newPath)) {
-        newName = `${base} (copy ${counter++})`;
-        if (ext) newName += `.${ext}`;
-        newPath = joinPath(dir, newName);
-      }
-
-      await writeFile(newPath, content);
+      // Byte for byte: it may be a picture, or a text that is not UTF-8.
+      await copyFile(targetPath, newPath);
       await refreshTree();
     } catch (err) {
       console.error("Duplicate failed:", err);
@@ -198,7 +194,23 @@ export function FileContextMenu({
         },
       );
       if (!confirmed) return;
-      await deletePath(targetPath);
+      try {
+        await deletePath(targetPath);
+      } catch (err) {
+        if (err !== NO_TRASH) throw err;
+        const forever = await ask(t("fileMenu.noTrashConfirm", { name: fileName }), {
+          title: "Lettera",
+          kind: "warning",
+          okLabel: t("fileMenu.deleteForever"),
+          cancelLabel: t("common.cancel", "Cancel"),
+        });
+        if (!forever) return;
+        await deletePathPermanently(targetPath);
+        useAppStore.getState().closeDeletedTabs(targetPath);
+        await refreshTree();
+        return;
+      }
+      useAppStore.getState().closeDeletedTabs(targetPath);
       await refreshTree();
       const { toast } = await import("sonner");
       toast.success(t("fileMenu.movedToTrash", "Moved to Trash"), { description: fileName });
@@ -227,6 +239,7 @@ export function FileContextMenu({
       for (const p of multiPaths) {
         try {
           await deletePath(p);
+          useAppStore.getState().closeDeletedTabs(p);
         } catch (err) {
           console.error("Delete failed for", p, err);
           failed.push(getFileName(p));
@@ -248,13 +261,14 @@ export function FileContextMenu({
   };
 
   const submitRename = async () => {
-    if (!newName.trim() || newName === fileName) {
+    const name = nameInFolder(newName);
+    if (!name || name === fileName) {
       setRenaming(false);
       return;
     }
     try {
       const dir = getFolderPath(targetPath);
-      const newPath = joinPath(dir, newName);
+      const newPath = joinPath(dir, name);
       await renamePath(targetPath, newPath);
       await refreshTree();
       useAppStore.getState().renameTabPath(targetPath, newPath);

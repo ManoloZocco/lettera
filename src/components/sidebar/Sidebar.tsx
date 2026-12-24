@@ -621,8 +621,8 @@ export function Sidebar() {
 function filterTree(entries: FileEntry[], query: string): FileEntry[] {
   const result: FileEntry[] = [];
   for (const entry of entries) {
-    if (entry.isDirectory && entry.children) {
-      const filteredChildren = filterTree(entry.children, query);
+    if (entry.isDirectory) {
+      const filteredChildren = filterTree(entry.children ?? [], query);
       if (filteredChildren.length > 0) {
         result.push({ ...entry, children: filteredChildren });
       }

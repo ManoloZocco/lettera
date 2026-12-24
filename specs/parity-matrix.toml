@@ -4226,6 +4226,51 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > chiude la scheda di un file cestinato, ma non se ha modifiche da salvare"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs: files_are_copied_moved_and_thrown_away"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > duplica i byte, con un nome libero"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs: files_are_copied_moved_and_thrown_away"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > rinominando non sposta il file per una barra nel nome"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs: files_are_made_and_named_in_the_tree"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > senza Cestino elimina solo dopo un'altra conferma"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs: files_are_copied_moved_and_thrown_away"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#l'albero dei file > legge una cartella troppo profonda quando si apre"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs: the_keys_go_around_the_tree"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/sidebar/Sidebar.test.tsx#Sidebar accessibility > exposes its panels as tabs with the open one selected"
 gruppo = "C"
 origine = "src/components/sidebar/Sidebar.test.tsx"

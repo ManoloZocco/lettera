@@ -3560,7 +3560,6 @@ dependencies = [
  "tauri-plugin-process",
  "tauri-plugin-updater",
  "tempfile",
- "trash",
  "url",
  "window-vibrancy 0.5.3",
  "zip",
@@ -3586,6 +3585,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "trash",
 ]
 
 [[package]]

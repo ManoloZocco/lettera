@@ -5,7 +5,7 @@ import { ChevronRight, Folder } from "lucide-react";
 import { getFileIcon, isOpenable } from "@/lib/file-icons";
 import { cn } from "@/lib/utils";
 import { FileContextMenu } from "./FileContextMenu";
-import { renamePath } from "@/lib/tauri";
+import { readDirectory, renamePath } from "@/lib/tauri";
 import { getFolderPath, joinPath, nameInFolder } from "@/lib/path-utils";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useFileTreeCtx, sortEntries } from "./FileTreeContext";
@@ -157,6 +157,27 @@ export function FileTree({ entries, depth, parentPath = null, groupId }: FileTre
   );
 }
 
+/**
+ * What is in an open folder. The tree is read down to a few levels, and a
+ * folder that is deeper comes without `children`: it is read when it opens.
+ */
+function useChildren(entry: FileEntryType, open: boolean): FileEntryType[] | undefined {
+  const [read, setRead] = useState<FileEntryType[]>();
+  const wanted = open && entry.isDirectory && !entry.children;
+  useEffect(() => {
+    if (!wanted) return;
+    let stale = false;
+    readDirectory(entry.path)
+      .then((children) => !stale && setRead(children))
+      .catch((err) => console.error("Reading a folder failed:", err));
+    return () => {
+      stale = true;
+    };
+    // `entry` is a new one after each refresh of the tree: this is read again too.
+  }, [entry, wanted]);
+  return entry.children ?? read;
+}
+
 interface ContextMenuState {
   x: number;
   y: number;
@@ -183,6 +204,7 @@ function FileTreeItem({
   const { t } = useTranslation();
   const groupId = useId();
   const [expanded, setExpanded] = useState(depth < 1);
+  const children = useChildren(entry, expanded);
   const currentFile = useAppStore((s) => s.currentFile);
   const openFile = useAppStore((s) => s.openFile);
   const isUnsaved = useAppStore((s) =>
@@ -375,7 +397,7 @@ function FileTreeItem({
   // The rename field is an <input>, which cannot live inside a <button>: while
   // editing, the row is a plain element with the same role.
   const Row = (isEditing ? "div" : "button") as "button";
-  const ownsGroup = entry.isDirectory && expanded && Boolean(entry.children);
+  const ownsGroup = entry.isDirectory && expanded && Boolean(children);
 
   return (
     <Tooltip.Provider delayDuration={600}>
@@ -486,8 +508,8 @@ function FileTreeItem({
             />
           )}
 
-          {entry.isDirectory && expanded && entry.children && (
-            <FileTree entries={entry.children} depth={depth + 1} parentPath={entry.path} groupId={groupId} />
+          {entry.isDirectory && expanded && children && (
+            <FileTree entries={children} depth={depth + 1} parentPath={entry.path} groupId={groupId} />
           )}
         </div>
       </Tooltip.Root>
@@ -691,6 +713,7 @@ function CardFolder({
   onDragStart, onDragOver, onDrop, onDragEnd,
 }: CardFolderProps) {
   const [expanded, setExpanded] = useState(depth < 1);
+  const children = useChildren(entry, expanded);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
 
   const handleContextMenu = (e: React.MouseEvent) => {
@@ -734,8 +757,8 @@ function CardFolder({
         />
       )}
 
-      {expanded && entry.children && (
-        <FileCardList entries={entry.children} depth={depth + 1} parentPath={entry.path} />
+      {expanded && children && (
+        <FileCardList entries={children} depth={depth + 1} parentPath={entry.path} />
       )}
     </div>
   );
