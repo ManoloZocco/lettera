@@ -38,6 +38,24 @@ fn text(r: &mut Rng, pieces: usize) -> String {
     out
 }
 
+/// What a dialogue is made of, and what looks like it.
+const SPEECH: &[&str] = &[
+    "—", "—", "–", "-", "«", "»", "“", "”", "„", "‘", "’", "‚", "\"", "'", ":", ",", ".", "!", "?", "…", "¿", "\n", " ", " ",
+    " ", " ", " ", " ", "\u{a0}", "disse", "rispose", "Disse", "disselo", "said", "replied", "dit-il", "répondit", "dijo",
+    "sagte", "rief", "ciao", "Ciao", "dov’è", "l'altro", "don't", "no", "È", "è", "3", "😀", "(", ")", "Ehm",
+];
+
+fn speech(r: &mut Rng, pieces: usize) -> String {
+    (0..pieces).map(|_| r.pick(SPEECH)).collect()
+}
+
+/// A text for a paragraph, never empty: the editor has no text node with nothing in it.
+fn one_line(r: &mut Rng) -> String {
+    let count = 1 + r.up_to(12);
+    let text = if r.one_in(3) { text(r, count) } else { speech(r, count) };
+    format!("{text}a")
+}
+
 /// Puts hard text in some of the text nodes, and now and then a text node where there is one already.
 fn spoil(r: &mut Rng, node: &mut Node) {
     if node.kind == NodeType::Text && r.one_in(2) {
@@ -261,7 +279,7 @@ pub fn case(seed: u64, index: u64) -> Value {
     let base = Day::parse("2023-01-01").unwrap_or_else(|| panic!("2023-01-01 is a day"));
     let today = base.plus(r.up_to(4 * 365) as i64);
     let key = today.key();
-    let mut case = match r.up_to(16) {
+    let mut case = match r.up_to(22) {
         0..=2 => {
             let (mut doc, _) = document(seed, index);
             spoil(&mut r, &mut doc);
@@ -290,6 +308,27 @@ pub fn case(seed: u64, index: u64) -> Value {
             let mine = stats(&mut r, today);
             let cloud = if r.one_in(4) { mine.clone() } else { stats(&mut r, today) };
             json!({ "op": "receive", "stats": mine, "cloud": cloud, "today": key })
+        }
+        16..=18 => {
+            let count = r.up_to(24);
+            let text = speech(&mut r, count);
+            json!({ "op": "dialogue", "text": text, "language": r.pick(&["it", "en", "fr", "es", "de", "pt", "disabled"]) })
+        }
+        19 => {
+            let text = one_line(&mut r);
+            let at = r.up_to(text.encode_utf16().count() + 1);
+            json!({ "op": "sentence", "text": text, "at": at })
+        }
+        20 | 21 => {
+            let selected = r.one_in(3);
+            // The app takes a letter of two UTF-16 units at the edge of a selection for a sign.
+            let count = 1 + r.up_to(12);
+            let text = if selected { speech(&mut r, count) + "a" } else { one_line(&mut r) };
+            let mut edges: Vec<usize> = text.chars().scan(0, |at, c| { *at += c.len_utf16(); Some(*at) }).collect();
+            edges.push(0);
+            let (a, b) = (r.pick(&edges), r.pick(&edges));
+            let (from, to) = if selected { (a.min(b), a.max(b)) } else { (a, a) };
+            json!({ "op": "synonym", "text": text, "from": from, "to": to, "language": r.pick(&["it", "en"]) })
         }
         13 => {
             let seconds = match r.up_to(5) {

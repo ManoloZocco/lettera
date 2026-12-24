@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
+lettera-doc = { path = "../lettera-doc" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The character classes of JavaScript (`\p{L}`, `\p{N}`, `\s`), in the version that `Cargo.lock` already had.

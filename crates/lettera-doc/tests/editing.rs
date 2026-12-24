@@ -2,7 +2,7 @@
 //! and the places where this crate does better on purpose.
 #![allow(clippy::unwrap_used)]
 
-use lettera_doc::{node_def, Bias, Error, Fragment, Mapping, Node, Slice, Transform};
+use lettera_doc::{node_def, Bias, Error, Fragment, Mapping, Node, Selection, Slice, State, Transform};
 use lettera_model::{from_json, NodeType};
 use proptest::prelude::*;
 
@@ -123,4 +123,42 @@ proptest! {
             prop_assert_eq!(change.maps().map(size, Bias::After), change.doc().content().size());
         }
     }
+}
+
+#[test]
+fn a_line_starts_with_a_block_and_after_a_line_break() {
+    let source = r#"{"type":"doc","content":[
+        {"type":"heading","attrs":{"level":1},"content":[{"type":"text","text":"Uno"}]},
+        {"type":"paragraph","content":[{"type":"text","text":"due"},{"type":"hardBreak"},{"type":"text","text":"tre "},
+            {"type":"variable","attrs":{"key":"k"}},{"type":"text","text":" 😀"}]},
+        {"type":"horizontalRule"},
+        {"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph"}]}]},
+        {"type":"codeBlock","content":[{"type":"text","text":"a\nbb\n\nccc"}]}]}"#;
+    let doc = Node::from_model(&lettera_model::from_json(source).unwrap()).unwrap();
+    let at = |pos| State::new(doc.clone()).with_selection(Selection::cursor(pos)).unwrap().line_and_column();
+
+    for line in 1..=8 {
+        assert_eq!(at(doc.position_of_line(line)), (line, 1));
+    }
+    assert_eq!(doc.position_of_line(0), doc.position_of_line(1));
+    assert_eq!(doc.position_of_line(99), doc.position_of_line(8));
+
+    let second = doc.position_of_line(2);
+    assert_eq!(at(second + 3), (2, 4));
+    // The variable is part of its line, but has no text.
+    assert_eq!(at(second + 4 + 4 + 1 + 3), (3, 8));
+    assert_eq!(at(doc.position_of_line(6) + 2), (6, 3));
+    // Everywhere, the same as from the text up to the cursor.
+    doc.descendants(|block, pos| {
+        for cursor in (pos + 1..=pos + 1 + block.content().size()).filter(|_| block.is_textblock()) {
+            let Ok(state) = State::new(doc.clone()).with_selection(Selection::cursor(cursor)) else { continue };
+            let line_break = |leaf: &Node| if *leaf.kind() == NodeType::HardBreak { "\n" } else { "" }.to_owned();
+            // The rule is a block of its own, but not one of text.
+            let text = doc.text_with_leaves(0, cursor, "\n", &line_break);
+            let lines = text.split('\n').count();
+            assert_eq!(state.line_and_column().1, text.rsplit('\n').next().unwrap().encode_utf16().count() + 1, "{cursor}");
+            assert_eq!(state.line_and_column().0, lines, "{cursor}");
+        }
+        true
+    });
 }

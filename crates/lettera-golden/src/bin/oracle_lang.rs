@@ -24,10 +24,12 @@ use std::process::ExitCode;
 
 use lettera_golden::generate_lang::case;
 use lettera_golden::oracle::{ask, in_batches};
+use lettera_doc::{Node, Selection, State};
 use lettera_lang::date::Day;
+use lettera_lang::language::Language;
 use lettera_lang::session::{apply_flush, Session};
 use lettera_lang::stats::{self, DeviceCount, WritingStats};
-use lettera_lang::{count, frequency};
+use lettera_lang::{count, dialogue, focus, frequency, synonym};
 use lettera_model::from_json;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -96,8 +98,35 @@ fn rust_side(case: &Value) -> Result<Value, String> {
         "receive" => value(&stats::receive(&stats_of("stats")?, &stats_of("cloud")?, day(case)?)),
         "duration" => value(&stats::format_duration(float(case, "seconds")?)),
         "session" => session(case),
+        "dialogue" => {
+            let found = dialogue::in_text(string(case, "text")?, language(case)?);
+            value(&found.into_iter().map(|r| [r.start, r.end]).collect::<Vec<_>>())
+        }
+        "sentence" => {
+            let state = paragraph(string(case, "text")?)?;
+            let block = state.doc().child(0).ok_or("no paragraph")?;
+            value(&focus::sentence(block, float(case, "at")? as usize).map(|r| [r.start, r.end]))
+        }
+        "synonym" => {
+            let anchor = float(case, "from")? as usize + 1;
+            let head = float(case, "to")? as usize + 1;
+            let state = paragraph(string(case, "text")?)?.with_selection(Selection::Text { anchor, head });
+            let target = synonym::target(&state.map_err(|e| e.to_string())?, language(case)?);
+            Ok(target.map_or(Value::Null, |t| json!({ "from": t.from, "to": t.to, "text": t.text, "before": t.before })))
+        }
         other => Err(format!("unknown operation: {other}")),
     }
+}
+
+fn language(case: &Value) -> Result<Option<Language>, String> {
+    Ok(Language::from_code(string(case, "language")?))
+}
+
+/// A document with a paragraph.
+fn paragraph(text: &str) -> Result<State, String> {
+    let json = json!({ "type": "doc", "content": [{ "type": "paragraph", "content": [{ "type": "text", "text": text }] }] });
+    let model = from_json(&json.to_string()).map_err(|e| e.to_string())?;
+    Ok(State::new(Node::from_model(&model).map_err(|e| e.to_string())?))
 }
 
 fn session(case: &Value) -> Result<Value, String> {
@@ -328,7 +357,10 @@ fn execute(args: &[String]) -> Result<bool, String> {
             let mut found = false;
             strings(case, &mut |s| {
                 if s.contains(|c| unknown.contains(&c)) {
-                    *s = s.chars().map(|c| if unknown.contains(&c) { '\u{ffff}' } else { c }).collect();
+                    // As long as before: a case may have positions in the text.
+                    let hidden = |c: char| (if unknown.contains(&c) { '\u{ffff}' } else { c }, c.len_utf16());
+                    let same_length = |(new, units): (char, usize)| std::iter::repeat_n(new, units / new.len_utf16());
+                    *s = s.chars().map(hidden).flat_map(same_length).collect();
                     found = true;
                 }
             });

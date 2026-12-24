@@ -2,6 +2,7 @@ import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { textblockText } from "./DialogueFocus";
 
 /**
  * Focus scope extension.
@@ -46,12 +47,12 @@ function resolveTextblock(doc: PMNode, pos: number) {
   return null;
 }
 
-function computeSentenceRange(
+export function computeSentenceRange(
   block: PMNode,
   blockStart: number,
   caretOffset: number,
 ): { from: number; to: number } | null {
-  const text = block.textContent;
+  const text = textblockText(block);
   if (!text) return null;
 
   let prevEnd = 0;
@@ -72,10 +73,6 @@ function computeSentenceRange(
   }
 
   if (nextEnd <= prevEnd) return null;
-  // Note: block.textContent does not include hardBreak nodes. For paragraphs
-  // mixing hardBreaks and punctuation the offsets may drift by a few
-  // positions; we accept that since sentence scope is rarely used with
-  // forced line breaks.
   return { from: blockStart + prevEnd, to: blockStart + nextEnd };
 }
 

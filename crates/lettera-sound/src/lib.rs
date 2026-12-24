@@ -8,6 +8,7 @@
 pub mod ambient;
 pub mod keys;
 pub mod noise;
+pub mod strikes;
 pub mod typing;
 
 use std::sync::Arc;

@@ -12,8 +12,12 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { Editor } from "@tiptap/core";
 import { Schema, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { EditorState, TextSelection } from "@tiptap/pm/state";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { createDocumentExtensions } from "@/components/editor/document-extensions";
+import { findDialogueRangesInText } from "@/components/editor/extensions/DialogueFocus";
+import { computeSentenceRange } from "@/components/editor/extensions/FocusScope";
+import { getThesaurusTarget } from "@/lib/thesaurus";
 import { countCharacters, countWords } from "@/lib/doc-stats";
 import { NEW_FILE } from "@/lib/path-utils";
 import { analyzeWordFrequency, extractPlainText } from "@/lib/word-frequency";
@@ -31,6 +35,9 @@ type Caso = Record<string, any>;
 const semplice = new Schema({ nodes: { doc: { content: "paragraph+" }, paragraph: { content: "text*" }, text: {} } });
 const conParole = (n: number): ProseMirrorNode =>
   semplice.node("doc", null, [semplice.node("paragraph", null, n ? [semplice.text("a ".repeat(n))] : [])]);
+
+const paragrafo = (editor: Editor, text: string) =>
+  editor.schema.nodeFromJSON({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 
 const giorno = (key: string) => vi.setSystemTime(new Date(`${key}T12:00:00Z`));
 
@@ -104,6 +111,17 @@ function esegui(c: Caso, editor: Editor): unknown {
       return W.formatDuration(c.seconds);
     case "session":
       return sessione(c);
+    case "dialogue":
+      return findDialogueRangesInText(c.text, c.language).map(({ from, to }) => [from, to]);
+    case "sentence": {
+      const r = computeSentenceRange(paragrafo(editor, c.text).child(0), 0, c.at);
+      return r && [r.from, r.to];
+    }
+    case "synonym": {
+      const doc = paragrafo(editor, c.text);
+      const selection = TextSelection.create(doc, c.from + 1, c.to + 1);
+      return getThesaurusTarget(EditorState.create({ doc, selection }), c.language);
+    }
     default:
       throw new Error(`operazione sconosciuta: ${c.op}`);
   }

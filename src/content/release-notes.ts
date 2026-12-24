@@ -161,6 +161,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Messa a fuoco della frase giusta",
+        description:
+          "Nei paragrafi con un a capo forzato o una variabile, la modalità che illumina la frase in corso si spostava di qualche carattere. Ora segue la frase con precisione.",
+      },
+      {
+        tag: "fixed",
         title: "Rumori ambientali senza scatti",
         description:
           "Il rumore marrone aveva un piccolo scatto ogni venti secondi, dove il suono ricomincia. Ora il giro si chiude senza che si senta.",

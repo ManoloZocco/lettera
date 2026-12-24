@@ -29,6 +29,7 @@ mod fit;
 mod fragment;
 mod history;
 mod latex;
+mod lines;
 mod linkify;
 mod map;
 mod mark;

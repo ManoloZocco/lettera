@@ -4,6 +4,7 @@ import type { DecorationSet } from "@tiptap/pm/view";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { FocusScope } from "./FocusScope";
+import { Variable } from "./Variable";
 
 const PARAGRAPH = "Can be the sentence. This is the one I am on, and it is lit.";
 
@@ -39,5 +40,15 @@ describe("FocusScope, sentence", () => {
 
   it("moves on to the next sentence once a space follows the full stop", () => {
     expect(litWith(make(), "Can be the sentence. ".length)).toEqual(["This is the one I am on, and it is lit."]);
+  });
+
+  it("does not slip after a line break or a variable", () => {
+    editor = new Editor({
+      extensions: [StarterKit, Variable, FocusScope.configure({ getScope: () => "sentence" })],
+      content: '<p>Uno<br>due. <span data-type="variable" data-key="k"></span> tre. Fine.</p>',
+    });
+    expect(litWith(editor, 2)).toEqual(["Unodue. "]);
+    expect(litWith(editor, 11)).toEqual([" tre. "]);
+    expect(litWith(editor, 17)).toEqual(["Fine."]);
   });
 });

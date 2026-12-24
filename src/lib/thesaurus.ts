@@ -135,7 +135,7 @@ export function getThesaurusTarget(state: EditorState, lang: ThesaurusLanguage |
 /** The word that ends just before `index`, separated from it by spaces only. */
 function wordBefore(blockText: string, index: number): string | null {
   const head = blockText.slice(0, index);
-  const elided = /([\p{L}]{1,6}['’])$/u.exec(head);
+  const elided = /(?<!\p{L})(\p{L}{1,6}['’])$/u.exec(head);
   if (elided) return elided[1]!;
   const match = /([\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*)\s+$/u.exec(head);
   return match ? match[1]! : null;

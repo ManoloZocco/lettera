@@ -39,6 +39,21 @@ impl Language {
             Language::Portuguese => "pt",
         }
     }
+
+    pub const ALL: [Language; 6] = [
+        Language::Italian,
+        Language::English,
+        Language::French,
+        Language::Spanish,
+        Language::German,
+        Language::Portuguese,
+    ];
+
+    /// The language with this code: `it`, or `it-IT`. The spell checker turned off (`disabled`) is none.
+    pub fn from_code(code: &str) -> Option<Language> {
+        let base = code.split(['-', '_']).next()?.to_lowercase();
+        Self::ALL.into_iter().find(|language| language.code() == base)
+    }
 }
 
 /// The language of `text`, or `None` if it is too short or in none of the six.

@@ -373,7 +373,7 @@ export function findDialogueRangesInText(text: string, writingLanguage: WritingL
  * The text of a paragraph with one character per document position, so a
  * quote spanning italic or bold text (several text nodes) is still one quote.
  */
-function textblockText(block: import("@tiptap/pm/model").Node): string {
+export function textblockText(block: import("@tiptap/pm/model").Node): string {
   let text = "";
   block.forEach((child) => {
     if (child.isText) text += child.text ?? "";

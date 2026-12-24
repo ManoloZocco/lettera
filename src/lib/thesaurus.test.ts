@@ -89,6 +89,12 @@ describe("getThesaurusTarget", () => {
     expect(getThesaurusTarget(e.state, "it")?.text).toBe("altro");
   });
 
+  it("does not take the end of a longer word for an article", () => {
+    const e = makeEditor("<p>rispose'amico</p>");
+    select(e, "amico");
+    expect(getThesaurusTarget(e.state, "it")).toMatchObject({ text: "amico", before: null });
+  });
+
   it("keeps English contractions and hyphenated words whole", () => {
     const e = makeEditor("<p>A well-known place.</p>");
     cursorAt(e, "known", 1);
