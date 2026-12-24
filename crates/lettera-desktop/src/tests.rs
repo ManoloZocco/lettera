@@ -1551,6 +1551,52 @@ fn the_headings_lead_to_their_place(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_folder_among_the_files_is_the_folder_of_the_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("libro")).unwrap();
+    let paths = vec![test.path("libro"), test.put("uno.md", "uno")];
+    test.window.update_in(test.cx, |this, window, cx| this.start(Start::Files(paths), window, cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.shown(0), "uno");
+    let inside = test.path("libro");
+    test.window.read_with(test.cx, |this, _| assert_eq!(this.folder.as_deref(), Some(inside.as_str())));
+}
+
+#[gpui::test]
+fn a_text_is_found_in_all_the_folder(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("libro")).unwrap();
+    test.put("libro/due.md", "# Titolo\n\nIl lago era fermo.\n\nPerché **il lago** di notte è 🙂 un lago.\n\nIl lago era fermo.\n");
+    test.put("libro/uno.md", "nessuno");
+    test.put("libro/codice.rs", "// lago");
+    test.put("libro/tre.txt", "Laghi e LAGO");
+    test.keys("mod-shift-f");
+    assert!(test.names("Status").iter().any(|text| text.starts_with("Apri una cartella")));
+    let inside = test.path("libro");
+    test.window.update_in(test.cx, |this, _, cx| this.open_folder(inside, cx));
+    test.keys("mod-shift-f").write("lago").wait(1.);
+    let hits = |test: &mut Test| -> Vec<String> {
+        let buttons = test.names("Button");
+        buttons.into_iter().filter(|name| name.chars().next().is_some_and(char::is_numeric)).collect()
+    };
+    assert_eq!(hits(&mut test).len(), 5, "{:?}", test.names("Button"));
+    assert!(test.names("Status").contains(&"5 risultati in 2 file".to_owned()), "{:?}", test.names("Status"));
+    // The second «lago» of the paragraph, then the line that is the same as the first one.
+    test.click("hit-2").write("mare");
+    assert_eq!(test.shown(0), "TitoloIl lago era fermo.Perché il lago di notte è 🙂 un mare.Il lago era fermo.");
+    test.click("hit-3").write("fiume");
+    assert_eq!(test.shown(0), "TitoloIl lago era fermo.Perché il lago di notte è 🙂 un mare.Il fiume era fermo.");
+    test.click("workspaceSearch.options.caseSensitive").wait(1.);
+    assert!(!hits(&mut test).iter().any(|name| name.contains("LAGO")));
+    // An expression that is not finished finds nothing, and the text that is not there says so.
+    test.click("workspaceSearch.options.regex").keys("mod-shift-f").write("(").wait(1.);
+    assert_eq!(hits(&mut test).len(), 0);
+    assert!(test.names("Status").contains(&"Nessun risultato".to_owned()));
+}
+
+#[gpui::test]
 fn the_pages_go_to_the_printer_with_their_name(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);

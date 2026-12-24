@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowStatistics, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -434,6 +434,7 @@ impl Render for LetteraWindow {
             MainView::Start => div().flex_1().min_w_0().children(self.start_screen(window, cx)).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
         };
+        let sidebar = self.sidebar_open.then(|| self.sidebar(&colors, window, cx).into_any_element());
         div()
             .key_context("Lettera")
             .track_focus(&self.focus)
@@ -442,6 +443,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx)))
             .on_action(cx.listener(|this, _: &ShowFiles, _, cx| this.open_panel(Panel::Files, cx)))
+            .on_action(cx.listener(|this, _: &ShowSearch, window, cx| this.search_folder(window, cx)))
             .on_action(cx.listener(|this, _: &ShowOutline, _, cx| this.open_panel(Panel::Outline, cx)))
             .on_action(cx.listener(|this, _: &ShowStatistics, _, cx| this.open_panel(Panel::Statistics, cx)))
             .on_action(|_: &ZoomIn, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom + 0.05)))
@@ -495,7 +497,7 @@ impl Render for LetteraWindow {
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(self.sidebar_open, |body| body.child(self.sidebar(&colors, cx)))
+                    .children(sidebar)
                     .child(main),
             )
             .children(self.status_bar(&colors, cx))

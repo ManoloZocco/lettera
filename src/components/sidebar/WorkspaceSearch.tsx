@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { findNear } from "@/lib/find-in-document";
 import { getCodeView, setPendingReveal } from "@/lib/code-view-registry";
 import { useTranslation } from "react-i18next";
 import { FolderOpen, Search as SearchIcon } from "lucide-react";
@@ -232,7 +233,8 @@ export function WorkspaceSearch() {
   const grouped = useMemo(() => groupHitsByFile(hits), [hits]);
 
   const handleHitClick = useCallback(
-    async (path: string, line: number) => {
+    async (hit: SearchHit, skip: number) => {
+      const { path, line, snippet, matchStart, matchLength } = hit;
       await openFile(path);
       const state = useAppStore.getState();
       const pane = state.panes[state.activePaneIndex];
@@ -250,21 +252,20 @@ export function WorkspaceSearch() {
       window.setTimeout(() => {
         const editor = useAppStore.getState().editor;
         if (!editor) return;
-        const doc = editor.state.doc;
-        let pos = 0;
-        let currentLine = 1;
-        doc.descendants((node, p) => {
-          if (currentLine === line) {
-            pos = p;
-            return false;
-          }
-          if (node.isBlock) currentLine++;
-          return true;
-        });
-        editor.chain().focus().setTextSelection(pos).scrollIntoView().run();
+        // By its text: the lines of the file are not the blocks of the document.
+        const place = findNear(
+          editor.state.doc,
+          { text: query.trim(), ...options },
+          snippet.slice(0, matchStart),
+          snippet.slice(matchStart + matchLength),
+          skip,
+        );
+        const chain = editor.chain().focus();
+        if (place) chain.setTextSelection(place).scrollIntoView();
+        chain.run();
       }, 220);
     },
-    [openFile],
+    [openFile, query, options],
   );
 
   const handleOpenFolder = useCallback(async () => {
@@ -397,7 +398,7 @@ export function WorkspaceSearch() {
               {bucket.hits.map((hit, idx) => (
                 <button
                   key={`${hit.path}:${hit.line}:${idx}`}
-                  onClick={() => handleHitClick(hit.path, hit.line)}
+                  onClick={() => handleHitClick(hit, bucket.hits.slice(0, idx).filter((other) => other.snippet === hit.snippet).length)}
                   className={cn(
                     "w-full flex items-start gap-2 px-2 py-1 rounded-md text-left text-caption transition-colors",
                     "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",

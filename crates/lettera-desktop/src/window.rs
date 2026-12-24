@@ -13,7 +13,7 @@ use gpui::{
 };
 use lettera_config::settings::Settings;
 use lettera_disk::{FileEntry, READ_ONLY_FILE, read_folder};
-use lettera_doc::{Node, Typing};
+use lettera_doc::{Node, Selection, Typing};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::import::Warning;
 use lettera_lang::count::{self, Counts};
@@ -34,6 +34,7 @@ use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
+use crate::search::{Chosen as Place, SearchPanel};
 use crate::settings_panel::{Done, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
@@ -91,8 +92,9 @@ pub struct LetteraWindow {
     /// What the panel of the statistics shows.
     pub(crate) view: View,
     /// The panels and the views, for the arrows.
-    pub(crate) panel_focus: [FocusHandle; 3],
+    pub(crate) panel_focus: [FocusHandle; 4],
     pub(crate) view_focus: [FocusHandle; 4],
+    pub(crate) search: Option<(Entity<SearchPanel>, Subscription)>,
     pub(crate) outline: Vec<Heading>,
     /// The headings whose parts are not shown.
     pub(crate) collapsed: HashSet<String>,
@@ -197,6 +199,7 @@ impl LetteraWindow {
             view: View::Today,
             panel_focus: std::array::from_fn(|_| cx.focus_handle()),
             view_focus: std::array::from_fn(|_| cx.focus_handle()),
+            search: None,
             outline: Vec::new(),
             collapsed: HashSet::new(),
             frequency: None,
@@ -297,6 +300,9 @@ impl LetteraWindow {
         if let Some((screen, _)) = &self.start_screen {
             screen.update(cx, |screen, cx| screen.restyle(window, cx));
         }
+        if let Some((search, _)) = &self.search {
+            search.update(cx, |search, cx| search.restyle(window, cx));
+        }
         self.palette_now = colors;
         cx.notify();
     }
@@ -304,8 +310,8 @@ impl LetteraWindow {
     /// Someone changed the settings, here or in another window.
     pub(crate) fn settings_changed(&mut self, new_language: bool, window: &mut Window, cx: &mut Context<Self>) {
         if new_language {
-            // It has some words of its own.
-            self.start_screen = None;
+            // They have some words of their own.
+            (self.start_screen, self.search) = (None, None);
         }
         // The automatic save can be on again, or be sooner.
         self.waiting.clear();
@@ -559,6 +565,52 @@ impl LetteraWindow {
         self.panes.tabs().map(Tab::id).filter(|id| self.panes.needs_confirmation(*id)).collect()
     }
 
+    /// The panel to search in the folder, made the first time that it is shown.
+    pub(crate) fn search_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<SearchPanel>> {
+        if self.search.is_none() {
+            let panel = SearchPanel::new(window, cx)?;
+            let events = cx.subscribe_in(&panel, window, |this, _, place: &Place, window, cx| {
+                this.go_to_hit(place.clone(), window, cx);
+            });
+            self.search = Some((panel, events));
+        }
+        let (panel, _) = self.search.as_ref()?;
+        panel.update(cx, |panel, cx| panel.look_in(self.folder.as_deref(), window, cx));
+        Some(panel.clone())
+    }
+
+    /// Opens the search in the folder.
+    pub fn search_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_covered() {
+            return;
+        }
+        self.open_panel(Panel::Search, cx);
+        if let Some(panel) = self.search_panel(window, cx) {
+            panel.update(cx, |panel, cx| panel.take_keys(window, cx));
+        }
+    }
+
+    /// Opens the file of a hit, where the hit is.
+    fn go_to_hit(&mut self, place: Place, window: &mut Window, cx: &mut Context<Self>) {
+        let opened = self.open(&place.hit.path, None, window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            opened.await;
+            this.update_in(cx, |this, window, cx| {
+                let Some(tab) = this.panes.active().filter(|tab| tab.path.as_deref() == Some(place.hit.path.as_str())) else { return };
+                let (id, doc) = (tab.id(), tab.content.doc.clone());
+                let found = place.query.find_near(&doc, &place.hit.before, &place.hit.after, place.skip);
+                let Some(view) = this.view(id, window, cx) else { return };
+                view.update(cx, |view, cx| match found {
+                    Some((anchor, head)) => view.select(Selection::Text { anchor, head }, window, cx),
+                    None => cx.notify(),
+                });
+                this.give_keys(window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     // The status bar.
 
     /// Counts the words, out of the way of who is typing.
@@ -769,7 +821,13 @@ impl LetteraWindow {
             Start::Files(files) => cx
                 .spawn_in(window, async move |this, cx| {
                     for path in files {
-                        let opened = this.update_in(cx, |this, window, cx| this.open(&path, None, window, cx));
+                        let opened = this.update_in(cx, |this, window, cx| {
+                            if Path::new(&path).is_dir() {
+                                this.open_folder(path, cx);
+                                return Task::ready(());
+                            }
+                            this.open(&path, None, window, cx)
+                        });
                         if let Ok(opened) = opened {
                             opened.await;
                         }

@@ -76,3 +76,21 @@ fn positions_count_what_is_not_a_letter() {
     assert_eq!(query("b c").find(&text).len(), 1);
     assert_eq!(query("c").find(&plain::document("a\nbc").unwrap()), [(5, 6)]);
 }
+
+#[test]
+fn a_hit_of_the_file_is_found_in_the_document() {
+    let doc = doc(&["Il lago era fermo.", "Un *lago* di notte", "Il lago era fermo.", "sul lago"]);
+    let near = |before: &str, after: &str, skip: usize| {
+        let (from, to) = query("lago").find_near(&doc, before, after, skip).unwrap();
+        let place = doc.resolve(from).unwrap();
+        (place.index(0), doc.text_between(from, to, ""))
+    };
+    // In the file there are the stars of the bold.
+    assert_eq!(near("Un **", "** di notte", 0), (1, "lago".to_owned()));
+    assert_eq!(near("…sul ", "", 0).0, 3);
+    // Two lines that are the same: the second is after another.
+    assert_eq!(near("Il ", " era fermo.", 0).0, 0);
+    assert_eq!(near("Il ", " era fermo.", 1).0, 2);
+    assert_eq!(near("Il ", " era fermo.", 9).0, 2);
+    assert_eq!(query("mare").find_near(&doc, "", "", 0), None);
+}

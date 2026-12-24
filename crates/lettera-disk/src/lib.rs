@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use serde::Serialize;
 
 pub mod pictures;
+pub mod search;
 pub mod text_codec;
 
 /// A file or a folder.

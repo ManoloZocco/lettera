@@ -81,6 +81,44 @@ export function findInDocument(doc: PMNode, query: FindQuery): FindResult[] {
   return found;
 }
 
+/** How many characters two texts have in common, from the start. */
+function sameStart(a: string, b: string): number {
+  let same = 0;
+  while (same < Math.min(a.length, b.length) && a[same] === b[same]) same++;
+  return same;
+}
+
+const reversed = (text: string) => [...text].reverse().join("");
+
+/** Without the signs that the format has only in the file, and the ellipsis of a cut. */
+const withoutSigns = (text: string) => text.replace(/[*_~`=[\]\\…]/g, "");
+
+/**
+ * Of the places where a document contains a text, the one with nearest the text `before` and `after`: a result
+ * of the search in the folder, where the file also has the signs of the format, brought to the document. Of
+ * those that are as good, the one after `skip` others.
+ */
+export function findNear(
+  doc: PMNode,
+  query: FindQuery,
+  before: string,
+  after: string,
+  skip = 0,
+): FindResult | undefined {
+  const near = { before: reversed(withoutSigns(before)), after: withoutSigns(after) };
+  let best = -1;
+  let places: FindResult[] = [];
+  for (const place of findInDocument(doc, query)) {
+    const at = doc.resolve(place.from);
+    const left = withoutSigns(doc.textBetween(at.start(), place.from));
+    const right = withoutSigns(doc.textBetween(place.to, Math.max(at.end(), place.to)));
+    const score = sameStart(reversed(left), near.before) + sameStart(right, near.after);
+    if (score > best) [best, places] = [score, []];
+    if (score === best) places.push(place);
+  }
+  return places[skip] ?? places[places.length - 1];
+}
+
 /** Puts a text, as it is written, in place of each result. It takes the style of what was there. */
 export function replaceResults(tr: Transaction, results: FindResult[], text: string): Transaction {
   // From the end, so that the positions of the others stay good.

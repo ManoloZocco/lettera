@@ -76,6 +76,34 @@ impl Query {
         });
         found
     }
+
+    /// Of the places where a document has it, the one that has nearest the text `before` and `after`: a hit in
+    /// the file, where there are also the signs of the format, brought to the document. Of those that are as
+    /// good, the one after `skip` others.
+    pub fn find_near(&self, doc: &Node, before: &str, after: &str, skip: usize) -> Option<(usize, usize)> {
+        // Not the signs that the format has only in the file, nor the ellipsis of a cut.
+        let bare = |text: &str| text.replace(['*', '_', '~', '`', '=', '[', ']', '\\', '…'], "");
+        let (before, after) = (bare(before), bare(after));
+        let mut best = (0, Vec::new());
+        for (from, to) in self.find(doc) {
+            let Ok(place) = doc.resolve(from) else { continue };
+            let depth = place.depth();
+            let same = |a: &mut dyn Iterator<Item = char>, b: &mut dyn Iterator<Item = char>| {
+                a.zip(b).take_while(|(a, b)| a == b).count()
+            };
+            let left = bare(&doc.text_between(place.start(depth), from, ""));
+            let right = bare(&doc.text_between(to, place.end(depth).max(to), ""));
+            let score = same(&mut left.chars().rev(), &mut before.chars().rev())
+                + same(&mut right.chars(), &mut after.chars());
+            if score > best.0 || best.1.is_empty() {
+                best = (score, Vec::new());
+            }
+            if score == best.0 {
+                best.1.push((from, to));
+            }
+        }
+        best.1.get(skip).or(best.1.last()).copied()
+    }
 }
 
 /// Puts a text in place of each of the results, with the style of what was there.

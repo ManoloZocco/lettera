@@ -3536,10 +3536,6 @@ dependencies = [
  "brotli-decompressor 5.0.0",
  "dirs 5.0.1",
  "font-kit",
- "grep-matcher",
- "grep-regex",
- "grep-searcher",
- "ignore",
  "lettera-disk",
  "lettera-formats",
  "lettera-model",
@@ -3583,6 +3579,10 @@ name = "lettera-disk"
 version = "0.1.0"
 dependencies = [
  "encoding_rs",
+ "grep-matcher",
+ "grep-regex",
+ "grep-searcher",
+ "ignore",
  "serde",
  "serde_json",
  "tempfile",

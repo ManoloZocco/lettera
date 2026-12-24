@@ -20,9 +20,8 @@ export function isTauriSearchAvailable(): boolean {
 /**
  * Run a workspace search against the native (ripgrep-powered) Tauri command.
  * Results stream back via the provided `onEvent` callback; the returned
- * Promise resolves as soon as the command has been dispatched, so awaiting it
- * does *not* wait for search completion — callers must rely on the `"done"`
- * event for that.
+ * Promise resolves when the search is over, or rejects if the query is not a
+ * valid regular expression.
  */
 export async function nativeWorkspaceSearch(
   root: string,

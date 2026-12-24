@@ -95,6 +95,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "La ricerca nella cartella porta al punto giusto",
+        description:
+          "Un clic su un risultato seleziona proprio la parola trovata, e non un paragrafo lontano. L'evidenziazione non slitta più con gli accenti e le emoji, e «Parola intera» vale anche accanto a virgolette e segni.",
+      },
+      {
+        tag: "fixed",
         title: "Salvataggi al sicuro mentre rinomini o chiudi",
         description:
           "Rinominare, spostare o eliminare un file durante un salvataggio non fa più ricomparire quello vecchio, e «Salva e chiudi» conserva anche ciò che scrivi mentre il salvataggio è in corso.",

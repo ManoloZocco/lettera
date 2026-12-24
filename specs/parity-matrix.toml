@@ -14,6 +14,24 @@ motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per se
 classificato_da = "persona"
 
 [[voce]]
+id = "barra-laterale:cerca-nella-cartella"
+gruppo = "C"
+origine = "WorkspaceSearch.tsx e src-tauri/src/commands/search.rs: maiuscole, parola intera, regex, risultati per file, un clic porta al punto trovato"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_text_is_found_in_all_the_folder e crates/lettera-disk/src/search.rs"
+stato = "portata"
+motivo = "stesso motore per le due app (lettera-disk::search). La nativa mostra i risultati a ricerca finita, al massimo circa 5000"
+classificato_da = "persona"
+
+[[voce]]
+id = "barra-laterale:struttura-del-documento"
+gruppo = "C"
+origine = "DocumentOutline.tsx: i titoli con le parole della loro parte, quello del cursore evidenziato, un clic porta al titolo, le parti si chiudono"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_headings_lead_to_their_place e crates/lettera-desktop/src/side.rs"
+stato = "portata"
+motivo = "nessun test vitest. Le parole si contano come nella barra di stato (oggi una parola con un pezzo in grassetto conta due volte) e si chiude ogni titolo che ne ha altri sotto, non solo i secondi livelli"
+classificato_da = "persona"
+
+[[voce]]
 id = "binder:cartelle-del-progetto"
 gruppo = "A"
 origine = "findProjectRoot (src/lib/binder.ts): le cartelle in cui si cerca lettera.json salendo"
@@ -335,15 +353,6 @@ origine = "useSessionStats.ts: la sessione parte al primo editor, si scrive nel 
 destinazione = "crates/lettera-desktop/src/tests.rs::the_words_of_today_are_counted_and_kept"
 stato = "portata"
 motivo = "anche all'uscita e aprendo il pannello; il file sta nella cartella della nativa finché non prende il posto dell'app"
-classificato_da = "persona"
-
-[[voce]]
-id = "barra-laterale:struttura-del-documento"
-gruppo = "C"
-origine = "DocumentOutline.tsx: i titoli con le parole della loro parte, quello del cursore evidenziato, un clic porta al titolo, le parti si chiudono"
-destinazione = "crates/lettera-desktop/src/tests.rs::the_headings_lead_to_their_place e crates/lettera-desktop/src/side.rs"
-stato = "portata"
-motivo = "nessun test vitest. Le parole si contano come nella barra di stato (oggi una parola con un pezzo in grassetto conta due volte) e si chiude ogni titolo che ne ha altri sotto, non solo i secondi livelli"
 classificato_da = "persona"
 
 [[voce]]
@@ -10125,6 +10134,33 @@ id = "test:src/lib/file-icons.test.ts#isOpenable > a.py can be opened"
 gruppo = "A"
 origine = "src/lib/file-icons.test.ts"
 destinazione = "crates/lettera-workspace/src/files.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/find-in-document.test.ts#findNear > brings a hit of the file to its paragraph, with the signs of the format around it"
+gruppo = "B"
+origine = "src/lib/find-in-document.test.ts"
+destinazione = "crates/lettera-doc/tests/find.rs::a_hit_of_the_file_is_found_in_the_document"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/find-in-document.test.ts#findNear > finds nothing where there is nothing"
+gruppo = "B"
+origine = "src/lib/find-in-document.test.ts"
+destinazione = "crates/lettera-doc/tests/find.rs::a_hit_of_the_file_is_found_in_the_document"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/find-in-document.test.ts#findNear > tells apart two lines that are the same by how many came before"
+gruppo = "B"
+origine = "src/lib/find-in-document.test.ts"
+destinazione = "crates/lettera-doc/tests/find.rs::a_hit_of_the_file_is_found_in_the_document"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

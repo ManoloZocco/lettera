@@ -151,13 +151,13 @@ fn time_grows_like_the_size() {
             drop(black_box(binder::sync(&mut m, &entries, &mut String::new)));
         })
     });
-    linear("project_candidates", 8000, |n| {
+    linear("project_candidates", 1000, |n| {
         // The walk is bounded by `max_depth` (2 or 4): the length of the path is what grows. It only copies the
-        // path, so it is timed many times on small blocks (16 and 64 KB): with one large block the time is that
-        // of the memory asked from the system, which on Windows does not grow like the size.
+        // path, so it is timed many times on small blocks (2 and 8 KB): with larger ones the time is that of the
+        // memory asked from the system, which on Windows does not grow like the size.
         let dir = "/a".repeat(n);
         Box::new(move || {
-            for _ in 0..2_000 {
+            for _ in 0..16_000 {
                 black_box(binder::project_candidates(black_box(&dir), 4));
             }
         })

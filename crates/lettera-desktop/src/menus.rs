@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowFiles, ShowOutline, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -33,6 +33,7 @@ pub fn install(cx: &mut App) {
         KeyBinding::new(key!("-"), ZoomOut, None),
         KeyBinding::new(key!("0"), ZoomReset, None),
         KeyBinding::new(key!("f"), Find, None),
+        KeyBinding::new(key!("shift-f"), ShowSearch, None),
         KeyBinding::new(key!("n"), New, None),
         KeyBinding::new(key!("alt-n"), NewWindow, None),
         KeyBinding::new(key!("o"), Open, None),
@@ -193,6 +194,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("keybindings.action.view.commandPalette"), CommandPalette),
             MenuItem::action(t("menu.view.toggleSidebar"), ToggleSidebar),
             MenuItem::action(t("sidebar.files"), ShowFiles),
+            MenuItem::action(t("sidebar.tab.search"), ShowSearch),
             MenuItem::action(t("sidebar.outline"), ShowOutline),
             MenuItem::action(t("sidebar.stats"), ShowStatistics),
             separator(),

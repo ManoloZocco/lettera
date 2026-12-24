@@ -18,6 +18,7 @@ mod palette;
 mod print;
 mod recent;
 mod recovery;
+mod search;
 mod settings_panel;
 mod side;
 mod start_screen;
