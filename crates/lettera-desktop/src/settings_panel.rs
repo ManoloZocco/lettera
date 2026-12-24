@@ -13,13 +13,14 @@ use lettera_config::settings::{
     ThemeMode,
 };
 use lettera_config::{Json, json};
-use lettera_editor::{EditorEvent, EditorView};
+use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::{Color, Palette, Theme};
 
 use crate::look::{self, color};
 use crate::menus::{self, FocusNext, FocusPrevious};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::button;
+use crate::environment::MACHINE;
 use crate::{Environment, LetteraWindow, Texts, backup};
 
 /// The user is done.
@@ -337,6 +338,8 @@ pub struct SettingsPanel {
     font_scroll: UniformListScrollHandle,
     tabs: [FocusHandle; Section::ALL.len()],
     message: Option<SharedString>,
+    /// The look of the documents.
+    example: Style,
     _events: Subscription,
 }
 
@@ -369,8 +372,9 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let backups = |settings: &Settings| (settings.backup_folder.clone(), settings.backup_interval);
     let before = backups(&environment.settings);
     environment.change(change);
-    environment.save();
-    if environment.settings.language != language {
+    let saved = environment.save();
+    let new_language = environment.settings.language != language;
+    if new_language {
         environment.texts = Texts::new(&environment.settings.language);
         menus::in_the_menu_bar(cx);
     }
@@ -378,9 +382,17 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
         backup::schedule(cx);
     }
     // The window that asks is busy until this is over.
-    cx.defer(|cx| {
+    cx.defer(move |cx| {
         for window in cx.windows().iter().filter_map(|window| window.downcast::<LetteraWindow>()) {
-            window.update(cx, |this, window, cx| this.settings_changed(window, cx)).ok();
+            window
+                .update(cx, |this, window, cx| {
+                    this.settings_changed(new_language, window, cx);
+                    if !saved {
+                        let text = cx.global::<Environment>().texts.with("save.failed", "name", MACHINE);
+                        this.notify("settings", text, None, None, cx);
+                    }
+                })
+                .ok();
         }
     });
 }
@@ -392,6 +404,7 @@ impl SettingsPanel {
         let texts = &cx.global::<Environment>().texts;
         let placeholder = texts.get("settings.search.placeholder");
         let fonts = Rc::new(fonts(texts, cx));
+        let example = look::style(false, &look::palette(window, cx), cx);
         let font_scroll = UniformListScrollHandle::new();
         if let Some(at) = font_now(&fonts, cx) {
             font_scroll.scroll_to_item(at, ScrollStrategy::Center);
@@ -422,6 +435,7 @@ impl SettingsPanel {
                 font_scroll,
                 tabs: std::array::from_fn(|_| cx.focus_handle()),
                 message: None,
+                example,
                 _events: events,
             }
         }))
@@ -429,6 +443,7 @@ impl SettingsPanel {
 
     /// After a change of the theme.
     pub fn restyle(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.example = look::style(false, &look::palette(window, cx), cx);
         let style = field_style(&look::palette(window, cx), px(12.), cx);
         self.query.update(cx, |query, cx| query.set_style(style, cx));
         cx.notify();
@@ -634,7 +649,6 @@ impl SettingsPanel {
 
     /// The fonts, in a list, and a line written with the one of now.
     fn font_list(&self, row: &Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let style = look::style(false, colors, cx);
         let example = cx.global::<Environment>().texts.get("settings.editor.fontPreview");
         let (fonts, colors_, ring) = (self.fonts.clone(), *colors, color(colors.primary));
         let chosen = font_now(&fonts, cx).map(|at| fonts[at].1.clone()).unwrap_or_default();
@@ -687,8 +701,8 @@ impl SettingsPanel {
                     .border_1()
                     .border_color(color(colors.border))
                     .bg(color(colors.background))
-                    .font_family(style.font)
-                    .text_size(style.size)
+                    .font_family(self.example.font.clone())
+                    .text_size(self.example.size)
                     .line_height(gpui::relative(1.5))
                     .child(example),
             )
@@ -752,7 +766,11 @@ impl SettingsPanel {
         let path = cx.prompt_for_paths(options);
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = path.await else { return };
-            let text = paths.first().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+            let read = cx.background_spawn(async move {
+                let bytes = lettera_disk::read_capped(paths.first()?).ok()?;
+                String::from_utf8(bytes).ok()
+            });
+            let text = read.await.unwrap_or_default();
             this.update(cx, |this, cx| {
                 let object = match json::parse(&text) {
                     Ok(Json::Object(object)) => Some(object),

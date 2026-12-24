@@ -113,7 +113,9 @@ fn pictures(doc: &Node, home: Option<&str>) -> impl Iterator<Item = (String, Vec
 /// asking for a file there tells it who is reading.
 pub fn picture_path(folder: Option<&Path>, src: &str) -> Option<PathBuf> {
     let path = folder.unwrap_or(Path::new("")).join(src);
-    let elsewhere = src.starts_with(r"\\") || src.starts_with("//");
+    // For Windows the two bars are the same.
+    let bar = |at: usize| src.as_bytes().get(at).is_some_and(|c| b"/\\".contains(c));
+    let elsewhere = bar(0) && bar(1);
     (path.is_absolute() && !elsewhere).then_some(path)
 }
 
@@ -233,4 +235,18 @@ fn drawing(data: &[u8]) -> Option<ExportImage> {
         width: size.width().round() as u32,
         height: size.height().round() as u32,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_is_not_asked_to_another_computer() {
+        for src in ["//server/a.png", r"\\server\a.png", r"\/server/a.png", r"/\server\a.png"] {
+            assert_eq!(picture_path(Some(Path::new("/casa")), src), None, "{src}");
+        }
+        assert_eq!(picture_path(None, "a.png"), None);
+        assert!(picture_path(Some(&std::env::temp_dir()), "a.png").is_some());
+    }
 }

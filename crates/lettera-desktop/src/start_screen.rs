@@ -37,6 +37,13 @@ fn name(file: &RecentFile) -> &str {
 }
 
 impl StartScreen {
+    /// After a change of the theme.
+    pub fn restyle(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let style = field_style(&look::palette(window, cx), px(12.), cx);
+        self.query.update(cx, |query, cx| query.set_style(style, cx));
+        cx.notify();
+    }
+
     pub fn new(window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
         let doc = lettera_doc::plain::document("").ok()?;
         let style = field_style(&look::palette(window, cx), px(12.), cx);

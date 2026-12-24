@@ -1361,7 +1361,7 @@ fn the_vault_is_copied_and_never_emptied(cx: &mut TestAppContext) {
     let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(names, ["lettera-manifest.json", "ospiti/fuori.md", "scratch_Senza titolo.md", "uno.md"]);
     // Again in the same minute, as after a change of the settings.
-    crate::settings_panel::change(&mut test.cx.cx.app.borrow_mut(), |settings| settings.backup_interval = 3_600_000.);
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.backup_interval = 3_600_000.));
     test.wait(5.1);
     assert_eq!(inside(&copies[0])[3], ("uno.md".to_owned(), "uno".to_owned()));
 }
@@ -1438,4 +1438,33 @@ fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
     assert_eq!(test.rows().len(), 4);
     test.click("settings.vaultData.vault-clear");
     assert_eq!(test.settings_now().vault_folder, "");
+}
+
+#[gpui::test]
+fn what_is_behind_the_settings_does_not_take_the_keys(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { auto_save_interval: 0., ..settings() }, cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ").keys("mod-, mod-f f2").write("x");
+    assert!(test.has_settings());
+    assert!(test.window.read_with(test.cx, |this, _| this.find.is_none()));
+    assert_eq!((test.shown(0), test.tabs(0)), ("1 uno".into(), vec!["uno*".to_owned()]));
+    // The automatic save on again saves what was waiting.
+    test.wait(60.);
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.auto_save_interval = 2000.));
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "1 uno");
+}
+
+#[gpui::test]
+fn settings_that_cannot_be_written_are_said(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let config = folder.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let file = config.join("lettera-settings.json");
+    std::fs::write(&file, r#"{"version": 99}"#).unwrap();
+    test.keys("mod-=");
+    assert_eq!(test.notices().len(), 1);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"version": 99}"#);
 }

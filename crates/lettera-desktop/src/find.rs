@@ -79,6 +79,15 @@ impl FindPanel {
         }))
     }
 
+    /// After a change of the theme.
+    pub fn restyle(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let style = field_style(&look::palette(window, cx), px(13.), cx);
+        for field in [&self.wanted, &self.with] {
+            field.update(cx, |field, cx| field.set_style(style.clone(), cx));
+        }
+        cx.notify();
+    }
+
     fn set_replacing(&mut self, replacing: bool, cx: &mut Context<Self>) {
         self.replacing = replacing;
         cx.notify();

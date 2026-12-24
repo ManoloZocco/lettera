@@ -7,6 +7,9 @@ use lettera_config::{Json, Names, Object, file::{self, Opened}, location, settin
 
 use crate::texts::Texts;
 
+/// The settings of this computer.
+pub const MACHINE: &str = "lettera-settings.json";
+
 pub struct Environment {
     /// The folder of the app, with the session in it.
     pub config_dir: PathBuf,
@@ -61,28 +64,31 @@ impl Environment {
         self.changed |= self.settings != before;
     }
 
-    /// Writes the settings, if they changed. A file that this version cannot read whole stays as it
-    /// is, and one of an older version is copied first. The settings of a vault are of today's app
+    /// Writes the settings, if they changed; false if it could not. A file that
+    /// this version cannot read whole stays as it is, and one of an older version is copied first. The settings of a vault are of today's app
     /// too: they are not written until this one takes its place.
-    pub fn save(&mut self) {
+    pub fn save(&mut self) -> bool {
         if !std::mem::take(&mut self.changed) {
-            return;
+            return true;
         }
+        let mut saved = true;
         let settings = self.settings.to_object();
-        let mut files = vec![("lettera-settings.json", settings.clone())];
+        let mut files = vec![(MACHINE, settings.clone())];
         if location::effective(self.settings.config_location, &self.settings.vault_folder) == location::ConfigLocation::App {
             files.push(("settings.json", location::strip_machine_local(&settings)));
         }
         for (name, object) in files {
             if let Err(error) = write(&self.config_dir, name, object) {
                 eprintln!("{name} was not saved: {error}");
+                saved = false;
             }
         }
+        saved
     }
 
     /// Reads the settings. What cannot be read is as if it were not there, and stays where it is.
     pub fn load(config_dir: PathBuf) -> Self {
-        let machine = read(&config_dir, "lettera-settings.json");
+        let machine = read(&config_dir, MACHINE);
         let vault = machine.as_ref().and_then(|m| match m.get("vaultFolder") {
             Some(Json::String(vault)) => Some(vault.lossy().into_owned()),
             _ => None,

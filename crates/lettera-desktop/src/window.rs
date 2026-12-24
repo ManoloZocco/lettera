@@ -142,7 +142,7 @@ impl LetteraWindow {
                 cx.background_executor().timer(Duration::from_secs(30)).await;
                 let looked = this.update_in(cx, |this, window, cx| {
                     if look::palette(window, cx) != this.palette_now {
-                        this.settings_changed(window, cx);
+                        this.settings_changed(false, window, cx);
                     }
                 });
                 if looked.is_err() {
@@ -249,12 +249,25 @@ impl LetteraWindow {
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx));
         }
+        if let Some((find, _)) = &self.find {
+            find.update(cx, |find, cx| find.restyle(window, cx));
+        }
+        if let Some((screen, _)) = &self.start_screen {
+            screen.update(cx, |screen, cx| screen.restyle(window, cx));
+        }
         self.palette_now = colors;
         cx.notify();
     }
 
     /// Someone changed the settings, here or in another window.
-    pub(crate) fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn settings_changed(&mut self, new_language: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if new_language {
+            // It has some words of its own.
+            self.start_screen = None;
+        }
+        // The automatic save can be on again, or be sooner.
+        self.waiting.clear();
+        self.save_forgotten(window, cx);
         let typing = typing(&cx.global::<Environment>().settings);
         for shown in self.shown.values() {
             shown.view.update(cx, |view, _| view.set_typing(typing));
@@ -267,7 +280,7 @@ impl LetteraWindow {
 
     /// Opens the settings, or closes them.
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.palette = None;
+        (self.palette, self.versions) = (None, None);
         if self.settings.take().is_none()
             && let Some(panel) = SettingsPanel::new(window, cx)
         {
@@ -375,15 +388,19 @@ impl LetteraWindow {
             find.update(cx, |find, cx| find.look_in(view, window, cx));
         }
         self.unsaved_changed(window);
-        // Those whose wait went away with a twin.
+        self.save_forgotten(window, cx);
+        self.status = Status::default();
+        self.count(cx);
+        self.place(cx);
+    }
+
+    /// Saves later the tabs whose wait went away, with a twin or with other settings.
+    fn save_forgotten(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let forgotten: Vec<TabId> =
             self.panes.tabs().filter(|tab| tab.unsaved && !self.waiting.contains_key(&tab.id())).map(Tab::id).collect();
         for id in forgotten {
             self.save_later(id, window, cx);
         }
-        self.status = Status::default();
-        self.count(cx);
-        self.place(cx);
     }
 
     /// The keys go to what is in front.
@@ -402,7 +419,15 @@ impl LetteraWindow {
     }
 
     /// Opens the panel to find, or goes back to it.
+    /// If there is a panel over the documents: what is typed is not for them.
+    fn is_covered(&self) -> bool {
+        self.settings.is_some() || self.versions.is_some()
+    }
+
     pub fn open_find(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_covered() {
+            return;
+        }
         let Some(view) = self.panes.active().map(Tab::id).and_then(|id| self.view(id, window, cx)) else { return };
         if self.find.is_none()
             && let Some(find) = FindPanel::new(replacing, window, cx)
@@ -568,6 +593,9 @@ impl LetteraWindow {
     /// Lets the user write another name for a tab: the one with the keys, or the active one. A
     /// document with no file has none to change.
     pub fn start_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_covered() {
+            return;
+        }
         let focused = self.tab_focus.iter().find(|(_, focus)| focus.is_focused(window)).map(|(id, _)| *id);
         let Some(id) = focused.or(self.panes.active().map(Tab::id)) else { return };
         let Some(tab) = self.panes.tab(id).filter(|tab| tab.path.is_some()) else { return };
