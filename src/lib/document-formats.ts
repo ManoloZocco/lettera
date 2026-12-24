@@ -1,4 +1,4 @@
-import { getExtension } from "@/lib/path-utils";
+import { getExtension, getFolderPath, joinPath, nameInFolder, renamedPath } from "@/lib/path-utils";
 
 /**
  * Markdown documents, opened in the rich-text (TipTap) editor. The one list
@@ -33,6 +33,29 @@ export const CODE_EXTENSIONS: readonly string[] = [
   "css", "scss", "less", "sql", "html", "htm",
   "php", "rb", "lua", "swift", "r", "pl",
 ];
+
+/** What else a file next to the documents may be: only a name that ends so can change the extension of a file. */
+const OTHER_EXTENSIONS: readonly string[] = [
+  "org", "rmd", "qmd", "tex", "bib", "pdf", "epub", "doc", "xls", "xlsx",
+  "jpg", "jpeg", "png", "gif", "webp", "avif", "bmp", "ico", "heic", "tif", "tiff",
+];
+
+const KNOWN_EXTENSIONS = new Set<string>([
+  ...MARKDOWN_EXTENSIONS, ...PROSE_TEXT_EXTENSIONS, ...IMPORT_EXTENSIONS, ...CODE_EXTENSIONS, ...OTHER_EXTENSIONS,
+]);
+
+/**
+ * The path of a file or folder after the user rewrote its whole name, extension
+ * included. «uno.txt» changes the extension of a file; «Capitolo 1.2» does not
+ * have one, and the file keeps its own: without it, it would leave the backups
+ * and the sync.
+ */
+export function renamedEntryPath(path: string, name: string, isDirectory: boolean): string {
+  const clean = nameInFolder(name);
+  return isDirectory || KNOWN_EXTENSIONS.has(getExtension(clean))
+    ? joinPath(getFolderPath(path), clean)
+    : renamedPath(path, clean);
+}
 
 export type OpenKind = "rich" | "import" | "code";
 

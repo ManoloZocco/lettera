@@ -5,6 +5,7 @@ import tauriConf from "../../src-tauri/tauri.conf.json";
 import {
   classifyByExtension,
   isProjectProseCandidate,
+  renamedEntryPath,
   MARKDOWN_EXTENSIONS,
   PROSE_TEXT_EXTENSIONS,
   IMPORT_EXTENSIONS,
@@ -108,5 +109,24 @@ describe("extension lists", () => {
     for (const e of ["txt", "py", "rs", "html", "htm", "json", "sh", "tsx"]) {
       expect(CODE_EXTENSIONS).toContain(e);
     }
+  });
+});
+
+describe("renamedEntryPath", () => {
+  it("keeps the extension of a file if the new name has none", () => {
+    expect(renamedEntryPath("/casa/uno.md", " Capitolo 1.2 ", false)).toBe("/casa/Capitolo 1.2.md");
+    expect(renamedEntryPath("/casa/uno.md", "Lettera a Sig.Rossi", false)).toBe("/casa/Lettera a Sig.Rossi.md");
+    expect(renamedEntryPath("/casa/uno.md", "uno", false)).toBe("/casa/uno.md");
+  });
+
+  it("changes the extension if the new name has one", () => {
+    expect(renamedEntryPath("/casa/uno.md", "uno.TXT", false)).toBe("/casa/uno.TXT");
+    expect(renamedEntryPath("/casa/foto.jpeg", "foto.jpg", false)).toBe("/casa/foto.jpg");
+    expect(renamedEntryPath("/casa/Makefile", "uno.md", false)).toBe("/casa/uno.md");
+  });
+
+  it("gives a folder just the name written", () => {
+    expect(renamedEntryPath("/casa/v1.md", "Parte 2", true)).toBe("/casa/Parte 2");
+    expect(renamedEntryPath("/casa/v1.md", "a/b", true)).toBe("/casa/a-b");
   });
 });

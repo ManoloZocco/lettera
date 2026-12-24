@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FilePlus, FolderPlus, FolderInput, Pencil, Trash2, Pin, PinOff, Copy, ExternalLink } from "lucide-react";
+import { renamedEntryPath } from "@/lib/document-formats";
 import { getFileName, getFolderPath, joinPath, nameInFolder, stripExtension } from "@/lib/path-utils";
 import { copyFile, fileExists, createDirectory, renamePath, deletePath, deletePathPermanently, NO_TRASH, readDirectory, registerTrustedScope } from "@/lib/tauri";
 import { moveIntoFolder } from "./move-into-folder";
@@ -279,14 +280,12 @@ export function FileContextMenu({
   };
 
   const submitRename = async () => {
-    const name = nameInFolder(newName);
-    if (!name || name === fileName) {
+    const newPath = renamedEntryPath(targetPath, newName, isDirectory);
+    if (!newName.trim() || newPath === targetPath) {
       setRenaming(false);
       return;
     }
     try {
-      const dir = getFolderPath(targetPath);
-      const newPath = joinPath(dir, name);
       await renamePath(targetPath, newPath);
       await refreshTree();
       useAppStore.getState().renameTabPath(targetPath, newPath);

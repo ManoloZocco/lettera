@@ -61,7 +61,7 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "0.2.91",
-    date: "2026-12-23",
+    date: "2026-12-24",
     highlights: [
       {
         tag: "improved",
@@ -74,6 +74,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         title: "Documenti lunghi più rapidi da aprire e da salvare",
         description:
           "I file Markdown li legge e li scrive un motore nuovo: un romanzo si apre in meno di metà del tempo e il salvataggio automatico non interrompe la scrittura. I file restano uguali a prima.",
+      },
+      {
+        tag: "fixed",
+        title: "Un file rinominato dall'elenco non perde più l'estensione",
+        description:
+          "Scrivendo «Capitolo 1.2» al posto di «Capitolo 1.md», il file restava senza «.md» e usciva dai backup e dalla sincronizzazione senza avvisare. Ora tiene la sua estensione; per cambiarla basta scrivere quella nuova, per esempio «Capitolo 1.txt».",
       },
       {
         tag: "fixed",

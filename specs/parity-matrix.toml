@@ -4280,6 +4280,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > rinominando senza estensione il file tiene la sua"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > senza Cestino elimina solo dopo un'altra conferma"
 gruppo = "C"
 origine = "src/components/sidebar/FileContextMenu.test.tsx"
@@ -4296,6 +4305,15 @@ destinazione = "crates/lettera-desktop/src/tests.rs: the_keys_go_around_the_tree
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#l'albero dei file > rinominando con F2 senza estensione il file tiene la sua"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/sidebar/Sidebar.test.tsx#Sidebar accessibility > exposes its panels as tabs with the open one selected"
@@ -9660,6 +9678,33 @@ destinazione = "crates/lettera-workspace/src/files.rs"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/document-formats.test.ts#renamedEntryPath > changes the extension if the new name has one"
+gruppo = "A"
+origine = "src/lib/document-formats.test.ts"
+destinazione = "Fase 1"
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/document-formats.test.ts#renamedEntryPath > gives a folder just the name written"
+gruppo = "A"
+origine = "src/lib/document-formats.test.ts"
+destinazione = "Fase 1"
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/document-formats.test.ts#renamedEntryPath > keeps the extension of a file if the new name has none"
+gruppo = "A"
+origine = "src/lib/document-formats.test.ts"
+destinazione = "Fase 1"
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
 
 [[voce]]
 id = "test:src/lib/document-formats.test.ts#the Linux desktop entry > is the template of both the .deb and the .rpm"

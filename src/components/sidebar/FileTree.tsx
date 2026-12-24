@@ -6,7 +6,8 @@ import { getFileIcon, isOpenable } from "@/lib/file-icons";
 import { cn } from "@/lib/utils";
 import { FileContextMenu } from "./FileContextMenu";
 import { readDirectory, renamePath } from "@/lib/tauri";
-import { getFolderPath, joinPath, nameInFolder } from "@/lib/path-utils";
+import { renamedEntryPath } from "@/lib/document-formats";
+import { getFileName } from "@/lib/path-utils";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useFileTreeCtx, sortEntries } from "./FileTreeContext";
 
@@ -373,26 +374,24 @@ function FileTreeItem({
   }, [isEditing, entry.name, entry.isDirectory]);
 
   const commitRename = useCallback(async () => {
-    const trimmed = nameInFolder(draftName);
-    if (!trimmed || trimmed === entry.name) {
+    const newPath = renamedEntryPath(entry.path, draftName, entry.isDirectory);
+    if (!draftName.trim() || newPath === entry.path) {
       ctx?.setEditingPath(null);
       return;
     }
     try {
-      const dir = getFolderPath(entry.path);
-      const newPath = joinPath(dir, trimmed);
       await renamePath(entry.path, newPath);
       useAppStore.getState().renameTabPath(entry.path, newPath);
       await refreshTree();
     } catch (err) {
       console.error("Rename failed:", err);
       const { toast } = await import("sonner");
-      toast.error(t("fileMenu.renameFailed", { name: trimmed }), {
+      toast.error(t("fileMenu.renameFailed", { name: getFileName(newPath) }), {
         description: err instanceof Error ? err.message : String(err),
       });
     }
     ctx?.setEditingPath(null);
-  }, [draftName, entry.name, entry.path, ctx, t]);
+  }, [draftName, entry.path, entry.isDirectory, ctx, t]);
 
   // The rename field is an <input>, which cannot live inside a <button>: while
   // editing, the row is a plain element with the same role.

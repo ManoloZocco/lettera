@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppStore, type FileEntry, type Tab } from "@/stores/app-store";
 import { FileContextMenu } from "./FileContextMenu";
 import { FileTree } from "./FileTree";
+import { FileTreeContext, type FileTreeCtxValue } from "./FileTreeContext";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -65,15 +66,24 @@ describe("il menu di un file", () => {
     await vi.waitFor(() => expect(disk.copyFile).toHaveBeenCalledWith("/libro/foto.png", "/libro/foto (copia 2).png"));
   });
 
-  it("rinominando non sposta il file per una barra nel nome", async () => {
-    await choose("/libro/uno.md", "rename");
+  async function rename(path: string, name: string) {
+    await choose(path, "rename");
     const input = container.querySelector("input")!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Cap. 1/2.md");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, name);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  }
+
+  it("rinominando non sposta il file per una barra nel nome", async () => {
+    await rename("/libro/uno.md", "Cap. 1/2.md");
     expect(disk.renamePath).toHaveBeenCalledWith("/libro/uno.md", "/libro/Cap. 1-2.md");
+  });
+
+  it("rinominando senza estensione il file tiene la sua", async () => {
+    await rename("/libro/uno.md", "Capitolo 1.2");
+    expect(disk.renamePath).toHaveBeenCalledWith("/libro/uno.md", "/libro/Capitolo 1.2.md");
   });
 
   it("chiude la scheda di un file cestinato; con modifiche non salvate diventa senza titolo", async () => {
@@ -115,5 +125,28 @@ describe("l'albero dei file", () => {
     await act(async () => container.querySelector<HTMLElement>('[role="treeitem"]')!.click());
     await vi.waitFor(() => expect(container.textContent).toContain("uno"));
     expect(disk.readDirectory).toHaveBeenCalledWith(deep.path);
+  });
+
+  it("rinominando con F2 senza estensione il file tiene la sua", async () => {
+    const entry: FileEntry = { name: "uno.md", path: "/libro/uno.md", isDirectory: false };
+    const setEditingPath = vi.fn();
+    const context: FileTreeCtxValue = {
+      sortMode: "nameAsc",
+      collapseVersion: 0,
+      editingPath: entry.path,
+      setEditingPath,
+      selectedSet: new Set(),
+      onFileClick: () => {},
+      onRowContextMenu: () => false,
+    };
+    await act(async () => root.render(<FileTreeContext.Provider value={context}><FileTree entries={[entry]} depth={1} /></FileTreeContext.Provider>));
+    const input = container.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Capitolo 1.2");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    await vi.waitFor(() => expect(setEditingPath).toHaveBeenCalledWith(null));
+    expect(disk.renamePath).toHaveBeenCalledExactlyOnceWith("/libro/uno.md", "/libro/Capitolo 1.2.md");
   });
 });
