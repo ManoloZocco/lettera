@@ -295,4 +295,13 @@ describe("ambient noises", () => {
     for (let i = 1; i < data.length; i++) largest = Math.max(largest, Math.abs(data[i]! - data[i - 1]!));
     expect(Math.abs(data[0]! - data[data.length - 1]!)).toBeLessThanOrEqual(largest);
   });
+
+  // One step of brown noise is small: a jump, wherever it is, clicks at every turn of the loop.
+  it("has no jump inside the loop either", () => {
+    const data = new Float32Array(48000);
+    renderNoise(data, 48000, "brownnoise", seeded(3));
+    let largest = Math.abs(data[0]! - data[data.length - 1]!);
+    for (let i = 1; i < data.length; i++) largest = Math.max(largest, Math.abs(data[i]! - data[i - 1]!));
+    expect(largest).toBeLessThan(0.06);
+  });
 });

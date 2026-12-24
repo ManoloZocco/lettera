@@ -93,7 +93,7 @@ fn document_of(html: &str) -> Result<Node, Error> {
 
 /// `extractFrontmatter(text).body`: the text without the YAML block at the top, if there is one.
 /// The block is `---`, a line break, anything up to the first line that starts with `---`.
-fn extract_frontmatter(text: &str) -> &str {
+pub(crate) fn extract_frontmatter(text: &str) -> &str {
     let Some(rest) = text.strip_prefix("---") else { return text };
     let after_open = if let Some(r) = rest.strip_prefix("\r\n") {
         r

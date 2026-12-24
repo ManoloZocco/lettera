@@ -7,7 +7,7 @@ use lettera_config::ambient::{Channel, ChannelState, Mix, Variant};
 use lettera_config::json::{parse, Json};
 use lettera_config::location::ConfigLocation;
 use lettera_config::migrate::migrate;
-use lettera_config::settings::{FontFamily, Rejected, Settings, ThemeMode, TypingSound};
+use lettera_config::settings::{FontFamily, Rejected, Settings, Spacing, ThemeMode, TypingSound};
 use lettera_config::{Object, Text};
 
 fn object(text: &str) -> Object {
@@ -309,4 +309,20 @@ fn the_written_file_has_every_field_and_the_version() {
     }
     assert_eq!(written.get("version"), Some(&Json::Number(1.0)));
     assert_eq!(written.iter().count(), Settings::FIELDS.len() + 1);
+}
+
+#[test]
+fn a_file_changes_only_what_it_has() {
+    let mut settings = Settings::default();
+    let spacing = |s: &Settings| [s.heading_spacing, s.paragraph_spacing, s.list_spacing, s.list_item_spacing];
+    assert_eq!(spacing(&settings), [Spacing::Normal; 4]);
+    assert!(settings.markdown_preview_scroll_sync && !settings.welcome_seen);
+
+    settings.welcome_seen = true;
+    load(&mut settings, r#"{"paragraphSpacing": "airy", "listItemSpacing": "compact"}"#);
+    assert_eq!(spacing(&settings), [Spacing::Normal, Spacing::Airy, Spacing::Normal, Spacing::Compact]);
+    // A file from before the field existed does not open the welcome window again.
+    assert!(settings.markdown_preview_scroll_sync && settings.welcome_seen);
+    load(&mut settings, r#"{"markdownPreviewScrollSync": false, "welcomeSeen": false}"#);
+    assert!(!settings.markdown_preview_scroll_sync && !settings.welcome_seen);
 }

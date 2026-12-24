@@ -1,0 +1,15 @@
+[package]
+name = "lettera-sound"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "The sounds of Lettera, without I/O: the keyboard that clicks and the ambient mixer, down to the samples"
+publish = false
+
+[dependencies]
+# For the channels of the mixer, and for the JSON of the packs.
+lettera-config = { path = "../lettera-config" }
+
+[lints]
+workspace = true

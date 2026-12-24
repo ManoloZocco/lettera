@@ -161,6 +161,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Rumori ambientali senza scatti",
+        description:
+          "Il rumore marrone aveva un piccolo scatto ogni venti secondi, dove il suono ricomincia. Ora il giro si chiude senza che si senta.",
+      },
+      {
+        tag: "fixed",
         title: "Tab e Backspace negli elenchi e nel codice",
         description:
           "Backspace sul primo punto di un elenco subito dopo un elenco di attività non lo fonde più con l'ultima attività, e ⇧Tab non fa più rientrare le voci successive né cancella una variabile o una nota a inizio riga. Tab con una selezione che va oltre un blocco di codice non trasforma più in codice i paragrafi.",

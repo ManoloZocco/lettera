@@ -3648,6 +3648,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lettera-sound"
+version = "0.1.0"
+dependencies = [
+ "lettera-config",
+]
+
+[[package]]
 name = "lettera-theme"
 version = "0.1.0"
 dependencies = [

@@ -112,17 +112,11 @@ const NOISE_SOURCES: Record<NoiseId, { make: (random: () => number) => () => num
 /** Long enough that no rhythm of the noise is heard repeating. */
 const NOISE_LOOP_SECONDS = 20;
 
-/** Crossfade the loop seam so the buffer cycles without a click. */
-function makeSeamless(data: Float32Array, fadeSamples: number): void {
-  const n = data.length;
-  const fade = Math.min(fadeSamples, Math.floor(n / 4));
-  for (let i = 0; i < fade; i++) {
-    const t = i / fade;
-    data[i] = data[i]! * t + data[n - fade + i]! * (1 - t);
-  }
-  for (let i = 0; i < fade; i++) data[n - fade + i] = data[i + (n - 2 * fade)]!;
-}
-
+/**
+ * Fills `data` with a loop of noise. The noise goes on past the end and fades there
+ * into the beginning, so the first sample is the one that follows the last. The two
+ * parts are unrelated: their powers add up, not their levels.
+ */
 export function renderNoise(
   data: Float32Array,
   sampleRate: number,
@@ -132,7 +126,11 @@ export function renderNoise(
   const { make, scale } = NOISE_SOURCES[type];
   const next = make(random);
   for (let i = 0; i < data.length; i++) data[i] = next() * scale;
-  makeSeamless(data, Math.floor(sampleRate * 0.25));
+  const seam = Math.min(Math.floor(sampleRate * 0.25), Math.floor(data.length / 4));
+  for (let i = 0; i < seam; i++) {
+    const t = i / seam;
+    data[i] = data[i]! * Math.sqrt(t) + next() * scale * Math.sqrt(1 - t);
+  }
 }
 
 // ── Loading ──────────────────────────────────────────────

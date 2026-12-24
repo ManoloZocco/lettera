@@ -18,6 +18,7 @@ use std::fmt;
 
 pub use marked::{to_unsanitized_html, Error as MarkedError};
 
+use lettera_model::js::is_space;
 use lettera_model::Node;
 
 /// Why a document cannot be written.
@@ -55,6 +56,24 @@ impl std::error::Error for Error {}
 /// resolved against it.
 pub fn read(md: &str, base_dir: Option<&str>) -> Result<Node, crate::html::Error> {
     crate::html::read_markdown(md, base_dir)
+}
+
+/// Divides a file into its frontmatter, with the `---` lines, and what [`read`] reads of it
+/// (`extractFrontmatter`). [`write()`] puts the two together again.
+pub fn split_frontmatter(md: &str) -> (Option<&str>, &str) {
+    let body = crate::html::extract_frontmatter(md);
+    let head = md[..md.len() - body.len()].trim_end_matches(['\r', '\n']);
+    ((!head.is_empty()).then_some(head), body)
+}
+
+/// If a file is not Markdown but HTML, from an old version of the app: it begins with the tag of a
+/// block (`isMarkdownContent`, the other way round). [`crate::html::to_document`] reads it.
+pub fn is_html(text: &str) -> bool {
+    const BLOCKS: &str = "!doctype html head body meta title style p h1 h2 h3 h4 h5 h6 div section article header footer \
+        main nav figure ul ol dl table blockquote pre hr img";
+    let Some(tag) = text.trim_start_matches(is_space).strip_prefix('<') else { return false };
+    let end = tag.find(|c| is_space(c) || matches!(c, '/' | '>'));
+    end.is_some_and(|end| BLOCKS.split_ascii_whitespace().any(|name| tag[..end].eq_ignore_ascii_case(name)))
 }
 
 /// Returns the Markdown file of a document: the body, preceded by the frontmatter if there is one
