@@ -11,6 +11,7 @@ mod fonts;
 mod look;
 mod menus;
 mod notices;
+mod palette;
 mod recovery;
 #[cfg(test)]
 mod tests;

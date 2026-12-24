@@ -137,21 +137,21 @@ impl EditorView {
         Self::with(Editor::plain(doc, tab), style, window, cx)
     }
 
-    /// A field for a text of one line. `label` is for who does not see it, and `placeholder` is what
+    /// A field for a text of one line, as [`lettera_doc::plain::document`] makes it. `label` is for who does not see it, and `placeholder` is what
     /// it shows when it is empty. The keys that a field does not need go to what is around it.
     pub fn field(
-        text: &str,
+        doc: Node,
         label: impl Into<SharedString>,
         placeholder: impl Into<SharedString>,
         style: Style,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Result<Self, lettera_doc::Error> {
-        let doc = lettera_doc::plain::document(&text.replace('\n', " "))?;
+    ) -> Self {
         let mut view = Self::with(Editor::plain(doc, ""), style, window, cx);
         view.field = Some(Field { label: label.into(), placeholder: placeholder.into() });
-        view.editor.select(Selection::All)?;
-        Ok(view)
+        // Selected: who writes replaces it.
+        view.select(Selection::All, window, cx);
+        view
     }
 
     /// The text of a plain editor.
@@ -519,6 +519,12 @@ impl EditorView {
     }
 
     /// Changes the selection.
+    /// Puts the cursor at the start of a line, counting from 1, and shows it.
+    pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.select(Selection::cursor(self.doc().position_of_line(line)), window, cx);
+    }
+
+    /// Selects.
     pub fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
         self.edit(window, cx, |editor| editor.select(selection).map(|()| true));
     }

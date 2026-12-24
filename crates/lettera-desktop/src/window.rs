@@ -24,6 +24,7 @@ use lettera_workspace::paths::{extension, file_name, folder};
 use crate::document::{Document, modified};
 use crate::look;
 use crate::notices::{self, Notice, Remedy};
+use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recovery::{self, Kept};
 use crate::texts::Texts;
 use crate::{Environment, Start};
@@ -77,6 +78,7 @@ pub struct LetteraWindow {
     leaving: bool,
     /// The files of the documents that came back from the last time.
     recovered: Vec<PathBuf>,
+    pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     /// Where the keys go when there is no document.
     pub(crate) focus: FocusHandle,
     _watching: [Subscription; 3],
@@ -134,6 +136,7 @@ impl LetteraWindow {
             remembering: None,
             leaving: false,
             recovered: Vec::new(),
+            palette: None,
             focus,
             _watching: [active, light, quit],
         }
@@ -215,10 +218,10 @@ impl LetteraWindow {
         self.shown.retain(|id, _| self.panes.tab(*id).is_some());
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
         let active = self.panes.active().map(Tab::id);
-        match active.and_then(|id| self.view(id, window, cx)) {
-            Some(view) => window.focus(&view.focus_handle(cx), cx),
-            None => window.focus(&self.focus, cx),
+        if let Some(id) = active {
+            self.view(id, window, cx);
         }
+        self.give_keys(window, cx);
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
         window.set_window_title(&title);
         window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
@@ -235,6 +238,75 @@ impl LetteraWindow {
         self.place(cx);
         self.remember_later(cx);
         cx.notify();
+    }
+
+    /// The keys go to what is in front.
+    fn give_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
+        let focus = match (&self.palette, shown) {
+            (Some((palette, _)), _) => palette.focus_handle(cx),
+            (None, Some(shown)) => shown.view.focus_handle(cx),
+            (None, None) => self.focus.clone(),
+        };
+        window.focus(&focus, cx);
+    }
+
+    // The palette.
+
+    /// Opens the palette with a text in it, or closes it.
+    pub fn toggle_palette(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette.take().is_none() {
+            let entries = self.entries(window, cx);
+            if let Some(palette) = CommandPalette::new(entries, query, window, cx) {
+                let events = cx.subscribe_in(&palette, window, |this, _, choice, window, cx| this.chosen(choice, window, cx));
+                self.palette = Some((palette, events));
+            }
+        }
+        self.give_keys(window, cx);
+        cx.notify();
+    }
+
+    fn entries(&self, window: &Window, cx: &Context<Self>) -> Vec<Entry> {
+        let active = self.panes.active();
+        let rich = active.is_some_and(|tab| tab.kind == Kind::Rich);
+        let texts = self.texts(cx);
+        let mut entries = palette::commands(rich, active.is_some(), self.panes.split().is_some(), texts, window, cx);
+        let category = texts.get("start.recent");
+        let file = |label: String, keywords: Vec<String>, choice| Entry {
+            label: label.into(),
+            category: category.clone(),
+            keywords,
+            shortcut: None,
+            choice,
+        };
+        let tabs = self.panes.panes()[self.panes.focused()].tabs();
+        entries.extend(tabs.iter().map(|tab| {
+            let path = tab.path.clone().unwrap_or_default();
+            file(tab.title.clone(), vec![path, "tab".into(), "open".into()], Choice::Tab(tab.id()))
+        }));
+        let recent = cx.global::<Environment>().settings.recent_files.iter();
+        entries.extend(recent.filter(|recent| tabs.iter().all(|tab| tab.path.as_ref() != Some(&recent.path))).map(|recent| {
+            let name = recent.name.clone().unwrap_or_else(|| file_name(&recent.path).to_owned());
+            file(name, vec![recent.path.clone(), "recent".into()], Choice::File(recent.path.clone()))
+        }));
+        entries
+    }
+
+    fn chosen(&mut self, choice: &Choice, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
+        self.give_keys(window, cx);
+        cx.notify();
+        match choice {
+            Choice::Command(action) => window.dispatch_action(action.boxed_clone(), cx),
+            Choice::Tab(id) => self.activate(self.panes.focused(), *id, window, cx),
+            Choice::File(path) => self.open(path, None, window, cx).detach(),
+            Choice::Line(line) => {
+                if let Some(shown) = self.panes.active().and_then(|tab| self.shown.get(&tab.id())) {
+                    shown.view.clone().update(cx, |view, cx| view.go_to_line(*line, window, cx));
+                }
+            }
+            Choice::Nothing => {}
+        }
     }
 
     /// The dot in the red button of macOS.

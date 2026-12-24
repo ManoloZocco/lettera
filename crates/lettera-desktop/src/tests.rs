@@ -373,6 +373,72 @@ fn a_file_that_is_not_a_text_does_not_open(cx: &mut TestAppContext) {
     assert_eq!(test.notices(), ["Questo file non è testo (sembra binario), quindi Lettera non può aprirlo."]);
 }
 
+// The palette.
+
+impl Test<'_> {
+    fn found(&mut self) -> Option<Vec<String>> {
+        self.window.read_with(self.cx, |this, cx| Some(this.palette.as_ref()?.0.read(cx).labels()))
+    }
+}
+
+#[gpui::test]
+fn a_command_runs_on_the_document_that_was_in_front(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-a mod-k").write("grass");
+    assert_eq!(test.found(), Some(vec!["Grassetto".to_owned()]));
+    test.keys("enter").wait(2.1);
+    assert_eq!((test.found(), test.on_disk("uno.md")), (None, "**uno**".into()));
+    test.keys("mod-k").write("nuovo doc").keys("enter");
+    assert_eq!(test.tabs(0).len(), 2);
+}
+
+#[gpui::test]
+fn the_arrows_choose_and_escape_goes_back_to_the_text(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-k").write("titolo");
+    assert_eq!(test.found().unwrap()[..3], ["Titolo 1", "Titolo 2", "Titolo 3"]);
+    test.keys("down down up enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "## uno");
+    test.keys("mod-k").write("zzzz").keys("enter");
+    assert_eq!(test.found(), Some(vec![]), "nothing to choose");
+    test.keys("escape").write("x ").wait(2.1);
+    assert_eq!((test.found(), test.on_disk("uno.md")), (None, "## x uno".into()));
+}
+
+#[gpui::test]
+fn the_palette_goes_to_a_tab_and_shows_only_what_can_be_done(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-k").write("grassetto");
+    assert_eq!(test.found(), Some(vec![]));
+    test.keys("escape");
+    test.put("alfa.md", "a");
+    test.put("beta.txt", "b");
+    test.open("alfa.md").open("beta.txt").keys("mod-k").write("grassetto");
+    assert_eq!(test.found(), Some(vec![]), "a plain text has no format");
+    test.keys("mod-a").write("alfa").keys("enter");
+    assert_eq!(test.shown(0), "a");
+}
+
+#[gpui::test]
+fn a_number_after_a_colon_is_a_line(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    for name in ["righe.md", "righe.ini"] {
+        test.put(name, "uno\n\ndue\n\ntre");
+        let line = if name.ends_with("md") { "3" } else { "5" };
+        test.open(name).keys("mod-g end").write("abc").keys("enter");
+        assert_eq!(test.found(), Some(vec![]), "it is not a line");
+        test.keys("mod-a").write(&format!(":{line}")).keys("enter").write("> ").wait(2.1);
+        assert_eq!(test.found(), None);
+        assert!(test.on_disk(name).ends_with("tre") && test.on_disk(name).contains("> tre"), "{}", test.on_disk(name));
+    }
+}
+
 // Two panes.
 
 #[gpui::test]

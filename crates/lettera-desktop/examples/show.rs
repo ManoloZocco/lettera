@@ -1,0 +1,35 @@
+//! Opens some files and runs some commands, to look at what the app does without a hand on the keys:
+//! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
+//! the name of an action, or a text to type after a `=`, is done in order; the rest are files.
+#![allow(clippy::unwrap_used)]
+
+use std::time::Duration;
+
+use lettera_desktop::{Environment, Start, open_window, prepare};
+
+fn main() {
+    let (steps, files): (Vec<_>, Vec<_>) =
+        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with('='));
+    gpui_platform::application().run(move |cx| {
+        let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
+        prepare(Environment::load(config.into()), cx);
+        open_window(Start::Files(files), cx);
+        cx.activate(true);
+        cx.spawn(async move |cx| {
+            for step in steps {
+                cx.background_executor().timer(Duration::from_millis(700)).await;
+                cx.update(|cx| {
+                    let window = *cx.windows().first().unwrap();
+                    window.update(cx, |_, window, cx| match step.strip_prefix('=') {
+                        Some(text) => for c in text.chars() {
+                            window.dispatch_keystroke(gpui::Keystroke { key_char: Some(c.into()), key: c.into(), ..Default::default() }, cx);
+                        },
+                        None => window.dispatch_action(cx.build_action(&step, None).unwrap(), cx),
+                    })
+                    .unwrap();
+                });
+            }
+        })
+        .detach();
+    });
+}

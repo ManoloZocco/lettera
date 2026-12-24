@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::window::LetteraWindow;
@@ -411,6 +411,8 @@ impl Render for LetteraWindow {
             .key_context("Lettera")
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
+            .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
+            .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx)))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_file(window, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.ask_folder(window, cx)))
             .on_action(cx.listener(|this, _: &Save, window, cx| this.save_active(window, cx)))
@@ -451,6 +453,7 @@ impl Render for LetteraWindow {
             )
             .children(self.status_bar(&colors, cx))
             .child(self.notices(&colors, cx))
+            .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
     }
 }
 

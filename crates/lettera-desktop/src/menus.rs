@@ -9,19 +9,22 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, Open, OpenFolder, Save, SaveAs, CloseTab, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, GoToLine, Open, OpenFolder, Save, SaveAs, CloseTab, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
 
 pub fn install(cx: &mut App) {
     editor::bind_keys(cx);
+    crate::palette::bind_keys(cx);
     macro_rules! key {
         ($keys:literal) => {
             if cfg!(target_os = "macos") { concat!("cmd-", $keys) } else { concat!("ctrl-", $keys) }
         };
     }
     cx.bind_keys([
+        KeyBinding::new(key!("k"), CommandPalette, None),
+        KeyBinding::new(key!("g"), GoToLine, None),
         KeyBinding::new(key!("n"), New, None),
         KeyBinding::new(key!("alt-n"), NewWindow, None),
         KeyBinding::new(key!("o"), Open, None),
@@ -147,6 +150,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("toolbar.callout"), editor::Callout),
         ]),
         Menu::new(t("menu.view.title")).items([
+            MenuItem::action(t("keybindings.action.view.commandPalette"), CommandPalette),
             MenuItem::action(t("menu.view.toggleSidebar"), ToggleSidebar),
             MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
             MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
