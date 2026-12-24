@@ -4,6 +4,7 @@ use crate::autolink::link_addresses;
 use crate::commands::{keys, Done};
 use crate::history::{History, Recording};
 use crate::node::{utf16_len, Node};
+use crate::plain;
 use crate::selection::Selection;
 use crate::slice::Slice;
 use crate::state::{State, Transaction};
@@ -50,6 +51,8 @@ pub struct Editor {
     conversion: Option<Conversion>,
     /// What typing does by itself.
     pub typing: Typing,
+    /// For a plain text: what Tab writes. Nothing is converted then, and nothing corrected.
+    plain: Option<String>,
 }
 
 impl Editor {
@@ -60,7 +63,18 @@ impl Editor {
             history: History::new(),
             conversion: None,
             typing: Typing::default(),
+            plain: None,
         }
+    }
+
+    /// Starts to edit a plain text, as [`plain::document`] makes it. `tab` is what Tab writes.
+    pub fn plain(doc: Node, tab: &str) -> Self {
+        Editor { plain: Some(tab.to_owned()), ..Self::new(State::new(doc)) }
+    }
+
+    /// If what is edited is a plain text.
+    pub fn is_plain(&self) -> bool {
+        self.plain.is_some()
     }
 
     /// The document, the selection, the marks for the next text.
@@ -104,8 +118,10 @@ impl Editor {
     ) -> Result<Transaction, Error> {
         let after = self.state.apply(change);
         let mut fixes = after.transaction();
-        link_addresses(&mut fixes, change, travelled)?;
-        fixes.settle(&self.state)?;
+        if self.plain.is_none() {
+            link_addresses(&mut fixes, change, travelled)?;
+            fixes.settle(&self.state)?;
+        }
         let consequence = match how {
             Recording::Skip => Recording::Skip,
             _ => Recording::Continue,
@@ -159,6 +175,9 @@ impl Editor {
 
     /// Types a text in place of the selection, and converts the shortcut that it completes.
     pub fn type_text(&mut self, text: &str, time: u64) -> Result<(), Error> {
+        if self.plain.is_some() {
+            return self.run(time, |tr| plain::insert(tr, text)).map(|_| ());
+        }
         let typed = type_text(&self.state, text, self.typing)?;
         self.apply(&typed.text, Recording::Normal, time)?;
         match typed.conversion {
@@ -173,6 +192,9 @@ impl Editor {
     /// An input method finished composing a text: converts the shortcut that it completes. False
     /// if there is none.
     pub fn end_composition(&mut self, time: u64) -> Done {
+        if self.plain.is_some() {
+            return Ok(false);
+        }
         match convert_composed(&self.state, self.typing)? {
             Some(change) => self.convert(change, 0, time).map(|()| true),
             None => Ok(false),
@@ -214,6 +236,15 @@ impl Editor {
 
     /// A key. False if it had nothing to do.
     pub fn press(&mut self, key: Key, time: u64) -> Done {
+        if let Some(step) = self.plain.clone() {
+            return self.run(time, |tr| match key {
+                Key::Enter | Key::ShiftEnter | Key::ModEnter => plain::enter(tr),
+                Key::Tab => plain::tab(tr, false, &step),
+                Key::ShiftTab => plain::tab(tr, true, &step),
+                Key::Backspace => keys::backspace(tr),
+                Key::Delete => keys::delete(tr),
+            });
+        }
         match key {
             Key::Enter => {
                 if let Some(change) = convert_on_enter(&self.state)? {

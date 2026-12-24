@@ -8,8 +8,6 @@ use crate::paths::{extension, file_name};
 /// The folder of Lettera inside the vault: never a document.
 const INTERNAL: &str = ".lettera";
 
-/// The history of the versions, which stays on this device.
-pub const HISTORY: &str = ".lettera/history";
 
 /// With forward slashes, and none at the end except for the root.
 pub fn normalize(path: &str) -> String {
@@ -54,14 +52,10 @@ pub fn is_synced_name(name: &str) -> bool {
     MARKDOWN.contains(&extension) || PROSE.contains(&extension) || matches!(extension, "org" | "rmd")
 }
 
-/// If a key can become a path of this vault. Another device sent it: it must not lead outside. The
-/// same rule as `is_valid_vault_key` in `sync-core`.
-pub fn is_valid_key(key: &str) -> bool {
-    key.len() <= 1024
-        && !key.contains(['\\', '\0'])
-        && key.as_bytes().get(1) != Some(&b':')
-        && key.split('/').all(|part| !matches!(part, "" | "." | ".."))
-}
+/// If a key can become a path of this vault. Another device sent it: it must not lead outside.
+pub use lettera_project::history::is_valid_vault_key as is_valid_key;
+/// The history of the versions, which stays on this device.
+pub use lettera_project::history::HISTORY_DIR as HISTORY;
 
 /// If a key is in the folder of Lettera.
 pub fn is_internal_key(key: &str) -> bool {

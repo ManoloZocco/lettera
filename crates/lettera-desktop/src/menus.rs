@@ -4,7 +4,7 @@ use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
 use lettera_editor::actions as editor;
 
 use crate::window::LetteraWindow;
-use crate::{Environment, open_window};
+use crate::{Environment, Start, open_window};
 
 actions!(
     lettera,
@@ -47,10 +47,10 @@ pub fn install(cx: &mut App) {
         KeyBinding::new("cmd-alt-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
     ]);
-    cx.on_action(|_: &NewWindow, cx| open_window(Vec::new(), cx));
+    cx.on_action(|_: &NewWindow, cx| open_window(Start::Empty, cx));
     // With a window open it is the window that answers. On macOS the app can have none.
-    cx.on_action(|_: &New, cx| open_window(Vec::new(), cx));
-    cx.on_action(|_: &Open, cx| open_window(Vec::new(), cx));
+    cx.on_action(|_: &New, cx| open_window(Start::New, cx));
+    cx.on_action(|_: &Open, cx| open_window(Start::Ask, cx));
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
@@ -69,8 +69,8 @@ pub fn install(cx: &mut App) {
 /// Every window has its say before the app ends.
 fn quit(_: &Quit, cx: &mut App) {
     cx.spawn(async move |cx| {
-        for window in cx.update(|cx| cx.windows()) {
-            let Some(window) = window.downcast::<LetteraWindow>() else { continue };
+        let windows: Vec<_> = cx.update(|cx| cx.windows()).iter().filter_map(|w| w.downcast::<LetteraWindow>()).collect();
+        for window in &windows {
             let may_close = window.update(cx, |this, window, cx| {
                 if this.is_waiting() {
                     window.activate_window();
@@ -80,6 +80,9 @@ fn quit(_: &Quit, cx: &mut App) {
             if let Ok(may_close) = may_close
                 && !may_close.await
             {
+                for window in &windows {
+                    window.update(cx, |this, window, cx| this.stay(window, cx)).ok();
+                }
                 return;
             }
         }

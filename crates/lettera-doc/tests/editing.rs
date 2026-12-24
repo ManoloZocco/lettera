@@ -199,3 +199,65 @@ fn what_another_view_writes_moves_the_cursor_and_the_history_of_this_one() {
     assert!(editor.undo(1).unwrap());
     assert_eq!(editor.state().doc(), &doc(&paragraph("zero uno due")));
 }
+
+mod plain_text {
+    use lettera_doc::{plain, Editor, Key, Selection};
+
+    fn edit(text: &str, from: usize, to: usize) -> Editor {
+        let mut editor = Editor::plain(plain::document(text).unwrap(), "  ");
+        editor.select(Selection::Text { anchor: from, head: to }).unwrap();
+        editor
+    }
+
+    fn text(editor: &Editor) -> String {
+        plain::text(editor.state().doc().content())
+    }
+
+    #[test]
+    fn a_text_comes_back_as_it_was() {
+        for source in ["", "a", "a\n", "\n\n", "  a\n\tb\n\n😀 *c*"] {
+            assert_eq!(text(&edit(source, 1, 1)), source);
+        }
+    }
+
+    #[test]
+    fn nothing_that_is_typed_is_converted() {
+        let mut editor = edit("", 1, 1);
+        for typed in ["#", " ", "\"", "a", "\"", " ", "-", "-", " ", "esempio.it", " ", "**b**", " "] {
+            editor.type_text(typed, 0).unwrap();
+        }
+        assert_eq!(text(&editor), "# \"a\" -- esempio.it **b** ");
+        assert!(editor.state().doc().content().first().unwrap().content().iter().all(|n| n.marks().is_empty()));
+    }
+
+    #[test]
+    fn a_new_line_starts_where_the_last_did() {
+        let mut editor = edit("  uno", 4, 4);
+        editor.press(Key::Enter, 0).unwrap();
+        assert_eq!(text(&editor), "  u\n  no");
+        editor.type_text("x\ny", 0).unwrap();
+        assert_eq!(text(&editor), "  u\n  x\nyno");
+        while editor.undo(0).unwrap() {}
+        assert_eq!(text(&editor), "  uno");
+        // Before the spaces there is nothing to repeat.
+        let mut editor = edit("  uno", 1, 1);
+        editor.press(Key::Enter, 0).unwrap();
+        assert_eq!(text(&editor), "\n  uno");
+    }
+
+    #[test]
+    fn tab_moves_the_selected_lines() {
+        let mut editor = edit("a\n\nb\nc", 1, 7);
+        editor.press(Key::Tab, 0).unwrap();
+        assert_eq!(text(&editor), "  a\n\n  b\nc");
+        editor.press(Key::ShiftTab, 0).unwrap();
+        assert_eq!(text(&editor), "a\n\nb\nc");
+        assert!(!editor.press(Key::ShiftTab, 0).unwrap());
+        let mut editor = edit("ab\n   c", 2, 2);
+        editor.press(Key::Tab, 0).unwrap();
+        assert_eq!(text(&editor), "a  b\n   c");
+        editor.select(Selection::cursor(11)).unwrap();
+        editor.press(Key::ShiftTab, 0).unwrap();
+        assert_eq!(text(&editor), "a  b\n c");
+    }
+}

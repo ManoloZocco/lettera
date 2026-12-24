@@ -21,11 +21,12 @@ use lettera_workspace::files::{OpenKind, is_image, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{extension, file_name, folder};
 
-use crate::Environment;
 use crate::document::{Document, modified};
 use crate::look;
 use crate::notices::{self, Notice, Remedy};
+use crate::recovery::{self, Kept};
 use crate::texts::Texts;
+use crate::{Environment, Start};
 
 /// Who writes without ever stopping is saved this often.
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
@@ -72,9 +73,13 @@ pub struct LetteraWindow {
     pub(crate) status: Status,
     counting: Option<Task<()>>,
     remembering: Option<Task<()>>,
+    /// The user threw away what is not saved, and the window is going: nothing is written any more.
+    leaving: bool,
+    /// The files of the documents that came back from the last time.
+    recovered: Vec<PathBuf>,
     /// Where the keys go when there is no document.
     pub(crate) focus: FocusHandle,
-    _watching: [Subscription; 2],
+    _watching: [Subscription; 3],
 }
 
 /// The answer to «there are changes that are not in the file».
@@ -105,6 +110,10 @@ impl LetteraWindow {
             }
         });
         let light = cx.observe_window_appearance(window, |this, window, cx| this.restyle(window, cx));
+        let quit = cx.on_app_quit(|this, cx| {
+            this.rescue(cx);
+            std::future::ready(())
+        });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         Self {
@@ -123,8 +132,10 @@ impl LetteraWindow {
             status: Status::default(),
             counting: None,
             remembering: None,
+            leaving: false,
+            recovered: Vec::new(),
             focus,
-            _watching: [active, light],
+            _watching: [active, light, quit],
         }
     }
 
@@ -157,6 +168,7 @@ impl LetteraWindow {
             }
             EditorEvent::Selected => this.place(cx),
             EditorEvent::OpenLink(link) => this.open_link(id, link, window, cx),
+            EditorEvent::Submitted => {}
         });
         self.shown.insert(id, Shown { view: view.clone(), _events: events });
         Some(view)
@@ -169,6 +181,7 @@ impl LetteraWindow {
             tab.unsaved = true;
         });
         self.follow(Some(id), window, cx);
+        self.unsaved_changed(window);
         self.save_later(id, window, cx);
         self.count(cx);
         self.place(cx);
@@ -206,6 +219,12 @@ impl LetteraWindow {
         window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
         self.follow(None, window, cx);
         self.unsaved_changed(window);
+        // Those whose wait went away with a twin.
+        let forgotten: Vec<TabId> =
+            self.panes.tabs().filter(|tab| tab.unsaved && !self.waiting.contains_key(&tab.id())).map(Tab::id).collect();
+        for id in forgotten {
+            self.save_later(id, window, cx);
+        }
         self.status = Status::default();
         self.count(cx);
         self.place(cx);
@@ -218,13 +237,9 @@ impl LetteraWindow {
         window.set_window_edited(!self.unsaved().is_empty());
     }
 
-    fn all_tabs(&self) -> impl Iterator<Item = &Tab<Document>> {
-        [0, 1].into_iter().flat_map(|pane| self.panes.panes()[pane].tabs())
-    }
-
     /// The tabs that closing would lose.
     fn unsaved(&self) -> Vec<TabId> {
-        self.all_tabs().map(Tab::id).filter(|id| self.panes.needs_confirmation(*id)).collect()
+        self.panes.tabs().map(Tab::id).filter(|id| self.panes.needs_confirmation(*id)).collect()
     }
 
     // The status bar.
@@ -298,6 +313,25 @@ impl LetteraWindow {
     }
 
     // Opening.
+
+    pub fn start(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
+        match start {
+            Start::Session => self.restore(window, cx),
+            Start::Empty => {}
+            Start::New => self.new_document(window, cx),
+            Start::Ask => self.ask_file(window, cx),
+            Start::Files(files) => cx
+                .spawn_in(window, async move |this, cx| {
+                    for path in files {
+                        let opened = this.update_in(cx, |this, window, cx| this.open(&path, None, window, cx));
+                        if let Ok(opened) = opened {
+                            opened.await;
+                        }
+                    }
+                })
+                .detach(),
+        }
+    }
 
     pub fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Ok(document) = Document::parse("") {
@@ -439,7 +473,7 @@ impl LetteraWindow {
     /// Closes a tab, after asking if something would be lost.
     pub fn close(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         // What the other pane shows too is not lost.
-        let twin = self.panes.tab(id).is_some_and(|tab| self.all_tabs().any(|t| t.id() != id && t.is_twin(tab)));
+        let twin = self.panes.tab(id).is_some_and(|tab| self.panes.tabs().any(|t| t.id() != id && t.is_twin(tab)));
         if twin || !self.panes.needs_confirmation(id) {
             self.panes.close(id);
             return self.tabs_changed(window, cx);
@@ -454,7 +488,13 @@ impl LetteraWindow {
             let go = match answer {
                 Answer::Cancel => false,
                 Answer::Discard => true,
-                Answer::Save => save_or_ask(&this, id, cx).await,
+                Answer::Save => {
+                    let save = this.update_in(cx, |this, window, cx| this.save_or_ask(id, window, cx));
+                    match save {
+                        Ok(save) => save.await,
+                        Err(_) => false,
+                    }
+                }
             };
             if go {
                 this.update_in(cx, |this, window, cx| {
@@ -509,7 +549,7 @@ impl LetteraWindow {
     fn save_later(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let interval = cx.global::<Environment>().settings.auto_save_interval;
         let Some(tab) = self.panes.tab(id) else { return };
-        if interval <= 0. || tab.path.is_none() {
+        if interval <= 0. || tab.path.is_none() || self.leaving {
             return;
         }
         let interval = Duration::from_millis(interval as u64);
@@ -542,7 +582,7 @@ impl LetteraWindow {
         cx.spawn_in(window, async move |this, cx| {
             let _turn = turn.lock().await;
             let current = this.read_with(cx, |this, _| {
-                let tab = this.panes.tab(id)?;
+                let tab = this.panes.tab(id).filter(|_| !this.leaving)?;
                 Some((tab.path.clone()?, tab.content.clone(), tab.unsaved))
             });
             let Ok(Some((path, document, unsaved))) = current else { return false };
@@ -577,6 +617,10 @@ impl LetteraWindow {
         })
     }
 
+    fn tabs_of(&self, path: &str) -> Vec<TabId> {
+        self.panes.tabs().filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect()
+    }
+
     /// The file has `document` now. The tab may have gone on meanwhile.
     fn saved(
         &mut self,
@@ -587,12 +631,13 @@ impl LetteraWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        self.panes.update(id, true, |tab| {
-            if tab.path.as_deref() == Some(path) {
+        // By the path: this tab may be closed by now, and its twin not.
+        for id in self.tabs_of(path) {
+            self.panes.update(id, false, |tab| {
                 tab.content.modified = modified;
                 tab.unsaved = !tab.content.doc.is_same(&document.doc);
-            }
-        });
+            });
+        }
         self.dismiss(&format!("save:{path}"), cx);
         self.unsaved_changed(window);
         let unsaved = self.panes.tab(id).is_some_and(|tab| tab.unsaved);
@@ -620,7 +665,7 @@ impl LetteraWindow {
             }
             let _turn = turn.lock().await;
             // As it is now, and not as it was when the panel opened.
-            let Ok(Some(document)) = this.read_with(cx, |this, _| this.panes.tab(id).map(|tab| tab.content.clone())) else {
+            let Ok(Some(document)) = this.read_with(cx, |this, _| this.panes.tab(id).map(|tab| tab.content.to_utf8())) else {
                 return false;
             };
             let written = cx.background_spawn({
@@ -636,13 +681,29 @@ impl LetteraWindow {
                 // A new document open in both panes becomes this file in both. One that had a file
                 // leaves its twin with it.
                 let title = lettera_workspace::paths::title_of(&path).to_owned();
-                this.panes.update(id, was_new, |tab| {
-                    tab.path = Some(path.clone());
-                    tab.title.clone_from(&title);
-                });
-                // Who had this file open already has what was written over it.
-                let current = this.panes.tab(id).map_or(document.doc.clone(), |tab| tab.content.doc.clone());
-                this.panes.update(id, true, |tab| tab.content.doc = current.clone());
+                let taken = this.tabs_of(&path);
+                let mine: Vec<TabId> = match this.panes.tab(id) {
+                    Some(tab) => this.panes.tabs().filter(|t| t.id() == id || was_new && t.is_twin(tab)).map(Tab::id).collect(),
+                    None => return false,
+                };
+                // Who had this file open sees what was written over it. If it had changes, though,
+                // they are only there: it goes on without a file.
+                for other in taken.into_iter().filter(|other| !mine.contains(other)) {
+                    this.panes.update(other, false, |tab| {
+                        if tab.unsaved {
+                            tab.path = None;
+                        } else {
+                            tab.content = document.clone();
+                        }
+                    });
+                }
+                for id in mine {
+                    this.panes.update(id, false, |tab| {
+                        tab.path = Some(path.clone());
+                        tab.title.clone_from(&title);
+                        tab.content = document.with_doc(tab.content.doc.clone());
+                    });
+                }
                 for (id, shown) in &this.shown {
                     let path = this.panes.tab(*id).and_then(|tab| tab.path.as_deref());
                     shown.view.update(cx, |view, cx| show_pictures(view, path, cx));
@@ -657,11 +718,15 @@ impl LetteraWindow {
     }
 
     /// ⌘S: a document that has no file yet asks for one.
+    pub fn save_or_ask(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let has_file = self.panes.tab(id).is_some_and(|tab| tab.path.is_some());
+        if has_file { self.save(id, window, cx) } else { self.save_as(id, window, cx) }
+    }
+
     pub fn save_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tab) = self.panes.active() else { return };
-        let (id, has_file) = (tab.id(), tab.path.is_some());
-        let save = if has_file { self.save(id, window, cx) } else { self.save_as(id, window, cx) };
-        save.detach();
+        if let Some(id) = self.panes.active().map(Tab::id) {
+            self.save_or_ask(id, window, cx).detach();
+        }
     }
 
     // Changes from elsewhere.
@@ -670,8 +735,7 @@ impl LetteraWindow {
     fn look_at_the_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_files(cx);
         let mut seen = HashSet::new();
-        let open: Vec<(String, Document)> = self
-            .all_tabs()
+        let open: Vec<(String, Document)> = self.panes.tabs()
             .filter_map(|tab| Some((tab.path.clone()?, tab.content.clone())))
             .filter(|(path, _)| seen.insert(path.clone()))
             .collect();
@@ -696,8 +760,7 @@ impl LetteraWindow {
             });
             let Ok(document) = read.await else { return };
             this.update_in(cx, |this, window, cx| {
-                let tabs: Vec<(TabId, bool)> = this
-                    .all_tabs()
+                let tabs: Vec<(TabId, bool)> = this.panes.tabs()
                     .filter(|tab| tab.path.as_deref() == Some(path.as_str()))
                     .map(|tab| (tab.id(), tab.unsaved))
                     .collect();
@@ -732,6 +795,14 @@ impl LetteraWindow {
 
     /// Opens again what was open the last time.
     pub fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for Kept { path, title, document } in recovery::kept(cx) {
+            let id = self.panes.open_new(Some(&title), document);
+            self.recovered.push(path);
+            self.panes.update(id, false, |tab| tab.unsaved = true);
+        }
+        if self.panes.active().is_some() {
+            self.tabs_changed(window, cx);
+        }
         let environment = cx.global::<Environment>();
         if !environment.settings.restore_session {
             return;
@@ -844,6 +915,7 @@ impl LetteraWindow {
     fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.unsaved().is_empty() && self.saving == 0 {
             self.remember(cx);
+            recovery::forget(std::mem::take(&mut self.recovered));
             return true;
         }
         let may_close = self.may_close(window, cx);
@@ -854,6 +926,39 @@ impl LetteraWindow {
         })
         .detach();
         false
+    }
+
+    /// The window stays, after all: another one had something to say.
+    pub(crate) fn stay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.leaving) {
+            self.tabs_changed(window, cx);
+        }
+    }
+
+    /// The system is closing the app, and there is no time for questions: writes what has a file, and
+    /// puts aside the rest for the next time.
+    pub(crate) fn rescue(&mut self, cx: &mut Context<Self>) {
+        self.remember(cx);
+        if self.leaving {
+            return;
+        }
+        let mut homeless: Vec<(String, Document)> = Vec::new();
+        let mut done = HashSet::new();
+        for id in self.unsaved() {
+            let Some(tab) = self.panes.tab(id) else { continue };
+            if !done.insert((tab.path.clone(), tab.path.is_none().then_some(id))) {
+                continue;
+            }
+            let written = tab.path.as_deref().is_some_and(|path| {
+                modified(path) == tab.content.modified && tab.content.write(path).is_ok()
+            });
+            if !written {
+                homeless.push((tab.title.clone(), tab.content.clone()));
+            }
+        }
+        if let Some(files) = recovery::keep(&homeless, cx) {
+            recovery::forget(std::mem::replace(&mut self.recovered, files));
+        }
     }
 
     /// Asks what to do with what is not saved, and does it. True if nothing would be lost then.
@@ -874,8 +979,9 @@ impl LetteraWindow {
             };
             let go = match answer {
                 Answer::Cancel => false,
-                // A write that has started ends.
+                // A write that has started ends, and no other starts.
                 Answer::Discard => {
+                    this.update(cx, |this, _| this.leaving = true).ok();
                     drop(turn.lock().await);
                     true
                 }
@@ -885,6 +991,7 @@ impl LetteraWindow {
                 this.asking.remove(&None);
                 if go {
                     this.remember(cx);
+                    recovery::forget(std::mem::take(&mut this.recovered));
                 }
             })
             .ok();
@@ -906,11 +1013,12 @@ fn show_pictures(view: &mut EditorView, path: Option<&str>, cx: &mut Context<Edi
     view.set_pictures(Rc::new(find), cx);
 }
 
-/// If someone else wrote a file after this document was read from it.
+/// If someone else wrote a file after this document was read from it. The date can also go back: a
+/// copy keeps that of the original.
 async fn is_newer(path: &str, document: &Document, cx: &AsyncWindowContext) -> bool {
     let (path, known) = (path.to_owned(), document.modified);
     let now = cx.background_spawn(async move { modified(&path) }).await;
-    matches!((now, known), (Some(now), Some(known)) if now > known)
+    matches!((now, known), (Some(now), Some(known)) if now != known)
 }
 
 /// Asks whether to write over what someone else wrote. If not, it does not ask again for that.
@@ -927,7 +1035,7 @@ async fn overwrite(this: &WeakEntity<LetteraWindow>, path: &str, cx: &mut AsyncW
     }
     this.update(cx, |this, cx| {
         let now = modified(path);
-        let tabs: Vec<TabId> = this.all_tabs().filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect();
+        let tabs: Vec<TabId> = this.panes.tabs().filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect();
         for id in tabs {
             this.panes.update(id, false, |tab| tab.content.modified = now);
         }
@@ -938,17 +1046,6 @@ async fn overwrite(this: &WeakEntity<LetteraWindow>, path: &str, cx: &mut AsyncW
     })
     .ok();
     false
-}
-
-async fn save_or_ask(this: &WeakEntity<LetteraWindow>, id: TabId, cx: &mut AsyncWindowContext) -> bool {
-    let save = this.update_in(cx, |this, window, cx| {
-        let has_file = this.panes.tab(id).is_some_and(|tab| tab.path.is_some());
-        if has_file { this.save(id, window, cx) } else { this.save_as(id, window, cx) }
-    });
-    match save {
-        Ok(save) => save.await,
-        Err(_) => false,
-    }
 }
 
 /// Saves all that has a file. False if something is not on the disk: then a message says what.

@@ -3676,6 +3676,7 @@ dependencies = [
 name = "lettera-workspace"
 version = "0.1.0"
 dependencies = [
+ "lettera-project",
  "serde_json",
 ]
 

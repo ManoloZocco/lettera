@@ -11,6 +11,7 @@ mod fonts;
 mod look;
 mod menus;
 mod notices;
+mod recovery;
 #[cfg(test)]
 mod tests;
 mod texts;
@@ -42,8 +43,22 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     menus::install(cx);
 }
 
-/// Opens a window, with the session of the last time or with `files`.
-pub fn open_window(files: Vec<String>, cx: &mut App) {
+/// What is in a window that opens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Start {
+    /// What was open the last time.
+    Session,
+    Files(Vec<String>),
+    /// Nothing: the start screen.
+    Empty,
+    /// A new document.
+    New,
+    /// The panel to choose a file.
+    Ask,
+}
+
+/// Opens a window.
+pub fn open_window(start: Start, cx: &mut App) {
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -60,12 +75,7 @@ pub fn open_window(files: Vec<String>, cx: &mut App) {
         lettera_editor::macos::install();
         cx.new(|cx| {
             let mut this = LetteraWindow::new(window, cx);
-            if files.is_empty() {
-                this.restore(window, cx);
-            }
-            for path in &files {
-                this.open(path, None, window, cx).detach();
-            }
+            this.start(start, window, cx);
             this
         })
     });
@@ -83,12 +93,12 @@ pub fn run() {
     let application = gpui_platform::application();
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
-            open_window(Vec::new(), cx);
+            open_window(Start::Session, cx);
         }
     });
     application.run(move |cx| {
         prepare(Environment::load(config_dir()), cx);
-        open_window(files, cx);
+        open_window(if files.is_empty() { Start::Session } else { Start::Files(files) }, cx);
         cx.activate(true);
     });
 }

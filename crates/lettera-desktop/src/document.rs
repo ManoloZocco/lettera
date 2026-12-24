@@ -44,7 +44,8 @@ pub fn modified(path: &str) -> Option<SystemTime> {
 
 impl Document {
     pub fn parse(text: &str) -> Result<Self, String> {
-        let (frontmatter, body) = markdown::split_frontmatter(text);
+        let text = text.replace("\r\n", "\n");
+        let (frontmatter, body) = markdown::split_frontmatter(&text);
         let doc = markdown::read(body, None).map_err(|e| e.to_string())?;
         Ok(Self {
             doc: Node::from_model(&doc).map_err(|e| e.to_string())?,
@@ -55,11 +56,31 @@ impl Document {
         })
     }
 
+    /// If the file is a deck of cards: read as a text, the notes about its cards would be lost.
+    fn is_cards(&self) -> bool {
+        let head = self.frontmatter.as_deref().unwrap_or_default();
+        head.lines().any(|line| line.split_once(':').is_some_and(|(key, value)| key.trim() == "cardMode" && value.trim() == "true"))
+    }
+
     pub fn read(path: &str) -> Result<Self, String> {
         // Before the text: a change in between is noticed later, and not lost.
         let modified = modified(path);
         let file = decode_text(&read_capped(Path::new(path))?)?;
-        Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..Self::parse(&file.text)? })
+        let document = Self::parse(&file.text)?;
+        if document.is_cards() {
+            return Err("CARDS".to_owned());
+        }
+        Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..document })
+    }
+
+    /// The same for a new file, which can have any character.
+    pub fn to_utf8(&self) -> Self {
+        Self { encoding: TextEncoding::Utf8, bom: false, ..self.clone() }
+    }
+
+    /// Another text for the same file.
+    pub fn with_doc(&self, doc: Node) -> Self {
+        Self { doc, ..self.clone() }
     }
 
     pub fn to_markdown(&self) -> Result<String, String> {
@@ -103,6 +124,12 @@ mod tests {
         assert_eq!(document.doc.text_content(), "Perché no");
         document.write(path).unwrap();
         assert_eq!(std::fs::read(path).unwrap(), text);
+    }
+
+    #[test]
+    fn the_lines_of_a_file_from_windows_all_end_in_the_same_way() {
+        let document = Document::parse("---\r\na: 1\r\nb: 2\r\n---\r\n\r\nuno\r\n\r\ndue\r\n").unwrap();
+        assert_eq!(document.to_markdown().unwrap(), "---\na: 1\nb: 2\n---\n\nuno\n\ndue");
     }
 
     #[cfg(unix)]

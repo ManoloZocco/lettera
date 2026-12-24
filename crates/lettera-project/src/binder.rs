@@ -14,8 +14,11 @@ pub const MANIFEST_NAME: &str = "lettera.json";
 /// The version of a new manifest.
 pub const BINDER_VERSION: &str = "1";
 
-/// `MARKDOWN_EXTENSIONS` and `PROSE_TEXT_EXTENSIONS` of `document-formats.ts`.
-const TEXT_EXTENSIONS: [&str; 7] = ["md", "markdown", "mdx", "mdown", "mkd", "txt", "text"];
+/// `MARKDOWN_EXTENSIONS` of `document-formats.ts`.
+pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "mdown", "mkd"];
+
+/// `PROSE_TEXT_EXTENSIONS` of `document-formats.ts`.
+pub const PROSE_EXTENSIONS: &[&str] = &["txt", "text"];
 
 /// A manifest, kept whole as it was read, so that writing it again keeps the order of its keys and
 /// the fields this version does not know.
@@ -183,7 +186,7 @@ fn build_level(
         } else {
             // Without a dot the whole name counts as the extension, as in the app.
             let extension = name.rsplit('.').next().unwrap_or(name).to_lowercase();
-            if !TEXT_EXTENSIONS.contains(&extension.as_str()) {
+            if ![MARKDOWN_EXTENSIONS, PROSE_EXTENSIONS].concat().contains(&extension.as_str()) {
                 continue;
             }
             let title = match name.rfind('.') {

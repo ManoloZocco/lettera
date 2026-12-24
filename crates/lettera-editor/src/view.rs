@@ -38,6 +38,8 @@ pub enum EditorEvent {
     Selected,
     /// Someone wants to open a link.
     OpenLink(String),
+    /// Enter, in a field.
+    Submitted,
 }
 
 /// Where something to put in the document comes from.
@@ -78,9 +80,17 @@ struct Marked {
     id: u32,
 }
 
+/// A plain text of one line, in a dialog or in a bar.
+#[derive(Debug, Clone, Default)]
+struct Field {
+    label: SharedString,
+    placeholder: SharedString,
+}
+
 /// An editor.
 pub struct EditorView {
     focus: FocusHandle,
+    field: Option<Field>,
     editor: Editor,
     style: Rc<Style>,
     blocks: Vec<Block>,
@@ -118,6 +128,38 @@ impl EventEmitter<EditorEvent> for EditorView {}
 impl EditorView {
     /// An editor for a document.
     pub fn new(doc: Node, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with(Editor::new(State::new(doc)), style, window, cx)
+    }
+
+    /// An editor for a plain text, as [`lettera_doc::plain::document`] makes it. `tab` is what Tab
+    /// writes.
+    pub fn plain(doc: Node, tab: &str, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with(Editor::plain(doc, tab), style, window, cx)
+    }
+
+    /// A field for a text of one line. `label` is for who does not see it, and `placeholder` is what
+    /// it shows when it is empty. The keys that a field does not need go to what is around it.
+    pub fn field(
+        text: &str,
+        label: impl Into<SharedString>,
+        placeholder: impl Into<SharedString>,
+        style: Style,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Self, lettera_doc::Error> {
+        let doc = lettera_doc::plain::document(&text.replace('\n', " "))?;
+        let mut view = Self::with(Editor::plain(doc, ""), style, window, cx);
+        view.field = Some(Field { label: label.into(), placeholder: placeholder.into() });
+        view.editor.select(Selection::All)?;
+        Ok(view)
+    }
+
+    /// The text of a plain editor.
+    pub fn text(&self) -> String {
+        lettera_doc::plain::text(self.doc().content())
+    }
+
+    fn with(editor: Editor, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         cx.on_focus(&focus, window, |this, _window, cx| {
             #[cfg(target_os = "macos")]
@@ -134,7 +176,8 @@ impl EditorView {
             .detach();
         let mut view = EditorView {
             focus,
-            editor: Editor::new(State::new(doc)),
+            field: None,
+            editor,
             style: Rc::new(style),
             blocks: Vec::new(),
             starts: Vec::new(),
@@ -848,6 +891,10 @@ impl EditorView {
             return None;
         }
         let slice = state.selection().content(state.doc()).ok()?;
+        if self.editor.is_plain() {
+            let text = lettera_doc::plain::text(&slice.content);
+            return Some((slice, text));
+        }
         let text = match commands::selected_texts(&state.transaction()) {
             Ok(Some(rows)) => rows
                 .iter()
@@ -883,7 +930,7 @@ impl EditorView {
         let (slice, text) = self.selected_slice()?;
         Some(Rich {
             text,
-            rtf: crate::clipboard::to_rtf(&slice),
+            rtf: (!self.editor.is_plain()).then(|| crate::clipboard::to_rtf(&slice)).flatten(),
             html: None,
         })
     }
@@ -892,7 +939,8 @@ impl EditorView {
         let Some((slice, text)) = self.selected_slice() else {
             return false;
         };
-        let item = match crate::clipboard::to_metadata(&slice) {
+        let metadata = crate::clipboard::to_metadata(&slice).filter(|_| !self.editor.is_plain());
+        let item = match metadata {
             Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
             None => ClipboardItem::new_string(text),
         };
@@ -913,6 +961,9 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) -> bool {
         self.finish_composition(window, cx);
+        if self.editor.is_plain() {
+            return !rich.text.is_empty() && self.paste_plain(&rich.text, window, cx);
+        }
         // In the code there is no format.
         let code = |(from, _): (lettera_doc::ResolvedPos, _)| from.parent().def().code;
         let ends = self.editor.state().selection().ends(self.doc());
@@ -936,6 +987,12 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) {
         self.finish_composition(window, cx);
+        if self.editor.is_plain() {
+            if let Some(text) = item.text() {
+                self.paste_plain(&text, window, cx);
+            }
+            return;
+        }
         if plain {
             if let Some(text) = item.text() {
                 self.run(window, cx, |tr| commands::insert_plain_text(tr, &text));
@@ -960,6 +1017,35 @@ impl EditorView {
                 ..Rich::default()
             };
             self.paste_rich(&rich, Origin::Elsewhere, window, cx);
+        }
+    }
+
+    /// If the keys that go from a line to another are for this editor. In a field they are not, and
+    /// go to what is around it.
+    fn has_lines(&self, cx: &mut Context<Self>) -> bool {
+        if self.field.is_some() {
+            cx.propagate();
+        }
+        self.field.is_none()
+    }
+
+    fn paste_plain(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut text = text.replace("\r\n", "\n").replace('\r', "\n");
+        if self.field.is_some() {
+            text = text.trim_end_matches('\n').replace('\n', " ");
+        }
+        self.run(window, cx, |tr| lettera_doc::plain::insert(tr, &text))
+    }
+
+    /// A command that gives a format: a plain text has none.
+    fn format(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        command: impl FnOnce(&mut Transaction) -> Done,
+    ) {
+        if !self.editor.is_plain() {
+            self.run(window, cx, command);
         }
     }
 
@@ -1569,7 +1655,13 @@ impl Render for EditorView {
             .bg(style.colors.background)
             .key_context("LetteraEditor")
             .track_focus(&self.focus)
-            .role(accesskit::Role::MultilineTextInput)
+            .role(match self.field {
+                Some(_) => accesskit::Role::TextInput,
+                None => accesskit::Role::MultilineTextInput,
+            })
+            .when_some(self.field.clone(), |root, field| {
+                root.aria_label(field.label).aria_placeholder(field.placeholder)
+            })
             .when_some(spoken, |root, spoken| {
                 root.a11y_synthetic_children(move |builder| spoken.push(builder))
             })
@@ -1612,15 +1704,25 @@ impl Render for EditorView {
                     _ => this.delete_step(false, Step::Character, w, cx),
                 }
             };
-            Enter => |this, w, cx| this.press(Key::Enter, w, cx);
-            LineBreak => |this, w, cx| this.press(Key::ShiftEnter, w, cx);
-            LeaveBlock => |this, w, cx| this.press(Key::ModEnter, w, cx);
+            Enter => |this, w, cx| if this.field.is_some() {
+                cx.emit(EditorEvent::Submitted);
+            } else {
+                this.press(Key::Enter, w, cx);
+            };
+            LineBreak => |this, w, cx| if this.has_lines(cx) {
+                this.press(Key::ShiftEnter, w, cx);
+            };
+            LeaveBlock => |this, w, cx| if this.has_lines(cx) {
+                this.press(Key::ModEnter, w, cx);
+            };
             Tab => |this, w, cx| {
-                if !this.expand_snippet("", w, cx) {
+                if this.has_lines(cx) && !this.expand_snippet("", w, cx) {
                     this.press(Key::Tab, w, cx);
                 }
             };
-            BackTab => |this, w, cx| this.press(Key::ShiftTab, w, cx);
+            BackTab => |this, w, cx| if this.has_lines(cx) {
+                this.press(Key::ShiftTab, w, cx);
+            };
             Left => |this, w, cx| this.horizontal(false, Step::Character, false, w, cx);
             Right => |this, w, cx| this.horizontal(true, Step::Character, false, w, cx);
             SelectLeft => |this, w, cx| this.horizontal(false, Step::Character, true, w, cx);
@@ -1629,8 +1731,12 @@ impl Render for EditorView {
             WordRight => |this, w, cx| this.horizontal(true, Step::Word, false, w, cx);
             SelectWordLeft => |this, w, cx| this.horizontal(false, Step::Word, true, w, cx);
             SelectWordRight => |this, w, cx| this.horizontal(true, Step::Word, true, w, cx);
-            Up => |this, w, cx| this.vertical(false, false, w, cx);
-            Down => |this, w, cx| this.vertical(true, false, w, cx);
+            Up => |this, w, cx| if this.has_lines(cx) {
+                this.vertical(false, false, w, cx);
+            };
+            Down => |this, w, cx| if this.has_lines(cx) {
+                this.vertical(true, false, w, cx);
+            };
             SelectUp => |this, w, cx| this.vertical(false, true, w, cx);
             SelectDown => |this, w, cx| this.vertical(true, true, w, cx);
             LineStart => |this, w, cx| this.go_to_line_edge(false, false, w, cx);
@@ -1650,21 +1756,21 @@ impl Render for EditorView {
             Highlight => |this, w, cx| this.mark(MarkType::Highlight, w, cx);
             Superscript => |this, w, cx| this.mark(MarkType::Superscript, w, cx);
             Subscript => |this, w, cx| this.mark(MarkType::Subscript, w, cx);
-            Paragraph => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Paragraph));
-            Heading1 => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(1)));
-            Heading2 => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(2)));
-            Heading3 => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(3)));
-            BulletList => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::BulletList));
-            OrderedList => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::OrderedList));
-            TaskList => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::TaskList));
-            Quote => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Blockquote));
-            CodeBlock => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::CodeBlock));
-            Callout => |this, w, cx| this.run(w, cx, |tr| commands::toggle_callout(tr, "info"));
-            AlignLeft => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "left"));
-            AlignCenter => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "center"));
-            AlignRight => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "right"));
-            Justify => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "justify"));
-            Duplicate => |this, w, cx| this.run(w, cx, commands::duplicate_selection);
+            Paragraph => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Paragraph));
+            Heading1 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(1)));
+            Heading2 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(2)));
+            Heading3 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(3)));
+            BulletList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::BulletList));
+            OrderedList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::OrderedList));
+            TaskList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::TaskList));
+            Quote => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Blockquote));
+            CodeBlock => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::CodeBlock));
+            Callout => |this, w, cx| this.format(w, cx, |tr| commands::toggle_callout(tr, "info"));
+            AlignLeft => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "left"));
+            AlignCenter => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "center"));
+            AlignRight => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "right"));
+            Justify => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "justify"));
+            Duplicate => |this, w, cx| this.format(w, cx, commands::duplicate_selection);
             Undo => |this, w, cx| {
                 let now = this.now();
                 this.edit(w, cx, |editor| editor.undo(now))
@@ -1707,6 +1813,18 @@ impl Render for EditorView {
                 last.update(cx, |this, cx| this.forget_hidden(window, cx));
             },
         );
+        let empty = self.doc().content().size() == 2;
+        let placeholder = self.field.as_ref().filter(|_| empty).map(|field| {
+            div()
+                .absolute()
+                .top(style.top)
+                .left(style.side)
+                .font_family(style.font.clone())
+                .text_size(style.size)
+                .line_height(style.size * style.line_height)
+                .text_color(style.colors.muted)
+                .child(field.placeholder.clone())
+        });
         let count = self.blocks.len();
         let blocks = list(self.list.clone(), move |ix, _, _| {
             let block = BlockElement {
@@ -1717,13 +1835,14 @@ impl Render for EditorView {
                 .w_full()
                 .flex()
                 .justify_center()
-                .px(px(40.))
+                .px(style.side)
                 .when(ix == 0, |d| d.pt(style.top))
                 .when(ix + 1 == count, |d| d.pb(style.bottom))
                 .child(div().w_full().max_w(style.measure).child(block))
                 .into_any_element()
         });
         root.child(before.absolute().size_full())
+            .children(placeholder)
             .child(blocks.size_full())
             .child(after.absolute().size_0())
     }

@@ -166,7 +166,8 @@ impl<T: Content> Panes<T> {
         self.tabs().find(|tab| tab.id == id)
     }
 
-    fn tabs(&self) -> impl Iterator<Item = &Tab<T>> {
+    /// All the tabs, those of the first pane first.
+    pub fn tabs(&self) -> impl Iterator<Item = &Tab<T>> {
         self.panes.iter().flat_map(|pane| &pane.tabs)
     }
 
@@ -297,12 +298,13 @@ impl<T: Content> Panes<T> {
 
         let second = std::mem::replace(&mut self.panes[1], Pane::EMPTY);
         let first = &mut self.panes[0];
+        let already = first.tabs.len();
         for tab in second.tabs {
             // The same document once, but never at the price of changes that only this tab has.
             let has = |other: &Tab<T>| {
                 other.is_same_document(&tab) && (!tab.unsaved || (other.unsaved && other.is_twin(&tab)))
             };
-            if !first.tabs.iter().any(has) {
+            if !first.tabs[..already].iter().any(has) {
                 first.tabs.push(tab);
             }
         }

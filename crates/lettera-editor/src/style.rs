@@ -21,6 +21,8 @@ pub struct Style {
     pub paragraph_gap: f32,
     /// How much the first line of a paragraph after another one is moved in.
     pub first_indent: f32,
+    /// The space at the sides of the document.
+    pub side: Pixels,
     /// The space above the document.
     pub top: Pixels,
     /// The space below the document.
@@ -65,6 +67,7 @@ impl Default for Style {
             first_indent: 0.,
             top: px(48.),
             bottom: px(240.),
+            side: px(40.),
             colors: Colors::default(),
         }
     }

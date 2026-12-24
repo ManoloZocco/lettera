@@ -59,7 +59,8 @@ pub fn read(md: &str, base_dir: Option<&str>) -> Result<Node, crate::html::Error
 }
 
 /// Divides a file into its frontmatter, with the `---` lines, and what [`read`] reads of it
-/// (`extractFrontmatter`). [`write()`] puts the two together again.
+/// (`extractFrontmatter`). [`write()`] puts the two together again, with
+/// lines that end in `\n`: a text with `\r\n` has to be converted before, or it becomes a mix.
 pub fn split_frontmatter(md: &str) -> (Option<&str>, &str) {
     let body = crate::html::extract_frontmatter(md);
     let head = md[..md.len() - body.len()].trim_end_matches(['\r', '\n']);

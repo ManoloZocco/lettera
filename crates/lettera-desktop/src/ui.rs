@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, MouseButton, Render, Role,
-    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative,
+    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, uniform_list,
 };
 use lettera_disk::FileEntry;
 use lettera_theme::Palette;
@@ -152,49 +152,51 @@ impl LetteraWindow {
             .when(self.panes.split().is_none(), |bar| bar.child(self.tab_bar(0, colors, cx)))
     }
 
-    fn file_rows(&self, files: &[FileEntry], level: usize, colors: &Palette, rows: &mut Vec<AnyElement>, cx: &mut Context<Self>) {
-        let active = self.panes.active().and_then(|tab| tab.path.as_deref());
+    /// A row for each file that can be seen, with how deep it is.
+    fn rows<'a>(&self, files: &'a [FileEntry], level: usize, rows: &mut Vec<(usize, &'a FileEntry)>) {
         for file in files {
-            let open = self.expanded.contains(&file.path);
-            let mark = if !file.is_directory { "" } else if open { "▾" } else { "▸" };
-            let (path, is_folder, hover) = (file.path.clone(), file.is_directory, color(colors.sidebar_accent));
-            let selected = active == Some(file.path.as_str());
-            rows.push(
-                div()
-                    .id(SharedString::from(file.path.clone()))
-                    .debug_selector(|| format!("file-{}", file.name))
-                    .role(Role::TreeItem)
-                    .aria_label(file.name.clone())
-                    .aria_level(level + 1)
-                    .aria_selected(selected)
-                    .when(is_folder, |row| row.aria_expanded(open))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .h(px(26.))
-                    .pl(px(8. + 14. * level as f32))
-                    .pr_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(hover))
-                    .when(selected, |row| row.bg(hover))
-                    .child(div().w(px(16.)).flex_none().child(mark))
-                    .child(div().flex_1().truncate().child(file.name.clone()))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if !is_folder {
-                            return this.open(&path, None, window, cx).detach();
-                        }
-                        if !this.expanded.remove(&path) {
-                            this.expanded.insert(path.clone());
-                        }
-                        cx.notify();
-                    }))
-                    .into_any_element(),
-            );
-            if open && let Some(children) = &file.children {
-                self.file_rows(children, level + 1, colors, rows, cx);
+            rows.push((level, file));
+            if self.expanded.contains(&file.path) {
+                self.rows(file.children.as_deref().unwrap_or_default(), level + 1, rows);
             }
         }
+    }
+
+    fn file_row(&self, level: usize, file: &FileEntry, colors: &Palette, cx: &Context<Self>) -> AnyElement {
+        let open = self.expanded.contains(&file.path);
+        let mark = if !file.is_directory { "" } else if open { "▾" } else { "▸" };
+        let (path, is_folder, hover) = (file.path.clone(), file.is_directory, color(colors.sidebar_accent));
+        let selected = self.panes.active().and_then(|tab| tab.path.as_deref()) == Some(file.path.as_str());
+        div()
+            .id(SharedString::from(file.path.clone()))
+            .debug_selector(|| format!("file-{}", file.name))
+            .role(Role::TreeItem)
+            .aria_label(file.name.clone())
+            .aria_level(level + 1)
+            .aria_selected(selected)
+            .when(is_folder, |row| row.aria_expanded(open))
+            .flex()
+            .items_center()
+            .w_full()
+            .h(px(26.))
+            .pl(px(8. + 14. * level as f32))
+            .pr_2()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(move |s| s.bg(hover))
+            .when(selected, |row| row.bg(hover))
+            .child(div().w(px(16.)).flex_none().child(mark))
+            .child(div().flex_1().truncate().child(file.name.clone()))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                if !is_folder {
+                    return this.open(&path, None, window, cx).detach();
+                }
+                if !this.expanded.remove(&path) {
+                    this.expanded.insert(path.clone());
+                }
+                cx.notify();
+            }))
+            .into_any_element()
     }
 
     fn sidebar(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
@@ -203,8 +205,19 @@ impl LetteraWindow {
         let hint = texts.get(if self.folder.is_none() { "sidebar.openFolder" } else { "sidebar.emptyFolder" });
         let tree = texts.get("sidebar.treeLabel");
         let mut rows = Vec::new();
-        self.file_rows(&self.files, 0, colors, &mut rows, cx);
-        let empty = rows.is_empty();
+        self.rows(&self.files, 0, &mut rows);
+        let (empty, count, colors_) = (rows.is_empty(), rows.len(), *colors);
+        // Only those that are on the screen are made.
+        let rows = uniform_list(
+            "files",
+            count,
+            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                let mut rows = Vec::new();
+                this.rows(&this.files, 0, &mut rows);
+                let shown = rows.get(range).unwrap_or_default();
+                shown.iter().map(|(level, file)| this.file_row(*level, file, &colors_, cx)).collect::<Vec<_>>()
+            }),
+        );
         let width = cx.global::<crate::Environment>().settings.sidebar_width as f32;
         div()
             .id("side")
@@ -232,12 +245,12 @@ impl LetteraWindow {
             })
             .when(!empty, |side| {
                 side.child(
-                    div().id("files").role(Role::Tree).aria_label(tree).flex().flex_col().flex_1().min_h_0().overflow_y_scroll().children(rows),
+                    div().id("tree").role(Role::Tree).aria_label(tree).flex_1().min_h_0().child(rows.size_full()),
                 )
             })
     }
 
-    fn start(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn start_screen(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = self.texts(cx);
         let entry = |id: &'static str, key: &str| {
             button(id, texts.get(key), colors).px_4().py_2().border_1().border_color(color(colors.border)).child(texts.get(key))
@@ -384,7 +397,7 @@ impl Render for LetteraWindow {
                 let main = div().flex().flex_1().min_w_0().min_h_0().children(panes);
                 if split == Some(Split::Vertical) { main.flex_col() } else { main }.into_any_element()
             }
-            MainView::Start => self.start(&colors, cx).into_any_element(),
+            MainView::Start => self.start_screen(&colors, cx).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
         };
         div()

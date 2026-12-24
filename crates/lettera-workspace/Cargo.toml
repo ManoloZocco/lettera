@@ -7,6 +7,9 @@ license = "GPL-3.0-or-later"
 description = "What a window of Lettera works on, without I/O: the kinds of files, the vault, the preview beside the source"
 publish = false
 
+[dependencies]
+lettera-project = { path = "../lettera-project" }
+
 [dev-dependencies]
 serde_json = "1"
 

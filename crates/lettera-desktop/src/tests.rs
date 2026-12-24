@@ -288,7 +288,58 @@ fn a_read_only_file_says_so_and_keeps_the_changes(cx: &mut TestAppContext) {
     assert_eq!(test.on_disk("uno.md"), "uno");
 }
 
+#[gpui::test]
+fn save_as_over_an_open_file_loses_nothing(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "---\na: 1\n---\n\nuno");
+    test.put("due.md", "---\nb: 2\n---\n\ndue");
+    test.open("due.md").open("uno.md").keys("mod-shift-s");
+    test.save_panel("due.md");
+    test.keys("ctrl-tab").write("e ").wait(2.1);
+    assert_eq!(test.on_disk("due.md"), "---\na: 1\n---\n\ne uno", "it was read again, head and all");
+
+    test.put("tre.md", "tre");
+    test.open("tre.md").write("mio ").open("uno.md").keys("mod-shift-s");
+    test.save_panel("tre.md");
+    assert_eq!(test.tabs(0), ["due", "due", "tre*", "tre"]);
+    test.keys("ctrl-shift-tab").wait(5.);
+    assert_eq!((test.shown(0), test.tabs(0)[2].as_str()), ("mio tre".into(), "tre*"));
+    assert!(test.on_disk("tre.md").ends_with("uno"));
+}
+
+#[gpui::test]
+fn a_character_that_the_file_cannot_have_goes_in_a_new_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::write(test.path("vecchio.md"), b"perch\xe9").unwrap();
+    test.open("vecchio.md").write("😀 ").wait(2.1);
+    assert_eq!((test.tabs(0), test.notices().len()), (vec!["vecchio*".to_owned()], 1));
+    test.keys("mod-shift-s");
+    test.save_panel("nuovo.md");
+    assert_eq!((test.on_disk("nuovo.md"), test.tabs(0)), ("😀 perché".into(), vec!["nuovo".to_owned()]));
+}
+
+#[gpui::test]
+fn a_deck_of_cards_does_not_open_as_a_text(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", "---\ncardMode: true\n---\n\n<!-- card: {} -->\n\nuna");
+    test.open("carte.md");
+    assert_eq!((test.tabs(0).len(), test.notices().len()), (0, 1));
+}
+
 // Two panes.
+
+#[gpui::test]
+fn closing_the_twin_that_was_written_in_does_not_stop_the_save(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").keys("mod-shift-\\").open("due.md").keys("ctrl-tab").write("1 ").keys("mod-w").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), test.tabs(1)), ("1 uno".into(), vec!["uno".to_owned()]));
+}
 
 #[gpui::test]
 fn the_same_document_in_two_panes_is_one(cx: &mut TestAppContext) {
@@ -409,6 +460,46 @@ fn quitting_asks_as_closing_does(cx: &mut TestAppContext) {
     assert!(test.cx.has_pending_prompt());
     test.answer("Annulla");
     assert_eq!(test.tabs(0), ["uno*"]);
+}
+
+#[gpui::test]
+fn what_is_thrown_away_is_not_written_by_the_way(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ");
+    let may_close = test.window.update_in(test.cx, |this, window, cx| this.may_close(window, cx));
+    test.answer("Scarta");
+    test.cx.deactivate_window();
+    test.wait(60.);
+    assert_eq!(test.on_disk("uno.md"), "uno");
+    drop(may_close);
+    // Another window said no: this one stays, with its changes.
+    test.window.update_in(test.cx, |this, window, cx| this.stay(window, cx));
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "1 uno");
+}
+
+#[gpui::test]
+fn when_the_system_closes_the_app_nothing_is_lost(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ").keys("mod-n").write("senza file");
+    test.window.update(test.cx, |this, cx| this.rescue(cx));
+    assert_eq!(test.on_disk("uno.md"), "1 uno");
+    let mut again = start(&folder, settings(), cx);
+    assert_eq!(again.tabs(0), ["Senza titolo*", "uno"]);
+    again.keys("ctrl-tab");
+    assert_eq!(again.shown(0), "senza file");
+    // Once more: it comes back once, not twice.
+    again.write("ancora ");
+    again.window.update(again.cx, |this, cx| this.rescue(cx));
+    assert_eq!(std::fs::read_dir(folder.path().join("config/recovery")).unwrap().count(), 1);
+    again.keys("mod-w").answer("Scarta");
+    assert!(again.close_window());
+    let mut third = start(&folder, settings(), cx);
+    assert_eq!(third.tabs(0), ["uno"]);
 }
 
 // Other apps.

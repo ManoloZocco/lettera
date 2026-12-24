@@ -358,8 +358,7 @@ impl<'a> Writer<'a> {
                 if let Some(align) = string(cell, "align").and_then(align) {
                     let _ = write!(self.out, ", align: {align}");
                 }
-                self.wrap(")", &[]);
-                self.out.pop();
+                self.out += ")[";
                 if header {
                     self.out += "#set text(weight: \"semibold\")\n";
                 }
@@ -426,11 +425,7 @@ impl<'a> Writer<'a> {
         let label = quoted(&picture_name(id));
         if self.cited.insert(id) {
             self.out += "#[#footnote[";
-            if content.content.iter().any(|n| n.kind == NodeType::Text) {
-                self.inline(&content.content);
-            } else {
-                self.blocks(&content.content);
-            }
+            self.inline(&content.content);
             let _ = write!(self.out, "]#label({label})]");
         } else {
             let _ = write!(self.out, "#footnote(label({label}))");
@@ -489,4 +484,17 @@ impl<'a> Writer<'a> {
 pub(crate) fn text_of(node: &Node) -> String {
     let own = node.text.clone().unwrap_or_default();
     node.content.iter().fold(own, |all, n| all + &text_of(n))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_can_be_only_a_formula() {
+        let doc = lettera_formats::markdown::read("Uno[^1] e due.\n\n[^1]: $E=mc^2$\n", None).unwrap();
+        let source = source(&doc, &Options::default(), &|_| false, &HashSet::new());
+        assert!(source.contains("#footnote[") && !source.contains("#footnote[]"), "{source}");
+    }
 }

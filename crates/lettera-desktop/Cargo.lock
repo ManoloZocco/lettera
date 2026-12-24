@@ -2829,6 +2829,9 @@ dependencies = [
 [[package]]
 name = "lettera-workspace"
 version = "0.1.0"
+dependencies = [
+ "lettera-project",
+]
 
 [[package]]
 name = "libc"

@@ -4,10 +4,10 @@ use crate::paths::extension;
 
 /// Markdown documents, for the rich-text editor. R Markdown and Org stay out: the editor would
 /// rewrite the syntax that it does not know.
-pub const MARKDOWN: &[&str] = &["md", "markdown", "mdx", "mdown", "mkd"];
+pub use lettera_project::binder::MARKDOWN_EXTENSIONS as MARKDOWN;
 
 /// Plain text that may be prose: the chapters of a project, notes.
-pub const PROSE: &[&str] = &["txt", "text"];
+pub use lettera_project::binder::PROSE_EXTENSIONS as PROSE;
 
 /// Documents that become Markdown when they are opened.
 pub const IMPORTED: &[&str] = &["docx", "odt", "rtf"];
