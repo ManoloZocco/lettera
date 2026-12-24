@@ -502,6 +502,26 @@ impl EditorView {
         self.edit(window, cx, |editor| editor.run(now, command))
     }
 
+    /// Puts `doc` in place of the whole document. It is one thing to undo, apart from what was typed
+    /// just before.
+    pub fn replace_document(
+        &mut self,
+        doc: &Node,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let (now, content) = (self.now(), Slice::closed(doc.content().clone()));
+        self.edit(window, cx, |editor| {
+            editor.close_group();
+            let done = editor.run(now, |tr| {
+                let size = tr.doc().content().size();
+                tr.replace(0, size, &content).map(|()| true)
+            });
+            editor.close_group();
+            done
+        })
+    }
+
     /// Shows `doc`, changed elsewhere: see [`Editor::follow`]. It tells nobody, or two views of the
     /// same document would answer each other for ever.
     pub fn follow(&mut self, doc: &Node, window: &mut Window, cx: &mut Context<Self>) {

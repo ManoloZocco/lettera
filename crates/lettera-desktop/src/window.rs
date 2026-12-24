@@ -20,6 +20,7 @@ use lettera_lang::count::{self, Counts};
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
+use crate::versions::{self, VersionsPanel};
 use lettera_workspace::files::{OpenKind, is_image, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
@@ -94,6 +95,7 @@ pub struct LetteraWindow {
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
+    pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
     palette_now: Palette,
     /// Where the keys go when there is no document.
@@ -173,6 +175,7 @@ impl LetteraWindow {
             find: None,
             palette: None,
             settings: None,
+            versions: None,
             palette_now: look::palette(window, cx),
             focus,
             _watching: [active, light, quit],
@@ -279,6 +282,77 @@ impl LetteraWindow {
         cx.notify();
     }
 
+    /// Opens the versions of the active document, or closes them.
+    pub fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.palette, self.settings) = (None, None);
+        if self.versions.take().is_none() {
+            let (id, file, document) = match self.panes.active() {
+                Some(tab) => (Some(tab.id()), tab.path.clone(), Some(tab.content.clone())),
+                None => (None, None, None),
+            };
+            let panel = VersionsPanel::new(file.as_deref(), document.as_ref(), cx);
+            let events = cx.subscribe_in(&panel, window, move |this, _, chosen, window, cx| {
+                this.versions = None;
+                this.give_keys(window, cx);
+                cx.notify();
+                if let (versions::Chosen::Version(version, date), Some(id)) = (chosen, id) {
+                    this.take_back(id, version.clone(), date, window, cx);
+                }
+            });
+            self.versions = Some((panel, events));
+        }
+        self.give_keys(window, cx);
+        cx.notify();
+    }
+
+    /// Puts a version in the document of a tab, after asking. The text of now becomes a version too.
+    fn take_back(&mut self, id: TabId, version: PathBuf, date: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let texts = self.texts(cx);
+        let question = texts.with("versions.restoreConfirm", "date", date);
+        let buttons = [PromptButton::ok(texts.get("versions.restore")), PromptButton::cancel(texts.get("common.cancel"))];
+        let answer = window.prompt(PromptLevel::Warning, &question, None, &buttons, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Ok(0) {
+                return;
+            }
+            let Ok(Some((path, now))) = this.read_with(cx, |this, _| {
+                let tab = this.panes.tab(id)?;
+                Some((tab.path.clone()?, tab.content.to_text().ok()?))
+            }) else {
+                return;
+            };
+            let text = cx.background_spawn(versions::take_back(version, now)).await;
+            let document = text.and_then(|text| Document::of(&path, &text));
+            this.update_in(cx, |this, window, cx| {
+                let shown = document.ok().filter(|document| this.put(id, document, window, cx));
+                let texts = this.texts(cx);
+                let (text, detail) = match shown {
+                    Some(_) => (texts.get("versions.restored"), Some(texts.get("versions.restoredDesc"))),
+                    None => (texts.get("versions.restoreFailed"), None),
+                };
+                this.notify("versions", text, detail, None, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Puts another text in a tab, as the user could: it can be undone, and is to be saved.
+    fn put(&mut self, id: TabId, document: &Document, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(view) = self.view(id, window, cx) else { return false };
+        view.update(cx, |view, cx| view.replace_document(&document.doc, window, cx));
+        let done = view.read(cx).editor().state().doc() == &document.doc;
+        if done {
+            self.panes.update(id, true, |tab| {
+                tab.content.frontmatter.clone_from(&document.frontmatter);
+                tab.unsaved = true;
+            });
+            self.save_later(id, window, cx);
+            self.unsaved_changed(window);
+        }
+        done
+    }
+
     /// After the tabs changed: forgets those that are gone, gives the keys to the active one.
     fn tabs_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shown.retain(|id, _| self.panes.tab(*id).is_some());
@@ -315,11 +389,14 @@ impl LetteraWindow {
     /// The keys go to what is in front.
     fn give_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
-        let focus = match (&self.palette, &self.settings, shown) {
-            (Some((palette, _)), ..) => palette.focus_handle(cx),
-            (None, Some((settings, _)), _) => settings.focus_handle(cx),
-            (None, None, Some(shown)) => shown.view.focus_handle(cx),
-            (None, None, None) => self.focus.clone(),
+        let focus = if let Some((palette, _)) = &self.palette {
+            palette.focus_handle(cx)
+        } else if let Some((settings, _)) = &self.settings {
+            settings.focus_handle(cx)
+        } else if let Some((versions, _)) = &self.versions {
+            versions.focus_handle(cx)
+        } else {
+            shown.map_or_else(|| self.focus.clone(), |shown| shown.view.focus_handle(cx))
         };
         window.focus(&focus, cx);
     }
@@ -977,6 +1054,7 @@ impl LetteraWindow {
                 tab.unsaved = !tab.content.doc.is_same(&document.doc);
             });
         }
+        versions::record(path, document, cx);
         self.dismiss(&format!("save:{path}"), cx);
         self.unsaved_changed(window);
         let unsaved = self.panes.tab(id).is_some_and(|tab| tab.unsaved);

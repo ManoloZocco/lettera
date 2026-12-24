@@ -132,6 +132,7 @@ pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Win
     }
     add("command.openSettings", "app", &["preferences", "preferenze", "impostazioni"], Box::new(menus::OpenSettings));
     if text {
+        add("versions.title", "file", &["history", "cronologia", "backup"], Box::new(menus::ShowVersions));
         add("command.find", "edit", &[], Box::new(menus::Find));
         add("command.findReplace", "edit", &[], Box::new(menus::Replace));
         add("command.goToLine", "edit", &[], Box::new(menus::GoToLine));

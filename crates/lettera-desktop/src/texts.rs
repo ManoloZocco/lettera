@@ -4,14 +4,21 @@ use std::collections::HashMap;
 
 use gpui::SharedString;
 use lettera_config::{Json, json};
+use lettera_project::date::DateTime;
 
 const ENGLISH: &str = include_str!("../../../src/locales/en.json");
 const ITALIAN: &str = include_str!("../../../src/locales/it.json");
+
+const ENGLISH_MONTHS: [&str; 12] =
+    ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const ITALIAN_MONTHS: [&str; 12] =
+    ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 
 pub struct Texts {
     texts: HashMap<String, SharedString>,
     /// Between the last two things of a list.
     and: &'static str,
+    italian: bool,
 }
 
 fn add(texts: &mut HashMap<String, SharedString>, source: &str) {
@@ -33,7 +40,7 @@ impl Texts {
         if italian {
             add(&mut texts, ITALIAN);
         }
-        Self { texts, and: if italian { " e " } else { " and " } }
+        Self { texts, and: if italian { " e " } else { " and " }, italian }
     }
 
     /// The text called `key`, or the key itself if there is none.
@@ -44,6 +51,17 @@ impl Texts {
     /// The same, with `value` in the place called `name`.
     pub fn with(&self, key: &str, name: &str, value: &str) -> SharedString {
         self.get(key).replace(&format!("{{{{{name}}}}}"), value).into()
+    }
+
+    /// A moment, for people.
+    pub fn date(&self, at: &DateTime) -> SharedString {
+        let index = (at.month as usize).saturating_sub(1).min(11);
+        let time = format!("{:02}:{:02}", at.hour, at.minute);
+        match self.italian {
+            true => format!("{} {} {}, {time}", at.day, ITALIAN_MONTHS[index], at.year),
+            false => format!("{} {}, {}, {time}", ENGLISH_MONTHS[index], at.day, at.year),
+        }
+        .into()
     }
 
     /// The same, with a list of things in the place called `name`.

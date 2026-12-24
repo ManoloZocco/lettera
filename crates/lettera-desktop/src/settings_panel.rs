@@ -20,7 +20,7 @@ use crate::look::{self, color};
 use crate::menus::{self, FocusNext, FocusPrevious};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::button;
-use crate::{Environment, LetteraWindow, Texts};
+use crate::{Environment, LetteraWindow, Texts, backup};
 
 /// The user is done.
 pub struct Done;
@@ -40,6 +40,8 @@ enum Control {
     Choices(Vec<Choice>),
     /// A number with its text, and the changes that make it smaller and bigger.
     Steps { value: f64, range: (f64, f64), text: SharedString, less: Set, more: Set },
+    /// A folder of the user, what to say without one and how to have none.
+    Folder { path: String, none: SharedString, clear: SharedString, set: fn(&mut Settings, String) },
     /// The fonts of this computer, and how the text looks.
     Fonts,
 }
@@ -214,7 +216,28 @@ impl Rows<'_> {
         self.switch("settings.editor.autoCloseBrackets", None, |s| &mut s.auto_close_brackets);
     }
 
+    fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
+        let (none, clear) = (self.texts.get(none), self.texts.get(clear));
+        self.add(id, Some(about), Control::Folder { path, none, clear, set });
+    }
+
     fn data(&mut self) {
+        let vault = self.now.vault_folder.clone();
+        let words = ("settings.vaultData.noVault", "settings.vaultData.clearVault");
+        self.folder("settings.vaultData.vault", "settings.vaultData.vaultDesc", words, vault.clone(), |s, path| s.vault_folder = path);
+        if !vault.is_empty() {
+            self.switch("settings.saving.versionHistory", Some("settings.saving.versionHistoryDesc"), |s| &mut s.version_history);
+        }
+        let backups = self.now.backup_folder.clone();
+        let words = ("settings.saving.noBackupFolder", "settings.saving.disableBackup");
+        self.folder("settings.saving.backup", "settings.saving.backupDesc", words, backups.clone(), |s, path| s.backup_folder = path);
+        if !backups.is_empty() {
+            self.named("settings.saving.interval", |s| &mut s.backup_interval, &[
+                (300_000., "settings.saving.every5minutes"),
+                (3_600_000., "settings.saving.everyHour"),
+                (86_400_000., "settings.saving.daily"),
+            ]);
+        }
         let options = [
             (0., "off"),
             (1000., "1second"),
@@ -325,15 +348,34 @@ impl Focusable for SettingsPanel {
     }
 }
 
+/// Asks for a folder, for one of the settings.
+fn choose_folder(set: fn(&mut Settings, String), cx: &mut App) {
+    let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
+    let path = cx.prompt_for_paths(options);
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(paths))) = path.await
+            && let Some(path) = paths.into_iter().next()
+        {
+            cx.update(|cx| change(cx, |settings| set(settings, path.to_string_lossy().into_owned())));
+        }
+    })
+    .detach();
+}
+
 /// Changes the settings, and how every window looks.
 pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let environment = cx.global_mut::<Environment>();
     let language = environment.settings.language.clone();
+    let backups = |settings: &Settings| (settings.backup_folder.clone(), settings.backup_interval);
+    let before = backups(&environment.settings);
     environment.change(change);
     environment.save();
     if environment.settings.language != language {
         environment.texts = Texts::new(&environment.settings.language);
         menus::in_the_menu_bar(cx);
+    }
+    if backups(&cx.global::<Environment>().settings) != before {
+        backup::schedule(cx);
     }
     // The window that asks is busy until this is over.
     cx.defer(|cx| {
@@ -462,7 +504,7 @@ impl SettingsPanel {
             .children(choices)
     }
 
-    fn control(&self, row: &Row, colors: &Palette) -> AnyElement {
+    fn control(&self, row: &Row, colors: &Palette, cx: &App) -> AnyElement {
         match &row.control {
             Control::Switch(on, set) => {
                 let (on, set) = (*on, set.clone());
@@ -538,6 +580,35 @@ impl SettingsPanel {
                     .child(sign("−", less))
                     .child(div().min_w(px(56.)).flex().justify_center().child(text.clone()))
                     .child(sign("+", more))
+                    .into_any_element()
+            }
+            Control::Folder { path, none, clear, set } => {
+                let set = *set;
+                let shown = if path.is_empty() { none.clone() } else { path.clone().into() };
+                let browse = cx.global::<Environment>().texts.get("common.browse");
+                let outline = |id: (&'static str, usize), name: &SharedString| {
+                    button(id, name.clone(), colors).border_1().border_color(color(colors.border)).child(name.clone())
+                };
+                let browse = outline((row.id, 0), &browse)
+                    .debug_selector(|| row.id.to_owned())
+                    .aria_description(row.label.clone())
+                    .on_click(move |_, _, cx| choose_folder(set, cx));
+                let clear = (!path.is_empty()).then(|| {
+                    outline((row.id, 1), clear)
+                        .debug_selector(|| format!("{}-clear", row.id))
+                        .on_click(move |_, _, cx| change(cx, |settings| set(settings, String::new())))
+                });
+                div()
+                    .id(row.id)
+                    .role(Role::Group)
+                    .aria_label(format!("{}: {shown}", row.label))
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap_1p5()
+                    .w(px(240.))
+                    .child(div().w_full().truncate().text_color(color(colors.muted_foreground)).child(shown))
+                    .child(div().flex().gap_1().children(clear).child(browse))
                     .into_any_element()
             }
             // They need a place of their own.
@@ -640,7 +711,7 @@ impl SettingsPanel {
             let choices = std::mem::take(choices);
             return line.child(div().max_w(px(330.)).child(self.choices(&row, choices, colors))).into_any_element();
         }
-        line.child(self.control(&row, colors)).into_any_element()
+        line.child(self.control(&row, colors, cx)).into_any_element()
     }
 
     // The file of the settings.

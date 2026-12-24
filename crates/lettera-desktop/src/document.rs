@@ -151,11 +151,13 @@ impl Document {
         // Before the text: a change in between is noticed later, and not lost.
         let modified = modified(path);
         let file = decode_text(&read_capped(Path::new(path))?)?;
-        let document = if open_kind(path) == OpenKind::Rich { Self::parse(&file.text)? } else { Self::plain(&file.text)? };
-        if document.is_cards() {
-            return Err("CARDS".to_owned());
-        }
-        Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..document })
+        Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..Self::of(path, &file.text)? })
+    }
+
+    /// The document that a file would be with this text.
+    pub fn of(path: &str, text: &str) -> Result<Self, String> {
+        let document = if open_kind(path) == OpenKind::Rich { Self::parse(text)? } else { Self::plain(text)? };
+        if document.is_cards() { Err("CARDS".to_owned()) } else { Ok(document) }
     }
 
     /// A new document with what is in a file of another format, which stays as it is. The pictures

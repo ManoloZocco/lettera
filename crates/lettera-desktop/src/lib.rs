@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
 
+mod backup;
 mod document;
 mod environment;
 mod export;
@@ -21,7 +22,9 @@ mod start_screen;
 #[cfg(test)]
 mod tests;
 mod texts;
+mod time;
 mod ui;
+mod versions;
 mod window;
 
 pub use environment::Environment;
@@ -47,6 +50,7 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     fonts::load(cx);
     cx.set_global(environment);
     menus::install(cx);
+    backup::schedule(cx);
 }
 
 /// What is in a window that opens.

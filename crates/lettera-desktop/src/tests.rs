@@ -1328,3 +1328,114 @@ fn who_wants_to_write_at_once_has_a_blank_sheet(cx: &mut TestAppContext) {
     test.cx.run_until_parked();
     assert_eq!(test.tabs(0), ["Senza titolo"]);
 }
+
+// Backups and versions.
+
+fn with_vault(folder: &TempDir) -> Settings {
+    std::fs::create_dir_all(folder.path().join("vault")).unwrap();
+    std::fs::create_dir_all(folder.path().join("copie")).unwrap();
+    let path = |name: &str| folder.path().join(name).to_string_lossy().into_owned();
+    Settings { vault_folder: path("vault"), backup_folder: path("copie"), ..settings() }
+}
+
+/// The files in a folder, down to the last, with their texts.
+fn inside(folder: &std::path::Path) -> Vec<(String, String)> {
+    let files = lettera_disk::all_files(folder).unwrap();
+    files.into_iter().map(|file| (file.key.clone(), std::fs::read_to_string(folder.join(&file.key)).unwrap())).collect()
+}
+
+#[gpui::test]
+fn the_vault_is_copied_and_never_emptied(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = with_vault(&folder);
+    let mut test = start(&folder, settings, cx);
+    test.cx.executor().allow_parking();
+    test.put("vault/uno.md", "uno");
+    test.put("fuori.md", "fuori");
+    test.open("fuori.md").keys("mod-n").write(&"parola ".repeat(20));
+    test.wait(5.1);
+    let copies = std::fs::read_dir(folder.path().join("copie/backup")).unwrap();
+    let copies: Vec<_> = copies.map(|copy| copy.unwrap().path()).collect();
+    assert_eq!(copies.len(), 1);
+    let files = inside(&copies[0]);
+    let names: Vec<_> = files.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["lettera-manifest.json", "ospiti/fuori.md", "scratch_Senza titolo.md", "uno.md"]);
+    // Again in the same minute, as after a change of the settings.
+    crate::settings_panel::change(&mut test.cx.cx.app.borrow_mut(), |settings| settings.backup_interval = 3_600_000.);
+    test.wait(5.1);
+    assert_eq!(inside(&copies[0])[3], ("uno.md".to_owned(), "uno".to_owned()));
+}
+
+#[gpui::test]
+fn a_folder_for_the_backups_that_goes_away_is_said_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = with_vault(&folder);
+    let mut test = start(&folder, settings, cx);
+    std::fs::remove_dir(folder.path().join("copie")).unwrap();
+    test.wait(5.1);
+    assert_eq!(test.notices(), ["Backup interrotto"]);
+    test.wait(900.);
+    assert!(test.notices().is_empty());
+    assert!(!folder.path().join("copie").exists());
+}
+
+#[gpui::test]
+fn a_version_is_kept_and_taken_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = Settings { backup_folder: String::new(), ..with_vault(&folder) };
+    let mut test = start(&folder, settings, cx);
+    let kept = |test: &Test| {
+        let folder = test.folder.path().join("vault/.lettera/history/uno.md");
+        std::fs::read_dir(folder).map_or(0, |files| files.count())
+    };
+    test.put("vault/uno.md", "---\na: 1\n---\n\n");
+    test.open("vault/uno.md").write("prima").wait(2.1);
+    assert_eq!(kept(&test), 0, "a little change waits for a pause");
+    test.wait(60.1);
+    assert_eq!(kept(&test), 1);
+    test.write(&" e poi".repeat(80)).wait(2.1);
+    assert_eq!(kept(&test), 2, "a big one does not");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_versions(window, cx));
+    test.keys("down");
+    let shown = |test: &mut Test| {
+        test.window.read_with(test.cx, |this, cx| this.versions.as_ref().unwrap().0.read(cx).shown())
+    };
+    let (count, gone, new) = shown(&mut test);
+    assert_eq!((count, gone, new.len()), (2, vec!["prima".into()], 1));
+    test.keys("enter").answer("Ripristina questa versione");
+    assert_eq!((test.shown(0), test.tabs(0)), ("prima".into(), vec!["uno*".to_owned()]));
+    assert_eq!(kept(&test), 3, "the text that was there is a version too");
+    test.wait(2.1);
+    assert_eq!(test.on_disk("vault/uno.md"), "---\na: 1\n---\n\nprima");
+    // And it can be undone.
+    test.keys("mod-z");
+    assert_eq!(test.shown(0), format!("prima{}", " e poi".repeat(80)));
+}
+
+#[gpui::test]
+fn without_a_vault_there_are_no_versions(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_versions(window, cx));
+    assert!(test.spoken().contains("Le versioni valgono per i documenti nel vault"));
+    test.keys("escape").write("1 ");
+    assert_eq!(test.shown(0), "1 uno");
+}
+
+#[gpui::test]
+fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-, down down down");
+    assert_eq!(test.rows(), ["Vault", "Backup", "Salvataggio automatico"]);
+    let path = folder.path().to_owned();
+    test.click("settings.vaultData.vault");
+    test.cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
+    test.cx.run_until_parked();
+    assert_eq!(test.settings_now().vault_folder, path.to_string_lossy());
+    assert_eq!(test.rows().len(), 4);
+    test.click("settings.vaultData.vault-clear");
+    assert_eq!(test.settings_now().vault_folder, "");
+}
