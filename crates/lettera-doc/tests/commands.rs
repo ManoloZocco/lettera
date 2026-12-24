@@ -4,7 +4,7 @@
 
 use lettera_doc::commands::{self, keys};
 use lettera_doc::{History, Node, Recording, Selection, State, Transaction};
-use lettera_model::{from_json, MarkType, NodeType, Value};
+use lettera_model::{from_json, Attrs, MarkType, NodeType, Value};
 
 fn paragraph(text: &str) -> String {
     format!(r#"{{"type":"paragraph","content":[{{"type":"text","text":"{text}"}}]}}"#)
@@ -644,4 +644,28 @@ fn a_link_without_a_text_is_its_address() {
     let away = press(&inside, |tr| commands::set_link(tr, ""));
     assert_eq!(shape(away.doc()), r#"doc(paragraph("uno https://x.itdue"))"#);
     assert_eq!(away.selection(), Selection::cursor(8));
+}
+
+#[test]
+fn the_texts_of_a_picture_are_undone_together() {
+    let image = r#"{"type":"image","attrs":{"src":"a.png"}}"#.to_owned();
+    let mut state = state(&[image, paragraph("x")], "x");
+    let (mut history, picture) = (History::default(), Selection::Node(0));
+    state = state.with_selection(picture).unwrap();
+    let caption = |state: &State| state.doc().node_at(0).unwrap().attrs().get("caption").cloned();
+    let before = caption(&state);
+    for (ix, text) in ["I", "Il", "Il gatto"].into_iter().enumerate() {
+        let mut attrs = Attrs::new();
+        attrs.insert("caption", Value::String(text.into()));
+        let mut tr = state.transaction();
+        assert!(commands::change_picture(&mut tr, 0, &attrs).unwrap());
+        history.record(&state, &tr, Recording::Normal, 1_000 + ix as u64 * 100, None).unwrap();
+        state = state.apply(&tr);
+        assert_eq!(state.selection(), picture);
+    }
+    assert_eq!(caption(&state), Some(Value::String("Il gatto".into())));
+    let tr = history.undo(&state).unwrap().unwrap();
+    state = state.apply(&tr);
+    assert_eq!((caption(&state), history.undo_depth()), (before, 0));
+    assert_eq!(state.selection(), picture);
 }

@@ -15,11 +15,16 @@ fn install_cryptography() {
 
 /// What is at an address, never more than `most` bytes and one. `progress` hears how much there is, and how much there will be if the server says it.
 pub fn get(url: &str, most: u64, progress: &dyn Fn(u64, Option<u64>)) -> Result<Vec<u8>, String> {
+    get_within(Duration::from_secs(15 * 60), url, most, progress)
+}
+
+/// The same, for who does not wait long.
+pub fn get_within(time: Duration, url: &str, most: u64, progress: &dyn Fn(u64, Option<u64>)) -> Result<Vec<u8>, String> {
     install_cryptography();
     let client = reqwest::blocking::Client::builder()
         .user_agent("lettera")
         .connect_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(15 * 60))
+        .timeout(time)
         .build()
         .map_err(|error| error.to_string())?;
     let answer = client.get(url).send().and_then(|answer| answer.error_for_status());
@@ -68,7 +73,9 @@ pub fn name_of(address: &str) -> String {
     let last = path.split('/').skip(1).filter(|part| !part.is_empty()).last().unwrap_or("image");
     let last = String::from_utf8_lossy(&crate::export::decoded(last)).into_owned();
     let stem = last.rsplit_once('.').map_or(last.as_str(), |(stem, _)| stem);
-    let name = lettera_disk::pictures::address_safe(stem);
+    // Some addresses have more in them than a name of a file can.
+    let stem: String = stem.chars().take(80).collect();
+    let name = lettera_disk::pictures::address_safe(&stem);
     if name.is_empty() { "image".into() } else { name }
 }
 
@@ -84,6 +91,7 @@ mod tests {
             ("https://example.com/", "image"),
             ("https://example.com", "image"),
             ("https://example.com/weird%20name!!.jpg", "weird_name__"),
+            (&format!("https://example.com/{}", "a".repeat(400)), &"a".repeat(80)),
             ("https://example.com/..%2F..%2Fetc", "image"),
         ] {
             let found = name_of(address);

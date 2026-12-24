@@ -12,6 +12,7 @@ use lettera_workspace::paths::{extension, file_name, title_of};
 use crate::look::{self, color};
 use crate::palette::field_style;
 use crate::ui::button;
+use crate::settings_panel::{change, choose_folder};
 use crate::{Environment, menus, recent};
 
 /// The user chose a file.
@@ -159,6 +160,30 @@ impl StartScreen {
             .into_any_element()
     }
 
+    /// Who has no vault is told that there can be one, until they say no.
+    fn vault(&self, colors: &Palette, cx: &App) -> Option<impl IntoElement + use<>> {
+        let Environment { settings, texts, .. } = cx.global::<Environment>();
+        if !settings.vault_folder.is_empty() || settings.sync_prompt_dismissed {
+            return None;
+        }
+        let (choose, no) = (texts.get("start.vaultPrompt"), texts.get("start.vaultPromptDismiss"));
+        let row = div().flex().justify_center().gap_1().text_size(px(12.)).text_color(color(colors.muted_foreground));
+        Some(
+            row.child(
+                button("start-vault", choose.clone(), colors)
+                    .debug_selector(|| "start-vault".into())
+                    .child(choose)
+                    .on_click(|_, _, cx| choose_folder(|settings, path| settings.vault_folder = path, cx)),
+            )
+            .child(
+                button("start-no-vault", no.clone(), colors)
+                    .debug_selector(|| "start-no-vault".into())
+                    .child(no)
+                    .on_click(|_, _, cx| change(cx, |settings| settings.sync_prompt_dismissed = true)),
+            ),
+        )
+    }
+
     /// The last file, and those that the user pinned.
     fn first_files(&self, colors: &Palette, cx: &Context<Self>) -> impl IntoElement + use<> {
         let environment = cx.global::<Environment>();
@@ -267,7 +292,8 @@ impl Render for StartScreen {
                         .child(action("start-folder", "start.openFolder", Box::new(menus::OpenFolder))),
                 )
                 .child(self.first_files(&colors, cx))
-                .when(!environment.settings.recent_files.is_empty(), |page| page.child(self.files(&colors, cx))),
+                .when(!environment.settings.recent_files.is_empty(), |page| page.child(self.files(&colors, cx)))
+                .children(self.vault(&colors, cx)),
         )
     }
 }

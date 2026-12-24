@@ -151,6 +151,8 @@ pub struct LetteraWindow {
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
     pub(crate) picture_dialog: Option<(Entity<crate::picture_dialog::PictureDialog>, Subscription)>,
     pub(crate) picture_fields: Option<crate::picture_edit::Fields>,
+    /// The picture to cut, that is being read.
+    pub(crate) picture_opening: Option<Task<()>>,
     pub(crate) compile: Option<(Entity<CompilePanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
     palette_now: Palette,
@@ -269,6 +271,7 @@ impl LetteraWindow {
             welcome: None,
             picture_dialog: None,
             picture_fields: None,
+            picture_opening: None,
             compile: None,
             palette_now: look::palette(window, cx),
             focus,

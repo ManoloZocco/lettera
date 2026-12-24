@@ -113,9 +113,10 @@ fn is_svg(resource: &Resource) -> bool {
         Resource::Uri(uri) => uri.split(['?', '#']).next().unwrap_or_default().to_owned(),
         Resource::Path(path) => path.to_string_lossy().into_owned(),
         // Its address can be the whole picture.
-        Resource::Embedded(name) => {
-            return name.ends_with(".svg") || name.starts_with("data:image/svg");
+        Resource::Embedded(name) if name.starts_with("data:") => {
+            return name.starts_with("data:image/svg");
         }
+        Resource::Embedded(name) => name.split(['?', '#']).next().unwrap_or_default().to_owned(),
     };
     name.to_ascii_lowercase().ends_with(".svg")
 }

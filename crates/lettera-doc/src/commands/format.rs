@@ -343,9 +343,18 @@ pub fn change_picture(tr: &mut Transaction, pos: usize, attrs: &Attrs) -> Done {
         Some(node) if node.kind() == &NodeType::Image => node.attrs().clone(),
         _ => return Ok(false),
     };
+    let mut new = old.clone();
     for (name, value) in attrs.iter() {
-        if old.get(name).is_some_and(|old| old != value) {
-            tr.set_node_attribute(pos, name, value.clone())?;
+        if old.get(name).is_some() {
+            new.insert(name, value.clone());
+        }
+    }
+    if new != old {
+        // In one step that has a place: what is written in its caption is undone together.
+        let selected = tr.selection() == Selection::Node(pos);
+        tr.set_node_markup(pos, None, Some(&new))?;
+        if selected {
+            tr.set_selection(Selection::Node(pos))?;
         }
     }
     Ok(true)

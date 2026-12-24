@@ -657,7 +657,7 @@ pub(crate) fn control(row: &Row, colors: &Palette, cx: &App) -> AnyElement {
 }
 
 /// Asks for a folder, for one of the settings.
-fn choose_folder(set: fn(&mut Settings, String), cx: &mut App) {
+pub(crate) fn choose_folder(set: fn(&mut Settings, String), cx: &mut App) {
     let options = PathPromptOptions { files: false, directories: true, multiple: false, prompt: None };
     let path = cx.prompt_for_paths(options);
     cx.spawn(async move |cx| {

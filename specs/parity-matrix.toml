@@ -206,9 +206,9 @@ classificato_da = "persona"
 id = "impostazioni:suggerimento-del-vault-chiuso"
 gruppo = "C"
 origine = "src-tauri/src/commands/settings.rs (sync_prompt_dismissed) e StartScreen.tsx: il suggerimento di scegliere un vault, una volta chiuso, non torna al riavvio"
-destinazione = ""
-stato = "aperta"
-motivo = "il valore si conserva in crates/lettera-config (syncPromptDismissed); il riquadro va nella shell nativa"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_vault_is_proposed_until_the_user_says_no"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]

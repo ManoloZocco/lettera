@@ -1964,6 +1964,24 @@ fn without_a_vault_there_are_no_versions(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_vault_is_proposed_until_the_user_says_no(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let path = folder.path().to_owned();
+    test.click("start-vault");
+    test.cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
+    test.cx.run_until_parked();
+    assert_eq!(test.settings_now().vault_folder, path.to_string_lossy());
+    assert!(test.cx.debug_bounds("start-vault").is_none());
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.vault_folder.clear()));
+    test.cx.run_until_parked();
+    test.click("start-no-vault");
+    assert!(test.cx.debug_bounds("start-vault").is_none());
+    // Written, for the next time.
+    assert!(Environment::load(path.join("config")).settings.sync_prompt_dismissed);
+}
+
+#[gpui::test]
 fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
@@ -4832,7 +4850,16 @@ fn a_picture_has_its_texts_and_its_width(cx: &mut TestAppContext) {
     test.edit_picture(Edit::Caption).write("Il gatto").edit_picture(Edit::Alt).write("Un gatto");
     test.wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "uno\n\n![Un gatto](foto.png)<!-- img:{\"caption\":\"Il gatto\"} -->\n\ndue");
-    test.edit_picture(Edit::Wide).wait(2.1);
+    // Written one letter at a time, and undone together.
+    for letter in ["!", "!", "!"] {
+        test.write(letter);
+    }
+    test.window.update_in(test.cx, |this, window, cx| this.give_keys(window, cx));
+    test.keys("mod-z").wait(2.1);
+    assert!(!test.on_disk("uno.md").contains("gatto!"), "{}", test.on_disk("uno.md"));
+    test.keys("shift-mod-z").wait(2.1);
+    assert!(test.on_disk("uno.md").contains("Un gatto!!!"), "{}", test.on_disk("uno.md"));
+    test.select_picture().edit_picture(Edit::Wide).wait(2.1);
     assert!(test.on_disk("uno.md").contains("\"widthPreset\":\"wide\""));
     // A step from there, and back to its own.
     test.click("picture-width−").wait(2.1);

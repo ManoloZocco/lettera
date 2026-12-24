@@ -77,9 +77,20 @@ impl Render for Dragged {
 
 /// A field with a text in it.
 pub(crate) fn field(label: SharedString, text: &str, window: &mut Window, cx: &mut App) -> Option<Entity<EditorView>> {
+    let field = new_field(label, text, window, cx)?;
+    Some(cx.new(|cx| field(window, cx)))
+}
+
+/// The same, where Enter starts a new line.
+pub(crate) fn area(label: SharedString, text: &str, window: &mut Window, cx: &mut App) -> Option<Entity<EditorView>> {
+    let field = new_field(label, text, window, cx)?;
+    Some(cx.new(|cx| field(window, cx).with_lines()))
+}
+
+fn new_field(label: SharedString, text: &str, window: &Window, cx: &App) -> Option<impl FnOnce(&mut Window, &mut Context<EditorView>) -> EditorView + use<>> {
     let doc = lettera_doc::plain::document(text).ok()?;
     let style = field_style(&look::palette(window, cx), px(12.), cx);
-    Some(cx.new(|cx| EditorView::field(doc, label.clone(), label, style, window, cx)))
+    Some(move |window: &mut Window, cx: &mut Context<EditorView>| EditorView::field(doc, label.clone(), label, style, window, cx))
 }
 
 /// Says something that went wrong in the window in front: the one that asked may not be there.

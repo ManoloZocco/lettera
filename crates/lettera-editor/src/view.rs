@@ -790,9 +790,10 @@ impl EditorView {
                 None => {
                     let resource = match name {
                         Name::Formula(formula) => pictures::Origin::Formula(formula.clone()),
+                        // One that will come.
+                        Name::Picture(address) if address.is_empty() => continue,
                         Name::Picture(_) => {
-                            let find = self.find_picture.as_ref();
-                            let Some(found) = find.and_then(|find| find(&picture.node)) else {
+                            let Some(found) = self.picture_source(&picture.node) else {
                                 continue;
                             };
                             pictures::Origin::Picture(found)
@@ -1093,16 +1094,20 @@ impl EditorView {
     /// what it opens on.
     pub fn point_at(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
-        if let Some((pos, Part::Leaf)) = self.part_at(at) {
-            return self.select(Selection::Node(pos), window, cx);
-        }
-        let Some((pos, _)) = self.hit(at) else { return };
+        let (pos, wanted) = match self.part_at(at) {
+            Some((pos, Part::Leaf)) => (pos, Selection::Node(pos)),
+            _ => match self.hit(at) {
+                Some((pos, _)) => (pos, Selection::cursor(pos)),
+                None => return,
+            },
+        };
         let ranges = self.editor.state().selection().ranges(self.doc());
-        if !ranges
-            .iter()
-            .any(|(from, to)| from < to && (*from..=*to).contains(&pos))
-        {
-            self.select(Selection::cursor(pos), window, cx);
+        // A node is after the position that it has.
+        let is_node = usize::from(matches!(wanted, Selection::Node(_)));
+        let is_selected =
+            |(from, to): &(usize, usize)| from < to && *from <= pos && pos + is_node <= *to;
+        if !ranges.iter().any(is_selected) {
+            self.select(wanted, window, cx);
         }
     }
 
@@ -1174,9 +1179,13 @@ impl EditorView {
         };
         let node = self.doc().node_at(pos)?;
         let found = node.kind() == &NodeType::Image;
-        let share = self.placed_picture(pos).map(|(bounds, column)| {
-            (f64::from(bounds.size.width.as_f32()) / f64::from(column.as_f32()) * 100.).round()
-        });
+        // One that is not near the screen has only what is written in it.
+        let share = match node.attrs().get("width") {
+            Some(Value::Number(width)) => Some(*width),
+            _ => self.placed_picture(pos).map(|(bounds, column)| {
+                (f64::from(bounds.size.width.as_f32()) / f64::from(column.as_f32()) * 100.).round()
+            }),
+        };
         found.then(|| (pos, node.clone(), share))
     }
 
@@ -1308,6 +1317,8 @@ impl EditorView {
         let changed = !after.doc().is_same(before.doc());
         if changed {
             self.move_places(before.doc());
+            // The picture that the mouse was making wider can be another one now.
+            self.sizing = None;
             // What was being composed is no longer where it was.
             self.marked = None;
             self.sync();

@@ -100,7 +100,8 @@ pub fn prepare(environment: Environment, cx: &mut App) {
 
 /// The web, for the pictures.
 pub fn the_web() -> web::Web {
-    web::Web(std::sync::Arc::new(web::get))
+    let wait = std::time::Duration::from_secs(60);
+    web::Web(std::sync::Arc::new(move |url, most, progress| web::get_within(wait, url, most, progress)))
 }
 
 /// A folder that comes with the app; while the app is being made it is in the sources.

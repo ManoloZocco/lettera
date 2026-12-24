@@ -58,8 +58,15 @@ impl Cut {
             let path: PathBuf = export::picture_path(folder, src).ok_or("the picture has no file")?;
             std::fs::read(path).map_err(|error| error.to_string())?
         };
-        let name = if export::is_data(src) { "image" } else { src.rsplit(['/', '\\']).next().unwrap_or("image") };
-        Self::read(&data, name)
+        let name = if export::is_data(src) {
+            "image".into()
+        } else if web::is_address(src) {
+            web::name_of(src)
+        } else {
+            let name = src.rsplit(['/', '\\']).next().unwrap_or("image");
+            name.rsplit_once('.').map_or(name, |(stem, _)| stem).to_owned()
+        };
+        Self::read(&data, &name)
     }
 
     fn read(data: &[u8], name: &str) -> Result<Self, String> {
@@ -76,12 +83,11 @@ impl Cut {
         let small = whole.thumbnail((wide * share * 2.).ceil() as u32, (high * share * 2.).ceil() as u32);
         let mut png = Vec::new();
         small.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(error)?;
-        let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
         Ok(Self {
             whole: Arc::new(whole),
             shown: Arc::new(Image::from_bytes(ImageFormat::Png, png)),
             size: (wide * share, high * share),
-            name: format!("cropped-{stem}"),
+            name: format!("cropped-{name}"),
             is_photo,
         })
     }
@@ -530,13 +536,13 @@ mod tests {
         let whole = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(1200, 800, |x, _| image::Rgba(if x < 600 { [255, 0, 0, 255] } else { [0, 0, 255, 128] })));
         let mut png = Vec::new();
         whole.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-        let cut = Cut::read(&png, "foto.di casa.png").unwrap();
+        let cut = Cut::read(&png, "foto.di casa").unwrap();
         assert_eq!((cut.size, cut.name.as_str(), cut.is_photo), ((600., 400.), "cropped-foto.di casa", false));
         // The right half.
         let area = Area { x: 300., y: 100., w: 300., h: 50. };
         let (format, bytes) = Cut::cut(&cut.whole, cut.size, area, cut.is_photo).unwrap();
         let part = image::load_from_memory(&bytes).unwrap().to_rgba8();
         assert_eq!((format, part.dimensions(), part.get_pixel(0, 0).0), (ImageFormat::Png, (600, 100), [0, 0, 255, 128]));
-        assert!(Cut::read(b"<svg/>", "a.svg").is_err());
+        assert!(Cut::read(b"<svg/>", "a").is_err());
     }
 }

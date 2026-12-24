@@ -346,7 +346,7 @@ fn doubles(word: &str) -> bool {
     n >= 3
         && syllables(word) == 1
         && !is_vowel(b[n - 1])
-        && !matches!(b[n - 1], b'w' | b'x' | b'y')
+        && !matches!(b[n - 1], b'w'..=b'y')
         && is_vowel(b[n - 2])
         && !is_vowel(b[n - 3])
 }

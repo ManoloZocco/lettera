@@ -259,7 +259,7 @@ fn mix_name(name: &Text) -> Text {
         }
     };
     units.truncate(MAX_MIX_NAME);
-    String::from_utf16(&units).map_or_else(|_| Text::Utf16(units), Text::Utf8)
+    String::from_utf16(&units).map_or(Text::Utf16(units), Text::Utf8)
 }
 
 fn is_empty(text: &Text) -> bool {

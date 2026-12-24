@@ -54,23 +54,25 @@ pub fn bytes(document: &Document, title: &str, home: Option<&str>, format: Forma
     }
 }
 
+/// An address with a whole picture in it, for the kinds that a browser shows.
+pub fn as_address(extension: &str, data: &[u8]) -> Option<String> {
+    let kind = match extension {
+        "jpg" | "jpeg" => "jpeg",
+        "svg" => "svg+xml",
+        "ico" => "x-icon",
+        kind @ ("png" | "gif" | "webp" | "bmp" | "avif") => kind,
+        _ => return None,
+    };
+    Some(format!("data:image/{kind};base64,{}", STANDARD.encode(data)))
+}
+
 /// A page that a browser opens with nothing else: the pictures are inside it. `style` goes after the
 /// style that every page has.
 pub fn page(mut doc: Node, title: &str, home: Option<&str>, style: &str, settings: &Settings) -> String {
     let pictures: HashMap<String, String> = pictures(&doc, home)
         .filter(|(src, _)| !is_data(src))
         .filter_map(|(src, data)| {
-            let kind = match extension(&src).as_str() {
-                "jpg" | "jpeg" => "jpeg",
-                "svg" => "svg+xml",
-                "png" => "png",
-                "gif" => "gif",
-                "webp" => "webp",
-                "bmp" => "bmp",
-                "avif" => "avif",
-                _ => return None,
-            };
-            let address = format!("data:image/{kind};base64,{}", STANDARD.encode(data));
+            let address = as_address(&extension(&src), &data)?;
             Some((src, address))
         })
         .collect();

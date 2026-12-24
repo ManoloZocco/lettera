@@ -10,7 +10,7 @@ use lettera_model::{Attrs, Value};
 use lettera_theme::Palette;
 use lettera_workspace::panes::{Tab, TabId};
 
-use crate::compile::field;
+use crate::compile::{area, field};
 use crate::look::{self, color};
 use crate::palette::field_style;
 use crate::picture_dialog::{Answer, Cut, For, PictureDialog};
@@ -228,11 +228,12 @@ impl LetteraWindow {
         let Some(place) = view.update(cx, |view, _| view.keep_place(None)) else { return };
         let (view, web) = (view.downgrade(), cx.global::<web::Web>().clone());
         let open = cx.background_spawn(async move { Cut::open(&src, folder.as_deref().map(Path::new), &web) });
-        cx.spawn_in(window, async move |this, cx| {
+        // Asked again, the last one counts.
+        self.picture_opening = Some(cx.spawn_in(window, async move |this, cx| {
             let open = open.await;
             this.update_in(cx, |this, window, cx| match open {
                 // Something else can have been opened meanwhile.
-                Ok(cut) if !this.is_covered() => this.open_picture_dialog(id, (view, place, true), For::Cut(cut), window, cx),
+                Ok(cut) if !this.is_covered() && view.upgrade().is_some() => this.open_picture_dialog(id, (view, place, true), For::Cut(cut), window, cx),
                 Ok(_) => this.picture_answered((view, place, true), None, window, cx),
                 Err(error) => {
                     let text = this.texts(cx).get("image.loadFailed");
@@ -241,8 +242,7 @@ impl LetteraWindow {
                 }
             })
             .ok();
-        })
-        .detach();
+        }));
     }
 
     /// Puts a picture in the place that was kept for it; without one the place is forgotten.
@@ -270,9 +270,8 @@ impl LetteraWindow {
         let (alt, caption) = (text(&node, "alt").unwrap_or_default(), text(&node, "caption").unwrap_or_default());
         if let Some(fields) = self.picture_fields.as_ref().filter(|fields| fields.view == *view && fields.pos == pos) {
             for (field, now) in [(&fields.alt, alt), (&fields.caption, caption)] {
-                // Changed elsewhere, or undone. Not under who is writing in it: what is there is what they wrote.
+                // Changed elsewhere, or undone. What is written in the field is in the document at once.
                 if field.read(cx).text() != now
-                    && !field.focus_handle(cx).is_focused(window)
                     && let Ok(doc) = lettera_doc::plain::document(now)
                 {
                     field.update(cx, |field, cx| field.follow(&doc, window, cx));
@@ -283,7 +282,7 @@ impl LetteraWindow {
         let texts = &cx.global::<Environment>().texts;
         let labels = [texts.get("image.altPlaceholder"), texts.get("image.captionPlaceholder")];
         let [alt_label, caption_label] = labels;
-        let (Some(alt), Some(caption)) = (field(alt_label, alt, window, cx), field(caption_label, caption, window, cx)) else { return };
+        let (Some(alt), Some(caption)) = (field(alt_label, alt, window, cx), area(caption_label, caption, window, cx)) else { return };
         let follow = |field: &Entity<EditorView>, name: &'static str, window: &mut Window, cx: &mut Context<Self>| {
             cx.subscribe_in(field, window, move |this, field, event, window, cx| {
                 let Some(fields) = &this.picture_fields else { return };
@@ -312,7 +311,7 @@ impl LetteraWindow {
         let edge = color(colors.border);
         let head = |label: SharedString| div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(label);
         let boxed = |label: &str, field: &Entity<EditorView>| {
-            let field = div().h(px(28.)).px_2().py_1().rounded_md().border_1().border_color(edge).child(field.clone());
+            let field = div().min_h(px(28.)).px_2().py_1().rounded_md().border_1().border_color(edge).child(field.clone());
             div().flex().flex_col().gap_1().child(head(texts.get(label))).child(field)
         };
         let share = view.read(cx).selected_picture().and_then(|(_, _, share)| share).unwrap_or(100.);

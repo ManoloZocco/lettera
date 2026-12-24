@@ -26,7 +26,7 @@ pub enum Text {
 
 impl Text {
     fn from_units(units: Vec<u16>) -> Self {
-        String::from_utf16(&units).map_or_else(|_| Text::Utf16(units), Text::Utf8)
+        String::from_utf16(&units).map_or(Text::Utf16(units), Text::Utf8)
     }
 
     /// The text, with U+FFFD in place of lone surrogates (what reaches a file written by the app).

@@ -138,12 +138,7 @@ pub(crate) fn keep(picture: New, document: Option<&str>, now: i64) -> Result<Str
         New::Named(name, bytes) => {
             if document.is_none() {
                 let kind = export::picture_kind(&bytes).ok_or("this is not a picture")?;
-                let kind = match kind {
-                    "jpg" => "jpeg",
-                    "svg" => "svg+xml",
-                    kind => kind,
-                };
-                return Ok(format!("data:image/{kind};base64,{}", STANDARD.encode(&bytes)));
+                return export::as_address(kind, &bytes).ok_or_else(|| "this is not a picture".into());
             }
             (name, bytes)
         }
