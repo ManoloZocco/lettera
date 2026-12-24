@@ -1,9 +1,11 @@
 //! The statistics of the writing: the words of the session, and the file with those of every day. It
 //! has the format of today's app, in the folder of this one.
 
+use std::path::Path;
+
 use gpui::{App, Global};
 use lettera_lang::session::{Session, apply_flush};
-use lettera_lang::stats::{WritingStats, apply_retention};
+use lettera_lang::stats::{DeviceCount, WritingStats, apply_retention, upsert_daily_record};
 
 use crate::{Environment, time};
 
@@ -24,6 +26,22 @@ impl Global for Writing {}
 impl Writing {
     pub fn words_today(&self) -> usize {
         self.session.words_today(&self.stats, time::today()) as usize
+    }
+
+    fn change(&mut self, folder: &Path, change: impl FnOnce(&WritingStats, &str) -> WritingStats) {
+        if self.device.is_empty() {
+            self.device = uuid::Uuid::new_v4().to_string();
+            std::fs::create_dir_all(folder).ok();
+            std::fs::write(folder.join(DEVICE), &self.device).ok();
+        }
+        self.stats = change(&self.stats, &self.device);
+        if self.unreadable {
+            return;
+        }
+        let written = serde_json::to_vec_pretty(&self.stats).map_err(|error| error.to_string());
+        if let Err(error) = written.and_then(|text| lettera_disk::atomic_write(&folder.join(FILE), &text)) {
+            eprintln!("{FILE} was not saved: {error}");
+        }
     }
 }
 
@@ -58,17 +76,15 @@ pub fn keep(file: Option<&str>, cx: &mut App) {
     let (folder, goal) = (environment.config_dir.clone(), environment.settings.daily_word_goal);
     let writing = cx.global_mut::<Writing>();
     let Some(flush) = writing.session.flush(time::now_ms()) else { return };
-    if writing.device.is_empty() {
-        writing.device = uuid::Uuid::new_v4().to_string();
-        std::fs::create_dir_all(&folder).ok();
-        std::fs::write(folder.join(DEVICE), &writing.device).ok();
-    }
-    writing.stats = apply_flush(&writing.stats, flush, time::today(), file, goal, &writing.device);
-    if writing.unreadable {
-        return;
-    }
-    let written = serde_json::to_vec_pretty(&writing.stats).map_err(|error| error.to_string());
-    if let Err(error) = written.and_then(|text| lettera_disk::atomic_write(&folder.join(FILE), &text)) {
-        eprintln!("{FILE} was not saved: {error}");
-    }
+    writing.change(&folder, |stats, device| apply_flush(stats, flush, time::today(), file, goal, device));
+}
+
+/// Adds a finished session of the Pomodoro to the record of the day.
+pub fn pomodoro_done(file: Option<&str>, cx: &mut App) {
+    let folder = cx.global::<Environment>().config_dir.clone();
+    let files: Vec<_> = file.map(str::to_owned).into_iter().collect();
+    let count = DeviceCount { words: 0., seconds: 0., pomodoros: 1. };
+    cx.global_mut::<Writing>().change(&folder, |stats, device| {
+        upsert_daily_record(stats, &time::today().key(), count, &files, Some(device))
+    });
 }

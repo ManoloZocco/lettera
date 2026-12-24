@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Timer, Play, Pause, Square } from "lucide-react";
 import { motion, AnimatePresence } from "@/lib/motion";
 import { useAppStore } from "@/stores/app-store";
-import { usePomodoro } from "@/hooks/usePomodoro";
+import { usePomodoroStore } from "@/stores/pomodoro-store";
 import { anchorAbove } from "@/lib/anchor";
 import { cn } from "@/lib/utils";
 import { STATUS_ITEM } from "./status-chrome";
@@ -34,7 +34,7 @@ export function StatusBarPomodoro() {
     pause: pomodoroPause,
     stop: pomodoroStop,
     workSessionsInCycle,
-  } = usePomodoro();
+  } = usePomodoroStore();
   const pomodoroSessionsUntilLongBreak = useAppStore((s) => s.settings.pomodoroSessionsUntilLongBreak);
   const setPomodoroWorkDuration = useAppStore((s) => s.setPomodoroWorkDuration);
   const setPomodoroShortBreakDuration = useAppStore((s) => s.setPomodoroShortBreakDuration);
@@ -201,7 +201,7 @@ export function StatusBarPomodoro() {
               <PomodoroSetting
                 label={t("pomodoro.workMinutes")}
                 value={pomodoroWorkDuration}
-                min={1} max={90}
+                min={1} max={120}
                 onChange={setPomodoroWorkDuration}
               />
               <PomodoroSetting

@@ -15,7 +15,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -476,6 +476,7 @@ impl LetteraWindow {
                 .child(div().flex_1())
                 .children(language)
                 .child(self.sounds_button(colors, cx))
+                .child(self.pomodoro_button(colors, cx))
                 .child(mode)
                 .child(place)
                 .when(tab.path.is_some() || tab.unsaved, |bar| bar.child(texts.get(state))),
@@ -585,6 +586,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
             .on_action(cx.listener(|this, _: &ShowMixer, window, cx| this.toggle_mixer(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowPomodoro, window, cx| this.toggle_pomodoro(window, cx)))
             .on_action(|_: &ToggleSounds, _, cx| settings_panel::change(cx, |s| s.ambient_playing = !s.ambient_playing))
             .on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx)))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
@@ -666,6 +668,7 @@ impl Render for LetteraWindow {
             .child(self.notices(&colors, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).aria_label(self.said.clone()).absolute().size_0()))
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
+            .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))

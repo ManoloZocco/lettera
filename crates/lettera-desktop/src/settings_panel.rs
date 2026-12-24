@@ -23,7 +23,7 @@ use crate::palette::{Dismiss, field_style};
 use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
 use crate::environment::MACHINE;
 use crate::keys::{self, Shortcut};
-use crate::{Environment, LetteraWindow, Texts, backup, sound};
+use crate::{Environment, LetteraWindow, Texts, backup, pomodoro, sound};
 
 /// The user is done.
 pub struct Done;
@@ -185,6 +185,12 @@ impl Rows<'_> {
         self.steps("settings.statistics.dailyGoal", about, (goal, 100.), (0., 100_000.), text, |s, goal| {
             s.daily_word_goal = goal.clamp(0., 100_000.);
         });
+        for (id, _, most, field) in pomodoro::LENGTHS {
+            let value = *field(&mut self.now);
+            let to = |up| -> Set { Rc::new(move |settings| pomodoro::step_length(field(settings), up, most)) };
+            let control = Control::Steps { value, range: (1., most), text: value.to_string().into(), less: to(false), more: to(true) };
+            self.add(id, None, control);
+        }
     }
 
     fn shortcuts(&mut self, chosen: &[(String, String)]) {

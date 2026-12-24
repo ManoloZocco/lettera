@@ -24,6 +24,7 @@ mod notices;
 mod pages;
 mod palette;
 pub mod pictures;
+mod pomodoro;
 mod popup;
 mod preview;
 mod print;
@@ -139,6 +140,8 @@ pub fn run() {
         }
     });
     application.run(move |cx| {
+        // Who sends the notifications, where the system does not know it from the app.
+        cx.set_app_identity("com.lettera.editor.native", "Lettera");
         prepare(Environment::load(config_dir()), cx);
         open_window(if files.is_empty() { Start::Session } else { Start::Files(files) }, cx);
         cx.activate(true);

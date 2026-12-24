@@ -45,6 +45,7 @@ use crate::settings_panel::{Done, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::mixer::Mixer;
+use crate::pomodoro::PomodoroPanel;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
 use crate::{Environment, Start, print, sound, writing};
@@ -133,6 +134,7 @@ pub struct LetteraWindow {
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     pub(crate) synonyms: Option<(Entity<SynonymsPanel>, Subscription)>,
     pub(crate) mixer: Option<(Entity<Mixer>, Subscription)>,
+    pub(crate) pomodoro: Option<(Entity<PomodoroPanel>, Subscription)>,
     /// What a screen reader hears of something that was done.
     pub(crate) said: SharedString,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
@@ -176,6 +178,7 @@ impl LetteraWindow {
             }
         });
         let light = cx.observe_window_appearance(window, |this, window, cx| this.restyle(window, cx));
+        cx.observe_global::<crate::pomodoro::Timer>(|_, cx| cx.notify()).detach();
         let quit = cx.on_app_quit(|this, cx| {
             this.rescue(cx);
             std::future::ready(())
@@ -244,6 +247,7 @@ impl LetteraWindow {
             palette: None,
             synonyms: None,
             mixer: None,
+            pomodoro: None,
             said: SharedString::default(),
             settings: None,
             versions: None,

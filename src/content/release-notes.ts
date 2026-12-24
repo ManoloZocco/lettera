@@ -89,6 +89,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Il Pomodoro non si azzera più cambiando scheda",
+        description:
+          "Passando a un file di codice o alla schermata iniziale il conto si perdeva. Ora va avanti, e la notifica arriva lo stesso. Dal pannello, poi, una sessione di più di 90 minuti non torna a 90.",
+      },
+      {
+        tag: "fixed",
         title: "Il mixer dice se una variante di un suono non si scarica",
         description:
           "Scegliendo un'altra variante di un suono ambientale non si vedeva né lo scaricamento né l'errore, se non riusciva. Ora si vedono entrambi, e intanto resta il suono di prima.",

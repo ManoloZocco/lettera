@@ -140,6 +140,7 @@ pub fn commands(rich: bool, text: bool, split: bool,
     let words = ["ambient", "suoni", "sounds", "mixer", "pioggia", "rain", "play", "pausa", "pause"];
     add("ambient.togglePlayback", "app", &words, Box::new(menus::ToggleSounds));
     add("ambient.openMixer", "app", &words, Box::new(menus::ShowMixer));
+    add("pomodoro.title", "app", &[], Box::new(menus::ShowPomodoro));
     add("command.newDocument", "file", &[], Box::new(menus::New));
     add("command.openFile", "file", &["open", "import", "apri", "file"], Box::new(menus::Open));
     add("command.openFolder", "file", &["folder", "directory", "cartella", "progetto"], Box::new(menus::OpenFolder));

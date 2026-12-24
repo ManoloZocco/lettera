@@ -8,6 +8,7 @@ import CharacterCount from "@tiptap/extension-character-count";
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: vi.fn(() => Promise.resolve([])) }));
 
 import "@/i18n";
+import { usePomodoroStore } from "@/stores/pomodoro-store";
 import { StatusBar } from "./StatusBar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,5 +42,16 @@ describe("StatusBar panels", () => {
     expect(panel).not.toBeNull();
     expect(container.contains(panel)).toBe(false);
     expect(panel!.className).toContain("fixed");
+  });
+
+  it("keeps the Pomodoro going when the bar goes away, as with a code tab", async () => {
+    await act(async () => usePomodoroStore.getState().start());
+    expect(container.textContent).toContain("1/4");
+    act(() => root.unmount());
+    expect(usePomodoroStore.getState().phase).toBe("work");
+    root = createRoot(container);
+    await act(async () => root.render(<StatusBar editor={editor as never} />));
+    expect(container.textContent).toContain("1/4");
+    await act(async () => usePomodoroStore.getState().stop());
   });
 });

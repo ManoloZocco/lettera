@@ -19,6 +19,7 @@ pub mod dialogue;
 pub mod focus;
 pub mod frequency;
 pub mod language;
+pub mod pomodoro;
 pub mod session;
 pub mod stats;
 pub mod synonym;

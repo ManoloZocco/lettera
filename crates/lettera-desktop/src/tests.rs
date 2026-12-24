@@ -3048,3 +3048,76 @@ fn a_mix_is_saved_with_a_name(cx: &mut TestAppContext) {
     change(&mut test, |settings| settings.ambient_mix[Channel::Noise].on = false);
     assert!(test.names("Button").iter().all(|name| name != "Salva come nuovo mix…"), "there is nothing to save");
 }
+
+// The Pomodoro.
+
+impl Test<'_> {
+    /// As if these minutes had gone by.
+    fn after(&mut self, minutes: i64) {
+        let now = crate::time::now_ms() + minutes * 60_000;
+        let cx: &mut TestAppContext = self.cx;
+        cx.update(|cx| crate::pomodoro::tick(now, cx));
+        cx.run_until_parked();
+    }
+
+    /// The button of the status bar, as a screen reader has it.
+    fn timer(&mut self) -> String {
+        self.names("Button").into_iter().find(|name| name.starts_with("Pomodoro")).unwrap()
+    }
+}
+
+#[gpui::test]
+fn the_pomodoro_goes_from_the_session_to_the_break(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { pomodoro_sessions_until_long_break: 2., ..settings() }, cx);
+    test.put("uno.md", "uno");
+    test.put("due.rs", "fn main() {}");
+    test.cx.update(|_, cx| cx.set_app_identity("com.lettera.test", "Lettera"));
+    test.open("uno.md");
+    assert_eq!(test.timer(), "Pomodoro");
+    test.click("pomodoro").click("pomodoro-first");
+    assert_eq!(test.timer(), "Pomodoro, Sessione 1/2, 25:00");
+    // It is of the app, and not of a document.
+    test.open("due.rs");
+    assert_eq!(test.timer(), "Pomodoro, Sessione 1/2, 25:00");
+    test.open("uno.md").after(26);
+    assert_eq!(test.timer(), "Pomodoro, Pausa breve, 05:00");
+    // The next one begins when the clock is looked at, 26 minutes from now.
+    test.after(32);
+    assert_eq!(test.timer(), "Pomodoro, Sessione 2/2, 25:00");
+    test.after(58);
+    assert_eq!(test.timer(), "Pomodoro, Pausa lunga, 15:00");
+    let said: Vec<_> = test.cx.shown_system_notifications().iter().map(|shown| shown.body.to_string()).collect();
+    assert_eq!(said, ["Sessione finita: pausa breve.", "Pausa finita: si torna a scrivere.", "Sessione finita: pausa lunga."]);
+    // What is finished is in the statistics, with its document.
+    let stats: serde_json::Value = serde_json::from_slice(&std::fs::read(folder.path().join("config/writing-stats.json")).unwrap()).unwrap();
+    assert_eq!(stats["daily"][0]["pomodorosCompleted"].as_f64(), Some(2.), "{stats}");
+    assert!(stats["daily"][0]["filesWorkedOn"].to_string().contains("uno.md"), "{stats}");
+}
+
+#[gpui::test]
+fn the_pomodoro_is_paused_and_stopped_from_its_panel(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-k").write("pomodoro").keys("enter");
+    assert!(test.names("Dialog").contains(&"Timer Pomodoro".to_owned()));
+    // The first button has the keys, and keeps them while it changes.
+    test.press("space").press("space");
+    assert_eq!(test.timer(), "Pomodoro, In pausa, 25:00");
+    test.after(40);
+    assert_eq!(test.timer(), "Pomodoro, In pausa, 25:00");
+    test.press("space").click("pomodoro-stop");
+    assert_eq!(test.timer(), "Pomodoro");
+    test.after(40);
+    assert_eq!((test.timer(), test.cx.shown_system_notifications().len()), ("Pomodoro".into(), 0));
+    // The numbers are those of the settings.
+    test.click("settings.pomodoro.workDuration+").click("settings.pomodoro.sessionsUntilLongBreak−");
+    let now = test.mix();
+    assert_eq!((now.pomodoro_work_duration, now.pomodoro_sessions_until_long_break), (26., 3.));
+    test.click("pomodoro-first");
+    assert_eq!(test.timer(), "Pomodoro, Sessione 1/3, 26:00");
+    test.keys("escape").write("1 ");
+    assert_eq!(test.shown(0), "1 uno");
+    assert!(!test.names("Dialog").contains(&"Timer Pomodoro".to_owned()));
+}
