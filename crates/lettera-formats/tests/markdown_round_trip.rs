@@ -165,3 +165,23 @@ fn a_document_between_two_lines_is_not_its_frontmatter() {
     let back: Value = serde_json::from_str(&to_json(&markdown::read(&md, None).unwrap())).unwrap();
     assert_eq!(back["content"].as_array().unwrap().len(), 3, "{md}");
 }
+
+#[test]
+fn a_table_inside_a_cell_is_written_once() {
+    let p = |s: &str| json!({"type": "paragraph", "content": [text(s, &[])]});
+    let table = |rows: Vec<Vec<Vec<Value>>>| {
+        let cell = |content: Vec<Value>| json!({"type": "tableCell", "content": content});
+        let row = |cells: Vec<Vec<Value>>| json!({"type": "tableRow", "content": cells.into_iter().map(cell).collect::<Vec<_>>()});
+        json!({"type": "table", "content": rows.into_iter().map(row).collect::<Vec<_>>()})
+    };
+    let inner = table(vec![vec![vec![p("uno")], vec![p("due")]], vec![vec![p("tre")], vec![table(vec![vec![vec![p("quattro")]]])]]]);
+    let (md, _) = trip(table(vec![vec![vec![p("prima"), inner], vec![p("accanto")]], vec![vec![p("sotto")], vec![p("a|b")]]]));
+    let lines: Vec<String> = md.lines().skip(2).map(|line| line.split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    assert_eq!(lines, [r"| prima<br>uno \| due<br>tre \| quattro | accanto |", r"| sotto | a\|b |"]);
+    let again = markdown::write(&markdown::read(&md, None).unwrap(), None).unwrap();
+    assert_eq!(again, md);
+
+    // The work does not double at every level.
+    let deep = (0..18).fold(p("fondo"), |inside, _| table(vec![vec![vec![inside]]]));
+    assert_eq!(trip(deep).0.matches("fondo").count(), 1);
+}

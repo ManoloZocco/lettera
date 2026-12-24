@@ -8,7 +8,7 @@
 use lettera_model::{js_number, json_string};
 
 use crate::js;
-use super::tree::{Id, Tag, NONE};
+use super::tree::{Id, Tag, Tree, NONE};
 use super::turndown::{resolve_marks, starts_html, trim_newlines, Converter, Side, LINK_ESCAPE, LINK_START};
 
 /// Which rule applies to an element. The order of the variants is the search order.
@@ -559,38 +559,53 @@ impl Converter {
         format!("\n[^{index}]: {text}\n")
     }
 
+    /// The nearest element around a node with a tag.
+    fn closest(&self, id: Id, tag: Tag) -> Option<Id> {
+        let mut parent = self.tree.parent(id);
+        while parent != NONE && self.tree.tag(parent) != Some(tag) {
+            parent = self.tree.parent(parent);
+        }
+        (parent != NONE).then_some(parent)
+    }
+
+    /// The rows of a table, or the cells of a row, without those of the tables inside it.
+    fn own(&self, id: Id, tag: Tag, wanted: &dyn Fn(&Tree, Id) -> bool) -> Vec<Id> {
+        let mut found = self.tree.descendants(id);
+        found.retain(|&d| wanted(&self.tree, d) && self.closest(d, tag) == Some(id));
+        found
+    }
+
     /// `gfmTable` (`markdown.ts:228`): the whole table in a single rule.
     fn gfm_table(&mut self, id: Id) -> String {
-        let rows: Vec<Id> = self
-            .tree
-            .descendants(id)
-            .into_iter()
-            .filter(|&d| self.tree.tag(d) == Some(Tag::Tr))
-            .collect();
+        let is_cell = |tree: &Tree, d: Id| matches!(tree.tag(d), Some(Tag::Th | Tag::Td));
+        // Not the rows of a table inside a cell: they would be written twice.
+        let rows = self.own(id, Tag::Table, &|tree, d| tree.tag(d) == Some(Tag::Tr));
+        let nested = self.closest(id, Tag::Table).is_some();
         if rows.is_empty() {
             return String::new();
         }
         let mut matrix: Vec<Vec<String>> = Vec::with_capacity(rows.len());
         for &row in &rows {
-            let cells: Vec<Id> = self
-                .tree
-                .descendants(row)
-                .into_iter()
-                .filter(|&d| matches!(self.tree.tag(d), Some(Tag::Th | Tag::Td)))
-                .collect();
+            let cells = self.own(row, Tag::Tr, &is_cell);
             let mut r = Vec::with_capacity(cells.len());
             for c in cells {
                 // A cell is one line: its line breaks and paragraphs become <br>. Not around a block, whose own
                 // syntax needs lines that a cell has not.
                 let has_block = self
                     .tree
-                    .has_descendant(c, &|a, d| matches!(a.tag(d), Some(Tag::Pre | Tag::Div | Tag::Table)));
+                    .has_descendant(c, &|a, d| matches!(a.tag(d), Some(Tag::Pre | Tag::Div)));
                 let md = resolve_marks(self.convert_children(c));
                 let line = if has_block { md.replace('\n', " ") } else { join_lines(&md, "<br>") };
                 // A vertical bar would break the cell and shift the rest of the row.
-                r.push(js::trim(&line.replace('|', "\\|")).to_owned());
+                let line = js::trim(&line);
+                r.push(if nested { line.to_owned() } else { line.replace('|', "\\|") });
             }
             matrix.push(r);
+        }
+        // GFM has no tables in a cell: this one is a line of text for each row.
+        if nested {
+            let rows: Vec<String> = matrix.iter().map(|row| row.join(" | ")).collect();
+            return format!("\n\n{}\n\n", rows.join("\n\n"));
         }
         let columns = matrix.iter().map(Vec::len).max().unwrap_or(0);
         for row in &mut matrix {

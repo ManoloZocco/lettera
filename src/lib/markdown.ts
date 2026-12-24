@@ -383,30 +383,41 @@ turndown.addRule("underline", {
 
 // GFM Tables: serialize <table> → pipe-table markdown
 // We handle the full <table> in one rule to keep header-separator-body together.
+/** Marks, for the rule below, a table that is inside a cell of another. */
+const NESTED_TABLE = "data-nested-table";
+
 turndown.addRule("gfmTable", {
   filter: "table",
   replacement: (_content, node) => {
     const el = node as HTMLElement;
-    const rows = Array.from(el.querySelectorAll("tr"));
+    // Not the rows of a table inside a cell: they would be written twice.
+    const rows = Array.from(el.querySelectorAll("tr")).filter((row) => row.closest("table") === el);
     if (rows.length === 0) return "";
+    const cellsOf = (row: Element) =>
+      Array.from(row.querySelectorAll("th, td")).filter((cell) => cell.closest("tr") === row);
+    const isNested = el.hasAttribute(NESTED_TABLE);
 
     const matrix: string[][] = [];
     for (const row of rows) {
-      const cells = Array.from(row.querySelectorAll("th, td"));
+      const cells = cellsOf(row);
       matrix.push(
         cells.map((c) => {
           // Use turndown to convert cell HTML → inline markdown
           // A cell is one line: its line breaks and paragraphs become <br>.
           // Not around a block, whose own syntax needs lines that a cell has not.
-          const lineBreak = c.querySelector("pre, div, table") ? " " : "<br>";
-          // A bare "|" would end the cell early and shift the rest of the row.
-          return resolveMarks(turndown.turndown(c.innerHTML))
+          const lineBreak = c.querySelector("pre, div") ? " " : "<br>";
+          c.querySelectorAll("table").forEach((table) => table.setAttribute(NESTED_TABLE, ""));
+          const line = resolveMarks(turndown.turndown(c.innerHTML))
             .replace(lineBreak === " " ? /\n/g : /\s*\n\s*/g, lineBreak)
-            .replace(/\|/g, "\\|")
             .trim();
+          // A bare "|" would end the cell early and shift the rest of the row.
+          return isNested ? line : line.replace(/\|/g, "\\|");
         }),
       );
     }
+
+    // GFM has no tables in a cell: this one is a line of text for each row.
+    if (isNested) return `\n\n${matrix.map((row) => row.join(" | ")).join("\n\n")}\n\n`;
 
     // Ensure all rows have the same column count
     const colCount = Math.max(...matrix.map((r) => r.length));
@@ -424,7 +435,7 @@ turndown.addRule("gfmTable", {
       "| " + row.map((cell, i) => cell.padEnd(widths[i]!)).join(" | ") + " |";
 
     // Detect header: if first row uses <th> cells
-    const firstRowCells = rows[0]!.querySelectorAll("th, td");
+    const firstRowCells = cellsOf(rows[0]!);
     const hasHeader = firstRowCells.length > 0 && firstRowCells[0]!.nodeName === "TH";
 
     const lines: string[] = [];

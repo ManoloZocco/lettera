@@ -20,6 +20,21 @@ describe('startInParagraph', () => {
   });
 });
 
+describe('a table inside a cell', () => {
+  const table = (...rows: string[][]) =>
+    `<table><tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+  it('is written once, a line of the cell for each of its rows', () => {
+    const inner = table(['<p>uno</p>', '<p>due</p>'], ['<p>tre</p>', table(['<p>quattro</p>'])]);
+    const md = htmlToMarkdown(table([`<p>prima</p>${inner}`, '<p>accanto</p>'], ['<p>sotto</p>', '<p>a|b</p>']));
+    expect(md.split('\n').slice(2).map((line) => line.replace(/ +/g, ' '))).toEqual([
+      '| prima<br>uno \\| due<br>tre \\| quattro | accanto |',
+      '| sotto | a\\|b |',
+    ]);
+    expect(htmlToMarkdown(markdownToHtml(md))).toBe(md);
+  });
+});
+
 describe('sanitizeStoredHtml', () => {
   it('strips script elements from stored HTML documents', () => {
     const out = sanitizeStoredHtml('<p>ok</p><script>window.x=1</script>');

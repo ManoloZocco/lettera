@@ -12164,6 +12164,15 @@ motivo = "il passaggio fra interfaccia TS e scrittore Rust, e il ripiego, sparis
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/markdown.test.ts#a table inside a cell > is written once, a line of the cell for each of its rows"
+gruppo = "A"
+origine = "src/lib/markdown.test.ts"
+destinazione = "crates/lettera-formats/tests/markdown_round_trip.rs (a_table_inside_a_cell_is_written_once)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/markdown.test.ts#image placeholder round-trip > finds the file of a relative image whatever its name: ![x](100%.png)"
 gruppo = "A"
 origine = "src/lib/markdown.test.ts"

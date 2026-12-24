@@ -189,6 +189,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Backspace sul primo punto di un elenco subito dopo un elenco di attività non lo fonde più con l'ultima attività, e ⇧Tab non fa più rientrare le voci successive né cancella una variabile o una nota a inizio riga. Tab con una selezione che va oltre un blocco di codice non trasforma più in codice i paragrafi.",
       },
+      {
+        title: "Le tabelle dentro le tabelle non si raddoppiano",
+        description:
+          "Salvando un documento con una tabella dentro la cella di un'altra, come in certi file di Word, il testo della tabella interna finiva due volte nel file. Ora c'è una volta sola, una riga di testo per ogni riga della tabella.",
+        tag: "fixed",
+      },
     ],
   },
   {
