@@ -14,11 +14,13 @@ mod layout;
 #[cfg(target_os = "macos")]
 pub mod macos;
 mod motion;
+mod pictures;
 mod style;
 mod view;
 
 #[cfg(test)]
 mod tests;
 
+pub use pictures::FindPicture;
 pub use style::{Colors, Style};
 pub use view::{EditorEvent, EditorView};

@@ -556,3 +556,26 @@ fn text_with_a_format(cx: &mut TestAppContext) {
     paste(&mut t, rich(None, Some("<b>no</b>")));
     assert_eq!(t.markdown(), "```\ntestouno\n```");
 }
+
+#[gpui::test]
+fn the_size_of_a_picture(cx: &mut TestAppContext) {
+    let mut t = open("prima\n\n![Un gatto](gatto.png)\n\ndopo", cx);
+    let after = t.position("dopo");
+    let frame = t.place(after).top();
+    t.input(|v, _, cx| v.picture_loaded(&"gatto.png".into(), gpui::size(px(100.), px(50.)), cx));
+    let small = t.place(after).top();
+    assert!(small < frame, "as high as the picture");
+    let picture = t.position("dopo") - 2;
+    t.input(|v, w, cx| {
+        v.run(w, cx, |tr| {
+            tr.set_node_attribute(picture, "width", lettera_model::Value::Number(100.))
+                .map(|_| true)
+        })
+    });
+    let measure = Style::default().measure;
+    let grown = t.place(after).top() - small;
+    assert!(
+        (grown - (measure / 2. - px(50.))).abs() < px(1.),
+        "half the column, less what it was: {grown:?}"
+    );
+}

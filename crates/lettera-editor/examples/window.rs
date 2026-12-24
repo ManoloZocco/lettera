@@ -7,14 +7,16 @@
 #![allow(clippy::unwrap_used)]
 
 use std::borrow::Cow;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Context, Entity, Focusable, KeyBinding, Keystroke, Window, WindowBounds,
+    App, Bounds, Context, Entity, Focusable, KeyBinding, Keystroke, Resource, Window, WindowBounds,
     WindowOptions, actions, canvas, div, prelude::*, px, size,
 };
 use lettera_doc::{Bias, Node, Selection, Typing};
 use lettera_editor::{EditorView, Style, actions::bind_keys};
+use lettera_model::Value;
 
 actions!(window, [Quit]);
 
@@ -292,6 +294,14 @@ fn main() {
         cx.open_window(options, move |window, cx| {
             let editor = cx.new(|cx| {
                 let mut view = EditorView::new(doc, Style::default(), window, cx);
+                let folder = std::path::Path::new(&path).parent().unwrap().to_owned();
+                view.set_pictures(
+                    Rc::new(move |node| match node.attrs().get("src") {
+                        Some(Value::String(src)) => Some(Resource::Path(folder.join(src).into())),
+                        _ => None,
+                    }),
+                    cx,
+                );
                 view.set_language(Some("it".into()), cx);
                 view.set_typing(Typing {
                     typography: true,

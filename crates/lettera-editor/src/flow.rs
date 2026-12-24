@@ -8,6 +8,7 @@ use lettera_model::{NodeType, Value};
 
 use crate::inline::{Inline, Item, Look, parse_color};
 use crate::layout::{Align, Paragraph, Shape};
+use crate::pictures::Sizes;
 use crate::style::{Style, callout, heading};
 
 /// The text of a block, laid out.
@@ -86,7 +87,12 @@ pub(crate) struct Flow {
     pub texts: Vec<PlacedText>,
     pub parts: Vec<Placed>,
     pub quads: Vec<Quad>,
+    /// The nodes of the pictures, in their places.
+    pub pictures: Vec<(Bounds<Pixels>, Node)>,
 }
+
+/// The corners of a picture.
+pub(crate) const PICTURE_RADIUS: Pixels = px(8.);
 
 /// What a block takes from what is around it.
 #[derive(Debug, Clone)]
@@ -106,6 +112,7 @@ struct Margins(Pixels, Pixels);
 
 pub(crate) struct Builder<'a> {
     style: &'a Style,
+    sizes: &'a Sizes,
     window: &'a Window,
     /// The texts of the last time, to be used again if they did not change.
     old: &'a [PlacedText],
@@ -145,11 +152,13 @@ pub(crate) fn lay_out(
     previous: Option<&Node>,
     width: Pixels,
     style: &Style,
+    sizes: &Sizes,
     old: Option<&Flow>,
     window: &Window,
 ) -> Flow {
     let mut builder = Builder {
         style,
+        sizes,
         window,
         old: old.map_or(&[], |flow| &flow.texts),
         next_old: 0,
@@ -465,21 +474,31 @@ impl Builder<'_> {
         around: &Around,
     ) -> Pixels {
         let em = self.style.size;
-        let colors = &self.style.colors;
-        let wide = number(node, "width")
-            .or(number(node, "phWidth"))
-            .map_or(width, px)
-            .min(width);
-        let high = match (number(node, "height"), number(node, "width")) {
-            (Some(h), Some(w)) if w > 0. => wide * (h / w),
-            _ => em * 8.,
+        let own = string(node, "src")
+            .and_then(|src| self.sizes.get(src))
+            .copied();
+        // The width that someone chose is in hundredths of the column.
+        let wide = match (string(node, "widthPreset"), number(node, "width")) {
+            (Some("full"), _) => width,
+            (Some("wide"), _) => width * 1.2,
+            (_, Some(share)) => width * (share / 100.),
+            _ => {
+                let natural = number(node, "phWidth").map(px).or(own.map(|own| own.width));
+                natural.unwrap_or(width).min(width)
+            }
         };
+        // As high as the picture is, or as it will be: until it is there, like a film.
+        let ratio = |w: Option<f32>, h: Option<f32>| Some(h? / w.filter(|w| *w > 0.)?);
+        let ratio = own
+            .map(|own| own.height / own.width)
+            .or(ratio(number(node, "phWidth"), number(node, "phHeight")))
+            .unwrap_or(9. / 16.);
+        let high = wide * ratio;
         let bounds = Bounds::new(at + point((width - wide) / 2., px(0.)), size(wide, high));
-        let quad = self.quad(bounds, colors.surface);
-        self.flow.quads[quad].radius = px(6.);
         self.leaf(node, pos, bounds);
+        self.flow.pictures.push((bounds, node.clone()));
         let mut look = around.look.clone();
-        look.color = colors.muted;
+        look.color = self.style.colors.muted;
         look.size = em * 0.8;
         let shape = Shape {
             width: wide,
@@ -488,9 +507,13 @@ impl Builder<'_> {
             indent: Pixels::ZERO,
             base: look,
         };
-        if let Some(alt) = string(node, "alt") {
-            let middle = bounds.origin + point(px(0.), high / 2. - em * 0.6);
-            self.label(alt.to_owned(), middle, shape.clone());
+        if own.is_none() {
+            let quad = self.quad(bounds, self.style.colors.surface);
+            self.flow.quads[quad].radius = PICTURE_RADIUS;
+            if let Some(alt) = string(node, "alt") {
+                let middle = bounds.origin + point(px(0.), high / 2. - em * 0.6);
+                self.label(alt.to_owned(), middle, shape.clone());
+            }
         }
         match string(node, "caption") {
             Some(caption) => {

@@ -9,8 +9,9 @@ use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment, ListState,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Task,
-    UTF16Selection, Window, accesskit, canvas, div, fill, list, point, prelude::*, px, quad, size,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, SharedString,
+    Size, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list, point, prelude::*, px,
+    quad, size,
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
@@ -19,9 +20,10 @@ use lettera_model::{Attrs, MarkType, Value};
 use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::clipboard::Rich;
-use crate::flow::{Flow, Part, PlacedText, lay_out};
+use crate::flow::{Flow, PICTURE_RADIUS, Part, PlacedText, lay_out};
 use crate::layout::Caret;
 use crate::motion::{self, Step};
+use crate::pictures::{FindPicture, Picture, Sizes};
 use crate::style::Style;
 
 /// How long the cursor stays on, and then off.
@@ -89,6 +91,8 @@ pub struct EditorView {
     clock: Instant,
     cursor_on: bool,
     blink: Option<Task<()>>,
+    find_picture: Option<FindPicture>,
+    sizes: Sizes,
     last_block: u64,
     language: Option<String>,
     /// The nodes given to the screen reader.
@@ -130,6 +134,8 @@ impl EditorView {
             clock: Instant::now(),
             cursor_on: true,
             blink: None,
+            find_picture: None,
+            sizes: Sizes::new(),
             last_block: 0,
             language: None,
             spoken: Rc::default(),
@@ -169,6 +175,70 @@ impl EditorView {
     /// Changes what typing does by itself.
     pub fn set_typing(&mut self, typing: lettera_doc::Typing) {
         self.editor.typing = typing;
+    }
+
+    /// How to find the pictures. Without it, they are shown as empty frames.
+    pub fn set_pictures(&mut self, find: FindPicture, cx: &mut Context<Self>) {
+        self.find_picture = Some(find);
+        cx.notify();
+    }
+
+    /// Now the size of a picture is known: the blocks that have it are laid out again.
+    pub(crate) fn picture_loaded(
+        &mut self,
+        src: &SharedString,
+        own: Size<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        self.sizes.insert(src.clone(), own);
+        for (ix, block) in self.blocks.iter_mut().enumerate() {
+            let Some((width, flow)) = &mut block.flow else {
+                continue;
+            };
+            let shows = |(_, node): &(_, Node)| picture_src(node).as_ref() == Some(src);
+            if flow.pictures.iter().any(shows) {
+                *width = None;
+                self.list.remeasure_items(ix..ix + 1);
+            }
+        }
+        cx.notify();
+    }
+
+    fn paint_pictures(
+        &mut self,
+        flow: &Flow,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let visible = window.content_mask().bounds;
+        for (bounds, node) in &flow.pictures {
+            let bounds = *bounds + origin;
+            let Some(find) = self
+                .find_picture
+                .clone()
+                .filter(|_| bounds.intersects(&visible))
+            else {
+                continue;
+            };
+            let (Some(src), Some(resource)) = (picture_src(node), find(node)) else {
+                continue;
+            };
+            let Some(Ok(picture)) = window.use_asset::<Picture>(&resource, cx) else {
+                continue;
+            };
+            if self.sizes.get(&src) != Some(&picture.size) {
+                // Not while a frame is being drawn.
+                let view = cx.entity();
+                cx.defer(move |cx| {
+                    view.update(cx, |this, cx| this.picture_loaded(&src, picture.size, cx));
+                });
+                continue;
+            }
+            let corners = gpui::Corners::all(PICTURE_RADIUS);
+            // If there is no room for it on the graphics card, the frame stays empty.
+            let _ = window.paint_image(bounds, bounds, corners, picture.image, 0, false);
+        }
     }
 
     /// The language of the document, for who reads it aloud: a tag such as `it` or `en-GB`.
@@ -268,6 +338,7 @@ impl EditorView {
             above.as_ref(),
             width,
             &self.style,
+            &self.sizes,
             old.as_deref(),
             window,
         );
@@ -1064,25 +1135,53 @@ impl EditorView {
     }
 
     /// After a frame: the layouts of the blocks that were not drawn are not kept.
-    fn forget_hidden(&mut self) {
+    fn forget_hidden(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(first), Some(last)) = (self.placed.keys().min(), self.placed.keys().max()) else {
             return;
         };
         let near = first.saturating_sub(40)..last + 40;
+        let mut far = Vec::new();
         for (ix, block) in self.blocks.iter_mut().enumerate() {
             if !near.contains(&ix) {
-                block.flow = None;
+                if let Some((_, flow)) = block.flow.take() {
+                    far.extend(flow.pictures.iter().map(|(_, node)| node.clone()));
+                }
                 // The one made from the layout would keep it.
                 if matches!(block.reading, Some((Some(_), _))) {
                     block.reading = None;
                 }
             }
         }
+        let Some(find) = self.find_picture.clone().filter(|_| !far.is_empty()) else {
+            return;
+        };
+        let shown = |node: &Node| {
+            let blocks = self.blocks.iter().filter_map(|block| block.flow.as_ref());
+            let mut pictures = blocks.flat_map(|(_, flow)| &flow.pictures);
+            pictures.any(|(_, other)| picture_src(other) == picture_src(node))
+        };
+        for resource in far
+            .iter()
+            .filter(|node| !shown(node))
+            .filter_map(|node| find(node))
+        {
+            if let Some(Ok(picture)) = cx.fetch_asset::<Picture>(&resource) {
+                cx.drop_image(picture.image, Some(window));
+            }
+            cx.remove_asset::<Picture>(&resource);
+        }
     }
 
-    fn paint_block(&mut self, ix: usize, origin: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    fn paint_block(
+        &mut self,
+        ix: usize,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let flow = self.flow(ix, self.width, window);
         self.placed.insert(ix, (origin, flow.clone()));
+        self.paint_pictures(&flow, origin, window, cx);
         let visible = window.content_mask().bounds;
         let colors = &self.style.colors;
         let state = self.editor.state();
@@ -1179,6 +1278,13 @@ impl EditorView {
             );
             window.paint_quad(fill(caret, colors.cursor));
         }
+    }
+}
+
+fn picture_src(node: &Node) -> Option<SharedString> {
+    match node.attrs().get("src") {
+        Some(Value::String(src)) => Some(src.clone().into()),
+        _ => None,
     }
 }
 
@@ -1487,8 +1593,8 @@ impl Render for EditorView {
         );
         let after = canvas(
             |_, _, _| (),
-            move |_, (), _, cx| {
-                last.update(cx, |this, _| this.forget_hidden());
+            move |_, (), window, cx| {
+                last.update(cx, |this, cx| this.forget_hidden(window, cx));
             },
         );
         let count = self.blocks.len();

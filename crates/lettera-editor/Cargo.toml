@@ -13,6 +13,7 @@ publish = false
 
 [dependencies]
 gpui = "=0.3.0"
+image = { version = "0.25", default-features = false }
 lettera-doc = { path = "../lettera-doc" }
 lettera-formats = { path = "../lettera-formats" }
 lettera-model = { path = "../lettera-model" }

@@ -2700,6 +2700,7 @@ version = "0.1.0"
 dependencies = [
  "gpui",
  "gpui_platform",
+ "image",
  "lettera-doc",
  "lettera-formats",
  "lettera-model",
