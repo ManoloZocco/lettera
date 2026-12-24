@@ -12,7 +12,8 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { getDesktopPlatform } from "@/lib/platform";
-import { vaultSyncKey } from "@/lib/vault-sync";
+import { isInternalKey, vaultSyncKey } from "@/lib/vault-sync";
+import { toVaultRelativePath } from "@/lib/vault";
 import type { SyncDocumentMeta } from "@/stores/sync-store";
 
 /**
@@ -40,6 +41,19 @@ export function resetVaultSyncBridge() {
  * layer is up. Without both, a local save is just a local save.
  */
 async function syncTarget(filePath: string): Promise<string | null> {
+  return (await syncPlace(filePath)).key;
+}
+
+/** Where a path is in the vault, and the key it is synced by if it is a file that travels. */
+interface SyncPlace {
+  key: string | null;
+  /** Set for folders too, which have no document of their own. */
+  relative: string | null;
+}
+
+const NOWHERE: SyncPlace = { key: null, relative: null };
+
+async function syncPlace(filePath: string): Promise<SyncPlace> {
   const [{ useAppStore }, { useSyncStore }] = await Promise.all([
     import("@/stores/app-store"),
     import("@/stores/sync-store"),
@@ -47,9 +61,12 @@ async function syncTarget(filePath: string): Promise<string | null> {
 
   const { vaultFolder } = useAppStore.getState().settings;
   const { status, paused } = useSyncStore.getState();
-  if (!vaultFolder || !status.running || paused) return null;
+  if (!vaultFolder || !status.running || paused) return NOWHERE;
 
-  return vaultSyncKey(vaultFolder, filePath, await isCaseInsensitiveFs());
+  const caseInsensitive = await isCaseInsensitiveFs();
+  const relative = toVaultRelativePath(vaultFolder, filePath, caseInsensitive);
+  if (!relative || isInternalKey(relative)) return NOWHERE;
+  return { key: vaultSyncKey(vaultFolder, filePath, caseInsensitive), relative };
 }
 
 /**
@@ -76,7 +93,19 @@ export async function pushSavedFile(filePath: string, content: string): Promise<
  */
 export async function pushRenamedFile(oldPath: string, newPath: string): Promise<void> {
   try {
-    const [from, to] = await Promise.all([syncTarget(oldPath), syncTarget(newPath)]);
+    const [before, after] = await Promise.all([syncPlace(oldPath), syncPlace(newPath)]);
+    const [from, to] = [before.key, after.key];
+
+    // Perhaps a folder: the files inside it have moved with it. For any other
+    // file there is no document inside it, and nothing happens.
+    if (!from && !to) {
+      if (before.relative && after.relative) {
+        await invoke("sync_rename_folder", { from: before.relative, to: after.relative });
+      } else if (before.relative) {
+        await invoke("sync_delete_folder", { key: before.relative });
+      }
+      return;
+    }
 
     if (from && to) {
       await invoke("sync_rename_file", { from, to });
@@ -89,7 +118,7 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
       await invoke("sync_delete_file", { key: from });
       return;
     }
-    if (!from && to) {
+    if (to) {
       const { readFile } = await import("@/lib/tauri");
       await invoke("sync_upsert_file", { key: to, content: await readFile(newPath) });
     }
@@ -98,12 +127,12 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
   }
 }
 
-/** Tell peers a vault file is gone. */
+/** Tell peers a vault file, or everything in a vault folder, is gone. */
 export async function pushDeletedFile(filePath: string): Promise<void> {
   try {
-    const key = await syncTarget(filePath);
-    if (!key) return;
-    await invoke("sync_delete_file", { key });
+    const { key, relative } = await syncPlace(filePath);
+    if (key) await invoke("sync_delete_file", { key });
+    else if (relative) await invoke("sync_delete_folder", { key: relative });
   } catch (err) {
     console.warn("[Sync] Could not propagate the deletion:", err);
   }

@@ -137,8 +137,10 @@ export function useVaultSync() {
         return;
       }
 
+      // Only what this device would send itself: never Lettera's own folder in
+      // the vault, nor a kind of file that no version of the app shares.
       const target = vaultPathForKey(vaultFolder, key);
-      if (!target) return;
+      if (!target || !vaultSyncKey(vaultFolder, target, caseInsensitive)) return;
 
       const data = await invoke<SyncFileData | null>("sync_get_file", { key });
       if (!data || disposed) return;
@@ -184,7 +186,7 @@ export function useVaultSync() {
       const key = meta.path;
       if (!key) return;
       const target = vaultPathForKey(vaultFolder, key);
-      if (!target) return;
+      if (!target || !vaultSyncKey(vaultFolder, target, caseInsensitive)) return;
 
       try {
         if (!(await fileExists(target))) return;
@@ -281,6 +283,9 @@ export function useVaultSync() {
           const data = await invoke<SyncFileData | null>("sync_get_file", { key });
           const target = vaultPathForKey(vaultFolder, key);
           if (!data || !target) continue;
+          // A name that changed only its capitals is still this file: what is
+          // on the disk must not be written over.
+          if (await fileExists(target)) continue;
 
           try {
             await createDirectory(getFolderPath(target));

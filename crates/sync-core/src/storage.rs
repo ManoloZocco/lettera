@@ -341,6 +341,20 @@ impl DocumentStore {
         Ok(meta)
     }
 
+    /// The keys of the documents that mirror the files of a folder, at any depth.
+    pub fn keys_in(&self, folder: &str) -> Result<Vec<String>, String> {
+        let docs = self
+            .documents
+            .read()
+            .map_err(|e| format!("Lock poisoned: {}", e))?;
+
+        let inside = |key: &String| key.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'));
+        let mut keys: Vec<String> = docs.values().filter_map(|doc| doc.path()).filter(inside).collect();
+        keys.sort();
+        keys.dedup();
+        Ok(keys)
+    }
+
     /// Every document that mirrors a vault file, newest first.
     pub fn list_files(&self) -> Result<Vec<DocumentMeta>, String> {
         Ok(self
@@ -730,5 +744,16 @@ mod tests {
         let md_content = fs::read_to_string(&md_path).unwrap();
         assert!(md_content.starts_with("# My Title"));
         assert!(md_content.contains("# Heading"));
+    }
+
+    #[test]
+    fn a_folder_has_the_keys_of_all_its_files() {
+        let dir = tempdir().unwrap();
+        let store = DocumentStore::new(dir.path()).unwrap();
+        for key in ["a/uno.md", "a/b/due.md", "ab/tre.md", "a.md"] {
+            store.upsert_by_path(key, key).unwrap();
+        }
+        assert_eq!(store.keys_in("a").unwrap(), ["a/b/due.md", "a/uno.md"]);
+        assert_eq!(store.keys_in("a.md").unwrap(), Vec::<String>::new());
     }
 }

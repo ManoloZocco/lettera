@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Le cartelle eliminate o rinominate non tornano più con la sincronizzazione",
+        description:
+          "Con la sincronizzazione attiva, eliminare o rinominare una cartella non arrivava agli altri dispositivi, e al riavvio i vecchi file ricomparivano anche qui. Ora la cartella segue la stessa sorte dappertutto, come già i singoli file.",
+      },
+      {
+        tag: "fixed",
         title: "I preset delle card restano dopo la chiusura",
         description:
           "I preset salvati nella Modalità Card si perdevano chiudendo Lettera. Ora si ritrovano, e seguono le impostazioni nel vault se è lì che le tieni.",

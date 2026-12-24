@@ -363,6 +363,8 @@ pub fn run() {
             sync_commands::sync_upsert_file,
             sync_commands::sync_rename_file,
             sync_commands::sync_delete_file,
+            sync_commands::sync_rename_folder,
+            sync_commands::sync_delete_folder,
             sync_commands::sync_get_file,
             sync_commands::sync_list_files,
             // P2P Network commands

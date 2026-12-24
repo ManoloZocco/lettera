@@ -140,6 +140,60 @@ motivo = "uguali all'oracolo sugli stessi documenti; i commenti img: con JSON pi
 classificato_da = "persona"
 
 [[voce]]
+id = "immagini:da-url"
+gruppo = "C"
+origine = "Immagine da URL: copia nel progetto o solo collegamento; un indirizzo che non è un'immagine si dice"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_comes_from_the_web"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:didascalia-e-testo-alternativo"
+gruppo = "C"
+origine = "Immagine: didascalia e testo alternativo, modificabili dal menu dell'immagine (ImageNodeView)"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_has_its_texts_and_its_width"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:larghezza"
+gruppo = "C"
+origine = "Immagine: larghezza in percento, con le maniglie ai bordi e col regolatore, ampia e piena"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_has_its_texts_and_its_width; crates/lettera-editor/src/tests.rs#the_edges_of_a_picture_make_it_wider"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:ritaglio"
+gruppo = "C"
+origine = "Ritaglio di un'immagine col mouse e con i tasti: la copia ritagliata va accanto al documento, l'originale resta"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_is_cut_beside_its_document"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:segnaposto"
+gruppo = "C"
+origine = "Segnaposto per un'immagine che verrà: formati pronti e misure da 50 a 4000 px"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_place_is_kept_for_a_picture_that_will_come"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:sostituzione"
+gruppo = "C"
+origine = "Immagine: sostituita da file o da URL, tenendo didascalia e larghezza; eliminata dal menu"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_place_is_kept_for_a_picture_that_will_come"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "importazione:docx-collegamento-all-app"
 gruppo = "C"
 origine = "l'importazione di un .docx nell'app: avvisi mostrati, immagini salvate in <nome>_assets/ con saveImages"
@@ -207,60 +261,6 @@ id = "impostazioni:suggerimento-del-vault-chiuso"
 gruppo = "C"
 origine = "src-tauri/src/commands/settings.rs (sync_prompt_dismissed) e StartScreen.tsx: il suggerimento di scegliere un vault, una volta chiuso, non torna al riavvio"
 destinazione = "crates/lettera-desktop/src/tests.rs#a_vault_is_proposed_until_the_user_says_no"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "immagini:didascalia-e-testo-alternativo"
-gruppo = "C"
-origine = "Immagine: didascalia e testo alternativo, modificabili dal menu dell'immagine (ImageNodeView)"
-destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_has_its_texts_and_its_width"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "immagini:larghezza"
-gruppo = "C"
-origine = "Immagine: larghezza in percento, con le maniglie ai bordi e col regolatore, ampia e piena"
-destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_has_its_texts_and_its_width; crates/lettera-editor/src/tests.rs#the_edges_of_a_picture_make_it_wider"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "immagini:sostituzione"
-gruppo = "C"
-origine = "Immagine: sostituita da file o da URL, tenendo didascalia e larghezza; eliminata dal menu"
-destinazione = "crates/lettera-desktop/src/tests.rs#a_place_is_kept_for_a_picture_that_will_come"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "immagini:segnaposto"
-gruppo = "C"
-origine = "Segnaposto per un'immagine che verrà: formati pronti e misure da 50 a 4000 px"
-destinazione = "crates/lettera-desktop/src/tests.rs#a_place_is_kept_for_a_picture_that_will_come"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "immagini:ritaglio"
-gruppo = "C"
-origine = "Ritaglio di un'immagine col mouse e con i tasti: la copia ritagliata va accanto al documento, l'originale resta"
-destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_is_cut_beside_its_document"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "immagini:da-url"
-gruppo = "C"
-origine = "Immagine da URL: copia nel progetto o solo collegamento; un indirizzo che non è un'immagine si dice"
-destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_comes_from_the_web"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -15276,6 +15276,42 @@ destinazione = "crates/lettera-workspace/src/vault.rs"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/vault-sync-bridge.test.ts#folders of the vault, while sync is on > deletes the documents of a folder that goes to the trash, or out of the vault"
+gruppo = "A"
+origine = "src/lib/vault-sync-bridge.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/vault-sync-bridge.test.ts#folders of the vault, while sync is on > moves the documents of a renamed folder"
+gruppo = "A"
+origine = "src/lib/vault-sync-bridge.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/vault-sync-bridge.test.ts#folders of the vault, while sync is on > says nothing of Lettera's own folder, or of what is out of the vault"
+gruppo = "A"
+origine = "src/lib/vault-sync-bridge.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/vault-sync-bridge.test.ts#folders of the vault, while sync is on > still follows single files"
+gruppo = "A"
+origine = "src/lib/vault-sync-bridge.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
 
 [[voce]]
 id = "test:src/lib/vault-sync.test.ts#isInternalKey > recognises the vault's house-keeping folder"

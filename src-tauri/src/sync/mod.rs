@@ -98,6 +98,18 @@ pub fn sync_delete_file(key: String) -> Result<Option<DocumentMeta>, String> {
     sync_core::store::delete_file(&key)
 }
 
+/// Move the documents of every file in a vault folder that was moved or renamed.
+#[tauri::command(async)]
+pub fn sync_rename_folder(from: String, to: String) -> Result<(), String> {
+    sync_core::store::rename_folder(&from, &to)
+}
+
+/// Delete the documents of every file in a vault folder, and tell peers.
+#[tauri::command(async)]
+pub fn sync_delete_folder(key: String) -> Result<(), String> {
+    sync_core::store::delete_folder(&key)
+}
+
 /// Read the document mirroring a vault file.
 #[tauri::command(async)]
 pub fn sync_get_file(key: String) -> Result<Option<DocumentData>, String> {

@@ -174,6 +174,25 @@ pub fn delete_file(key: &str) -> Result<Option<DocumentMeta>, String> {
     Ok(meta)
 }
 
+/// Move the documents of every file in a folder, when the folder is moved or renamed.
+///
+/// A folder has no document of its own: without this its files would come back at the old place,
+/// here at the next connection and on the other devices at once.
+pub fn rename_folder(from: &str, to: &str) -> Result<(), String> {
+    for key in with_store(|store| store.keys_in(from))? {
+        rename_file(&key, &format!("{to}{}", &key[from.len()..]))?;
+    }
+    Ok(())
+}
+
+/// Delete the documents of every file in a folder, and tell peers.
+pub fn delete_folder(folder: &str) -> Result<(), String> {
+    for key in with_store(|store| store.keys_in(folder))? {
+        delete_file(&key)?;
+    }
+    Ok(())
+}
+
 /// Read the document mirroring a vault file.
 pub fn get_file(key: &str) -> Result<Option<DocumentData>, String> {
     with_store(|store| store.get_by_path(key))
