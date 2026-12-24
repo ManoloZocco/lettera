@@ -197,6 +197,11 @@ export function useVaultSync() {
         });
       } catch (err) {
         console.warn("[Sync] Could not move the deleted file to the trash:", err);
+        // It stays here, and could go back to the other devices: the user has to know.
+        toast.warning(i18n.t("sync.notDeleted"), {
+          description: i18n.t("sync.notDeletedDesc", { name: getFileName(target) }),
+          duration: 8000,
+        });
       }
     };
 

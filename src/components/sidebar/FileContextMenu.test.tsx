@@ -76,12 +76,12 @@ describe("il menu di un file", () => {
     expect(disk.renamePath).toHaveBeenCalledWith("/libro/uno.md", "/libro/Cap. 1-2.md");
   });
 
-  it("chiude la scheda di un file cestinato, ma non se ha modifiche da salvare", async () => {
+  it("chiude la scheda di un file cestinato; con modifiche non salvate diventa senza titolo", async () => {
     open(tab("a", "/libro/uno.md"), tab("b", "/libro/due.md", true), tab("c", "/libro/tre.md"));
     await choose("/libro/uno.md", "delete");
     await vi.waitFor(() => expect(openPaths()).toEqual(["/libro/due.md", "/libro/tre.md"]));
     act(() => useAppStore.getState().closeDeletedTabs("/libro"));
-    expect(openPaths()).toEqual(["/libro/due.md"]);
+    expect(openPaths()).toEqual(["__new__"]);
   });
 
   it("senza Cestino elimina solo dopo un'altra conferma", async () => {
@@ -93,6 +93,16 @@ describe("il menu di un file", () => {
     act(() => root.render(null));
     await choose("/rete/uno.md", "delete");
     await vi.waitFor(() => expect(disk.deletePathPermanently).toHaveBeenCalledWith("/rete/uno.md"));
+  });
+
+  it("di più file senza Cestino chiede una volta sola", async () => {
+    disk.deletePath.mockRejectedValue("NO_TRASH");
+    const paths = ["/rete/uno.md", "/rete/due.md"];
+    await act(async () => root.render(<FileContextMenu x={0} y={0} targetPath={paths[0]!} isDirectory={false} multiPaths={paths} onClose={() => {}} />));
+    const button = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes("delete"));
+    await act(async () => button!.click());
+    await vi.waitFor(() => expect(disk.deletePathPermanently.mock.calls.flat()).toEqual(paths));
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 });
 

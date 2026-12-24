@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
@@ -65,6 +66,8 @@ pub struct Tree {
     filter: Option<(Entity<EditorView>, Subscription)>,
     /// What is in the filter, in lowercase.
     wanted: String,
+    /// The files that pass the filter.
+    shown: Rc<Vec<FileEntry>>,
     /// The row that the keys are at.
     at: Option<String>,
     pub(crate) focus: FocusHandle,
@@ -79,6 +82,7 @@ impl Tree {
             sort: Sort::default(),
             filter: None,
             wanted: String::new(),
+            shown: Rc::default(),
             at: None,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
@@ -202,8 +206,7 @@ impl LetteraWindow {
             let files = files.await;
             this.update(cx, |this, cx| {
                 if this.folder == Some(folder) {
-                    this.files = files;
-                    cx.notify();
+                    this.set_files(files, cx);
                 }
             })
             .ok();
@@ -234,9 +237,15 @@ impl LetteraWindow {
         file.is_directory && (!self.tree.wanted.is_empty() || self.expanded.contains(&file.path))
     }
 
-    /// The files that pass the filter.
-    fn shown_files(&self) -> Vec<FileEntry> {
-        if self.tree.wanted.is_empty() { self.files.clone() } else { filtered(&self.files, &self.tree.wanted) }
+    pub(crate) fn set_files(&mut self, files: Vec<FileEntry>, cx: &mut Context<Self>) {
+        self.files = Rc::new(files);
+        self.filter_files(cx);
+    }
+
+    /// Once for each change, and not each time that the window is drawn.
+    fn filter_files(&mut self, cx: &mut Context<Self>) {
+        self.tree.shown = if self.tree.wanted.is_empty() { self.files.clone() } else { Rc::new(filtered(&self.files, &self.tree.wanted)) };
+        cx.notify();
     }
 
     fn open_row(&mut self, path: &str, is_folder: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -253,7 +262,7 @@ impl LetteraWindow {
     }
 
     fn tree_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let files = self.shown_files();
+        let files = self.tree.shown.clone();
         let rows: Vec<(usize, &FileEntry)> = self.tree_rows(&files).into_iter().filter_map(|(level, file)| Some((level, file?))).collect();
         let Some(last) = rows.len().checked_sub(1) else { return };
         let at = rows.iter().position(|(_, file)| Some(&file.path) == self.tree.at.as_ref());
@@ -306,7 +315,10 @@ impl LetteraWindow {
                 return;
             }
             this.tree.menu = None;
-            window.focus(&this.tree.focus, cx);
+            // Not if the user went on somewhere else.
+            if menu.focus_handle(cx).is_focused(window) {
+                window.focus(&this.tree.focus, cx);
+            }
             if let Some(act) = *act {
                 this.act(act, &target.0, target.1, window, cx);
             }
@@ -372,7 +384,9 @@ impl LetteraWindow {
             Act::Trash => self.throw_away(path.to_owned(), window, cx),
             Act::Sort(by) => {
                 self.tree.sort = by;
-                sort(&mut self.files, by);
+                let mut files = self.files.to_vec();
+                sort(&mut files, by);
+                self.set_files(files, cx);
             }
         }
         cx.notify();
@@ -395,7 +409,7 @@ impl LetteraWindow {
             });
             let copied = copied.await;
             this.update(cx, |this, cx| {
-                this.failed(copied, "fileMenu.duplicateFailed", file_name(&path), cx);
+                this.failed(copied.map(drop), "fileMenu.duplicateFailed", file_name(&path), cx);
                 this.read_files(cx);
             })
             .ok();
@@ -484,7 +498,7 @@ impl LetteraWindow {
                 return;
             }
             // A save that has started would make it again.
-            let turn = turn.lock().await;
+            let mut held = turn.lock().await;
             let background = cx.background_executor().clone();
             let in_background = |run: fn(&Path) -> Result<(), String>| {
                 let path = path.clone();
@@ -493,24 +507,22 @@ impl LetteraWindow {
             let mut done = in_background(move_to_trash).await;
             let trashed = done.is_ok();
             if done.as_ref().is_err_and(|error| error == NO_TRASH) {
+                // The other files are saved while the user thinks.
+                drop(held);
                 let answer = this.update_in(cx, |_, window, cx| ask(&name, "fileMenu.noTrashConfirm", "fileMenu.deleteForever", window, cx));
                 let Ok(answer) = answer else { return };
                 if answer.await != Ok(0) {
                     return;
                 }
+                held = turn.lock().await;
                 done = in_background(remove).await;
             }
-            drop(turn);
             this.update_in(cx, |this, window, cx| {
                 if done.is_ok() {
-                    // What is not saved is still the user's: that tab stays.
-                    let gone = |tab: &&lettera_workspace::panes::Tab<crate::document::Document>| {
-                        !tab.unsaved && tab.path.as_deref().is_some_and(|file| paths::is_in(file, &path))
-                    };
-                    let gone: Vec<_> = this.panes.tabs().filter(gone).map(|tab| tab.id()).collect();
-                    for id in gone {
+                    for id in this.panes.deleted(&path) {
                         this.close(id, window, cx);
                     }
+                    this.names_changed(window, cx);
                 }
                 if trashed {
                     let text = this.texts(cx).get("fileMenu.movedToTrash");
@@ -520,6 +532,8 @@ impl LetteraWindow {
                 this.read_files(cx);
             })
             .ok();
+            // Until here: a save that waited must find the tabs without that file.
+            drop(held);
         })
         .detach();
     }
@@ -555,7 +569,7 @@ impl LetteraWindow {
         window.focus(&focus, cx);
         let blur = cx.on_blur(&focus, window, |this, window, cx| this.end_naming(true, window, cx));
         self.tree.naming = Some((naming, field, [events, blur]));
-        let files = self.shown_files();
+        let files = self.tree.shown.clone();
         if let Some(at) = self.tree_rows(&files).iter().position(|(_, file)| file.is_none()) {
             self.tree.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
         }
@@ -661,13 +675,15 @@ impl LetteraWindow {
             .child(div().flex_1().truncate().child(file.name.clone()))
             .when(unsaved, |row| row.child(div().size(px(6.)).flex_none().rounded_full().bg(color(colors.primary))))
             .on_drag(Dragged { path: path.clone(), colors: *colors }, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-            .when(is_folder, |row| {
-                let to = path.clone();
-                row.drag_over::<Dragged>(move |s, _, _, _| s.bg(hover)).on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
+            .when(is_folder, |row| row.drag_over::<Dragged>(move |s, _, _, _| s.bg(hover)))
+            .on_drop(cx.listener({
+                // On a file, it goes beside it.
+                let to = if is_folder { path.clone() } else { folder(&path).to_owned() };
+                move |this, dragged: &Dragged, window, cx| {
                     cx.stop_propagation();
                     this.move_into(&dragged.path, &to, window, cx);
-                }))
-            })
+                }
+            }))
             .on_mouse_down(MouseButton::Right, cx.listener({
                 let path = path.clone();
                 move |this, event: &MouseDownEvent, window, cx| {
@@ -721,7 +737,7 @@ impl LetteraWindow {
             let events = cx.subscribe(&field, |this, field, event, cx| {
                 if matches!(event, EditorEvent::Changed) {
                     this.tree.wanted = field.read(cx).text().trim().to_lowercase();
-                    cx.notify();
+                    this.filter_files(cx);
                 }
             });
             self.tree.filter = Some((field, events));
@@ -743,7 +759,7 @@ impl LetteraWindow {
             _ => "sidebar.noResults",
         });
         let tree = texts.get("sidebar.treeLabel");
-        let files = self.shown_files();
+        let files = self.tree.shown.clone();
         let count = self.tree_rows(&files).len();
         let colors_ = *colors;
         // Only those that are on the screen are made.
@@ -751,7 +767,7 @@ impl LetteraWindow {
             "files",
             count,
             cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
-                let files = this.shown_files();
+                let files = this.tree.shown.clone();
                 let rows = this.tree_rows(&files);
                 let shown = rows.get(range).unwrap_or_default();
                 shown.iter().map(|row| this.file_row(*row, &colors_, window, cx).unwrap_or_else(|| div().into_any_element())).collect::<Vec<_>>()

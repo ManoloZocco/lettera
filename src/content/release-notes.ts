@@ -79,7 +79,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "I backup di un vault non si svuotano più",
         description:
-          "Quando due backup partivano nello stesso minuto, per esempio riaprendo subito Lettera o cambiando l'intervallo nelle impostazioni, i file non modificati restavano vuoti in quel backup e in quelli precedenti. Ora non succede, e i file rimasti vuoti tornano interi dal backup successivo. I backup più vecchi già svuotati non si possono recuperare: i file del vault non sono mai stati toccati. «Ripristina» si rifiuta di usarli, invece di mettere un file vuoto al posto di quello buono, e ora rimette a posto anche i testi con codifiche diverse da UTF-8. Inoltre una cartella dei backup dentro il vault non finisce più nei backup stessi.",
+          "Quando due backup partivano nello stesso minuto, per esempio riaprendo subito Lettera o cambiando l'intervallo nelle impostazioni, i file non modificati restavano vuoti in quel backup e in quelli precedenti. Ora non succede, e i file rimasti vuoti tornano interi dal backup successivo. I backup più vecchi già svuotati non si possono recuperare: i file del vault non sono mai stati toccati. «Ripristina» si rifiuta di usarli, invece di mettere un file vuoto al posto di quello buono, e ora rimette a posto anche i testi con codifiche diverse da UTF-8 e i file salvati proprio durante il backup. Inoltre una cartella dei backup dentro il vault non finisce più nei backup stessi, e una sottocartella che Lettera non può leggere non ferma più il backup di tutto il resto.",
       },
       {
         tag: "fixed",
@@ -91,7 +91,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Duplicare, cestinare e aprire file dalla barra laterale",
         description:
-          "«Duplica» funziona anche con le immagini e con i testi non UTF-8. Un file messo nel Cestino chiude la sua scheda, che prima poteva ricrearlo alla prima modifica; se ha modifiche non salvate resta aperta. Su un disco senza Cestino, come certe cartelle di rete, il file spariva per sempre mentre Lettera diceva di averlo cestinato: ora chiede prima. Le cartelle molto annidate non sembrano più vuote.",
+          "«Duplica» funziona anche con le immagini e con i testi non UTF-8. Un file messo nel Cestino chiude la sua scheda, che prima poteva ricrearlo alla prima modifica; se ha modifiche non salvate resta aperta come documento senza titolo. Su un disco senza Cestino, come certe cartelle di rete, il file spariva per sempre mentre Lettera diceva di averlo cestinato: ora chiede prima. Le cartelle molto annidate non sembrano più vuote.",
       },
       {
         tag: "fixed",

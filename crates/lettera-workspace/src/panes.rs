@@ -5,7 +5,7 @@
 //! its own, although the file is the same.
 
 use crate::files::is_markdown;
-use crate::paths::{file_name, moved, title_of, UNTITLED};
+use crate::paths::{file_name, is_in, moved, title_of, UNTITLED};
 
 /// A tab, for as long as it is open. It stays the same when the tab goes from rich text to source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,6 +45,16 @@ pub struct Tab<T> {
 impl<T> Tab<T> {
     pub fn id(&self) -> TabId {
         self.id
+    }
+
+    /// No file has what is written here any more: it goes on as the document without a file `document`.
+    fn leave_file(&mut self, document: u64) {
+        let path = self.path.take();
+        if let (Some(path), Kind::Code) = (path, self.kind) {
+            // A script keeps its whole name: what it is called says what it is.
+            self.title = file_name(&path).into();
+        }
+        self.document = document;
     }
 
     /// If they show the same document, each in its own way.
@@ -428,11 +438,7 @@ impl<T: Content> Panes<T> {
             for mut tab in std::mem::take(&mut pane.tabs) {
                 let source = if let Kind::Preview(source) = tab.kind { source } else { tab.id };
                 if edited.contains(&tab.id) || edited.contains(&source) {
-                    if tab.kind == Kind::Code {
-                        // A script keeps its whole name: what it is called says what it is.
-                        tab.title = file_name(path).into();
-                    }
-                    (tab.path, tab.document) = (None, document);
+                    tab.leave_file(document);
                 } else if others.contains(&tab.id) {
                     let was = tab.id;
                     let copy = shown.is_none().then(|| copies.next()).flatten();
@@ -447,6 +453,21 @@ impl<T: Content> Panes<T> {
                 pane.tabs.push(tab);
             }
         }
+    }
+
+    /// A file, or a folder with files in it, is gone: gives the tabs to close. The ones with changes go
+    /// on as documents without a file, or the next save would make it again.
+    pub fn deleted(&mut self, path: &str) -> Vec<TabId> {
+        let gone = |tab: &Tab<T>| tab.path.as_deref().is_some_and(|file| is_in(file, path));
+        let edited: Vec<String> = self.tabs().filter(|tab| tab.unsaved && gone(tab)).filter_map(|tab| tab.path.clone()).collect();
+        for file in edited {
+            let document = self.new_id();
+            // Also the twin and the preview.
+            for tab in self.tabs_mut().filter(|tab| tab.path.as_deref() == Some(&file)) {
+                tab.leave_file(document);
+            }
+        }
+        self.tabs().filter(|tab| gone(tab)).map(|tab| tab.id).collect()
     }
 
     /// Follows a file, or a folder with files in it, that has a new path.

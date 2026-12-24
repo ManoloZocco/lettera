@@ -126,7 +126,19 @@ pub fn move_to_trash(path: &Path) -> Result<(), String> {
         context.set_delete_method(DeleteMethod::NsFileManager);
         context.delete(path)
     });
-    moved.map_err(|_| NO_TRASH.to_owned())
+    moved.map_err(|error| match can_delete(path) {
+        Ok(()) => NO_TRASH.to_owned(),
+        Err(reason) => format!("{error}: {reason}"),
+    })
+}
+
+/// If a file is there and its folder lets it go. No system says plainly that there is no trash: when a
+/// file could be deleted and yet not moved there, that is why.
+fn can_delete(path: &Path) -> std::io::Result<()> {
+    fs::symlink_metadata(path)?;
+    let probe = path.with_file_name(format!(".lettera-{}", std::process::id()));
+    fs::File::create_new(&probe)?;
+    fs::remove_file(probe)
 }
 
 /// The path for a copy of a file, beside it: `name` makes the name of the copy, without the extension, from
@@ -258,22 +270,22 @@ pub fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
 ///
 /// What is at `to` already is replaced, never written over: it can be the same file as `from`, or one
 /// that other backups have too under a second name (a hard link), and `fs::copy` would empty it
-/// everywhere.
-pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
+/// everywhere. Gives the size of the copy: the file may have changed since it was looked at.
+pub fn copy(from: &Path, to: &Path) -> Result<u64, String> {
     let failed = |e: std::io::Error| format!("Failed to copy {} to {}: {}", from.display(), to.display(), e);
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder).map_err(failed)?;
     }
     if fs::symlink_metadata(to).is_err() {
         // Straight there: this way some file systems share the content instead of writing it again.
-        return fs::copy(from, to).map(|_| ()).map_err(|e| {
+        return fs::copy(from, to).map_err(|e| {
             let _ = fs::remove_file(to);
             failed(e)
         });
     }
     let (file, tmp_path) = create_temp_file(to)?;
     drop(file);
-    fs::copy(from, &tmp_path).and_then(|_| fs::rename(&tmp_path, to)).map_err(|e| {
+    fs::copy(from, &tmp_path).and_then(|size| fs::rename(&tmp_path, to).map(|()| size)).map_err(|e| {
         let _ = fs::remove_file(&tmp_path);
         failed(e)
     })
@@ -293,7 +305,7 @@ pub fn link_or_copy(from: &Path, to: &Path, size: Option<u64>) -> Result<bool, S
     if fs::hard_link(from, to).is_ok() {
         return Ok(true);
     }
-    copy(from, to).map(|()| false)
+    copy(from, to).map(|_| false)
 }
 
 /// The error of a backup that has not all the file.
@@ -326,12 +338,35 @@ pub struct VaultFile {
 /// Lettera keeps in `.lettera`, and so are the folders of the developers' tools. The links are not
 /// followed: one could lead back up, for ever, or out of the folder.
 pub fn all_files(root: &Path) -> Result<Vec<VaultFile>, String> {
+    walk(root, Err)
+}
+
+/// As [`all_files`], but a folder in it that cannot be read is left out: for who copies what there is,
+/// and not for who takes a file that is missing for one that was deleted.
+pub fn readable_files(root: &Path) -> Result<Vec<VaultFile>, String> {
+    fs::read_dir(root).map_err(|e| format!("Failed to read directory: {e}"))?;
+    walk(root, |_| Ok(()))
+}
+
+fn walk(root: &Path, unreadable: impl Fn(String) -> Result<(), String>) -> Result<Vec<VaultFile>, String> {
     let mut found = Vec::new();
     let mut folders = vec![(root.to_owned(), String::new())];
     while let Some((folder, prefix)) = folders.pop() {
-        let entries = fs::read_dir(&folder).map_err(|e| format!("Failed to read directory: {e}"))?;
+        let entries = match fs::read_dir(&folder) {
+            Ok(entries) => entries,
+            Err(e) => {
+                unreadable(format!("Failed to read directory: {e}"))?;
+                continue;
+            }
+        };
         for entry in entries {
-            let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(e) => {
+                    unreadable(format!("Failed to read entry: {e}"))?;
+                    continue;
+                }
+            };
             let name = entry.file_name().to_string_lossy().into_owned();
             if name.starts_with('.') || name == "node_modules" || name == "target" {
                 continue;
@@ -371,6 +406,33 @@ pub fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_file_that_cannot_be_deleted_is_not_for_want_of_a_trash() {
+        let folder = tempdir().unwrap();
+        assert!(can_delete(&folder.path().join("manca.md")).is_err());
+        fs::write(folder.path().join("uno.md"), "uno").unwrap();
+        assert!(can_delete(&folder.path().join("uno.md")).is_ok());
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_cannot_be_read_does_not_hide_the_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempdir().unwrap();
+        fs::write(folder.path().join("uno.md"), "uno").unwrap();
+        let closed = folder.path().join("chiusa");
+        fs::create_dir(&closed).unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        // Who is root reads everything.
+        let is_root = fs::read_dir(&closed).is_ok();
+        let (all, readable) = (all_files(folder.path()), readable_files(folder.path()));
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(all.is_err(), !is_root);
+        assert_eq!(readable.unwrap().iter().map(|file| file.key.as_str()).collect::<Vec<_>>(), ["uno.md"]);
+        assert!(readable_files(&folder.path().join("manca")).is_err());
+    }
 
     #[test]
     fn a_file_comes_back_from_a_backup_only_if_it_is_whole() {

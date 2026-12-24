@@ -12,6 +12,7 @@ const disk = vi.hoisted(() => ({
   copied: [] as string[],
   linked: [] as unknown[][],
   written: [] as string[],
+  saved: null as unknown,
   linkFails: false,
 }));
 
@@ -24,8 +25,14 @@ vi.mock("@/lib/tauri", async (original) => ({
   listVaultFiles: async () => disk.vault,
   readDirectory: async () => disk.snapshots.map((name) => ({ name, path: name, isDirectory: true })),
   loadJsonFile: async () => disk.manifest,
-  saveJsonFile: async (path: string) => void disk.written.push(path),
-  copyFile: async (_: string, to: string) => void disk.copied.push(to),
+  saveJsonFile: async (path: string, content: unknown) => {
+    disk.written.push(path);
+    disk.saved = content;
+  },
+  copyFile: async (_: string, to: string) => {
+    disk.copied.push(to);
+    return 3;
+  },
   hardLinkFile: async (...link: unknown[]) => {
     if (disk.linkFails) throw new Error("another size");
     disk.linked.push(link);
@@ -63,6 +70,11 @@ describe("useBackup", () => {
     disk.manifest = { createdAt: "", files: [{ name: "uno.md", originalPath: "", ...file("uno.md") }] };
     await backUp("/copie");
     expect([disk.copied, disk.linked, disk.written]).toEqual([[], [], []]);
+  });
+
+  it("says the size of the copy, also if the file was saved after it was listed", async () => {
+    await backUp("/copie");
+    expect(disk.saved).toMatchObject({ files: [{ key: "uno.md", size: 3 }] });
   });
 
   it("keeps the backups out of the backups when their folder is in the vault", async () => {

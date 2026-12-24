@@ -1740,6 +1740,12 @@ fn files_are_copied_moved_and_thrown_away(cx: &mut TestAppContext) {
     // The tab of a file that goes to the trash goes too.
     test.choose("file-due.md", "Elimina").answer("Sposta nel Cestino");
     assert!(!folder.path().join("libro/due.md").exists() && test.tabs(0).is_empty());
+    // What no file has any more stays, and does not make the file again.
+    test.put("libro/tre.md", "tre");
+    test.window.update_in(test.cx, |this, _, cx| this.read_files(cx));
+    test.open("libro/tre.md").write("mie ").choose("file-tre.md", "Elimina").answer("Sposta nel Cestino").wait(3.);
+    assert!(!folder.path().join("libro/tre.md").exists());
+    assert_eq!((test.tabs(0), test.shown(0)), (vec!["tre*".to_owned()], "mie tre".into()));
     // Without a trash, only if the user says so again.
     test.choose("file-senza cestino.md", "Elimina").answer("Sposta nel Cestino").answer("Annulla");
     assert_eq!(test.on_disk("libro/senza cestino.md"), "tre");

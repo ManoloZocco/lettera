@@ -236,17 +236,35 @@ export function FileContextMenu({
       );
       if (!confirmed) return;
       const failed: string[] = [];
-      for (const p of multiPaths) {
-        try {
-          await deletePath(p);
-          useAppStore.getState().closeDeletedTabs(p);
-        } catch (err) {
-          console.error("Delete failed for", p, err);
-          failed.push(getFileName(p));
+      const withoutTrash: string[] = [];
+      const deleteAll = async (paths: string[], remove: (path: string) => Promise<void>) => {
+        for (const p of paths) {
+          try {
+            await remove(p);
+            useAppStore.getState().closeDeletedTabs(p);
+          } catch (err) {
+            if (err === NO_TRASH) {
+              withoutTrash.push(p);
+              continue;
+            }
+            console.error("Delete failed for", p, err);
+            failed.push(getFileName(p));
+          }
         }
+      };
+      await deleteAll(multiPaths, deletePath);
+      if (withoutTrash.length > 0) {
+        const forever = await ask(t("fileMenu.noTrashConfirmMulti", { count: withoutTrash.length }), {
+          title: "Lettera",
+          kind: "warning",
+          okLabel: t("fileMenu.deleteForever"),
+          cancelLabel: t("common.cancel", "Cancel"),
+        });
+        if (forever) await deleteAll([...withoutTrash], deletePathPermanently);
       }
       await refreshTree();
       const { toast } = await import("sonner");
+      if (failed.length === 0 && withoutTrash.length === multiPaths.length) return;
       if (failed.length === 0) {
         toast.success(t("fileMenu.movedToTrash", "Moved to Trash"));
       } else {

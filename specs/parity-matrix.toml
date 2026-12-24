@@ -4226,13 +4226,22 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
-id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > chiude la scheda di un file cestinato, ma non se ha modifiche da salvare"
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > chiude la scheda di un file cestinato; con modifiche non salvate diventa senza titolo"
 gruppo = "C"
 origine = "src/components/sidebar/FileContextMenu.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs: files_are_copied_moved_and_thrown_away"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > di più file senza Cestino chiede una volta sola"
+gruppo = "C"
+origine = "src/components/sidebar/FileContextMenu.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/sidebar/FileContextMenu.test.tsx#il menu di un file > duplica i byte, con un nome libero"
@@ -5544,6 +5553,15 @@ id = "test:src/hooks/useBackup.test.ts#useBackup > keeps the backups out of the 
 gruppo = "C"
 origine = "src/hooks/useBackup.test.ts"
 destinazione = "crates/lettera-desktop/src/tests.rs::the_vault_is_copied_and_never_emptied"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useBackup.test.ts#useBackup > says the size of the copy, also if the file was saved after it was listed"
+gruppo = "C"
+origine = "src/hooks/useBackup.test.ts"
+destinazione = "crates/lettera-desktop/src/backup.rs: copy_vault usa la dimensione restituita da lettera_disk::copy"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

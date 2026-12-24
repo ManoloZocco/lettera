@@ -558,14 +558,21 @@ pub fn open_external_url(url: String) -> Result<(), String> {
 /// backup need the whole thing, so they come here instead. Hidden entries are
 /// skipped, Lettera's own `.lettera/` included: history and parked content are
 /// per-device and have no business travelling or landing in a snapshot.
+///
+/// A folder that cannot be read is an error, because for the sync a file that
+/// is not in the list was deleted. A backup takes what there is, and passes
+/// `skip_unreadable`.
 #[tauri::command]
-pub async fn list_vault_files(root: String) -> Result<Vec<lettera_disk::VaultFile>, String> {
+pub async fn list_vault_files(root: String, skip_unreadable: Option<bool>) -> Result<Vec<lettera_disk::VaultFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let validated = validate_path(&root)?;
         if !validated.is_dir() {
             return Err(format!("Not a directory: {}", root));
         }
 
+        if skip_unreadable.unwrap_or(false) {
+            return lettera_disk::readable_files(&validated);
+        }
         lettera_disk::all_files(&validated)
     })
     .await
@@ -574,7 +581,7 @@ pub async fn list_vault_files(root: String) -> Result<Vec<lettera_disk::VaultFil
 
 /// Copy a file, creating the destination directory when it is missing.
 #[tauri::command]
-pub async fn copy_file(source: String, destination: String) -> Result<(), String> {
+pub async fn copy_file(source: String, destination: String) -> Result<u64, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let from = validate_path(&source)?;
         let to = validate_new_path(&destination)?;

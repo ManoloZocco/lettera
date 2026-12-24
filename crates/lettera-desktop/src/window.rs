@@ -85,7 +85,7 @@ pub struct LetteraWindow {
     asking: HashSet<Option<TabId>>,
     pub(crate) notices: Vec<Notice>,
     pub(crate) folder: Option<String>,
-    pub(crate) files: Vec<FileEntry>,
+    pub(crate) files: Rc<Vec<FileEntry>>,
     pub(crate) expanded: HashSet<String>,
     pub(crate) tree: Tree,
     pub(crate) sidebar_open: bool,
@@ -194,7 +194,7 @@ impl LetteraWindow {
             asking: HashSet::new(),
             notices: Vec::new(),
             folder: None,
-            files: Vec::new(),
+            files: Rc::default(),
             expanded: HashSet::new(),
             tree: Tree::new(cx),
             sidebar_open: true,
@@ -423,7 +423,6 @@ impl LetteraWindow {
                 async move { lettera_disk::restore(&file.copy, Path::new(&path), file.size) }
             });
             let restored = restored.await;
-            drop(turn);
             this.update_in(cx, |this, window, cx| {
                 let texts = this.texts(cx);
                 let (text, detail) = match &restored {
@@ -434,11 +433,16 @@ impl LetteraWindow {
                 let text = texts.get(text);
                 this.notify("backups", text, Some(detail), None, cx);
                 if restored.is_ok() {
+                    // A save that waits for its turn has nothing more to write.
+                    for id in this.tabs_of(&path) {
+                        this.panes.update(id, false, |tab| tab.unsaved = false);
+                    }
                     this.reload(path, true, window, cx);
                     this.read_files(cx);
                 }
             })
             .ok();
+            drop(turn);
         })
         .detach();
     }
@@ -734,6 +738,10 @@ impl LetteraWindow {
 
     /// Puts what was written in the statistics of the day, and in their file.
     pub(crate) fn keep_statistics(&mut self, cx: &mut Context<Self>) {
+        // The words that are being counted are among these.
+        if self.counting.take().is_some() {
+            self.count(cx);
+        }
         for (_, pair) in self.written.drain() {
             let (before, after) = counted(&pair);
             writing::written(before, after, cx);
@@ -1013,7 +1021,7 @@ impl LetteraWindow {
 
     pub fn open_folder(&mut self, folder: String, cx: &mut Context<Self>) {
         if self.folder.as_ref() != Some(&folder) {
-            self.files.clear();
+            self.set_files(Vec::new(), cx);
             self.expanded.clear();
         }
         self.folder = Some(folder);

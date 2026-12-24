@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use gpui::{App, AppContext, AsyncApp, Global, Task};
 use jiff::Zoned;
-use lettera_disk::{all_files, atomic_write, copy, link_or_copy};
+use lettera_disk::{readable_files, atomic_write, copy, link_or_copy};
 use lettera_project::backup::{
     Action, Candidate, Manifest, ManifestFile, Names, GUEST_DIR, MANIFEST_NAME, incremental_plan,
     parse_manifest, parse_snapshot_name, snapshot_name, snapshots_to_purge, unique_names,
@@ -106,7 +106,7 @@ impl Job {
             Vec::new()
         } else {
             // A disk that is not connected comes back.
-            let Ok(files) = all_files(Path::new(&self.vault)) else { return Ok(()) };
+            let Ok(files) = readable_files(Path::new(&self.vault)) else { return Ok(()) };
             let wanted = |key: &str| {
                 vault::is_synced_name(vault_name(key)) && vault::path_of(&self.vault, key).is_some_and(|path| outside(&path))
             };
@@ -159,15 +159,19 @@ impl Job {
             let held = held.and_then(|(name, _)| Some(backups.join(name).join(held_names.get(step.key.as_str())?)));
             // The copy of the last time may be gone, or be empty for a defect of older versions.
             let linked = held.is_some_and(|held| link_or_copy(&held, &to, Some(file.size)).is_ok());
-            if !linked && let Err(error) = copy(Path::new(&source), &to) {
-                eprintln!("{} is not in the backup: {error}", step.key);
-                continue;
-            }
+            // The file may have been saved since it was looked at.
+            let size = match if linked { Ok(file.size) } else { copy(Path::new(&source), &to) } {
+                Ok(size) => size,
+                Err(error) => {
+                    eprintln!("{} is not in the backup: {error}", step.key);
+                    continue;
+                }
+            };
             copied.push(ManifestFile {
                 name: Some(step.key.clone()),
                 original_path: Some(source),
                 key: Some(step.key),
-                size: Some(file.size as f64),
+                size: Some(size as f64),
                 modified_at: Some(file.modified_at as f64),
                 source: Some("vault".into()),
                 ..ManifestFile::default()
@@ -189,7 +193,7 @@ impl Job {
         let mut copied = Vec::new();
         for (path, name) in guests.iter().zip(unique_names(&guests, &folder, &mut names)) {
             match copy(Path::new(path), &here.join(&name)) {
-                Ok(()) => copied.push(ManifestFile {
+                Ok(_) => copied.push(ManifestFile {
                     name: Some(name),
                     original_path: Some((*path).clone()),
                     source: Some("guest".into()),

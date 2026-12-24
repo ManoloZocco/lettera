@@ -550,9 +550,10 @@ interface AppState {
   reorderTabsInPane: (fromIndex: number, toIndex: number, paneIndex: 0 | 1) => void;
   renameTabPath: (oldPath: string, newPath: string) => void;
   /**
-   * `path`, a file or a folder, went to the trash: its tabs close, or the next
-   * autosave would make the file again. A tab with unsaved changes stays,
-   * because no file has them.
+   * `path`, a file or a folder, went to the trash: its tabs close. The ones
+   * with unsaved changes go on as untitled documents, because no file has them,
+   * and the next autosave would make the file again. Cards write their file by
+   * themselves: without one they would have nowhere to go, so they stay.
    */
   closeDeletedTabs: (path: string) => void;
 
@@ -939,6 +940,14 @@ function closeOneTab(
     newPanes[pi] = { tabs: newTabs, activeTabId: pane.activeTabId };
   }
   set(pi === state.activePaneIndex ? mirrorActivePane(newPanes, pi) : { panes: newPanes });
+}
+
+/** `tab` as an untitled document: no file has what is in it any more. */
+function withoutFile(tab: Tab, twinKey: string): Tab {
+  // A script keeps its whole name: what it is called says what it is.
+  const isScript = tab.kind === "code" && tab.codeLanguage !== "markdown" && tab.path !== NEW_FILE;
+  const title = isScript ? getFileName(tab.path) : tab.title;
+  return { ...tab, path: NEW_FILE, title, twinKey, lastKnownMtime: undefined };
 }
 
 function getMovedTabPath(path: string, oldPath: string, newPath: string): string {
@@ -1774,10 +1783,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         let { activeTabId } = pane;
         const tabs = pane.tabs.flatMap((t) => {
           if (detached.has(t.id) || (t.previewSourceId && detached.has(t.previewSourceId))) {
-            // A script keeps its whole name: what it is called says what it is.
-            const isScript = t.kind === "code" && t.codeLanguage !== "markdown" && t.path !== NEW_FILE;
-            const title = isScript ? getFileName(t.path) : t.title;
-            return [{ ...t, path: NEW_FILE, title, twinKey, lastKnownMtime: undefined }];
+            return [withoutFile(t, twinKey)];
           }
           if (!others.has(t.id) || edited(t)) return [t];
           // A new id: the editor must not show the state it keeps for the old one.
@@ -2005,10 +2011,19 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
   closeDeletedTabs: (path) => {
     flushEditorContent();
-    const gone = get()
-      .panes.flatMap((pane) => pane.tabs)
-      .filter((tab) => !tab.isUnsaved && tab.path !== NEW_FILE && getMovedTabPath(tab.path, path, "") !== tab.path);
-    for (const tab of gone) get().closeTab(tab.id);
+    const isGone = (tab: Tab) => tab.path !== NEW_FILE && getMovedTabPath(tab.path, path, "") !== tab.path;
+    const gone = get().panes.flatMap((pane) => pane.tabs).filter(isGone);
+    for (const tab of gone) if (!tab.isUnsaved && !tab.previewSourceId) get().closeTab(tab.id);
+
+    // One document for each file, also in two panes.
+    const twinKeys = new Map(gone.map((tab) => [tab.path, generateTabId()]));
+    set((state) => {
+      const panes = state.panes.map((pane) => ({
+        ...pane,
+        tabs: pane.tabs.map((tab) => (isGone(tab) && !tab.isCardMode ? withoutFile(tab, twinKeys.get(tab.path)!) : tab)),
+      })) as [PaneState, PaneState];
+      return mirrorActivePane(panes, state.activePaneIndex);
+    });
   },
 
   renameTabPath: (oldPath, newPath) => {

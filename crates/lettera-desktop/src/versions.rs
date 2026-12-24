@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
@@ -26,7 +27,7 @@ use crate::{Environment, time};
 #[derive(Default)]
 struct Kept {
     /// The text of the last version, by the folder of the versions of the document.
-    last: HashMap<PathBuf, String>,
+    last: HashMap<PathBuf, Arc<str>>,
     /// The versions that wait for the writer to pause.
     waiting: HashMap<PathBuf, Task<()>>,
 }
@@ -41,24 +42,33 @@ fn folder_of(file: &str, cx: &App) -> Option<PathBuf> {
     vault::path_of(vault, &history_dir(&key)?).map(PathBuf::from)
 }
 
-/// Keeps a version of a file that was just saved, now if it changed a lot, or after a pause.
+/// Keeps a version of a file that was just saved, now if it changed a lot, or after a pause. The text
+/// is made and compared out of the way of who is typing.
 pub fn record(file: &str, document: &Document, cx: &mut App) {
     let Some(folder) = folder_of(file, cx) else { return };
-    let Ok(text) = document.to_text() else { return };
     let kept = cx.default_global::<Kept>();
-    // The old wait was for a text that is not there any more.
-    kept.waiting.remove(&folder);
-    let last = kept.last.entry(folder.clone()).or_insert_with(|| {
-        list(&folder).first().and_then(|(_, path)| std::fs::read_to_string(path).ok()).unwrap_or_default()
-    });
-    let distance = changed_chars(last, &text);
-    if distance == 0 {
-        return;
-    }
-    let wait = if distance >= CHANGE_THRESHOLD_CHARS { 0 } else { IDLE_BEFORE_VERSION_MS.unsigned_abs() };
+    let (last, document) = (kept.last.get(&folder).cloned(), document.clone());
     let task = cx.spawn({
         let folder = folder.clone();
         async move |cx| {
+            let compared = cx.background_spawn({
+                let folder = folder.clone();
+                async move {
+                    let text: Arc<str> = document.to_text().ok()?.into();
+                    let last = last.unwrap_or_else(|| {
+                        let last = list(&folder).first().and_then(|(_, path)| std::fs::read_to_string(path).ok());
+                        last.unwrap_or_default().into()
+                    });
+                    let distance = changed_chars(&last, &text);
+                    Some((last, text, distance))
+                }
+            });
+            let Some((last, text, distance)) = compared.await else { return };
+            cx.update(|cx| cx.default_global::<Kept>().last.insert(folder.clone(), last));
+            if distance == 0 {
+                return;
+            }
+            let wait = if distance >= CHANGE_THRESHOLD_CHARS { 0 } else { IDLE_BEFORE_VERSION_MS.unsigned_abs() };
             cx.background_executor().timer(Duration::from_millis(wait)).await;
             let written = cx.background_spawn({
                 let (folder, text) = (folder.clone(), text.clone());
@@ -72,6 +82,7 @@ pub fn record(file: &str, document: &Document, cx: &mut App) {
             }
         }
     });
+    // The old wait was for a text that is not there any more.
     cx.default_global::<Kept>().waiting.insert(folder, task);
 }
 

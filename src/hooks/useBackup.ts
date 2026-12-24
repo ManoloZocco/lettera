@@ -120,7 +120,7 @@ export function useBackup() {
           // The backups can be inside the vault: each one would hold all those before.
           const isBackup = (key: string) =>
             isInsideVault(backupDir, vaultPathForKey(vault, key) ?? "", caseInsensitive);
-          const entries = (await listVaultFiles(vault)).filter(
+          const entries = (await listVaultFiles(vault, true)).filter(
             (entry) => isSyncableFileName(entry.key) && !isBackup(entry.key),
           );
           const plan = incrementalSnapshotPlan(entries, previous?.manifest ?? null);
@@ -139,6 +139,8 @@ export function useBackup() {
 
             const destination = joinPath(snapshotDir, step.key);
             try {
+              // Not always that of the list: the file may have been saved since.
+              let size = entry.size;
               if (step.action === "link" && previous) {
                 const held = heldByPrevious.get(step.key);
                 // The copy in the last snapshot may be gone: the file itself is there.
@@ -147,15 +149,17 @@ export function useBackup() {
                   joinPath(previous.path, held?.name ?? step.key),
                   destination,
                   held?.size,
-                ).catch(() => copyFile(source, destination));
+                ).catch(async () => {
+                  size = await copyFile(source, destination);
+                });
               } else {
-                await copyFile(source, destination);
+                size = await copyFile(source, destination);
               }
               manifestFiles.push({
                 name: step.key,
                 originalPath: source,
                 key: step.key,
-                size: entry.size,
+                size,
                 modifiedAt: entry.modifiedAt,
                 source: "vault",
               });

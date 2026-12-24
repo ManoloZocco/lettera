@@ -214,16 +214,18 @@ export interface VaultFileEntry {
 
 /**
  * Every file in the vault, walked to the bottom and keyed by relative path.
- * Hidden entries, `.lettera/` included, are left out.
+ * Hidden entries, `.lettera/` included, are left out. A folder that cannot be
+ * read is an error, unless `skipUnreadable`: without it the sync would take
+ * its files for deleted ones.
  */
-export async function listVaultFiles(root: string): Promise<VaultFileEntry[]> {
+export async function listVaultFiles(root: string, skipUnreadable = false): Promise<VaultFileEntry[]> {
   await registerTrustedScope(root);
-  return invoke<VaultFileEntry[]>("list_vault_files", { root });
+  return invoke<VaultFileEntry[]>("list_vault_files", { root, skipUnreadable });
 }
 
-/** Copy a file, creating the destination directory if needed. */
-export async function copyFile(source: string, destination: string): Promise<void> {
-  return invoke<void>("copy_file", { source, destination });
+/** Copies a file, creating the destination directory if needed. Returns the size of the copy. */
+export async function copyFile(source: string, destination: string): Promise<number> {
+  return invoke<number>("copy_file", { source, destination });
 }
 
 /** What `restoreFile` rejects with when the backup has not all the file. */
