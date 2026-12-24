@@ -16,6 +16,7 @@ on:
       # le regole copiate in Rust si confrontano con l'originale
       - "src/lib/markdown.ts"
       - "src/lib/themes.ts"
+      - "src-tauri/tauri.conf.json"
       - "src/styles/globals.css"
       - "src/components/editor/extensions/Callout.ts"
       - ".gitattributes"
@@ -34,6 +35,7 @@ on:
       # le regole copiate in Rust si confrontano con l'originale
       - "src/lib/markdown.ts"
       - "src/lib/themes.ts"
+      - "src-tauri/tauri.conf.json"
       - "src/styles/globals.css"
       - "src/components/editor/extensions/Callout.ts"
       - ".gitattributes"
