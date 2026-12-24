@@ -1,0 +1,378 @@
+//! The editor in a window without a screen: keys, mouse and input methods as someone uses them.
+//! Every character is as wide as the others, so the places are easy to work out.
+#![allow(clippy::unwrap_used)]
+
+use gpui::{
+    Bounds, Entity, EntityInputHandler, Focusable, Modifiers, MouseButton, Pixels, Point,
+    TestAppContext, VisualTestContext, point, px,
+};
+use lettera_doc::{Node, Selection, Typing};
+use lettera_formats::markdown;
+
+use crate::{EditorView, Style, actions::bind_keys, motion};
+
+struct Test<'a> {
+    view: Entity<EditorView>,
+    cx: &'a mut VisualTestContext,
+}
+
+fn open<'a>(source: &str, cx: &'a mut TestAppContext) -> Test<'a> {
+    let doc = Node::from_model(&markdown::read(source, None).unwrap()).unwrap();
+    cx.update(bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = EditorView::new(doc, Style::default(), window, cx);
+        view.set_typing(Typing {
+            typography: true,
+            close_brackets: false,
+        });
+        view
+    });
+    cx.update(|window, cx| window.focus(&view.focus_handle(cx), cx));
+    cx.run_until_parked();
+    Test { view, cx }
+}
+
+impl Test<'_> {
+    fn keys(&mut self, keys: &str) -> &mut Self {
+        self.cx.simulate_keystrokes(keys);
+        self
+    }
+
+    fn write(&mut self, text: &str) -> &mut Self {
+        self.cx.simulate_input(text);
+        self
+    }
+
+    /// The document in Markdown.
+    fn markdown(&mut self) -> String {
+        let doc = self
+            .view
+            .read_with(self.cx, |v, _| v.editor().state().doc().to_model());
+        lettera_model::validate(&doc).unwrap();
+        markdown::write(&doc, None).unwrap().trim_end().to_owned()
+    }
+
+    fn selection(&mut self) -> Selection {
+        self.view
+            .read_with(self.cx, |v, _| v.editor().state().selection())
+    }
+
+    /// The text before the cursor in its block.
+    fn before(&mut self) -> String {
+        self.view.read_with(self.cx, |v, _| {
+            let doc = v.editor().state().doc();
+            let (_, head) = v.editor().state().selection().anchor_head(doc);
+            let start = doc.resolve(head).unwrap();
+            motion::flat_text(doc, start.start(start.depth()), head)
+        })
+    }
+
+    /// The text that is selected.
+    fn selected(&mut self) -> String {
+        self.view.read_with(self.cx, |v, _| {
+            let doc = v.editor().state().doc();
+            let (from, to) = v.editor().state().selection().range(doc);
+            motion::flat_text(doc, from, to)
+        })
+    }
+
+    fn select(&mut self, selection: Selection) -> &mut Self {
+        let view = self.view.clone();
+        self.cx
+            .update(|window, cx| view.update(cx, |v, cx| v.select(selection, window, cx)));
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn input<R>(
+        &mut self,
+        f: impl FnOnce(&mut EditorView, &mut gpui::Window, &mut gpui::Context<EditorView>) -> R,
+    ) -> R {
+        let view = self.view.clone();
+        let result = self
+            .cx
+            .update(|window, cx| view.update(cx, |v, cx| f(v, window, cx)));
+        self.cx.run_until_parked();
+        result
+    }
+
+    /// Where a position is drawn.
+    fn place(&mut self, pos: usize) -> Bounds<Pixels> {
+        self.input(|v, window, cx| v.bounds_for_range(pos..pos, Bounds::default(), window, cx))
+            .unwrap()
+    }
+
+    fn position(&mut self, text: &str) -> usize {
+        self.view.read_with(self.cx, |v, _| {
+            let doc = v.editor().state().doc();
+            let flat = motion::flat_text(doc, 0, doc.content().size());
+            flat[..flat.find(text).unwrap()].encode_utf16().count()
+        })
+    }
+
+    fn click(&mut self, at: Point<Pixels>, modifiers: Modifiers) -> &mut Self {
+        self.cx.simulate_click(at, modifiers);
+        self
+    }
+}
+
+const LONG: &str = "Nel mezzo del cammin di nostra vita mi ritrovai per una selva oscura, ché la diritta via era smarrita. Ahi quanto a dir qual era è cosa dura esta selva selvaggia e aspra e forte che nel pensier rinova la paura!";
+
+#[gpui::test]
+fn writing(cx: &mut TestAppContext) {
+    let mut t = open("", cx);
+    t.write("# Titolo")
+        .keys("enter")
+        .write("Un **testo** \"tra virgolette\".");
+    assert_eq!(t.markdown(), "# Titolo\n\nUn **testo** “tra virgolette”.");
+    t.keys("enter")
+        .write("- [ ] uno")
+        .keys("enter")
+        .write("due")
+        .keys("enter enter")
+        .write("fine");
+    assert_eq!(
+        t.markdown(),
+        "# Titolo\n\nUn **testo** “tra virgolette”.\n\n- [ ] uno\n- [ ] due\n\nfine"
+    );
+}
+
+#[gpui::test]
+fn deleting(cx: &mut TestAppContext) {
+    let mut t = open("uno due 👨‍👩‍👧 è\n\ntre", cx);
+    t.keys("cmd-right backspace backspace backspace");
+    assert_eq!(t.markdown(), "uno due\n\ntre");
+    t.keys("alt-backspace");
+    assert_eq!(t.markdown(), "uno\n\ntre");
+    t.keys("delete");
+    assert_eq!(t.markdown(), "uno tre");
+    t.keys("cmd-backspace");
+    assert_eq!(t.markdown(), "tre");
+    t.keys("cmd-z cmd-z cmd-z cmd-z cmd-z cmd-z cmd-z cmd-z");
+    assert_eq!(t.markdown(), "uno due 👨‍👩‍👧 è\n\ntre");
+}
+
+#[gpui::test]
+fn moving_to_the_sides(cx: &mut TestAppContext) {
+    let mut t = open("uno **due** $x+y$ fine\n\ntre", cx);
+    t.keys("alt-right alt-right");
+    assert_eq!(t.before(), "uno due");
+    t.keys("right right");
+    assert_eq!(
+        t.before(),
+        "uno due \n￼x+y\n".replace('￼', ""),
+        "a formula is crossed in one go"
+    );
+    t.keys("alt-shift-right");
+    assert_eq!(t.selected(), " fine");
+    t.keys("right right");
+    assert_eq!(t.before(), "", "the next block");
+    t.keys("left alt-left");
+    assert_eq!(t.before().len(), "uno due \nx+y\n ".len());
+    t.keys("shift-right shift-right left");
+    assert_eq!(
+        t.before().len(),
+        "uno due \nx+y\n ".len(),
+        "to the left side of what was selected"
+    );
+}
+
+#[gpui::test]
+fn moving_by_lines(cx: &mut TestAppContext) {
+    let mut t = open(&format!("{LONG}\n\nCorto\n\n{LONG}"), cx);
+    t.keys("alt-right alt-right");
+    let first = t.before();
+    t.keys("down");
+    let second = t.before();
+    assert!(second.len() > first.len() + 20);
+    let (a, b) = (
+        t.position("Nel") + first.len(),
+        t.position("Nel") + second.chars().count(),
+    );
+    assert!((t.place(a).left() - t.place(b).left()).abs() < px(0.1));
+    // The column is kept through a shorter line.
+    t.keys("cmd-up down down down down down down down down down down down down up up up up up up up up up up up up");
+    assert_eq!(t.before(), "");
+    t.keys("cmd-right");
+    let end = t.before();
+    assert!(
+        end.len() > 20 && end.len() < 100,
+        "the end of the line, not of the paragraph: {end}"
+    );
+    // The cursor is drawn at the end of this line, and the next key goes on from there.
+    t.keys("cmd-left");
+    assert_eq!(t.before(), "");
+    t.keys("cmd-right down cmd-left");
+    assert!(t.before().starts_with(end.trim_end()), "one line below");
+    t.keys("cmd-down");
+    assert_eq!(t.before(), LONG);
+    t.keys("shift-cmd-up");
+    assert!(t.selected().contains("Corto"));
+}
+
+#[gpui::test]
+fn the_cursor_goes_through_a_table(cx: &mut TestAppContext) {
+    let mut t = open("sopra\n\n| a | b |\n| --- | --- |\n| c | d |\n\nsotto", cx);
+    t.keys("down");
+    assert_eq!(t.before(), "");
+    t.write("1").keys("down").write("2").keys("down").write("3");
+    let expected = "sopra\n\n| 1a  | b   |\n| --- | --- |\n| c2  | d   |\n\nsot3to";
+    assert_eq!(t.markdown(), expected);
+    let d = t.position("d");
+    t.select(Selection::cursor(d)).keys("up");
+    let b = t.position("b");
+    assert_eq!(
+        t.selection(),
+        Selection::cursor(b),
+        "the cell above, not the one beside"
+    );
+}
+
+#[gpui::test]
+fn the_mouse(cx: &mut TestAppContext) {
+    let mut t = open(
+        "uno due tre\n\n- [ ] fare\n\n| a | b |\n| --- | --- |\n| c | d |\n\n---\n\nfine",
+        cx,
+    );
+    let due = t.position("due");
+    let at = t.place(due + 1).center();
+    t.click(at, Modifiers::default());
+    assert_eq!(t.selection(), Selection::cursor(due + 1));
+    let end = t.place(due + 6).center();
+    t.click(end, Modifiers::shift());
+    assert_eq!(t.selected(), "ue tr");
+    // The box of the task.
+    let fare = t.position("fare");
+    let place = t.place(fare);
+    t.click(
+        point(place.left() - px(24.), place.center().y),
+        Modifiers::default(),
+    );
+    assert!(t.markdown().contains("- [x] fare"));
+    // From a cell to another.
+    let (a, d) = (t.position("a\n"), t.position("d\n"));
+    let (from, to) = (t.place(a).center(), t.place(d).center());
+    t.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    t.cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    t.cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    assert!(
+        matches!(t.selection(), Selection::Cells { .. }),
+        "{:?}",
+        t.selection()
+    );
+    t.keys("cmd-c");
+    let copied = t.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.unwrap(), "a\tb\nc\td");
+}
+
+#[gpui::test]
+fn copy_and_paste(cx: &mut TestAppContext) {
+    let mut t = open("uno **due** tre\n\nvoce", cx);
+    let due = t.position("due");
+    t.select(Selection::Text {
+        anchor: due - 1,
+        head: due + 3,
+    })
+    .keys("cmd-c cmd-down cmd-v");
+    assert_eq!(t.markdown(), "uno **due** tre\n\nvoce **due**");
+    t.keys("cmd-shift-v");
+    assert_eq!(
+        t.markdown(),
+        "uno **due** tre\n\nvoce **due due**",
+        "as the text around"
+    );
+    t.cx.write_to_clipboard(gpui::ClipboardItem::new_string("a\r\n\r\nb".into()));
+    t.keys("cmd-up cmd-v");
+    assert_eq!(t.markdown(), "a\n\nbuno **due** tre\n\nvoce **due due**");
+    t.keys("cmd-a cmd-x");
+    assert_eq!(t.markdown(), "");
+    t.keys("cmd-v");
+    assert_eq!(t.markdown(), "a\n\nbuno **due** tre\n\nvoce **due due**");
+}
+
+#[gpui::test]
+fn composing(cx: &mut TestAppContext) {
+    let mut t = open("ab", cx);
+    t.keys("right");
+    let compose = |t: &mut Test, text: &str| {
+        let len = text.encode_utf16().count();
+        t.input(|v, w, cx| v.replace_and_mark_text_in_range(None, text, Some(len..len), w, cx));
+        t.input(|v, w, cx| v.marked_text_range(w, cx))
+    };
+    assert_eq!(compose(&mut t, "に"), Some(2..3));
+    assert_eq!(compose(&mut t, "にほ"), Some(2..4));
+    assert_eq!(t.markdown(), "aにほb");
+    assert_eq!(compose(&mut t, "日本"), Some(2..4));
+    t.input(|v, w, cx| v.replace_text_in_range(None, "日本", w, cx));
+    assert_eq!(t.markdown(), "a日本b");
+    assert_eq!(t.input(|v, w, cx| v.marked_text_range(w, cx)), None);
+    t.keys("cmd-z");
+    assert_eq!(t.markdown(), "ab", "undone all together");
+
+    // A dead key, and the accents of a key that is held down.
+    assert!(compose(&mut t, "´").is_some());
+    t.input(|v, w, cx| v.replace_text_in_range(None, "é", w, cx));
+    t.input(|v, w, cx| v.replace_text_in_range(Some(2..3), "è", w, cx));
+    assert_eq!(t.markdown(), "aèb");
+    // What the system reads has a unit for each position.
+    let text = t
+        .input(|v, w, cx| v.text_for_range(0..100, &mut None, w, cx))
+        .unwrap();
+    assert_eq!(text, "\naèb\n");
+}
+
+#[gpui::test]
+fn the_cursor_stays_in_view(cx: &mut TestAppContext) {
+    let mut t = open(&format!("{LONG}\n\n").repeat(60), cx);
+    t.keys("cmd-down");
+    t.cx.run_until_parked();
+    let end = t.selection().cursor_pos().unwrap();
+    let view = t.input(|_, window, _| window.viewport_size());
+    let place = t.place(end);
+    assert!(
+        place.top() > px(0.) && place.bottom() < view.height,
+        "{place:?}"
+    );
+    t.write("x").keys("cmd-up");
+    let place = t.place(1);
+    assert!(place.top() >= px(0.) && place.top() < px(200.), "{place:?}");
+}
+
+/// Everything in the documents of the reference corpus can be drawn, and every place where the
+/// cursor stops can be found again with the mouse.
+#[gpui::test]
+fn the_reference_documents(cx: &mut TestAppContext) {
+    let golden = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/golden");
+    for name in [
+        "blocchi-speciali",
+        "tabelle",
+        "liste-annidate",
+        "formule",
+        "codice",
+        "testo-italiano",
+    ] {
+        let path = std::fs::read_dir(format!("{golden}/{name}"))
+            .unwrap()
+            .flatten();
+        let path = path
+            .map(|f| f.path())
+            .find(|p| p.extension().is_some_and(|e| e == "md"))
+            .unwrap();
+        let source = std::fs::read_to_string(path).unwrap();
+        let mut t = open(&source, cx);
+        let mut before = Selection::cursor(0);
+        let mut steps = 0;
+        while t.selection() != before && steps < 400 {
+            before = t.selection();
+            if let Some(pos) = before.cursor_pos() {
+                let center = t.place(pos).center();
+                let found = t.input(|v, w, cx| v.character_index_for_point(center, w, cx));
+                let found = found.map(|p| t.place(p).origin);
+                assert_eq!(found, Some(t.place(pos).origin), "{name}: {pos}");
+            }
+            t.keys("alt-right");
+            steps += 1;
+        }
+        assert!(steps > 20, "{name}: stopped at {before:?}");
+    }
+}

@@ -1,0 +1,803 @@
+//! A block of the document laid out, with all that it contains.
+
+use std::rc::Rc;
+
+use gpui::{Bounds, FontStyle, FontWeight, Hsla, Pixels, Point, Window, point, px, size};
+use lettera_doc::{Node, TableMap};
+use lettera_model::{NodeType, Value};
+
+use crate::inline::{Inline, Item, Look, parse_color};
+use crate::layout::{Align, Paragraph, Shape};
+use crate::style::{Style, callout, heading};
+
+/// The text of a block, laid out.
+#[derive(Debug)]
+pub(crate) struct Text {
+    node: Node,
+    shape: Shape,
+    pub inline: Inline,
+    pub paragraph: Paragraph,
+}
+
+/// A text in its place.
+#[derive(Debug, Clone)]
+pub(crate) struct PlacedText {
+    pub at: Point<Pixels>,
+    pub width: Pixels,
+    /// Where its content starts, from the start of the block.
+    pub start: usize,
+    /// Text that is not of the document, such as the number of an item.
+    pub label: bool,
+    pub text: Rc<Text>,
+}
+
+impl PlacedText {
+    pub fn bounds(&self) -> Bounds<Pixels> {
+        Bounds::new(self.at, size(self.width, self.text.paragraph.height))
+    }
+
+    pub fn size(&self) -> usize {
+        self.text.node.content().size()
+    }
+}
+
+/// A rectangle to draw.
+#[derive(Debug, Clone)]
+pub(crate) struct Quad {
+    pub bounds: Bounds<Pixels>,
+    pub fill: Hsla,
+    pub border: Hsla,
+    pub border_width: Pixels,
+    pub radius: Pixels,
+}
+
+/// What something that is not text does.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Part {
+    /// A node without text, that is selected as a whole.
+    Leaf,
+    /// A cell of a table.
+    Cell,
+    /// The box of a task.
+    Check(bool),
+}
+
+/// A node in its place.
+#[derive(Debug, Clone)]
+pub(crate) struct Placed {
+    pub bounds: Bounds<Pixels>,
+    /// The position of the node, from the start of the block.
+    pub pos: usize,
+    pub size: usize,
+    pub part: Part,
+}
+
+/// A block laid out.
+#[derive(Debug, Default)]
+pub(crate) struct Flow {
+    pub height: Pixels,
+    pub texts: Vec<PlacedText>,
+    pub parts: Vec<Placed>,
+    pub quads: Vec<Quad>,
+}
+
+/// What a block takes from what is around it.
+#[derive(Debug, Clone)]
+struct Around {
+    look: Look,
+    align: Align,
+    line_height: f32,
+    /// How many lists it is in.
+    depth: usize,
+    /// It is in an item of a list or in a cell, where the paragraphs are close.
+    tight: Option<Pixels>,
+}
+
+/// The space that a block wants above and below. Between two blocks there is the larger one.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Margins(Pixels, Pixels);
+
+pub(crate) struct Builder<'a> {
+    style: &'a Style,
+    window: &'a Window,
+    /// The texts of the last time, to be used again if they did not change.
+    old: &'a [PlacedText],
+    next_old: usize,
+    flow: Flow,
+}
+
+fn number(node: &Node, name: &str) -> Option<f32> {
+    match node.attrs().get(name)? {
+        Value::Number(n) => Some(*n as f32),
+        Value::String(text) => text.trim_end_matches("px").parse().ok(),
+        _ => None,
+    }
+}
+
+fn string<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
+    match node.attrs().get(name)? {
+        Value::String(text) if !text.is_empty() => Some(text),
+        _ => None,
+    }
+}
+
+fn align(name: Option<&str>) -> Option<Align> {
+    match name? {
+        "left" => Some(Align::Left),
+        "center" => Some(Align::Center),
+        "right" => Some(Align::Right),
+        "justify" => Some(Align::Justify),
+        _ => None,
+    }
+}
+
+/// Lays out a block. `previous` is the one before it in the document.
+pub(crate) fn lay_out(
+    node: &Node,
+    previous: Option<&Node>,
+    width: Pixels,
+    style: &Style,
+    old: Option<&Flow>,
+    window: &Window,
+) -> Flow {
+    let mut builder = Builder {
+        style,
+        window,
+        old: old.map_or(&[], |flow| &flow.texts),
+        next_old: 0,
+        flow: Flow::default(),
+    };
+    let around = Around {
+        look: Look::text(style),
+        align: Align::Left,
+        line_height: style.line_height,
+        depth: 0,
+        tight: None,
+    };
+    let top = match previous {
+        Some(previous) => builder.gap(previous, node, &around),
+        None => Pixels::ZERO,
+    };
+    let bottom = builder.block(node, previous, 0, point(px(0.), top), width, &around);
+    builder.flow.height = bottom;
+    builder.flow
+}
+
+impl Builder<'_> {
+    fn margins(&self, node: &Node, around: &Around) -> Margins {
+        let em = self.style.size;
+        let same = |value: Pixels| Margins(value, value);
+        match node.kind() {
+            NodeType::Paragraph => match around.tight {
+                Some(_) => Margins::default(),
+                None => same(em * self.style.paragraph_gap),
+            },
+            NodeType::Heading => {
+                let (scale, above, below) = heading(number(node, "level").unwrap_or(1.) as u32);
+                match around.tight {
+                    Some(gap) => same(gap),
+                    None => Margins(em * scale * above, em * scale * below),
+                }
+            }
+            NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList
+                if around.depth > 0 =>
+            {
+                Margins(em * 0.25, Pixels::ZERO)
+            }
+            NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList => same(em * 0.667),
+            NodeType::HorizontalRule => same(em * 1.8),
+            NodeType::Blockquote => same(em * 1.5),
+            NodeType::FootnoteContent => same(em * 0.25),
+            _ => same(em * 1.333),
+        }
+    }
+
+    fn gap(&self, above: &Node, below: &Node, around: &Around) -> Pixels {
+        let (a, b) = (self.margins(above, around), self.margins(below, around));
+        let paragraphs = [above, below]
+            .iter()
+            .all(|n| n.kind() == &NodeType::Paragraph);
+        a.1.max(b.0)
+            .max(around.tight.filter(|_| paragraphs).unwrap_or_default())
+    }
+
+    /// Lays out the children of a node one below the other. Gives the bottom.
+    fn children(
+        &mut self,
+        node: &Node,
+        mut pos: usize,
+        mut at: Point<Pixels>,
+        width: Pixels,
+        around: &Around,
+    ) -> Pixels {
+        let mut previous = None;
+        for child in node.content().iter() {
+            if let Some(previous) = previous {
+                at.y += self.gap(previous, child, around);
+            }
+            at.y = self.block(child, previous, pos, at, width, around);
+            pos += child.size();
+            previous = Some(child);
+        }
+        at.y
+    }
+
+    fn text(
+        &mut self,
+        node: &Node,
+        start: usize,
+        at: Point<Pixels>,
+        shape: Shape,
+        label: bool,
+    ) -> Pixels {
+        let left = &self.old[self.next_old.min(self.old.len())..];
+        let known = left
+            .iter()
+            .position(|old| old.text.node.is_same(node) && old.text.shape == shape);
+        let text = match known {
+            Some(ix) => {
+                self.next_old += ix + 1;
+                left[ix].text.clone()
+            }
+            None => {
+                let inline = Inline::new(node, &shape.base, self.style);
+                Rc::new(self.make(node.clone(), inline, shape))
+            }
+        };
+        self.place(text, start, at, label)
+    }
+
+    fn make(&self, node: Node, inline: Inline, shape: Shape) -> Text {
+        let paragraph = Paragraph::new(&inline, &shape, self.window);
+        Text {
+            node,
+            shape,
+            inline,
+            paragraph,
+        }
+    }
+
+    fn place(&mut self, text: Rc<Text>, start: usize, at: Point<Pixels>, label: bool) -> Pixels {
+        let bottom = at.y + text.paragraph.height;
+        let width = text.shape.width;
+        self.flow.texts.push(PlacedText {
+            at,
+            width,
+            start,
+            label,
+            text,
+        });
+        bottom
+    }
+
+    /// A text that is not of the document.
+    fn label(&mut self, text: String, at: Point<Pixels>, shape: Shape) -> Pixels {
+        let Some(node) = Node::new_text(text, Vec::new()) else {
+            return at.y;
+        };
+        let content = node.text().unwrap_or_default().to_owned();
+        let item = Item {
+            bytes: 0..content.len(),
+            units: 0..0,
+            look: shape.base.clone(),
+            atom: true,
+        };
+        let inline = Inline {
+            text: content.into(),
+            items: vec![item],
+        };
+        let text = Rc::new(self.make(node, inline, shape));
+        self.place(text, 0, at, true)
+    }
+
+    fn quad(&mut self, bounds: Bounds<Pixels>, fill: Hsla) -> usize {
+        self.flow.quads.push(Quad {
+            bounds,
+            fill,
+            border: gpui::transparent_black(),
+            border_width: Pixels::ZERO,
+            radius: Pixels::ZERO,
+        });
+        self.flow.quads.len() - 1
+    }
+
+    /// Lays out a block. `pos` is its position. Gives its bottom.
+    fn block(
+        &mut self,
+        node: &Node,
+        previous: Option<&Node>,
+        pos: usize,
+        at: Point<Pixels>,
+        width: Pixels,
+        around: &Around,
+    ) -> Pixels {
+        let em = self.style.size;
+        let colors = &self.style.colors;
+        let own_align = align(string(node, "textAlign")).unwrap_or(around.align);
+        let shape = |look: Look| Shape {
+            width,
+            align: own_align,
+            line_height: around.line_height,
+            indent: Pixels::ZERO,
+            base: look,
+        };
+        match node.kind() {
+            NodeType::Paragraph => {
+                let mut shape = shape(around.look.clone());
+                let follows = previous.is_some_and(|p| p.kind() == &NodeType::Paragraph);
+                if follows && around.tight.is_none() {
+                    shape.indent = em * self.style.first_indent;
+                }
+                self.text(node, pos + 1, at, shape, false)
+            }
+            NodeType::Heading => {
+                let level = number(node, "level").unwrap_or(1.) as u32;
+                let mut look = around.look.clone();
+                look.size = em * heading(level).0;
+                look.font.weight = if level == 1 {
+                    FontWeight::EXTRA_BOLD
+                } else {
+                    FontWeight::BOLD
+                };
+                let shape = Shape {
+                    line_height: 1.3,
+                    ..shape(look)
+                };
+                self.text(node, pos + 1, at, shape, false)
+            }
+            NodeType::FootnoteContent => {
+                let line = Bounds::new(at, size(width, px(1.)));
+                self.quad(line, colors.border);
+                let mut look = around.look.clone();
+                look.size = em * 0.778;
+                look.color = colors.muted;
+                let mut shape = Shape {
+                    line_height: 1.6,
+                    ..shape(look)
+                };
+                let indent = em * 1.6;
+                let top = at.y + em * 0.45;
+                let index = number(node, "index").unwrap_or(0.);
+                self.label(format!("{index}."), point(at.x, top), shape.clone());
+                shape.width -= indent;
+                self.text(node, pos + 1, point(at.x + indent, top), shape, false) + em * 0.45
+            }
+            NodeType::CodeBlock | NodeType::MathBlock | NodeType::MermaidDiagram => {
+                let (x, y) = (em * 1.1, em * 0.9);
+                let quad = self.quad(Bounds::new(at, size(width, px(0.))), colors.surface);
+                let mut shape = Shape {
+                    line_height: 1.6,
+                    align: Align::Left,
+                    ..shape(Look::code(self.style))
+                };
+                shape.width = (width - x * 2.).max(em);
+                let bottom = self.text(node, pos + 1, at + point(x, y), shape, false) + y;
+                let quad = &mut self.flow.quads[quad];
+                quad.bounds.size.height = bottom - at.y;
+                quad.border = colors.border;
+                quad.border_width = px(1.);
+                quad.radius = px(8.);
+                bottom
+            }
+            NodeType::Blockquote => {
+                let bar = self.quad(Bounds::new(at, size(px(4.), px(0.))), colors.border);
+                let mut inner = around.clone();
+                inner.look.color = colors.muted;
+                inner.look.font.style = FontStyle::Italic;
+                inner.tight = None;
+                let indent = em;
+                let bottom = self.children(
+                    node,
+                    pos + 1,
+                    at + point(indent, px(0.)),
+                    width - indent,
+                    &inner,
+                );
+                self.flow.quads[bar].bounds.size.height = bottom - at.y;
+                bottom
+            }
+            NodeType::Callout => {
+                let color = callout(string(node, "type").unwrap_or("info"));
+                let back = self.quad(Bounds::new(at, size(width, px(0.))), color.opacity(0.08));
+                let bar = self.quad(Bounds::new(at, size(px(4.), px(0.))), color);
+                let (x, y) = (em * 1.1, em * 0.9);
+                let inner = Around {
+                    tight: None,
+                    ..around.clone()
+                };
+                let bottom = self.children(
+                    node,
+                    pos + 1,
+                    at + point(x + px(4.), y),
+                    width - x * 2. - px(4.),
+                    &inner,
+                ) + y;
+                self.flow.quads[back].radius = px(8.);
+                for quad in [back, bar] {
+                    self.flow.quads[quad].bounds.size.height = bottom - at.y;
+                }
+                bottom
+            }
+            NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList => {
+                self.list(node, pos, at, width, around)
+            }
+            NodeType::Table => self.table(node, pos, at, width, around),
+            NodeType::LayoutRow => self.columns(node, pos, at, width, around),
+            NodeType::HorizontalRule => {
+                // The line is thin: a little space around it makes it easy to take.
+                let bounds = Bounds::new(at - point(px(0.), px(6.)), size(width, px(13.)));
+                self.quad(Bounds::new(at, size(width, px(1.))), colors.border);
+                self.leaf(node, pos, bounds);
+                at.y + px(1.)
+            }
+            NodeType::Image => self.image(node, pos, at, width, around),
+            // A node without content, or one that this version does not know how to show.
+            _ if node.is_leaf() => at.y,
+            _ => self.children(node, pos + 1, at, width, around),
+        }
+    }
+
+    fn leaf(&mut self, node: &Node, pos: usize, bounds: Bounds<Pixels>) {
+        self.flow.parts.push(Placed {
+            bounds,
+            pos,
+            size: node.size(),
+            part: Part::Leaf,
+        });
+    }
+
+    fn image(
+        &mut self,
+        node: &Node,
+        pos: usize,
+        at: Point<Pixels>,
+        width: Pixels,
+        around: &Around,
+    ) -> Pixels {
+        let em = self.style.size;
+        let colors = &self.style.colors;
+        let wide = number(node, "width")
+            .or(number(node, "phWidth"))
+            .map_or(width, px)
+            .min(width);
+        let high = match (number(node, "height"), number(node, "width")) {
+            (Some(h), Some(w)) if w > 0. => wide * (h / w),
+            _ => em * 8.,
+        };
+        let bounds = Bounds::new(at + point((width - wide) / 2., px(0.)), size(wide, high));
+        let quad = self.quad(bounds, colors.surface);
+        self.flow.quads[quad].radius = px(6.);
+        self.leaf(node, pos, bounds);
+        let mut look = around.look.clone();
+        look.color = colors.muted;
+        look.size = em * 0.8;
+        let shape = Shape {
+            width: wide,
+            align: Align::Center,
+            line_height: 1.4,
+            indent: Pixels::ZERO,
+            base: look,
+        };
+        if let Some(alt) = string(node, "alt") {
+            let middle = bounds.origin + point(px(0.), high / 2. - em * 0.6);
+            self.label(alt.to_owned(), middle, shape.clone());
+        }
+        match string(node, "caption") {
+            Some(caption) => {
+                let below = bounds.origin + point(px(0.), high + em * 0.4);
+                self.label(caption.to_owned(), below, shape)
+            }
+            None => bounds.bottom(),
+        }
+    }
+
+    fn list(
+        &mut self,
+        list: &Node,
+        pos: usize,
+        at: Point<Pixels>,
+        width: Pixels,
+        around: &Around,
+    ) -> Pixels {
+        let em = self.style.size;
+        let colors = &self.style.colors;
+        let mut inner = around.clone();
+        inner.depth += 1;
+        inner.tight = Some(em * 0.5);
+        let task = list.kind() == &NodeType::TaskList;
+        let indent = em * if task { 1.8 } else { 1.6 };
+        let start = number(list, "start").unwrap_or(1.) as i64;
+        let mut item_pos = pos + 1;
+        let mut y = at.y;
+        for (ix, item) in list.content().iter().enumerate() {
+            if ix > 0 {
+                y += em * 0.25;
+            }
+            let line = em * around.line_height;
+            if task {
+                let done = item.attrs().get("checked") == Some(&Value::Bool(true));
+                let side = em;
+                let bounds = Bounds::new(point(at.x, y + (line - side) / 2.), size(side, side));
+                let quad = self.quad(
+                    bounds,
+                    if done {
+                        colors.accent
+                    } else {
+                        gpui::transparent_black()
+                    },
+                );
+                let quad = &mut self.flow.quads[quad];
+                quad.border = if done { colors.accent } else { colors.muted };
+                quad.border_width = px(1.5);
+                quad.radius = px(4.);
+                if done {
+                    let look = Look {
+                        color: colors.background,
+                        size: em * 0.75,
+                        ..Look::text(self.style)
+                    };
+                    let shape = Shape {
+                        width: side,
+                        align: Align::Center,
+                        line_height: side / look.size,
+                        indent: Pixels::ZERO,
+                        base: look,
+                    };
+                    self.label("✓".to_owned(), bounds.origin, shape);
+                }
+                self.flow.parts.push(Placed {
+                    bounds: bounds.dilate(px(3.)),
+                    pos: item_pos,
+                    size: item.size(),
+                    part: Part::Check(done),
+                });
+            } else {
+                let ordered = list.kind() == &NodeType::OrderedList;
+                let marker = match (ordered, around.depth) {
+                    (true, _) => marker(start + ix as i64, string(list, "type")),
+                    (false, 0) => "•".to_owned(),
+                    (false, 1) => "◦".to_owned(),
+                    (false, _) => "▪".to_owned(),
+                };
+                let gap = em * 0.4;
+                let room = indent + em * 2.;
+                let shape = Shape {
+                    width: room - gap,
+                    align: Align::Right,
+                    line_height: around.line_height,
+                    indent: Pixels::ZERO,
+                    base: Look {
+                        color: colors.muted,
+                        ..around.look.clone()
+                    },
+                };
+                self.label(marker, point(at.x + indent - room, y), shape);
+            }
+            y = self.children(
+                item,
+                item_pos + 1,
+                point(at.x + indent, y),
+                width - indent,
+                &inner,
+            );
+            item_pos += item.size();
+        }
+        y
+    }
+
+    fn columns(
+        &mut self,
+        row: &Node,
+        pos: usize,
+        at: Point<Pixels>,
+        width: Pixels,
+        around: &Around,
+    ) -> Pixels {
+        let gap = self.style.size * 1.5;
+        let count = row.child_count().max(1) as f32;
+        let shares: Vec<_> = row
+            .content()
+            .iter()
+            .map(|c| {
+                number(c, "width")
+                    .filter(|w| *w > 0.)
+                    .unwrap_or(100. / count)
+            })
+            .collect();
+        let total: f32 = shares.iter().sum();
+        let room = (width - gap * (count - 1.)).max(px(1.));
+        let (mut x, mut inner, mut bottom) = (at.x, pos + 1, at.y);
+        for (column, share) in row.content().iter().zip(shares) {
+            let wide = room * (share / total);
+            bottom = bottom.max(self.children(column, inner + 1, point(x, at.y), wide, around));
+            x += wide + gap;
+            inner += column.size();
+        }
+        bottom
+    }
+
+    fn table(
+        &mut self,
+        table: &Node,
+        pos: usize,
+        at: Point<Pixels>,
+        width: Pixels,
+        around: &Around,
+    ) -> Pixels {
+        let em = self.style.size;
+        let map = TableMap::new(table);
+        if map.width == 0 || map.height == 0 {
+            return at.y;
+        }
+        let border = string(table, "borderColor")
+            .and_then(parse_color)
+            .unwrap_or(self.style.colors.border);
+        let padding = px(number(table, "padding").unwrap_or(8.));
+        let xs = column_edges(table, &map, width);
+        let mut inner = around.clone();
+        inner.tight = Some(em * 0.3);
+        inner.line_height = number(table, "lineHeight").unwrap_or(1.4);
+        inner.align = align(string(table, "align")).unwrap_or(Align::Left);
+        // The bottom of each row, as tall as what is in it.
+        let mut ys = vec![at.y];
+        let mut open: Vec<(usize, usize, Pixels)> = Vec::new();
+        let mut boxes = Vec::new();
+        for row in 0..map.height {
+            let top = ys[row];
+            let mut bottom = top + padding * 2. + em * inner.line_height;
+            for column in 0..map.width {
+                let cell = map.cells[row * map.width + column];
+                let Some(rect) = map
+                    .find(cell)
+                    .filter(|r| cell != 0 && r.top == row && r.left == column)
+                else {
+                    continue;
+                };
+                let Some(node) = table.node_at(cell) else {
+                    continue;
+                };
+                let mut own = inner.clone();
+                own.align = align(string(node, "align")).unwrap_or(own.align);
+                let header = node.kind() == &NodeType::TableHeader;
+                if header {
+                    own.look.font.weight = FontWeight::SEMIBOLD;
+                }
+                let color = string(node, "backgroundColor").and_then(parse_color);
+                let fill = color.or(header.then_some(self.style.colors.surface));
+                let quad = self.quad(Bounds::default(), fill.unwrap_or(gpui::transparent_black()));
+                let (left, right) = (at.x + xs[rect.left], at.x + xs[rect.right]);
+                let start = pos + 1 + cell;
+                let end = self.children(
+                    node,
+                    start + 1,
+                    point(left, top) + point(padding, padding),
+                    (right - left - padding * 2.).max(em),
+                    &own,
+                ) + padding;
+                boxes.push((quad, rect, start, node.size()));
+                if rect.bottom == row + 1 {
+                    bottom = bottom.max(end);
+                } else {
+                    open.push((rect.bottom, rect.left, end));
+                }
+            }
+            for (last, _, end) in &open {
+                if *last == row + 1 {
+                    bottom = bottom.max(*end);
+                }
+            }
+            ys.push(self.window.pixel_snap(bottom));
+        }
+        for (quad, rect, start, size) in boxes {
+            let bounds = Bounds::from_corners(
+                point(at.x + xs[rect.left], ys[rect.top]),
+                // One pixel in common, or the lines between two cells would be double.
+                point(at.x + xs[rect.right] + px(1.), ys[rect.bottom] + px(1.)),
+            );
+            let quad = &mut self.flow.quads[quad];
+            quad.bounds = bounds;
+            quad.border = border;
+            quad.border_width = px(1.);
+            self.flow.parts.push(Placed {
+                bounds,
+                pos: start,
+                size,
+                part: Part::Cell,
+            });
+        }
+        ys[map.height]
+    }
+}
+
+/// The left side of each column, and the right one of the last.
+fn column_edges(table: &Node, map: &TableMap, width: Pixels) -> Vec<Pixels> {
+    let mut wanted: Vec<Option<f32>> = vec![None; map.width];
+    for column in 0..map.width {
+        let cell = map.cells[column];
+        let (Some(node), Some(rect)) = (table.node_at(cell), map.find(cell)) else {
+            continue;
+        };
+        if let Some(Value::Array(widths)) = node.attrs().get("colwidth")
+            && let Some(Value::Number(w)) = widths.get(column - rect.left)
+            && *w > 0.
+        {
+            wanted[column] = Some(*w as f32);
+        }
+    }
+    let known: f32 = wanted.iter().flatten().sum();
+    let free = wanted.iter().filter(|w| w.is_none()).count();
+    let rest = if free > 0 {
+        ((f32::from(width) - known) / free as f32).max(80.)
+    } else {
+        0.
+    };
+    let widths: Vec<_> = wanted.iter().map(|w| w.unwrap_or(rest)).collect();
+    // A table wider than the text is made narrower: there is no scrolling to the side yet.
+    let scale =
+        (f32::from(width) / widths.iter().sum::<f32>()).min(if free > 0 { f32::MAX } else { 1. });
+    let mut edges = vec![px(0.)];
+    let mut x = 0.;
+    for w in widths {
+        x += w * scale;
+        edges.push(px(x));
+    }
+    edges
+}
+
+/// The number of an item: `1.`, `a.`, `iv.`.
+fn marker(number: i64, kind: Option<&str>) -> String {
+    let lower = matches!(kind, Some("a" | "i"));
+    let text = match kind {
+        Some("a" | "A") if number > 0 => {
+            let (mut n, mut text) = (number, String::new());
+            while n > 0 {
+                n -= 1;
+                text.insert(0, char::from(b'A' + (n % 26) as u8));
+                n /= 26;
+            }
+            text
+        }
+        Some("i" | "I") if (1..4000).contains(&number) => {
+            const ROMAN: [(i64, &str); 13] = [
+                (1000, "M"),
+                (900, "CM"),
+                (500, "D"),
+                (400, "CD"),
+                (100, "C"),
+                (90, "XC"),
+                (50, "L"),
+                (40, "XL"),
+                (10, "X"),
+                (9, "IX"),
+                (5, "V"),
+                (4, "IV"),
+                (1, "I"),
+            ];
+            let mut n = number;
+            let mut text = String::new();
+            for (value, sign) in ROMAN {
+                while n >= value {
+                    text.push_str(sign);
+                    n -= value;
+                }
+            }
+            text
+        }
+        _ => number.to_string(),
+    };
+    format!("{}.", if lower { text.to_lowercase() } else { text })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::marker;
+
+    #[test]
+    fn numbers_of_the_items() {
+        assert_eq!(marker(3, None), "3.");
+        assert_eq!(marker(28, Some("a")), "ab.");
+        assert_eq!(marker(52, Some("A")), "AZ.");
+        assert_eq!(marker(14, Some("i")), "xiv.");
+        assert_eq!(marker(0, Some("I")), "0.");
+    }
+}

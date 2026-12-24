@@ -8,7 +8,8 @@ members = ["src-tauri", "crates/sync-core", "crates/lettera-model", "crates/lett
 # sync-peer (peer di prova senza interfaccia) resta fuori col suo Cargo.lock:
 # le sue dipendenze (clap, env_logger) porterebbero windows-sys 0.61 e
 # sposterebbero le dipendenze della build Windows dell'app.
-exclude = ["crates/sync-peer"]
+# lettera-editor resta fuori per lo stesso motivo: GPUI vuole un Rust più nuovo di quello dell'app.
+exclude = ["crates/sync-peer", "crates/lettera-editor"]
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "warn"

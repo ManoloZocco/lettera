@@ -1,0 +1,1354 @@
+//! The editor as a GPUI view.
+
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use gpui::{
+    App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
+    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
+    GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment, ListState,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Task,
+    UTF16Selection, Window, canvas, div, fill, list, point, prelude::*, px, quad, size,
+};
+use lettera_doc::commands::{self, Done};
+use lettera_doc::{Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
+use lettera_model::{Attrs, MarkType, NodeType, Value};
+
+use crate::actions::*;
+use crate::flow::{Flow, Part, PlacedText, lay_out};
+use crate::layout::Caret;
+use crate::motion::{self, Step};
+use crate::style::Style;
+
+/// How long the cursor stays on, and then off.
+const BLINK: Duration = Duration::from_millis(530);
+
+/// What the editor tells to who shows it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EditorEvent {
+    /// The document changed.
+    Changed,
+    /// The selection changed.
+    Selected,
+    /// Someone wants to open a link.
+    OpenLink(String),
+}
+
+/// A block of the document, the children of its root.
+struct Block {
+    node: Node,
+    /// The layout, with the width and the kind of the block before, which it depends on.
+    flow: Option<(Pixels, Option<NodeType>, Rc<Flow>)>,
+}
+
+/// The unit of a selection made with the mouse.
+#[derive(Debug, Clone, Copy)]
+struct Drag {
+    /// What was selected when the button went down.
+    from: usize,
+    to: usize,
+    clicks: usize,
+}
+
+/// A text that an input method is composing.
+#[derive(Debug, Clone)]
+struct Marked {
+    range: Range<usize>,
+    id: u32,
+}
+
+/// An editor.
+pub struct EditorView {
+    focus: FocusHandle,
+    editor: Editor,
+    style: Rc<Style>,
+    blocks: Vec<Block>,
+    /// The position of each block.
+    starts: Vec<usize>,
+    list: ListState,
+    /// The blocks drawn in the last frame, and where.
+    placed: HashMap<usize, (Point<Pixels>, Rc<Flow>)>,
+    width: Pixels,
+    marked: Option<Marked>,
+    compositions: u32,
+    /// The column that the cursor keeps going up and down.
+    goal: Option<Pixels>,
+    /// The cursor is at the end of the line, not at the start of the next.
+    upstream: bool,
+    drag: Option<Drag>,
+    /// The cursor has to be brought into view.
+    reveal: bool,
+    clock: Instant,
+    cursor_on: bool,
+    blink: Option<Task<()>>,
+}
+
+impl EventEmitter<EditorEvent> for EditorView {}
+
+impl EditorView {
+    /// An editor for a document.
+    pub fn new(doc: Node, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        cx.on_focus(&focus, window, |this, _, cx| this.blink(cx))
+            .detach();
+        cx.on_blur(&focus, window, |this, _, cx| {
+            this.blink = None;
+            cx.notify();
+        })
+        .detach();
+        let mut view = EditorView {
+            focus,
+            editor: Editor::new(State::new(doc)),
+            style: Rc::new(style),
+            blocks: Vec::new(),
+            starts: Vec::new(),
+            list: ListState::new(0, ListAlignment::Top, px(400.)),
+            placed: HashMap::new(),
+            width: Pixels::ZERO,
+            marked: None,
+            compositions: 0,
+            goal: None,
+            upstream: false,
+            drag: None,
+            reveal: false,
+            clock: Instant::now(),
+            cursor_on: true,
+            blink: None,
+        };
+        view.sync();
+        view
+    }
+
+    /// The document being edited. To change it, use [`EditorView::run`].
+    pub fn editor(&self) -> &Editor {
+        &self.editor
+    }
+
+    /// The look.
+    pub fn style(&self) -> &Style {
+        &self.style
+    }
+
+    /// Changes the look.
+    pub fn set_style(&mut self, style: Style, cx: &mut Context<Self>) {
+        if *self.style != style {
+            self.style = Rc::new(style);
+            for block in &mut self.blocks {
+                block.flow = None;
+            }
+            self.list.remeasure();
+            cx.notify();
+        }
+    }
+
+    /// Scrolls down, or up if the distance is negative.
+    pub fn scroll_by(&mut self, distance: Pixels, cx: &mut Context<Self>) {
+        self.list.scroll_by(distance);
+        cx.notify();
+    }
+
+    /// Changes what typing does by itself.
+    pub fn set_typing(&mut self, typing: lettera_doc::Typing) {
+        self.editor.typing = typing;
+    }
+
+    fn now(&self) -> u64 {
+        self.clock.elapsed().as_millis() as u64
+    }
+
+    fn doc(&self) -> &Node {
+        self.editor.state().doc()
+    }
+
+    // Keeping the blocks as the document is
+
+    /// Goes to the blocks of the document as it is now. Those that did not change are kept.
+    fn sync(&mut self) {
+        let doc = self.editor.state().doc().clone();
+        let new = doc.content().nodes();
+        let old = &self.blocks;
+        let same = |(a, b): &(&Block, &Node)| a.node.is_same(b);
+        let first = old.iter().zip(new).take_while(same).count();
+        let room = old.len().min(new.len()) - first;
+        let last = old
+            .iter()
+            .rev()
+            .zip(new.iter().rev())
+            .take(room)
+            .take_while(same)
+            .count();
+        let (old_end, new_end) = (old.len() - last, new.len() - last);
+        if first < old_end || first < new_end {
+            let mut before = self
+                .blocks
+                .splice(first..old_end, [])
+                .collect::<Vec<_>>()
+                .into_iter();
+            let changed = new[first..new_end].iter().map(|node| Block {
+                node: node.clone(),
+                // The old layout still has the texts that did not change.
+                flow: before
+                    .next()
+                    .and_then(|b| b.flow)
+                    .map(|(_, kind, flow)| (px(-1.), kind, flow)),
+            });
+            let changed: Vec<_> = changed.collect();
+            self.blocks.splice(first..first, changed);
+            self.list.splice(first..old_end, new_end - first);
+            // The space above a block depends on the one before.
+            if new_end < self.blocks.len() {
+                self.list.remeasure_items(new_end..new_end + 1);
+            }
+        }
+        let mut pos = 0;
+        self.starts.clear();
+        self.starts.extend(new.iter().map(|node| {
+            pos += node.size();
+            pos - node.size()
+        }));
+    }
+
+    /// The block that contains a position.
+    fn block_of(&self, pos: usize) -> usize {
+        self.starts.partition_point(|start| *start <= pos).max(1) - 1
+    }
+
+    /// The layout of a block.
+    fn flow(&mut self, ix: usize, width: Pixels, window: &Window) -> Rc<Flow> {
+        let above = ix.checked_sub(1).map(|ix| self.blocks[ix].node.clone());
+        let kind = above.as_ref().map(|n| n.kind().clone());
+        let block = &mut self.blocks[ix];
+        if let Some((w, k, flow)) = &block.flow
+            && *w == width
+            && *k == kind
+        {
+            return flow.clone();
+        }
+        let old = block.flow.take().map(|(_, _, flow)| flow);
+        let flow = lay_out(
+            &block.node,
+            above.as_ref(),
+            width,
+            &self.style,
+            old.as_deref(),
+            window,
+        );
+        let flow = Rc::new(flow);
+        block.flow = Some((width, kind, flow.clone()));
+        flow
+    }
+
+    /// The text of a block that contains a position, given from the start of the block.
+    fn text_at(flow: &Flow, pos: usize) -> Option<&PlacedText> {
+        let mut texts = flow.texts.iter().filter(|text| !text.label);
+        texts.find(|text| text.start <= pos && pos <= text.start + text.size())
+    }
+
+    /// Where the cursor is drawn for a position, from the origin of its block.
+    fn caret(
+        &mut self,
+        pos: usize,
+        upstream: bool,
+        window: &Window,
+    ) -> Option<(usize, Bounds<Pixels>)> {
+        let ix = self.block_of(pos);
+        let flow = self.flow(ix, self.width, window);
+        let pos = pos - self.starts[ix];
+        let text = Self::text_at(&flow, pos)?;
+        let byte = text.text.inline.byte(pos - text.start);
+        Some((
+            ix,
+            text.text.paragraph.caret(Caret { byte, upstream }) + text.at,
+        ))
+    }
+
+    // Changing the document and the selection
+
+    /// Runs a command on the document. False if it had nothing to do.
+    pub fn run(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        command: impl FnOnce(&mut Transaction) -> Done,
+    ) -> bool {
+        let now = self.now();
+        self.edit(window, cx, |editor| editor.run(now, command))
+    }
+
+    /// Does something to the document, and shows what changed. An error leaves all as it was.
+    fn edit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Editor) -> Done,
+    ) -> bool {
+        let before = self.editor.state().clone();
+        let done = change(&mut self.editor).unwrap_or(false);
+        let after = self.editor.state();
+        let changed = !after.doc().is_same(before.doc());
+        if changed {
+            self.sync();
+            window.notify_text_input_changed(&self.focus);
+            cx.emit(EditorEvent::Changed);
+        }
+        if changed || self.editor.state().selection() != before.selection() {
+            self.upstream = false;
+            self.goal = None;
+            self.reveal = true;
+            window.notify_text_selection_changed(&self.focus);
+            cx.emit(EditorEvent::Selected);
+        }
+        self.blink(cx);
+        cx.notify();
+        done
+    }
+
+    /// Changes the selection.
+    pub fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit(window, cx, |editor| editor.select(selection).map(|()| true));
+    }
+
+    /// Keeps the cursor on for a while, then makes it blink.
+    fn blink(&mut self, cx: &mut Context<Self>) {
+        self.cursor_on = true;
+        self.blink = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(BLINK).await;
+                let still = this.update(cx, |this, cx| {
+                    this.cursor_on = !this.cursor_on;
+                    cx.notify();
+                });
+                if still.is_err() {
+                    break;
+                }
+            }
+        }));
+        cx.notify();
+    }
+
+    fn press(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let now = self.now();
+        self.edit(window, cx, |editor| editor.press(key, now))
+    }
+
+    /// Deletes up to a step from the cursor, or what is selected.
+    fn delete_step(
+        &mut self,
+        forward: bool,
+        step: Step,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let selection = self.editor.state().selection();
+        let to = match selection.cursor_pos() {
+            Some(pos) => motion::inside(self.doc(), pos, forward, step)
+                .ok()
+                .flatten()
+                .map(|to| (pos, to)),
+            None => None,
+        };
+        // A shortcut that was just converted goes back, and the edges of the blocks are joined.
+        let key = if forward { Key::Delete } else { Key::Backspace };
+        if (step == Step::Character || to.is_none()) && self.press(key, window, cx) {
+            return;
+        }
+        if let Some((a, b)) = to {
+            self.delete(a.min(b), a.max(b), window, cx);
+        }
+    }
+
+    fn delete(&mut self, from: usize, to: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if from < to {
+            self.run(window, cx, |tr| tr.delete(from, to).map(|_| true));
+        }
+    }
+
+    fn mark(&mut self, kind: MarkType, window: &mut Window, cx: &mut Context<Self>) {
+        self.run(window, cx, |tr| {
+            commands::toggle_mark(tr, &kind, &Attrs::new())
+        });
+    }
+
+    // Moving the cursor
+
+    fn horizontal(
+        &mut self,
+        forward: bool,
+        step: Step,
+        extend: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let selection = self.editor.state().selection();
+        if let Ok(Some(to)) = motion::horizontal(self.doc(), selection, forward, step, extend) {
+            self.select(to, window, cx);
+        }
+    }
+
+    /// Selects from the anchor to a position, or puts the cursor there.
+    fn go(&mut self, head: usize, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (anchor, _) = self.editor.state().selection().anchor_head(self.doc());
+        let anchor = if extend { anchor } else { head };
+        self.select(Selection::Text { anchor, head }, window, cx);
+    }
+
+    fn vertical(&mut self, down: bool, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let selection = self.editor.state().selection();
+        let (_, head) = selection.anchor_head(self.doc());
+        let from = match selection {
+            Selection::Node(pos) => self
+                .starts
+                .get(self.block_of(pos))
+                .map(|_| (self.block_of(pos), None)),
+            _ => self
+                .caret(head, self.upstream, window)
+                .map(|(ix, bounds)| (ix, Some(bounds))),
+        };
+        let Some((start, caret)) = from else { return };
+        let x = match (self.goal, caret) {
+            (Some(x), _) => x,
+            (None, Some(caret)) => caret.left(),
+            (None, None) => Pixels::ZERO,
+        };
+        let mut ix = start;
+        loop {
+            let flow = self.flow(ix, self.width, window);
+            let base = self.starts[ix];
+            let limit = caret.filter(|_| ix == start);
+            if (ix != start || caret.is_some())
+                && let Some((pos, upstream)) = nearest_line(&flow, limit, x, down)
+            {
+                self.go(base + pos, extend, window, cx);
+                self.upstream = upstream;
+                self.goal = Some(x);
+                return;
+            }
+            if ix != start
+                && flow.texts.iter().all(|t| t.label)
+                && !extend
+                && let Some(leaf) = flow.parts.iter().find(|p| p.part == Part::Leaf)
+            {
+                self.select(Selection::Node(base + leaf.pos), window, cx);
+                self.goal = Some(x);
+                return;
+            }
+            let next = if down { ix + 1 } else { ix.wrapping_sub(1) };
+            if next >= self.blocks.len() {
+                break;
+            }
+            ix = next;
+        }
+        // There is nothing above or below: to the start or the end, like the system does.
+        let doc = self.doc();
+        let edge = if down {
+            Selection::at_end(doc)
+        } else {
+            Selection::at_start(doc)
+        };
+        if let Selection::Text { head, .. } = edge {
+            self.go(head, extend, window, cx);
+            self.goal = Some(x);
+        }
+    }
+
+    fn line_edge(&mut self, end: bool, window: &Window) -> Option<(usize, bool)> {
+        let (_, head) = self.editor.state().selection().anchor_head(self.doc());
+        let ix = self.block_of(head);
+        let flow = self.flow(ix, self.width, window);
+        let base = self.starts[ix];
+        let text = Self::text_at(&flow, head - base)?;
+        let (inline, paragraph) = (&text.text.inline, &text.text.paragraph);
+        let byte = inline.byte(head - base - text.start);
+        let line = &paragraph.lines[paragraph.line_of(Caret {
+            byte,
+            upstream: self.upstream,
+        })];
+        let to = if end {
+            line.bytes.end
+        } else {
+            line.bytes.start
+        };
+        Some((base + text.start + inline.unit(to), end))
+    }
+
+    fn go_to_line_edge(
+        &mut self,
+        end: bool,
+        extend: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((pos, upstream)) = self.line_edge(end, window) {
+            self.go(pos, extend, window, cx);
+            self.upstream = upstream;
+        }
+    }
+
+    fn go_to_document_edge(
+        &mut self,
+        end: bool,
+        extend: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let doc = self.doc();
+        let edge = if end {
+            Selection::at_end(doc)
+        } else {
+            Selection::at_start(doc)
+        };
+        match edge {
+            Selection::Text { head, .. } => self.go(head, extend, window, cx),
+            other => self.select(other, window, cx),
+        }
+    }
+
+    // Mouse
+
+    /// The block drawn at a height, or the nearest.
+    fn block_at(&self, y: Pixels) -> Option<(usize, Point<Pixels>, Rc<Flow>)> {
+        let far = |origin: &Point<Pixels>, flow: &Flow| {
+            (origin.y - y)
+                .max(y - origin.y - flow.height)
+                .max(Pixels::ZERO)
+        };
+        let nearest = self
+            .placed
+            .iter()
+            .min_by(|(_, (a, f)), (_, (b, g))| far(a, f).cmp(&far(b, g)));
+        nearest.map(|(ix, (origin, flow))| (*ix, *origin, flow.clone()))
+    }
+
+    /// The place for the cursor that is the nearest to a point of the window.
+    fn hit(&self, at: Point<Pixels>) -> Option<(usize, bool)> {
+        let (ix, origin, flow) = self.block_at(at.y)?;
+        let at = at - origin;
+        let away = |text: &PlacedText| {
+            let b = text.bounds();
+            let y = (b.top() - at.y).max(at.y - b.bottom()).max(Pixels::ZERO);
+            let x = (b.left() - at.x).max(at.x - b.right()).max(Pixels::ZERO);
+            (y, x)
+        };
+        let texts = flow.texts.iter().filter(|t| !t.label);
+        let text = texts.min_by(|a, b| {
+            let ((ay, ax), (by, bx)) = (away(a), away(b));
+            ay.cmp(&by).then(ax.cmp(&bx))
+        })?;
+        let caret = text.text.paragraph.hit(at - text.at);
+        let pos = self.starts[ix] + text.start + text.text.inline.unit(caret.byte);
+        Some((pos, caret.upstream))
+    }
+
+    /// The part that is drawn at a point: a leaf or the box of a task.
+    fn part_at(&self, at: Point<Pixels>) -> Option<(usize, Part)> {
+        let (ix, origin, flow) = self.block_at(at.y)?;
+        let part = flow
+            .parts
+            .iter()
+            .find(|p| p.part != Part::Cell && p.bounds.contains(&(at - origin)))?;
+        Some((self.starts[ix] + part.pos, part.part.clone()))
+    }
+
+    /// The link at a position.
+    fn link_at(&self, pos: usize) -> Option<String> {
+        let node = self.doc().node_at(pos)?;
+        let link = node.marks().iter().find(|m| m.kind() == &MarkType::Link)?;
+        match link.attrs().get("href") {
+            Some(Value::String(href)) => Some(href.clone()),
+            _ => None,
+        }
+    }
+
+    fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        self.finish_composition(window, cx);
+        match self.part_at(ev.position) {
+            Some((pos, Part::Check(done))) => {
+                self.run(window, cx, |tr| {
+                    tr.set_node_attribute(pos, "checked", Value::Bool(!done))
+                        .map(|_| true)
+                });
+                return;
+            }
+            Some((pos, Part::Leaf)) => {
+                self.select(Selection::Node(pos), window, cx);
+                return;
+            }
+            _ => {}
+        }
+        let Some((pos, upstream)) = self.hit(ev.position) else {
+            return;
+        };
+        if ev.modifiers.platform
+            && let Some(href) = self.link_at(pos)
+        {
+            cx.emit(EditorEvent::OpenLink(href));
+            return;
+        }
+        let selection = match ev.click_count {
+            _ if ev.modifiers.shift => {
+                let (anchor, _) = self.editor.state().selection().anchor_head(self.doc());
+                motion::drag(self.doc(), anchor, pos)
+            }
+            0 | 1 => Ok(Selection::cursor(pos)),
+            2 => motion::word(self.doc(), pos),
+            _ => self.doc().resolve(pos).map(|here| {
+                let depth = here.depth();
+                Selection::Text {
+                    anchor: here.start(depth),
+                    head: here.end(depth),
+                }
+            }),
+        };
+        let Ok(selection) = selection else { return };
+        let (from, to) = match selection {
+            Selection::Text { anchor, head } if !ev.modifiers.shift => (anchor, head),
+            _ => {
+                let (anchor, _) = selection.anchor_head(self.doc());
+                (anchor, anchor)
+            }
+        };
+        self.drag = Some(Drag {
+            from,
+            to,
+            clicks: ev.click_count,
+        });
+        self.select(selection, window, cx);
+        self.upstream = upstream && ev.click_count == 1;
+        self.reveal = false;
+    }
+
+    fn mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = self
+            .drag
+            .filter(|_| ev.pressed_button == Some(MouseButton::Left))
+        else {
+            return;
+        };
+        let Some((pos, upstream)) = self.hit(ev.position) else {
+            return;
+        };
+        // After a double click the selection grows by words.
+        let unit = match drag.clicks {
+            2 => motion::word(self.doc(), pos)
+                .map(|s| s.range(self.doc()))
+                .unwrap_or((pos, pos)),
+            _ => (pos, pos),
+        };
+        let (anchor, head) = if pos < drag.from {
+            (drag.to, unit.0)
+        } else {
+            (drag.from, unit.1.max(drag.to))
+        };
+        let Ok(selection) = motion::drag(self.doc(), anchor, head) else {
+            return;
+        };
+        if selection != self.editor.state().selection() {
+            self.select(selection, window, cx);
+            self.upstream = upstream;
+        }
+    }
+
+    // Clipboard
+
+    fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        let state = self.editor.state();
+        let selection = state.selection();
+        if selection.is_empty(state.doc()) {
+            return false;
+        }
+        let Ok(slice) = selection.content(state.doc()) else {
+            return false;
+        };
+        let text = match commands::selected_texts(&state.transaction()) {
+            Ok(Some(rows)) => rows
+                .iter()
+                .map(|row| row.join("\t"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => {
+                let content = &slice.content;
+                let mut text = String::new();
+                for (ix, node) in content.iter().enumerate() {
+                    if ix > 0 && node.is_block() {
+                        text.push_str("\n\n");
+                    }
+                    match node.text() {
+                        Some(own) => text.push_str(own),
+                        None => text.push_str(&node.text_between(0, node.content().size(), "\n")),
+                    }
+                }
+                text
+            }
+        };
+        let item = match crate::clipboard::to_metadata(&slice) {
+            Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
+            None => ClipboardItem::new_string(text),
+        };
+        cx.write_to_clipboard(item);
+        true
+    }
+
+    fn paste_item(
+        &mut self,
+        item: ClipboardItem,
+        plain: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.finish_composition(window, cx);
+        let rich = item
+            .metadata()
+            .filter(|_| !plain)
+            .and_then(|m| crate::clipboard::from_metadata(m));
+        if let Some(slice) = rich {
+            self.paste_slice(&slice, window, cx);
+        } else if let Some(text) = item.text() {
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            self.paste_text(&text, window, cx);
+        }
+    }
+
+    fn paste_slice(&mut self, slice: &Slice, window: &mut Window, cx: &mut Context<Self>) {
+        self.run(window, cx, |tr| {
+            if !commands::paste_cells(tr, slice)? {
+                tr.replace_selection(slice)?;
+            }
+            Ok(lettera_model::validate(&tr.doc().to_model()).is_ok())
+        });
+    }
+
+    fn paste_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok((from, _)) = self.editor.state().selection().ends(self.doc()) else {
+            return;
+        };
+        if from.parent().def().code || !text.contains('\n') {
+            self.run(window, cx, |tr| tr.insert_text(text).map(|()| true));
+        } else if let Some(slice) = crate::clipboard::from_text(text, &from.marks()) {
+            self.paste_slice(&slice, window, cx);
+        }
+    }
+
+    // Input methods
+
+    /// Puts a text in place of a range, of the text being composed, or of the selection.
+    fn input(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        compose: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let now = self.now();
+        let marked = self.marked.take();
+        let range = range.or(marked.as_ref().map(|m| m.range.clone()));
+        let end = self.doc().content().size();
+        let range = range.map(|r| r.start.min(end)..r.end.min(end).max(r.start.min(end)));
+        if !compose && marked.is_none() {
+            // Written with the keyboard.
+            self.edit(window, cx, |editor| {
+                if let Some(range) = range.filter(|r| {
+                    (r.start, r.end) != editor.state().selection().range(editor.state().doc())
+                }) {
+                    editor.select(Selection::Text {
+                        anchor: range.start,
+                        head: range.end,
+                    })?;
+                }
+                editor.type_text(text, now).map(|()| true)
+            });
+            return;
+        }
+        let id = marked.map_or(self.compositions + 1, |m| m.id);
+        self.compositions = self.compositions.max(id);
+        let mut start = None;
+        self.edit(window, cx, |editor| {
+            let mut tr = editor.state().transaction();
+            let selection = tr.selection();
+            let (from, to) = range.map_or(selection.range(tr.doc()), |r| (r.start, r.end));
+            if matches!(selection, Selection::Text { .. }) {
+                tr.insert_text_at(text, from, to)?;
+            } else {
+                tr.insert_text(text)?;
+            }
+            editor.apply_composed(&tr, Recording::Normal, now, Some(id))?;
+            let (_, after) = editor.state().selection().range(editor.state().doc());
+            start = after.checked_sub(text.encode_utf16().count());
+            if !compose {
+                editor.end_composition(now)?;
+            }
+            Ok(true)
+        });
+        if let Some(start) = start.filter(|_| compose && !text.is_empty()) {
+            let range = start..start + text.encode_utf16().count();
+            self.marked = Some(Marked { range, id });
+        }
+    }
+
+    fn finish_composition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.marked.take().is_some() {
+            let now = self.now();
+            self.edit(window, cx, |editor| editor.end_composition(now));
+        }
+    }
+
+    /// The rectangle of a position in the window, if it is drawn.
+    fn position_bounds(
+        &mut self,
+        pos: usize,
+        upstream: bool,
+        window: &Window,
+    ) -> Option<Bounds<Pixels>> {
+        let (ix, bounds) = self.caret(pos, upstream, window)?;
+        let (origin, _) = self.placed.get(&ix)?;
+        Some(bounds + *origin)
+    }
+
+    /// The height of a block in the list, with the space that is only around the first one.
+    fn block_height(&mut self, ix: usize, window: &Window) -> Pixels {
+        let top = if ix == 0 {
+            self.style.top
+        } else {
+            Pixels::ZERO
+        };
+        self.flow(ix, self.width, window).height + top
+    }
+
+    /// Scrolls as little as needed for the cursor to be seen. It works out the places by itself,
+    /// because the block of the cursor could be one that is not drawn yet.
+    fn reveal_cursor(&mut self, window: &Window) {
+        let view = self.list.viewport_bounds().size.height;
+        if self.width == Pixels::ZERO || view == Pixels::ZERO || !std::mem::take(&mut self.reveal) {
+            return;
+        }
+        let (_, head) = self.editor.state().selection().anchor_head(self.doc());
+        let Some((block, caret)) = self.caret(head, self.upstream, window) else {
+            return;
+        };
+        let above = if block == 0 {
+            self.style.top
+        } else {
+            Pixels::ZERO
+        };
+        let (top, bottom) = (caret.top() + above, caret.bottom() + above);
+        let margin = (self.style.size * 2.)
+            .min((view - caret.size.height) / 2.)
+            .max(Pixels::ZERO);
+        let scroll = self.list.logical_scroll_top();
+        // How far the cursor is from the top of what is shown, up to where it cannot be seen.
+        let mut y = (block >= scroll.item_ix).then_some(-scroll.offset_in_item);
+        for ix in scroll.item_ix..block {
+            y = y.map(|y| y + self.block_height(ix, window));
+            if y.is_some_and(|y| y > view) {
+                break;
+            }
+        }
+        let place = match y {
+            Some(y) if y + top >= margin && y + bottom <= view - margin => return,
+            Some(y) if y + top >= margin => view - margin - caret.size.height,
+            _ => margin,
+        };
+        let (mut item_ix, mut offset) = (block, top - place);
+        while offset < Pixels::ZERO && item_ix > 0 {
+            item_ix -= 1;
+            offset += self.block_height(item_ix, window);
+        }
+        self.list.scroll_to(gpui::ListOffset {
+            item_ix,
+            offset_in_item: offset.max(Pixels::ZERO),
+        });
+    }
+
+    /// After a frame: the layouts of the blocks that were not drawn are not kept.
+    fn forget_hidden(&mut self) {
+        let (Some(first), Some(last)) = (self.placed.keys().min(), self.placed.keys().max()) else {
+            return;
+        };
+        let near = first.saturating_sub(40)..last + 40;
+        for (ix, block) in self.blocks.iter_mut().enumerate() {
+            if !near.contains(&ix) {
+                block.flow = None;
+            }
+        }
+    }
+
+    fn paint_block(&mut self, ix: usize, origin: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        let flow = self.flow(ix, self.width, window);
+        self.placed.insert(ix, (origin, flow.clone()));
+        let visible = window.content_mask().bounds;
+        let colors = &self.style.colors;
+        let state = self.editor.state();
+        let base = self.starts[ix];
+        for q in &flow.quads {
+            let bounds = q.bounds + origin;
+            if bounds.intersects(&visible) {
+                window.paint_quad(quad(
+                    bounds,
+                    q.radius,
+                    q.fill,
+                    q.border_width,
+                    q.border,
+                    gpui::BorderStyle::Solid,
+                ));
+            }
+        }
+        let selection = state.selection();
+        let ranges = selection.ranges(state.doc());
+        for part in &flow.parts {
+            let range = (base + part.pos, base + part.pos + part.size);
+            let selected = match part.part {
+                Part::Leaf => ranges.iter().any(|(a, b)| *a <= range.0 && range.1 <= *b),
+                Part::Cell => {
+                    matches!(selection, Selection::Cells { .. })
+                        && ranges.iter().any(|(a, _)| *a == range.0 + 1)
+                }
+                Part::Check(_) => false,
+            };
+            if selected {
+                window.paint_quad(fill(part.bounds + origin, colors.selection));
+            }
+        }
+        for text in &flow.texts {
+            let at = origin + text.at;
+            let bounds = text.bounds() + origin;
+            if !bounds.intersects(&visible) {
+                continue;
+            }
+            let (inline, paragraph) = (&text.text.inline, &text.text.paragraph);
+            paragraph.paint_background(inline, at, window);
+            if !text.label {
+                let (start, end) = (base + text.start, base + text.start + text.size());
+                let bytes = |from: usize, to: usize| {
+                    inline.byte(from.max(start) - start)..inline.byte(to.min(end) - start)
+                };
+                if !matches!(selection, Selection::Cells { .. }) {
+                    for (from, to) in ranges
+                        .iter()
+                        .filter(|(a, b)| a < b && *a <= end && *b >= start)
+                    {
+                        for rect in paragraph.rects(&bytes(*from, *to), text.width, *to > end) {
+                            window.paint_quad(fill(rect + at, colors.selection));
+                        }
+                    }
+                }
+                if let Some(marked) = self
+                    .marked
+                    .as_ref()
+                    .filter(|m| m.range.start <= end && m.range.end >= start)
+                {
+                    for rect in paragraph.rects(
+                        &bytes(marked.range.start, marked.range.end),
+                        text.width,
+                        false,
+                    ) {
+                        let line = Bounds::new(
+                            point(rect.left(), rect.bottom() - rect.size.height * 0.18),
+                            size(rect.size.width, px(1.)),
+                        );
+                        window.paint_quad(fill(line + at, colors.text));
+                    }
+                }
+            }
+            paragraph.paint(inline, at, window, cx);
+        }
+        if let Some(cursor) = selection.cursor_pos()
+            && self.cursor_on
+            && self.focus.is_focused(window)
+            && cursor >= base
+            && cursor <= base + self.blocks[ix].node.size()
+            && let Some(text) = Self::text_at(&flow, cursor - base)
+        {
+            let byte = text.text.inline.byte(cursor - base - text.start);
+            let caret = text.text.paragraph.caret(Caret {
+                byte,
+                upstream: self.upstream,
+            }) + origin
+                + text.at;
+            let trim = caret.size.height * 0.14;
+            let caret = Bounds::from_corners(
+                point(caret.left() - px(1.), caret.top() + trim),
+                point(caret.left() + px(1.), caret.bottom() - trim),
+            );
+            window.paint_quad(fill(caret, colors.cursor));
+        }
+    }
+}
+
+/// The line of a block that is the nearest below or above a cursor, or the first one of the block.
+fn nearest_line(
+    flow: &Flow,
+    caret: Option<Bounds<Pixels>>,
+    x: Pixels,
+    down: bool,
+) -> Option<(usize, bool)> {
+    let mut best: Option<(Pixels, Pixels, usize, Caret)> = None;
+    for text in flow.texts.iter().filter(|t| !t.label) {
+        let bounds = text.bounds();
+        let aside = (bounds.left() - x)
+            .max(x - bounds.right())
+            .max(Pixels::ZERO);
+        for (ix, line) in text.text.paragraph.lines.iter().enumerate() {
+            let (top, bottom) = (text.at.y + line.top, text.at.y + line.bottom());
+            let middle = (top + bottom) / 2.;
+            let beyond = caret.is_none_or(|c| {
+                if down {
+                    middle > c.bottom()
+                } else {
+                    middle < c.top()
+                }
+            });
+            let far = if down { top } else { -bottom };
+            let better = best
+                .as_ref()
+                .is_none_or(|(a, f, ..)| (aside, far) < (*a, *f));
+            if beyond && better {
+                let caret = text.text.paragraph.closest(ix, x - text.at.x);
+                best = Some((
+                    aside,
+                    far,
+                    text.start + text.text.inline.unit(caret.byte),
+                    caret,
+                ));
+            }
+        }
+    }
+    best.map(|(_, _, pos, caret)| (pos, caret.upstream))
+}
+
+impl EntityInputHandler for EditorView {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        actual: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let end = self.doc().content().size();
+        let range = range.start.min(end)..range.end.min(end);
+        actual.replace(range.clone());
+        Some(motion::flat_text(self.doc(), range.start, range.end))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let selection = self.editor.state().selection();
+        let (from, to) = selection.range(self.doc());
+        let (anchor, head) = selection.anchor_head(self.doc());
+        Some(UTF16Selection {
+            range: from..to,
+            reversed: head < anchor,
+        })
+    }
+
+    fn set_selected_text_range(
+        &mut self,
+        range: Range<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let doc = self.doc();
+        let end = doc.content().size();
+        let ends = (
+            doc.resolve(range.start.min(end)),
+            doc.resolve(range.end.min(end)),
+        );
+        if let (Ok(from), Ok(to)) = ends {
+            self.select(Selection::between(&from, &to), window, cx);
+        }
+    }
+
+    fn text_length_utf16(&mut self, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        Some(self.doc().content().size())
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.marked.as_ref().map(|m| m.range.clone())
+    }
+
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_composition(window, cx);
+    }
+
+    fn paste(&mut self, item: ClipboardItem, window: &mut Window, cx: &mut Context<Self>) {
+        self.paste_item(item, false, window, cx);
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.input(range, text, false, window, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selected: Option<Range<usize>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.input(range, text, true, window, cx);
+        if let (Some(marked), Some(selected)) = (self.marked.clone(), selected) {
+            let at = |unit: usize| (marked.range.start + unit).min(marked.range.end);
+            let selection = Selection::Text {
+                anchor: at(selected.start),
+                head: at(selected.end),
+            };
+            if selection != self.editor.state().selection() {
+                self.select(selection, window, cx);
+            }
+        }
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        range: Range<usize>,
+        _: Bounds<Pixels>,
+        window: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let from = self.position_bounds(range.start, false, window)?;
+        let to = self
+            .position_bounds(range.end, true, window)
+            .filter(|to| to.top() == from.top());
+        let right = to
+            .map_or(from.left(), |to| to.left())
+            .max(from.left() + px(1.));
+        Some(Bounds::from_corners(
+            from.origin,
+            point(right, from.bottom()),
+        ))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        at: Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        self.hit(at).map(|(pos, _)| pos)
+    }
+}
+
+impl Focusable for EditorView {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+/// Makes a listener for each action.
+macro_rules! listen {
+    ($element:expr, $cx:expr, $($action:ident => |$this:ident, $window:ident, $c:ident| $body:expr;)*) => {
+        $element$(.on_action($cx.listener(|$this: &mut Self, _: &$action, $window, $c| {
+            $body;
+        })))*
+    };
+}
+
+impl Render for EditorView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.reveal_cursor(window);
+        let view = cx.entity();
+        let (first, last) = (view.clone(), view.clone());
+        let style = self.style.clone();
+        let root = div()
+            .id("document")
+            .size_full()
+            .bg(style.colors.background)
+            .key_context("LetteraEditor")
+            .track_focus(&self.focus)
+            .cursor(CursorStyle::IBeam)
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .on_mouse_move(cx.listener(Self::mouse_move))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
+            );
+        let root = listen!(root, cx,
+            Backspace => |this, w, cx| this.delete_step(false, Step::Character, w, cx);
+            Delete => |this, w, cx| this.delete_step(true, Step::Character, w, cx);
+            DeleteWordLeft => |this, w, cx| this.delete_step(false, Step::Word, w, cx);
+            DeleteWordRight => |this, w, cx| this.delete_step(true, Step::Word, w, cx);
+            DeleteToLineStart => |this, w, cx| {
+                let cursor = this.editor.state().selection().cursor_pos();
+                match (cursor, this.line_edge(false, w)) {
+                    (Some(pos), Some((start, _))) if start < pos => this.delete(start, pos, w, cx),
+                    _ => this.delete_step(false, Step::Character, w, cx),
+                }
+            };
+            Enter => |this, w, cx| this.press(Key::Enter, w, cx);
+            LineBreak => |this, w, cx| this.press(Key::ShiftEnter, w, cx);
+            LeaveBlock => |this, w, cx| this.press(Key::ModEnter, w, cx);
+            Tab => |this, w, cx| this.press(Key::Tab, w, cx);
+            BackTab => |this, w, cx| this.press(Key::ShiftTab, w, cx);
+            Left => |this, w, cx| this.horizontal(false, Step::Character, false, w, cx);
+            Right => |this, w, cx| this.horizontal(true, Step::Character, false, w, cx);
+            SelectLeft => |this, w, cx| this.horizontal(false, Step::Character, true, w, cx);
+            SelectRight => |this, w, cx| this.horizontal(true, Step::Character, true, w, cx);
+            WordLeft => |this, w, cx| this.horizontal(false, Step::Word, false, w, cx);
+            WordRight => |this, w, cx| this.horizontal(true, Step::Word, false, w, cx);
+            SelectWordLeft => |this, w, cx| this.horizontal(false, Step::Word, true, w, cx);
+            SelectWordRight => |this, w, cx| this.horizontal(true, Step::Word, true, w, cx);
+            Up => |this, w, cx| this.vertical(false, false, w, cx);
+            Down => |this, w, cx| this.vertical(true, false, w, cx);
+            SelectUp => |this, w, cx| this.vertical(false, true, w, cx);
+            SelectDown => |this, w, cx| this.vertical(true, true, w, cx);
+            LineStart => |this, w, cx| this.go_to_line_edge(false, false, w, cx);
+            LineEnd => |this, w, cx| this.go_to_line_edge(true, false, w, cx);
+            SelectLineStart => |this, w, cx| this.go_to_line_edge(false, true, w, cx);
+            SelectLineEnd => |this, w, cx| this.go_to_line_edge(true, true, w, cx);
+            DocumentStart => |this, w, cx| this.go_to_document_edge(false, false, w, cx);
+            DocumentEnd => |this, w, cx| this.go_to_document_edge(true, false, w, cx);
+            SelectDocumentStart => |this, w, cx| this.go_to_document_edge(false, true, w, cx);
+            SelectDocumentEnd => |this, w, cx| this.go_to_document_edge(true, true, w, cx);
+            SelectAll => |this, w, cx| this.select(Selection::All, w, cx);
+            Bold => |this, w, cx| this.mark(MarkType::Bold, w, cx);
+            Italic => |this, w, cx| this.mark(MarkType::Italic, w, cx);
+            Underline => |this, w, cx| this.mark(MarkType::Underline, w, cx);
+            Undo => |this, w, cx| {
+                let now = this.now();
+                this.edit(w, cx, |editor| editor.undo(now))
+            };
+            Redo => |this, w, cx| {
+                let now = this.now();
+                this.edit(w, cx, |editor| editor.redo(now))
+            };
+            Copy => |this, _w, cx| this.copy_selection(cx);
+            Cut => |this, w, cx| {
+                if this.copy_selection(cx) {
+                    this.run(w, cx, commands::delete_selection);
+                }
+            };
+            Paste => |this, w, cx| {
+                if let Some(item) = cx.read_from_clipboard() {
+                    this.paste_item(item, false, w, cx);
+                }
+            };
+            PasteText => |this, w, cx| {
+                if let Some(item) = cx.read_from_clipboard() {
+                    this.paste_item(item, true, w, cx);
+                }
+            };
+        );
+        // The first is drawn before the blocks, and the last after them.
+        let before = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                let focus = first.update(cx, |this, _| {
+                    this.placed.clear();
+                    this.focus.clone()
+                });
+                window.handle_input(&focus, ElementInputHandler::new(bounds, first.clone()), cx);
+            },
+        );
+        let after = canvas(
+            |_, _, _| (),
+            move |_, (), _, cx| {
+                last.update(cx, |this, _| this.forget_hidden());
+            },
+        );
+        let count = self.blocks.len();
+        let blocks = list(self.list.clone(), move |ix, _, _| {
+            let block = BlockElement {
+                view: view.clone(),
+                ix,
+            };
+            div()
+                .w_full()
+                .flex()
+                .justify_center()
+                .px(px(40.))
+                .when(ix == 0, |d| d.pt(style.top))
+                .when(ix + 1 == count, |d| d.pb(style.bottom))
+                .child(div().w_full().max_w(style.measure).child(block))
+                .into_any_element()
+        });
+        root.child(before.absolute().size_full())
+            .child(blocks.size_full())
+            .child(after.absolute().size_0())
+    }
+}
+
+/// A block of the document in the list.
+struct BlockElement {
+    view: Entity<EditorView>,
+    ix: usize,
+}
+
+impl Element for BlockElement {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        _: &mut App,
+    ) -> (LayoutId, ()) {
+        let (view, ix) = (self.view.clone(), self.ix);
+        let mut style = gpui::Style::default();
+        style.size.width = gpui::relative(1.).into();
+        let layout = window.request_measured_layout(style, move |known, available, window, cx| {
+            let width = known.width.or(match available.width {
+                AvailableSpace::Definite(width) => Some(width),
+                _ => None,
+            });
+            let width = width.unwrap_or(px(600.));
+            let flow = view.update(cx, |view, _| view.flow(ix, width, window));
+            size(width, flow.height)
+        });
+        (layout, ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut Window,
+        cx: &mut App,
+    ) {
+        self.view
+            .update(cx, |view, _| view.width = bounds.size.width);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.view.update(cx, |view, cx| {
+            view.paint_block(self.ix, bounds.origin, window, cx)
+        });
+    }
+}

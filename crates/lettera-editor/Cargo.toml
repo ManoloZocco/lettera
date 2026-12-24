@@ -1,0 +1,30 @@
+[package]
+name = "lettera-editor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+description = "A rich text editor for GPUI, over lettera-doc: layout, cursor, keyboard, accessibility"
+publish = false
+
+# Outside the workspace of the app, with its own Cargo.lock: GPUI wants a newer Rust, and would
+# move the dependencies of the app.
+[workspace]
+
+[dependencies]
+gpui = "=0.3.0"
+lettera-doc = { path = "../lettera-doc" }
+lettera-model = { path = "../lettera-model" }
+unicode-linebreak = "0.1"
+unicode-segmentation = "1"
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+lettera-formats = { path = "../lettera-formats" }
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"

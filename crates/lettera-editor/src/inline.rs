@@ -1,0 +1,258 @@
+//! The text of a block, ready to be laid out: what is shown, how it looks, and which position of
+//! the document each byte comes from.
+
+use std::ops::Range;
+
+use gpui::{Font, FontStyle, FontWeight, Hsla, Pixels, SharedString, font};
+use lettera_doc::Node;
+use lettera_model::{MarkType, NodeType, Value};
+
+use crate::style::Style;
+
+/// How a piece of text looks.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Look {
+    pub font: Font,
+    pub size: Pixels,
+    pub color: Hsla,
+    pub background: Option<Hsla>,
+    pub underline: bool,
+    pub strike: bool,
+    /// How much it is raised, in pixels.
+    pub raise: Pixels,
+}
+
+impl Look {
+    pub fn text(style: &Style) -> Self {
+        let mut font = font(style.font.clone());
+        font.features = style.features.clone();
+        Look {
+            font,
+            size: style.size,
+            color: style.colors.text,
+            background: None,
+            underline: false,
+            strike: false,
+            raise: Pixels::ZERO,
+        }
+    }
+
+    pub fn code(style: &Style) -> Self {
+        Look {
+            font: font(style.code_font.clone()),
+            size: style.size * 0.78,
+            ..Look::text(style)
+        }
+    }
+
+    pub fn with_mark(mut self, mark: &lettera_doc::Mark, style: &Style) -> Self {
+        let color = || match mark.attrs().get("color") {
+            Some(Value::String(color)) => parse_color(color),
+            _ => None,
+        };
+        match mark.kind() {
+            MarkType::Bold => self.font.weight = FontWeight::BOLD,
+            MarkType::Italic => {
+                // Italic in a text that is already italic stands out by being upright.
+                self.font.style = match self.font.style {
+                    FontStyle::Normal => FontStyle::Italic,
+                    _ => FontStyle::Normal,
+                }
+            }
+            MarkType::Underline => self.underline = true,
+            MarkType::Strike => self.strike = true,
+            MarkType::Code => {
+                let (weight, italic) = (self.font.weight, self.font.style);
+                self.font = font(style.code_font.clone());
+                (self.font.weight, self.font.style) = (weight, italic);
+                self.size *= 0.85;
+                self.background = Some(style.colors.surface);
+            }
+            MarkType::Highlight => {
+                self.background = Some(color().unwrap_or(style.colors.highlight));
+            }
+            MarkType::TextStyle => self.color = color().unwrap_or(self.color),
+            MarkType::Link => {
+                self.color = style.colors.accent;
+                self.underline = true;
+            }
+            MarkType::Superscript | MarkType::Subscript => {
+                let up = if *mark.kind() == MarkType::Superscript {
+                    0.4
+                } else {
+                    -0.2
+                };
+                self.raise += self.size * up;
+                self.size *= 0.75;
+            }
+            _ => {}
+        }
+        self
+    }
+}
+
+/// `#rgb`, `#rrggbb` or `#rrggbbaa`, and the few names that Lettera writes.
+pub(crate) fn parse_color(text: &str) -> Option<Hsla> {
+    let text = text.trim();
+    let named = match text {
+        "red" => "#ff0000",
+        "blue" => "#0000ff",
+        "green" => "#008000",
+        "yellow" => "#ffff00",
+        "orange" => "#ffa500",
+        "purple" => "#800080",
+        "black" => "#000000",
+        "white" => "#ffffff",
+        "gray" | "grey" => "#808080",
+        other => other,
+    };
+    if let Some(args) = named
+        .strip_prefix("rgb")
+        .and_then(|t| t.trim_start_matches('a').strip_prefix('('))
+    {
+        let mut parts = args
+            .trim_end_matches(')')
+            .split([',', ' ', '/'])
+            .filter(|p| !p.is_empty());
+        let mut next = |scale: f32| {
+            parts
+                .next()
+                .and_then(|p| p.parse::<f32>().ok())
+                .map(|v| v / scale)
+        };
+        let (r, g, b) = (next(255.)?, next(255.)?, next(255.)?);
+        let a = next(1.).unwrap_or(1.);
+        return Some(gpui::Rgba { r, g, b, a }.into());
+    }
+    gpui::Rgba::try_from(named).ok().map(Into::into)
+}
+
+/// A piece of a text with the same look.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Item {
+    /// Where it is in the text.
+    pub bytes: Range<usize>,
+    /// Where it is in the content of the block.
+    pub units: Range<usize>,
+    pub look: Look,
+    /// It is a node: the cursor does not go inside.
+    pub atom: bool,
+}
+
+/// The text of a block.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Inline {
+    pub text: SharedString,
+    pub items: Vec<Item>,
+}
+
+impl Inline {
+    pub fn new(block: &Node, look: &Look, style: &Style) -> Self {
+        let mut text = String::new();
+        let mut items = Vec::new();
+        let mut unit = 0;
+        for node in block.content().iter() {
+            let mut own = look.clone();
+            // The code comes last, because it changes the font and the size of the others.
+            for mark in node.marks() {
+                own = own.with_mark(mark, style);
+            }
+            let start = text.len();
+            match node.kind() {
+                NodeType::Text => text.push_str(node.text().unwrap_or_default()),
+                NodeType::HardBreak => text.push('\n'),
+                NodeType::FootnoteRef => {
+                    let index = match node.attrs().get("index") {
+                        Some(Value::Number(n)) => *n,
+                        _ => 0.,
+                    };
+                    text.push_str(&index.to_string());
+                    own.raise += own.size * 0.4;
+                    own.size *= 0.75;
+                    own.color = style.colors.accent;
+                    own.font.weight = FontWeight::SEMIBOLD;
+                }
+                NodeType::Variable => {
+                    let key = match node.attrs().get("key") {
+                        Some(Value::String(key)) => key.as_str(),
+                        _ => "",
+                    };
+                    text.push_str("{{");
+                    text.push_str(key);
+                    text.push_str("}}");
+                    own.color = style.colors.accent;
+                    own.background = Some(style.colors.surface);
+                }
+                NodeType::MathInline => {
+                    // A line break in the source is a space, or the line would be cut in two.
+                    let source = node.text_content().replace('\n', " ");
+                    text.push_str(if source.is_empty() { "∑" } else { &source });
+                    own.font.style = FontStyle::Italic;
+                    own.background = Some(style.colors.surface);
+                }
+                _ => text.push('\u{fffc}'),
+            }
+            let units = unit..unit + node.size();
+            unit = units.end;
+            items.push(Item {
+                bytes: start..text.len(),
+                units,
+                look: own,
+                atom: !node.is_text(),
+            });
+        }
+        Inline {
+            text: text.into(),
+            items,
+        }
+    }
+
+    /// The byte where a position of the content is shown.
+    pub fn byte(&self, unit: usize) -> usize {
+        let ix = self.items.partition_point(|item| item.units.end <= unit);
+        let Some(item) = self.items.get(ix) else {
+            return self.text.len();
+        };
+        if item.atom {
+            return if unit > item.units.start {
+                item.bytes.end
+            } else {
+                item.bytes.start
+            };
+        }
+        let mut at = item.units.start;
+        for (byte, c) in self.text[item.bytes.clone()].char_indices() {
+            if at >= unit {
+                return item.bytes.start + byte;
+            }
+            at += c.len_utf16();
+        }
+        item.bytes.end
+    }
+
+    /// The position of the content that a byte comes from. Inside a node, the nearest side.
+    pub fn unit(&self, byte: usize) -> usize {
+        let ix = self.items.partition_point(|item| item.bytes.end <= byte);
+        let Some(item) = self.items.get(ix) else {
+            return self.items.last().map_or(0, |item| item.units.end);
+        };
+        if item.atom {
+            let middle = item.bytes.start + item.bytes.len().div_ceil(2);
+            return if byte < middle {
+                item.units.start
+            } else {
+                item.units.end
+            };
+        }
+        let before = &self.text[item.bytes.start..byte.max(item.bytes.start)];
+        item.units.start + before.encode_utf16().count()
+    }
+
+    /// The node that contains the byte, if the cursor cannot go inside it.
+    pub fn atom_at(&self, byte: usize) -> Option<&Item> {
+        let ix = self.items.partition_point(|item| item.bytes.end <= byte);
+        self.items
+            .get(ix)
+            .filter(|item| item.atom && item.bytes.start < byte)
+    }
+}

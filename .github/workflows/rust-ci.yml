@@ -41,6 +41,33 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # L'editor nativo, fuori dal workspace: per ora solo macOS, come il cancello della Fase 2.
+  editor:
+    runs-on: macos-latest
+
+    defaults:
+      run:
+        working-directory: crates/lettera-editor
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Il toolchain è quello di crates/lettera-editor/rust-toolchain.toml.
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/lettera-editor -> target"
+          key: editor
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked
+
   rust:
     strategy:
       # Un sistema rotto non deve nascondere i risultati degli altri due.

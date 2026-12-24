@@ -1,0 +1,21 @@
+//! A rich text editor for GPUI, over `lettera-doc`.
+//!
+//! [`EditorView`] shows a document and lets it be edited: it lays out the text, moves the cursor,
+//! talks with the input methods. It does not know about files, settings, or the application.
+
+#![warn(missing_docs)]
+
+pub mod actions;
+mod clipboard;
+mod flow;
+mod inline;
+mod layout;
+mod motion;
+mod style;
+mod view;
+
+#[cfg(test)]
+mod tests;
+
+pub use style::{Colors, Style};
+pub use view::{EditorEvent, EditorView};

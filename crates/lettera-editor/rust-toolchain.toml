@@ -1,0 +1,4 @@
+# The version that gpui 0.3.0 asks for.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]
