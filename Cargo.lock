@@ -3535,12 +3535,12 @@ dependencies = [
  "brotli 8.0.2",
  "brotli-decompressor 5.0.0",
  "dirs 5.0.1",
- "encoding_rs",
  "font-kit",
  "grep-matcher",
  "grep-regex",
  "grep-searcher",
  "ignore",
+ "lettera-disk",
  "lettera-formats",
  "lettera-model",
  "lewton",
@@ -3576,6 +3576,16 @@ version = "0.1.0"
 dependencies = [
  "lettera-model",
  "lettera-project",
+]
+
+[[package]]
+name = "lettera-disk"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

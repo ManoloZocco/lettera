@@ -1,0 +1,447 @@
+//! The files of Lettera on the disk, for the app of today and for the native one: a write that is whole
+//! or did not happen, the encodings of a text, the content of a folder.
+
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde::Serialize;
+
+pub mod text_codec;
+
+/// A file or a folder.
+#[derive(Debug, Serialize, Clone)]
+pub struct FileEntry {
+    pub name: String,
+    pub path: String,
+    #[serde(rename = "isDirectory")]
+    pub is_directory: bool,
+    pub children: Option<Vec<FileEntry>>,
+    #[serde(rename = "modifiedAt")]
+    pub modified_at: Option<u64>,
+}
+
+/// What is in a folder, down to `levels` folders inside it: the folders first, then by name. The
+/// hidden files are left out, and so are the folders of the developers' tools.
+pub fn read_folder(path: &Path, levels: usize) -> Result<Vec<FileEntry>, String> {
+    let mut entries: Vec<FileEntry> = Vec::new();
+
+    let read_dir = fs::read_dir(path).map_err(|e| format!("Failed to read directory: {}", e))?;
+
+    for entry in read_dir {
+        let entry = entry.map_err(|e| format!("Failed to read entry: {}", e))?;
+        let entry_path = entry.path();
+        let name = entry
+            .file_name()
+            .to_string_lossy()
+            .to_string();
+
+        // Skip hidden files and common non-relevant directories
+        if name.starts_with('.') || name == "node_modules" || name == "target" {
+            continue;
+        }
+
+        // At most one stat per entry: DirEntry::file_type usually comes with the
+        // listing itself, and only a symlink has to be followed to learn what it
+        // points to (a broken one ends up as a file without a date, as before).
+        let file_type = entry.file_type().ok();
+        let metadata = if file_type.is_some_and(|ft| ft.is_dir()) {
+            None
+        } else if file_type.is_some_and(|ft| !ft.is_symlink()) {
+            entry.metadata().ok()
+        } else {
+            fs::metadata(&entry_path).ok()
+        };
+        let is_dir = file_type.is_some_and(|ft| ft.is_dir())
+            || metadata.as_ref().is_some_and(|m| m.is_dir());
+        let children = if is_dir && levels > 0 {
+            Some(read_folder(&entry_path, levels - 1).unwrap_or_default())
+        } else if is_dir {
+            Some(Vec::new())
+        } else {
+            None
+        };
+
+        let modified_at = if !is_dir {
+            metadata
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+        } else {
+            None
+        };
+
+        entries.push(FileEntry {
+            name,
+            path: entry_path.to_string_lossy().to_string(),
+            is_directory: is_dir,
+            children,
+            modified_at,
+        });
+    }
+
+    // Sort: directories first, then alphabetically. The cached key lowercases
+    // each name once, instead of twice per comparison.
+    entries.sort_by_cached_key(|e| (!e.is_directory, e.name.to_lowercase()));
+
+    Ok(entries)
+}
+
+/// Distinguishes the temp files of concurrent writers within this process.
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// The error for an existing file the user cannot write; the frontend tells
+/// them it is read-only.
+pub const READ_ONLY_FILE: &str = "READ_ONLY_FILE";
+
+/// True when `error`, met opening a file for writing, means the user cannot
+/// write it: no permission (read-only bits or attribute, another owner, an
+/// ACL, a file locked in the Finder) or a read-only volume.
+fn is_read_only_error(error: &std::io::Error) -> bool {
+    // EROFS on Unix, ERROR_WRITE_PROTECT on Windows. ErrorKind names the
+    // first only from Rust 1.83, newer than this crate's rust-version.
+    #[cfg(not(windows))]
+    const READ_ONLY_VOLUME: i32 = 30;
+    #[cfg(windows)]
+    const READ_ONLY_VOLUME: i32 = 19;
+    error.kind() == std::io::ErrorKind::PermissionDenied
+        || error.raw_os_error() == Some(READ_ONLY_VOLUME)
+}
+
+/// Creates the temp file for a write to `target`, next to it. The name is
+/// predictable, so it is created as a new file (`create_new`, O_EXCL): a name
+/// already taken, a link planted there included, is skipped rather than
+/// followed into whatever it points at.
+fn create_temp_file(target: &Path) -> Result<(fs::File, PathBuf), String> {
+    let mut last_error = None;
+    for _ in 0..1000 {
+        let tmp_path = PathBuf::from(format!(
+            "{}.{}.{}.tmp",
+            target.display(),
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        match fs::OpenOptions::new().write(true).create_new(true).open(&tmp_path) {
+            Ok(file) => return Ok((file, tmp_path)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => last_error = Some(e),
+            Err(e) => {
+                return Err(format!("Failed to write temp file {}: {}", tmp_path.display(), e))
+            }
+        }
+    }
+    Err(format!(
+        "Failed to create a temp file next to {}: {}",
+        target.display(),
+        last_error.map(|e| e.to_string()).unwrap_or_default()
+    ))
+}
+
+/// Writes `content` to `target` via a temporary file and a rename, so a reader
+/// never observes a half-written file.
+///
+/// The temp name is unique per call. A shared one (`<target>.tmp`) looks
+/// harmless but breaks under concurrent writers to the same target — which the
+/// session snapshot does routinely: every writer truncates the same temp file,
+/// so a rename can publish a blend of two payloads, and whoever renames second
+/// fails with ENOENT because the first already moved it away.
+pub fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
+    // A fresh temp file gets default permissions; carry the existing file's over
+    // so saving does not strip, say, the executable bit of a script. A new
+    // target has nothing to carry. A target that exists but cannot be inspected
+    // is an error, not something to paper over. A protected one is refused
+    // before anything is written: the rename would replace it all the same on
+    // macOS and Linux, and on Windows it fails. So the temp file is never
+    // read-only, and Windows always lets it be deleted.
+    let permissions = match fs::metadata(target) {
+        Ok(meta) => {
+            // Opening the file for writing (nothing is written or truncated)
+            // asks the system itself whether the user may write it: no rule
+            // here has to guess at owners, ACLs, Finder locks or volumes.
+            // Only a regular file: opening a named pipe would wait for a reader.
+            if meta.is_file() {
+                if let Err(e) = fs::OpenOptions::new().write(true).open(target) {
+                    if is_read_only_error(&e) {
+                        return Err(READ_ONLY_FILE.to_string());
+                    }
+                }
+            }
+            Some(meta.permissions())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("Failed to read permissions of {}: {}", target.display(), e)),
+    };
+    let (mut file, tmp_path) = create_temp_file(target)?;
+    if let Err(e) = file.write_all(content) {
+        // A write that fails halfway (a full disk) still leaves the file there.
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write temp file {}: {}", tmp_path.display(), e));
+    }
+    // On Unix through the handle (fchmod), so nothing can swap the file in
+    // between. Windows keeps the path-based call it always used, once the file
+    // is closed: SetFileAttributesW passes over attribute bits a new file
+    // cannot take (compressed, cloud placeholders), where the handle-based
+    // call gets the original's whole attribute mask.
+    #[cfg(unix)]
+    let set = permissions.map_or(Ok(()), |p| file.set_permissions(p));
+    // Windows cannot rename a file that is still open.
+    drop(file);
+    #[cfg(not(unix))]
+    let set = permissions.map_or(Ok(()), |p| fs::set_permissions(&tmp_path, p));
+    if let Err(e) = set {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed to set permissions on {}: {}", tmp_path.display(), e));
+    }
+    fs::rename(&tmp_path, target).map_err(|e| {
+        // Leave no debris next to the user's file if the rename fails.
+        let _ = fs::remove_file(&tmp_path);
+        format!(
+            "Failed to rename {} to {}: {}",
+            tmp_path.display(),
+            target.display(),
+            e
+        )
+    })
+}
+
+/// Largest file that is loaded into memory to be opened or imported.
+pub const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+
+/// Reads a whole file, or fails with `FILE_TOO_LARGE` before loading it.
+pub fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
+    let failed = |e| format!("Failed to read file {}: {}", path.display(), e);
+    if fs::metadata(path).map_err(failed)?.len() > MAX_FILE_BYTES {
+        return Err("FILE_TOO_LARGE".to_string());
+    }
+    fs::read(path).map_err(failed)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn atomic_write_survives_concurrent_writers() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("session.json");
+        let contents: Vec<String> = (0..8).map(|i| format!("{{\"n\":{}}}", i)).collect();
+
+        let errors: Vec<String> = std::thread::scope(|scope| {
+            let handles: Vec<_> = contents
+                .iter()
+                .map(|c| {
+                    let target = target.clone();
+                    scope.spawn(move || atomic_write(&target, c.as_bytes()))
+                })
+                .collect();
+            handles
+                .into_iter()
+                .filter_map(|h| h.join().unwrap().err())
+                .collect()
+        });
+
+        assert!(errors.is_empty(), "concurrent writers failed: {:?}", errors);
+
+        // Whatever won the race must be one whole value, never a mix of two.
+        let written = fs::read_to_string(&target).unwrap();
+        assert!(contents.contains(&written), "corrupted content: {:?}", written);
+
+        // No temp file may survive a successful write.
+        let leftovers: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "temp files left behind: {:?}", leftovers);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_keeps_the_permissions_of_an_existing_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("run.sh");
+        fs::write(&target, "#!/bin/sh\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o755)).unwrap();
+
+        atomic_write(&target, b"#!/bin/sh\necho hi\n").unwrap();
+
+        assert_eq!(fs::read(&target).unwrap(), b"#!/bin/sh\necho hi\n");
+        let mode = fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o755);
+    }
+
+    fn set_read_only(path: &Path, read_only: bool) {
+        let mut permissions = fs::metadata(path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(read_only);
+        fs::set_permissions(path, permissions).unwrap();
+    }
+
+    fn temp_files_in(dir: &Path) -> Vec<String> {
+        fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+            .filter(|n| n.ends_with(".tmp"))
+            .collect()
+    }
+
+    // On macOS and Linux the rename would replace a read-only file without a
+    // word; on Windows it fails, and used to leave the temp file behind.
+    #[test]
+    fn atomic_write_refuses_a_read_only_file_and_leaves_no_temp() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("protetto.md");
+        fs::write(&target, "originale").unwrap();
+        set_read_only(&target, true);
+        // Some users write past the permissions (root, for one): nothing to test then.
+        if fs::OpenOptions::new().write(true).open(&target).is_ok() {
+            set_read_only(&target, false);
+            eprintln!("skipped: this user can write read-only files");
+            return;
+        }
+
+        let result = atomic_write(&target, b"nuovo");
+
+        // Writable again before the checks, so the temp dir can go on Windows too.
+        set_read_only(&target, false);
+        assert_eq!(result, Err("READ_ONLY_FILE".to_string()));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "originale");
+        assert_eq!(temp_files_in(dir.path()), Vec::<String>::new());
+    }
+
+    // The temp name is predictable: whoever can write in the folder could plant
+    // a link there, and a write through it would land on the link's target.
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_does_not_follow_a_link_planted_at_the_temp_name() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("doc.md");
+        let victim = dir.path().join("vittima.txt");
+        fs::write(&target, "vecchio").unwrap();
+        fs::write(&victim, "intatto").unwrap();
+        // Enough links that the tests writing in parallel cannot use up the
+        // range before this write starts, which would make the test pass vacuously.
+        let next = TMP_SEQ.load(Ordering::Relaxed);
+        let planted: Vec<PathBuf> = (next..next + 256)
+            .map(|n| {
+                PathBuf::from(format!(
+                    "{}.{}.{}.tmp",
+                    target.display(),
+                    std::process::id(),
+                    n
+                ))
+            })
+            .collect();
+        for link in &planted {
+            std::os::unix::fs::symlink(&victim, link).unwrap();
+        }
+
+        let result = atomic_write(&target, b"nuovo");
+
+        for link in &planted {
+            let _ = fs::remove_file(link);
+        }
+        assert_eq!(result, Ok(()));
+        assert_eq!(fs::read_to_string(&victim).unwrap(), "intatto");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "nuovo");
+        assert!(!fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+    }
+
+    // Opening a named pipe for writing waits for a reader: the save would hang.
+    #[cfg(unix)]
+    #[test]
+    fn atomic_write_does_not_wait_on_a_named_pipe() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("tubo.md");
+        match std::process::Command::new("mkfifo").arg(&target).status() {
+            Ok(status) if status.success() => {}
+            _ => {
+                eprintln!("skipped: mkfifo is not available");
+                return;
+            }
+        }
+
+        let (done, finished) = std::sync::mpsc::channel();
+        let path = target.clone();
+        std::thread::spawn(move || {
+            let _ = done.send(atomic_write(&path, b"testo"));
+        });
+        let result = finished
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("atomic_write is stuck on the pipe");
+
+        assert_eq!(result, Ok(()));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "testo");
+    }
+
+    #[test]
+    fn a_read_only_volume_counts_as_read_only() {
+        // EROFS on macOS and Linux, ERROR_WRITE_PROTECT on Windows.
+        #[cfg(not(windows))]
+        let read_only_volume = std::io::Error::from_raw_os_error(30);
+        #[cfg(windows)]
+        let read_only_volume = std::io::Error::from_raw_os_error(19);
+
+        assert!(is_read_only_error(&read_only_volume));
+        assert!(is_read_only_error(&std::io::Error::from(std::io::ErrorKind::PermissionDenied)));
+        assert!(!is_read_only_error(&std::io::Error::from(std::io::ErrorKind::NotFound)));
+    }
+
+    #[cfg(target_os = "macos")]
+    fn chflags(flags: &str, path: &Path) {
+        let status = std::process::Command::new("/usr/bin/chflags")
+            .arg(flags)
+            .arg(path)
+            .status()
+            .unwrap();
+        assert!(status.success(), "chflags {} failed", flags);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn atomic_write_refuses_a_file_locked_in_the_finder() {
+        let dir = tempdir().unwrap();
+        let target = dir.path().join("bloccato.md");
+        fs::write(&target, "originale").unwrap();
+        chflags("uchg", &target);
+
+        let result = atomic_write(&target, b"nuovo");
+
+        chflags("nouchg", &target);
+        assert_eq!(result, Err("READ_ONLY_FILE".to_string()));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "originale");
+        assert_eq!(temp_files_in(dir.path()), Vec::<String>::new());
+    }
+
+    #[test]
+    fn read_dir_lists_folders_first_then_names_ignoring_case() {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("beta.md"), "b").unwrap();
+        fs::write(dir.path().join("Alpha.md"), "a").unwrap();
+        fs::create_dir(dir.path().join("zeta")).unwrap();
+        fs::write(dir.path().join("zeta").join("inner.md"), "i").unwrap();
+        fs::write(dir.path().join(".hidden"), "h").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path().join("zeta"), dir.path().join("link")).unwrap();
+
+        let entries = read_folder(dir.path(), 3).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        #[cfg(unix)]
+        assert_eq!(names, ["link", "zeta", "Alpha.md", "beta.md"]);
+        #[cfg(not(unix))]
+        assert_eq!(names, ["zeta", "Alpha.md", "beta.md"]);
+
+        for entry in &entries {
+            if entry.is_directory {
+                assert!(entry.modified_at.is_none());
+                assert_eq!(entry.children.as_ref().unwrap().len(), 1);
+            } else {
+                assert!(entry.modified_at.is_some(), "{} has no date", entry.name);
+            }
+        }
+    }
+}

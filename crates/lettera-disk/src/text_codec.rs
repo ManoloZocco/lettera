@@ -116,6 +116,7 @@ pub fn encode_text(text: &str, encoding: TextEncoding, bom: bool) -> Result<Vec<
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 

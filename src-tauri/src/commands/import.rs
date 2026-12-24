@@ -1,7 +1,8 @@
 //! Importing RTF, ODT and DOCX files with the readers of `lettera-formats`: this reads the file, writes its
 //! pictures next to it and hands the document to the editor. The file itself is never written.
 
-use super::files::{read_capped, validate_path};
+use super::files::validate_path;
+use lettera_disk::read_capped;
 use super::images::address_safe;
 use super::off_thread;
 use lettera_formats::import::{Error, Image, Warning};
@@ -112,7 +113,8 @@ fn warning(warning: &Warning) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::super::files::{add_trusted_scope, MAX_FILE_BYTES};
+    use super::super::files::add_trusted_scope;
+    use lettera_disk::MAX_FILE_BYTES;
     use super::*;
 
     const PNG: &str = "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489\
