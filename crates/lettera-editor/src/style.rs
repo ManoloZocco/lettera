@@ -1,5 +1,6 @@
 //! How a document looks: fonts, sizes, colours.
 
+use crate::syntax::Token;
 use gpui::{FontFeatures, Hsla, Pixels, SharedString, hsla, px, rgba};
 
 /// The look of an editor. Sizes that are not in pixels are relative to [`Style::size`].
@@ -62,6 +63,37 @@ pub struct Colors {
     pub selection: Hsla,
     /// The cursor.
     pub cursor: Hsla,
+    /// The words of the code.
+    pub code: CodeColors,
+}
+
+/// The colours of the words of the code, by their [`Token`].
+#[derive(Debug, Clone, PartialEq)]
+#[allow(missing_docs)]
+pub struct CodeColors {
+    pub keyword: Hsla,
+    pub string: Hsla,
+    pub number: Hsla,
+    pub builtin: Hsla,
+    pub function: Hsla,
+    pub variable: Hsla,
+    pub meta: Hsla,
+    pub comment: Hsla,
+}
+
+impl CodeColors {
+    pub(crate) fn of(&self, token: Token) -> Hsla {
+        match token {
+            Token::Keyword => self.keyword,
+            Token::String => self.string,
+            Token::Number => self.number,
+            Token::Builtin => self.builtin,
+            Token::Function => self.function,
+            Token::Variable => self.variable,
+            Token::Meta => self.meta,
+            Token::Comment => self.comment,
+        }
+    }
 }
 
 impl Default for Style {
@@ -100,6 +132,16 @@ impl Default for Colors {
             current: rgba(0xff980099).into(),
             selection: hsla(0.58, 0.8, 0.55, 0.25),
             cursor: rgba(0x0075deff).into(),
+            code: CodeColors {
+                keyword: rgba(0xa626a4ff).into(),
+                string: rgba(0x3e7d3dff).into(),
+                number: rgba(0x956601ff).into(),
+                builtin: rgba(0x966701ff).into(),
+                function: rgba(0x2665f0ff).into(),
+                variable: rgba(0xd32e1fff).into(),
+                meta: rgba(0x696c77ff).into(),
+                comment: rgba(0x615d59ff).into(),
+            },
         }
     }
 }

@@ -709,3 +709,146 @@ fn a_long_text_for_a_picture_stays_under_it(cx: &mut TestAppContext) {
         assert!(*from >= px(0.) && to < width && from < to, "{lines:?}");
     }
 }
+
+/// An editor of code, with its colours.
+fn code<'a>(text: &str, language: &str, cx: &'a mut TestAppContext) -> Test<'a> {
+    crate::syntax::load();
+    let doc = lettera_doc::plain::document(text).unwrap();
+    cx.update(bind_keys);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = EditorView::plain(doc, "  ", Style::default(), window, cx);
+        view.set_syntax(Some(language), cx);
+        view
+    });
+    cx.update(|window, cx| window.focus(&view.focus_handle(cx), cx));
+    Test { view, cx }
+}
+
+impl Test<'_> {
+    /// Draws until every line has its colours.
+    fn colored(&mut self) -> Vec<crate::syntax::Tokens> {
+        loop {
+            self.cx.run_until_parked();
+            self.view.update(self.cx, |_, cx| cx.notify());
+            let lines = self.view.read_with(self.cx, |view, _| view.code_lines());
+            if let Some(lines) = lines {
+                return lines;
+            }
+        }
+    }
+}
+
+#[gpui::test]
+fn the_colors_follow_what_is_written(cx: &mut TestAppContext) {
+    let source = "/* uno\ndue */\nfn main() {\n    let a = \"b\";\n}\n".repeat(40);
+    let mut test = code(&source, "rust", cx);
+    let whole = |text: &str| {
+        let mut state = crate::syntax::State::new("rust").unwrap();
+        text.split('\n')
+            .map(|line| state.line(line))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(test.colored(), whole(&source));
+    let pieces = ["/*", "*/", "\"", "\n", "let x", "\n\n// a\n", "", "è 1"];
+    let mut seed = 7_usize;
+    let mut random = |below: usize| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345) % (1 << 31);
+        (seed >> 8) % below
+    };
+    for round in 0..200 {
+        let piece = pieces[random(pieces.len())];
+        let size = test
+            .view
+            .read_with(test.cx, |v, _| v.editor().state().doc().content().size());
+        if size < 80 {
+            break;
+        }
+        let from = 1 + random(size - 2);
+        let to = (from + [0, 0, 3, 40][random(4)]).min(size - 1);
+        test.view.update_in(test.cx, |view, window, cx| {
+            let near = |view: &EditorView, pos: usize| {
+                let pos = view.editor().state().doc().resolve(pos).unwrap();
+                Selection::near(&pos, lettera_doc::Bias::After)
+                    .range(view.editor().state().doc())
+                    .0
+            };
+            let (anchor, head) = (near(view, from), near(view, to));
+            view.select(Selection::Text { anchor, head }, window, cx);
+            view.run(window, cx, |tr| lettera_doc::plain::insert(tr, piece));
+        });
+        // Some of the changes come before the colours of those above are done.
+        if random(3) > 0 {
+            continue;
+        }
+        let text = test.view.read_with(test.cx, |view, _| view.text());
+        assert_eq!(test.colored(), whole(&text), "round {round}");
+    }
+}
+
+#[gpui::test]
+fn a_block_of_code_has_its_colors(cx: &mut TestAppContext) {
+    let mut test = open("```rust\nfn main() {}\n```\n\n```\nfn\n```", cx);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !crate::syntax::is_ready() && std::time::Instant::now() < deadline {
+        test.cx.run_until_parked();
+    }
+    test.cx.run_until_parked();
+    let keyword = Style::default().colors.code.keyword;
+    let colors = |test: &mut Test| test.view.read_with(test.cx, |view, _| view.colors_of(0));
+    let first = colors(&mut test);
+    assert_eq!(first[0], ("fn".to_owned(), keyword));
+    // The cursor finds its place among the pieces, and what is written too.
+    test.select(Selection::cursor(1)).write("let ");
+    test.cx.run_until_parked();
+    assert_eq!(colors(&mut test)[0], ("let".to_owned(), keyword));
+    assert_eq!(
+        test.view
+            .read_with(test.cx, |view, _| view.colors_of(1))
+            .len(),
+        1
+    );
+    // Another language, and none.
+    for (language, colored) in [("python", 0), ("rust", 1), ("plaintext", 0)] {
+        test.view.update_in(test.cx, |view, window, cx| {
+            view.run(window, cx, |tr| {
+                let language = lettera_model::Value::String(language.to_owned());
+                tr.set_node_attribute(0, "language", language)?;
+                Ok(true)
+            });
+        });
+        test.cx.run_until_parked();
+        let words = colors(&mut test);
+        let keywords = words.iter().filter(|(word, _)| word == "fn");
+        assert_eq!(keywords.count(), colored, "{language} {words:?}");
+    }
+}
+
+/// `cargo test --release -- --ignored --nocapture` says how long the colours take.
+#[test]
+#[ignore = "it measures, it does not check"]
+fn measure_the_colors() {
+    let start = std::time::Instant::now();
+    crate::syntax::load();
+    println!("grammars: {:?}", start.elapsed());
+    for (language, source) in [
+        ("rust", include_str!("view.rs")),
+        (
+            "json",
+            include_str!("../../lettera-formats/tests/data/oracle-md.json"),
+        ),
+    ] {
+        for _ in 0..2 {
+            let start = std::time::Instant::now();
+            let mut state = crate::syntax::State::new(language).unwrap();
+            let lines = source.lines().map(|line| state.line(line)).count();
+            println!(
+                "{language}: {lines} lines, {} KB: {:?}",
+                source.len() / 1024,
+                start.elapsed()
+            );
+            let start = std::time::Instant::now();
+            crate::syntax::block(language, source.get(..19_000).unwrap_or_default());
+            println!("{language}: a block of 19 KB: {:?}", start.elapsed());
+        }
+    }
+}

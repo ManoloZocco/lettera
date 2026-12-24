@@ -12,6 +12,7 @@ use crate::inline::{Inline, Item, Look, parse_color};
 use crate::layout::{Align, Paragraph, Shape};
 use crate::pictures::Sizes;
 use crate::style::{Style, callout, heading};
+use crate::syntax::{self, Tokens};
 
 /// The text of a block, laid out.
 #[derive(Debug)]
@@ -20,6 +21,17 @@ pub(crate) struct Text {
     shape: Shape,
     pub inline: Inline,
     pub paragraph: Paragraph,
+    painted: Painted,
+}
+
+/// Where the colours of the words come from.
+#[derive(Debug, Clone, PartialEq)]
+enum Painted {
+    Not,
+    /// The language of the block.
+    Block,
+    /// The lines above, too.
+    Line(Tokens),
 }
 
 /// A text in its place.
@@ -91,6 +103,8 @@ pub(crate) struct Flow {
     pub quads: Vec<Quad>,
     /// The pictures.
     pub pictures: Vec<PlacedPicture>,
+    /// There is some code, and the grammars to colour it are not ready.
+    pub uncolored: bool,
 }
 
 /// A picture in its place.
@@ -128,6 +142,8 @@ pub(crate) struct Builder<'a> {
     old: &'a [PlacedText],
     next_old: usize,
     column: (Pixels, Pixels),
+    /// The colours of the block, if it is a line of code.
+    tokens: Option<&'a Tokens>,
     flow: Flow,
 }
 
@@ -156,9 +172,10 @@ fn align(name: Option<&str>) -> Option<Align> {
     }
 }
 
-/// Lays out a block. `previous` is the one before it in the document.
+/// Lays out a block, that has its colours if it is a line of code. `previous` is the one before it
+/// in the document.
 pub(crate) fn lay_out(
-    node: &Node,
+    (node, tokens): (&Node, Option<&Tokens>),
     previous: Option<&Node>,
     width: Pixels,
     style: &Style,
@@ -173,6 +190,7 @@ pub(crate) fn lay_out(
         old: old.map_or(&[], |flow| &flow.texts),
         next_old: 0,
         column: (px(0.), width),
+        tokens,
         flow: Flow::default(),
     };
     let around = Around {
@@ -263,30 +281,51 @@ impl Builder<'_> {
         shape: Shape,
         label: bool,
     ) -> Pixels {
+        let language = string(node, "language").filter(|_| node.kind() == &NodeType::CodeBlock);
+        let painted = match (language, self.tokens) {
+            (Some(_), _) if !syntax::is_ready() => {
+                self.flow.uncolored = true;
+                Painted::Not
+            }
+            (Some(_), _) => Painted::Block,
+            (None, Some(tokens)) => Painted::Line(tokens.clone()),
+            (None, None) => Painted::Not,
+        };
         let left = &self.old[self.next_old.min(self.old.len())..];
-        let known = left
-            .iter()
-            .position(|old| old.text.node.is_same(node) && old.text.shape == shape);
+        let known = left.iter().position(|old| {
+            old.text.node.is_same(node) && old.text.shape == shape && old.text.painted == painted
+        });
         let text = match known {
             Some(ix) => {
                 self.next_old += ix + 1;
                 left[ix].text.clone()
             }
             None => {
-                let inline = Inline::new(node, &shape.base, self.style);
-                Rc::new(self.make(node.clone(), inline, shape))
+                let mut inline = Inline::new(node, &shape.base, self.style);
+                let tokens = match &painted {
+                    Painted::Not => None,
+                    Painted::Line(tokens) => Some(tokens.clone()),
+                    Painted::Block => {
+                        language.map(|language| syntax::block(language, &inline.text))
+                    }
+                };
+                if let Some(tokens) = tokens.filter(|tokens| !tokens.is_empty()) {
+                    inline = inline.colored(&tokens, self.style);
+                }
+                Rc::new(self.make(node.clone(), inline, shape, painted))
             }
         };
         self.place(text, start, at, label)
     }
 
-    fn make(&self, node: Node, inline: Inline, shape: Shape) -> Text {
+    fn make(&self, node: Node, inline: Inline, shape: Shape, painted: Painted) -> Text {
         let paragraph = Paragraph::new(&inline, &shape, self.window);
         Text {
             node,
             shape,
             inline,
             paragraph,
+            painted,
         }
     }
 
@@ -320,7 +359,7 @@ impl Builder<'_> {
             text: content.into(),
             items: vec![item],
         };
-        let text = Rc::new(self.make(node, inline, shape));
+        let text = Rc::new(self.make(node, inline, shape, Painted::Not));
         self.place(text, 0, at, true)
     }
 

@@ -2,6 +2,8 @@
 [advisories]
 ignore = [
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser is no longer maintained; it comes from gpui, for SVG" },
+    { id = "RUSTSEC-2024-0320", reason = "yaml-rust is no longer maintained; it comes from syntect, and only reads our own grammar" },
+    { id = "RUSTSEC-2025-0141", reason = "bincode is no longer maintained; it comes from syntect, for its own grammars" },
 ]
 
 # Nothing under the GPL or the LGPL: the engine is MIT OR Apache-2.0.

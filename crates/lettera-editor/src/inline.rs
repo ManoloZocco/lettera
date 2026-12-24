@@ -8,6 +8,7 @@ use lettera_doc::Node;
 use lettera_model::{MarkType, NodeType, Value};
 
 use crate::style::Style;
+use crate::syntax::Token;
 
 /// How a piece of text looks.
 #[derive(Debug, Clone, PartialEq)]
@@ -211,6 +212,49 @@ impl Inline {
             text: text.into(),
             items,
         }
+    }
+
+    /// Gives the words of the code their colours.
+    pub fn colored(mut self, tokens: &[(Range<usize>, Token)], style: &Style) -> Self {
+        let mut items = Vec::with_capacity(self.items.len() + tokens.len() * 2);
+        let mut tokens = tokens.iter().peekable();
+        for item in self.items.drain(..) {
+            let mut start = (item.bytes.start, item.units.start);
+            // A piece of this item, up to a byte.
+            let mut piece = |to: usize, token: Option<Token>| {
+                if to <= start.0 {
+                    return;
+                }
+                let units = self.text[start.0..to].encode_utf16().count();
+                let mut look = item.look.clone();
+                if let Some(token) = token {
+                    look.color = style.colors.code.of(token);
+                    if token == Token::Comment {
+                        look.font.style = FontStyle::Italic;
+                    }
+                }
+                items.push(Item {
+                    bytes: start.0..to,
+                    units: start.1..start.1 + units,
+                    look,
+                    atom: false,
+                });
+                start = (to, start.1 + units);
+            };
+            if item.atom {
+                items.push(item);
+                continue;
+            }
+            while let Some((bytes, token)) =
+                tokens.next_if(|(bytes, _)| bytes.end <= item.bytes.end)
+            {
+                piece(bytes.start, None);
+                piece(bytes.end, Some(*token));
+            }
+            piece(item.bytes.end, None);
+        }
+        self.items = items;
+        self
     }
 
     /// The byte where a position of the content is shown.

@@ -1,0 +1,64 @@
+%YAML 1.2
+---
+# PowerShell is not among the grammars that work without a C library.
+name: PowerShell
+file_extensions: [ps1, psm1, psd1]
+scope: source.powershell
+contexts:
+  main:
+    - match: '<#'
+      push: comment
+    - match: '#.*$'
+      scope: comment.line.powershell
+    - match: '@"\s*$'
+      push: here_double
+    - match: "@'\\s*$"
+      push: here_single
+    - match: '"'
+      push: double
+    - match: "'"
+      push: single
+    - include: variable
+    - match: '(?i)(?<![\w-])(begin|break|catch|class|continue|data|do|dynamicparam|else|elseif|end|enum|exit|filter|finally|for|foreach|from|function|hidden|if|in|param|process|return|static|switch|throw|trap|try|until|using|while)(?![\w-])'
+      scope: keyword.control.powershell
+    - match: '(?i)(?<![\w-])-(not|and|or|xor|[ci]?(eq|ne|gt|ge|lt|le|like|notlike|match|notmatch|contains|notcontains|in|notin|replace|split)|is|isnot|as|join|f|band|bor|bxor|bnot)(?![\w-])'
+      scope: keyword.operator.word.powershell
+    - match: '\[[A-Za-z][\w.]*(\[\])?\]'
+      scope: support.type.powershell
+    - match: '(?i)(?<![\w.])(0x[0-9a-f]+|\d+(\.\d+)?(e[+-]?\d+)?)(kb|mb|gb|tb)?(?![\w])'
+      scope: constant.numeric.powershell
+    - match: '(?<![\w-])[A-Za-z]+-[A-Za-z][A-Za-z0-9]*(?![\w-])'
+      scope: support.function.powershell
+    - match: '(?<![\w-])-[A-Za-z]\w*'
+      scope: variable.parameter.powershell
+  variable:
+    - match: '(?i)\$(true|false|null)(?!\w)'
+      scope: constant.language.powershell
+    - match: '\$(\{[^}]*\}|[\w:]+|[$?^_])'
+      scope: variable.other.powershell
+  comment:
+    - meta_scope: comment.block.powershell
+    - match: '#>'
+      pop: true
+  double:
+    - meta_scope: string.quoted.double.powershell
+    - match: '`.|""'
+      scope: constant.character.escape.powershell
+    - include: variable
+    - match: '"'
+      pop: true
+  single:
+    - meta_scope: string.quoted.single.powershell
+    - match: "''"
+      scope: constant.character.escape.powershell
+    - match: "'"
+      pop: true
+  here_double:
+    - meta_scope: string.quoted.double.heredoc.powershell
+    - match: '^"@'
+      pop: true
+    - include: variable
+  here_single:
+    - meta_scope: string.quoted.single.heredoc.powershell
+    - match: "^'@"
+      pop: true

@@ -22,7 +22,7 @@ use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
 use crate::versions::{self, VersionsPanel};
-use lettera_workspace::files::{OpenKind, open_kind};
+use lettera_workspace::files::{Language, OpenKind, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
 
@@ -244,11 +244,14 @@ impl LetteraWindow {
         let tab = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image)?;
         let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
+        let syntax = syntax(tab);
         let style = look::style(plain, &look::palette(window, cx), cx);
         let typing = typing(&cx.global::<Environment>().settings);
         let view = cx.new(|cx| {
             if plain {
-                return EditorView::plain(doc, "  ", style, window, cx);
+                let mut view = EditorView::plain(doc, "  ", style, window, cx);
+                view.set_syntax(syntax, cx);
+                return view;
             }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
@@ -855,6 +858,10 @@ impl LetteraWindow {
 
     /// What the window says of the document in front, outside of it.
     pub(crate) fn names_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for (id, shown) in &self.shown {
+            let syntax = self.panes.tab(*id).filter(|tab| tab.content.is_plain()).and_then(syntax);
+            shown.view.update(cx, |view, cx| view.set_syntax(syntax, cx));
+        }
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
         window.set_window_title(&title);
         window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
@@ -1721,6 +1728,14 @@ fn lost(warning: &Warning, texts: &Texts) -> SharedString {
         _ => ("other", 0),
     };
     texts.with(&format!("import.lost.{kind}"), "count", &count.to_string())
+}
+
+/// The grammar that colours a file of code.
+fn syntax(tab: &Tab<Document>) -> Option<&'static str> {
+    match Language::of(tab.path.as_deref()?)? {
+        Language::Cpp => Some("cpp"),
+        language => Some(language.label()),
+    }
 }
 
 fn typing(settings: &Settings) -> Typing {

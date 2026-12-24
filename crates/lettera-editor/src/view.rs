@@ -26,7 +26,10 @@ use crate::layout::Caret;
 use crate::motion::{self, Step};
 use crate::pictures::{self, FindPicture, Picture, Sizes};
 use crate::style::Style;
+use crate::syntax::{self, Progress, Tokens};
 
+/// How long the colours of the code can take in a frame.
+const COLORING: Duration = Duration::from_millis(4);
 /// How long the cursor stays on, and then off.
 const BLINK: Duration = Duration::from_millis(530);
 
@@ -80,6 +83,8 @@ struct Block {
     flow: Option<(Option<Pixels>, Rc<Flow>)>,
     /// What a screen reader is told, with the layout that it comes from.
     reading: Option<(Option<Rc<Flow>>, Rc<Reading>)>,
+    /// The colours of a line of code, and where the grammar is at its end.
+    code: Option<(Tokens, Rc<syntax::State>)>,
 }
 
 /// The unit of a selection made with the mouse.
@@ -145,6 +150,9 @@ pub struct EditorView {
     language: Option<String>,
     /// The nodes given to the screen reader.
     spoken: RunIds,
+    /// The colours of a file of code.
+    code: Option<Progress>,
+    loading: Option<Task<()>>,
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -251,6 +259,8 @@ impl EditorView {
             last_block: 0,
             language: None,
             spoken: Rc::default(),
+            code: None,
+            loading: None,
         };
         view.sync();
         view
@@ -292,6 +302,114 @@ impl EditorView {
     /// The snippets that Tab and the space put in place of their abbreviations.
     pub fn set_snippets(&mut self, snippets: Vec<Snippet>) {
         self.snippets = snippets.into();
+    }
+
+    /// The language of a plain text, by its name or by the end of its files: its words get their
+    /// colours.
+    pub fn set_syntax(&mut self, language: Option<&str>, cx: &mut Context<Self>) {
+        if self.code.as_ref().map(|code| code.language.as_str()) == language {
+            return;
+        }
+        for block in &mut self.blocks {
+            if block.code.take().is_some() {
+                block.flow = None;
+            }
+        }
+        self.code = language.map(|language| Progress {
+            language: language.to_owned(),
+            ..Progress::default()
+        });
+        cx.notify();
+    }
+
+    /// The pieces of the first text of a block, with their colours.
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    pub(crate) fn colors_of(&self, ix: usize) -> Vec<(String, gpui::Hsla)> {
+        let flow = &self.blocks[ix].flow.as_ref().unwrap().1;
+        let inline = &flow.texts[0].text.inline;
+        let piece = |item: &crate::inline::Item| {
+            (inline.text[item.bytes.clone()].to_owned(), item.look.color)
+        };
+        inline.items.iter().map(piece).collect()
+    }
+
+    /// The colours of each line of code, when they are all done.
+    #[cfg(test)]
+    pub(crate) fn code_lines(&self) -> Option<Vec<Tokens>> {
+        self.code
+            .as_ref()
+            .filter(|code| code.done >= self.blocks.len())?;
+        let tokens = |block: &Block| Some(block.code.as_ref()?.0.clone());
+        self.blocks.iter().map(tokens).collect()
+    }
+
+    /// Gives the colours to the lines that miss them, for a while: the rest waits for the next frame.
+    fn color(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let is_missing = self
+            .code
+            .as_ref()
+            .is_some_and(|code| code.done < self.blocks.len())
+            || self.placed.values().any(|(_, flow)| flow.uncolored);
+        if !is_missing {
+            return;
+        }
+        if !syntax::is_ready() {
+            if self.loading.is_none() {
+                let load = cx.background_spawn(async { syntax::load() });
+                self.loading = Some(cx.spawn(async move |this, cx| {
+                    load.await;
+                    this.update(cx, |this, cx| {
+                        for block in &mut this.blocks {
+                            if let Some((width, flow)) = &mut block.flow
+                                && flow.uncolored
+                            {
+                                *width = None;
+                            }
+                        }
+                        cx.notify();
+                    })
+                    .ok();
+                }));
+            }
+            return;
+        }
+        let Some(code) = &mut self.code else { return };
+        let Some(start) = syntax::State::new(&code.language) else {
+            // An unknown language: there is nothing to do.
+            code.done = self.blocks.len();
+            return;
+        };
+        let until = Instant::now() + COLORING;
+        while code.done < self.blocks.len() && Instant::now() < until {
+            let ix = code.done;
+            let before = ix
+                .checked_sub(1)
+                .and_then(|ix| self.blocks[ix].code.as_ref());
+            let mut state = before.map_or_else(|| start.clone(), |(_, state)| (**state).clone());
+            let block = &mut self.blocks[ix];
+            let tokens = state.line(&block.node.text_content());
+            let old = block.code.take();
+            let same = old.as_ref().is_some_and(|(_, old)| **old == state);
+            if old.is_none_or(|(old, _)| old != tokens)
+                && let Some((width, _)) = &mut block.flow
+            {
+                *width = None;
+            }
+            // Most of the lines end as the one before.
+            let state = match ix
+                .checked_sub(1)
+                .and_then(|ix| self.blocks[ix].code.as_ref())
+            {
+                Some((_, before)) if **before == state => before.clone(),
+                _ => Rc::new(state),
+            };
+            self.blocks[ix].code = Some((tokens, state));
+            code.step(same);
+        }
+        if code.done < self.blocks.len() {
+            cx.on_next_frame(window, |_, _, cx| cx.notify());
+        }
     }
 
     /// How to find the pictures. Without it, they are shown as empty frames.
@@ -439,6 +557,7 @@ impl EditorView {
             let changed = new[first..new_end].iter().map(|node| {
                 let old = before.next();
                 Block {
+                    code: None,
                     id: old.as_ref().map(|b| b.id).unwrap_or_else(|| {
                         *last_block += 1;
                         *last_block
@@ -451,6 +570,9 @@ impl EditorView {
             });
             let changed: Vec<_> = changed.collect();
             self.blocks.splice(first..first, changed);
+            if let Some(code) = &mut self.code {
+                code.changed(first..old_end, new_end);
+            }
             // The list keeps its place only if the blocks that changed are still there.
             let kept = first + (old_end - first).min(new_end - first);
             self.list.remeasure_items(first..kept);
@@ -502,8 +624,9 @@ impl EditorView {
             return flow.clone();
         }
         let old = block.flow.take().map(|(_, flow)| flow);
+        let tokens = block.code.as_ref().map(|(tokens, _)| tokens);
         let flow = lay_out(
-            &block.node,
+            (&block.node, tokens),
             above.as_ref(),
             width,
             &self.style,
@@ -1880,6 +2003,7 @@ macro_rules! listen {
 
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.color(window, cx);
         self.reveal_cursor(window);
         // When a frame is asked for a screen reader, the places are those of the last one.
         let spoken = window

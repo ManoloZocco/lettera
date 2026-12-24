@@ -16,11 +16,13 @@ pub mod macos;
 mod motion;
 mod pictures;
 mod style;
+mod syntax;
 mod view;
 
 #[cfg(test)]
 mod tests;
 
 pub use pictures::{FindPicture, is_picture};
-pub use style::{Colors, Style};
+pub use style::{CodeColors, Colors, Style};
+pub use syntax::Token;
 pub use view::{EditorEvent, EditorView, NewPicture, Place, Snippet};
