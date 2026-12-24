@@ -38,8 +38,8 @@ export function runFormatAction(editor: Editor, id: string): boolean {
 /**
  * Inserts `text` exactly as written: nothing in it is read as HTML or
  * Markdown. Each line becomes a paragraph, blank lines only separate, and the
- * first and last lines join the paragraph around the cursor, which is how
- * ProseMirror pastes plain text.
+ * first and last lines join the paragraph around the cursor and all take the
+ * format of the text there, which is how ProseMirror pastes plain text.
  */
 export function insertPlainText(editor: Editor, text: string): void {
   if (editor.state.selection.$from.parent.type.spec.code) {
@@ -48,11 +48,12 @@ export function insertPlainText(editor: Editor, text: string): void {
     editor.commands.focus();
     return;
   }
-  const { schema } = editor.state;
+  const { schema, selection } = editor.state;
+  const marks = selection.$from.marks();
   const paragraph = schema.nodes.paragraph;
   if (!paragraph) return;
   const lines = text.split(/(?:\r\n?|\n)+/);
-  const paragraphs = lines.map((line) => paragraph.create(null, line ? schema.text(line) : undefined));
+  const paragraphs = lines.map((line) => paragraph.create(null, line ? schema.text(line, marks) : undefined));
   const slice = new Slice(Fragment.from(paragraphs), 1, 1);
   editor.view.dispatch(editor.state.tr.replaceSelection(slice).scrollIntoView());
   editor.commands.focus();

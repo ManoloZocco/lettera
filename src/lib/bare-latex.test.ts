@@ -36,6 +36,15 @@ describe("findBareLatexRuns", () => {
     expect(latexOf(text)[0]).toContain("\\Delta C_{CONVERSION}");
   });
 
+  it("does not take a name with an underscore for a subscript", () => {
+    for (const name of ["nome_file.txt", "file_1", "IMG_2023.jpg", "MY_CONST", "www.a.it/foo_bar"]) {
+      expect(latexOf(`vedi ${name} qui`)).toEqual([]);
+    }
+    for (const variable of ["a_x", "DDOC_m", "CO_2e", "x_1", "x^2y"]) {
+      expect(latexOf(`vedi ${variable} qui`)).toEqual([variable]);
+    }
+  });
+
   it("ignores plain prose with no math markers", () => {
     const text = "National Carbon Intensity (NCI): Basato sull'intensità carbonica (g = E/PIL).";
     expect(latexOf(text)).toEqual([]);

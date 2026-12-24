@@ -32,7 +32,7 @@
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
-import Link from "@tiptap/extension-link";
+import { LetteraLink } from "@/components/editor/extensions/LetteraLink";
 import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import TextAlign from "@tiptap/extension-text-align";
@@ -66,7 +66,7 @@ export function getCardExtensions(placeholderText: string): Extensions {
     Underline,
     SmartTypography,
     Highlight.configure({ multicolor: true }),
-    Link.configure({
+    LetteraLink.configure({
       openOnClick: false,
       HTMLAttributes: {
         class: "lettera-link",

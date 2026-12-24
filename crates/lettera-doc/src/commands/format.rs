@@ -241,13 +241,14 @@ fn joined(content: Fragment, open_start: usize, open_end: usize) -> Slice {
 }
 
 /// Inserts a text as it is. Every line is a paragraph, and empty lines only separate; the first
-/// and the last join the text around the cursor. In the code the text keeps its line breaks.
+/// and the last join the text around the cursor, and all take its format. In the code the text keeps its line breaks.
 pub fn insert_plain_text(tr: &mut Transaction, text: &str) -> Done {
     let (from, _) = tr.selection_ends()?;
     if from.parent().def().code {
         tr.insert_text(&text.replace("\r\n", "\n").replace('\r', "\n"))?;
         return Ok(true);
     }
+    let marks = from.marks();
     let paragraph = node_def(&NodeType::Paragraph)?;
     let mut lines: Vec<&str> = text.split(['\r', '\n']).collect();
     // The empty text before the first break, or after the last, is a line too.
@@ -258,7 +259,7 @@ pub fn insert_plain_text(tr: &mut Transaction, text: &str) -> Done {
         !line.is_empty() || index == 1 || index == last + 1
     });
     let line = |line: &&str| {
-        let text = Node::new_text(*line, Vec::new());
+        let text = Node::new_text(*line, marks.clone());
         Node::plain(paragraph, Fragment::from_nodes(text.into_iter().collect()))
     };
     let lines = Fragment::from_nodes(lines.iter().map(line).collect());

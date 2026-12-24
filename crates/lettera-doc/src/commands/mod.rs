@@ -45,6 +45,8 @@ pub use tables::{
     split_cell, toggle_header, Header,
 };
 
+pub use crate::paste::paste;
+
 /// What a command answers: whether it did something.
 pub type Done = Result<bool, Error>;
 

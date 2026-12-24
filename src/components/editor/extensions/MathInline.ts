@@ -1,6 +1,6 @@
 import { Node, mergeAttributes, nodePasteRule } from "@tiptap/core";
 import { isDisplayEquation } from "@/lib/bare-latex";
-import { bareLatexPasteRule } from "./bare-latex-paste-rule";
+import { bareLatexPasteRule, skipMarked } from "./paste-rules";
 import { keepsOwnEvents, replaceNodeText } from "./source-field";
 
 let katexInstance: typeof import("katex")["default"] | null = null;
@@ -204,7 +204,7 @@ export const MathInline = Node.create<MathInlineOptions>({
 
   addPasteRules() {
     return [
-      nodePasteRule({
+      skipMarked(nodePasteRule({
         // The same rule as opening a file (markdown.ts, mathInline): as in
         // Pandoc, the opening $ is followed by a non-space and the closing
         // one preceded by a non-space and not followed by a digit, so a price
@@ -214,7 +214,7 @@ export const MathInline = Node.create<MathInlineOptions>({
         getAttributes: (match) => ({ latex: match[1] }),
         getContent: (attrs) =>
           attrs?.latex ? [{ type: "text", text: attrs.latex as string }] : [],
-      }),
+      }), ["code"]),
       // Bare LaTeX with no $ delimiters at all — happens when pasting text
       // copied via "copy all" from tools that strip the original $...$
       // wrapping but leave the raw TeX commands (\times, subscripts, ...).

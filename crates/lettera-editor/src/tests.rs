@@ -510,7 +510,7 @@ fn text_with_a_format(cx: &mut TestAppContext) {
         html: html.map(str::to_owned),
     };
     let paste = |t: &mut Test, rich: crate::clipboard::Rich| {
-        assert!(t.input(|v, w, cx| v.paste_rich(&rich, w, cx)));
+        assert!(t.input(|v, w, cx| v.paste_rich(&rich, crate::view::Origin::Elsewhere, w, cx)));
     };
     // To a service and back: the format stays, and the paragraph is the same.
     let mut t = open("## Il **gatto** nero\n\nfine", cx);
@@ -619,6 +619,11 @@ fn snippets_and_formats(cx: &mut TestAppContext) {
         ("cmd-alt-2", "uno"),
         ("cmd-shift-8", "-   uno"),
         ("cmd-shift-8", "uno"),
+        // What macOS says when that key is pressed.
+        ("cmd-*", "-   uno"),
+        ("cmd-*", "uno"),
+        ("cmd-&", "1.  uno"),
+        ("cmd-&", "uno"),
         ("cmd-shift-b", "> uno"),
         ("cmd-shift-b", "uno"),
         ("cmd-shift-c", "> [!info]\n> uno"),
@@ -629,4 +634,55 @@ fn snippets_and_formats(cx: &mut TestAppContext) {
         t.keys(keys);
         assert_eq!(t.markdown(), expected, "{keys}");
     }
+}
+
+#[gpui::test]
+fn a_picture_is_forgotten_when_no_editor_has_it(cx: &mut TestAppContext) {
+    let resource = gpui::Resource::Embedded("gatto.png".into());
+    let mut t = open("![](gatto.png)\n\ndopo", cx);
+    let holders = |t: &mut Test| {
+        let resource = resource.clone();
+        t.cx.update(|_, cx| crate::pictures::holders(&resource, cx))
+    };
+    let found = resource.clone();
+    t.input(|v, _, cx| v.set_pictures(std::rc::Rc::new(move |_| Some(found.clone())), cx));
+    t.cx.run_until_parked();
+    assert_eq!(holders(&mut t), 1);
+    t.keys("cmd-a backspace");
+    t.cx.run_until_parked();
+    assert_eq!(holders(&mut t), 0);
+}
+
+#[gpui::test]
+fn pasting_and_services(cx: &mut TestAppContext) {
+    use crate::view::Origin;
+    let address = crate::clipboard::Rich {
+        text: "https://a.it/b".into(),
+        ..Default::default()
+    };
+    for (origin, expected) in [
+        (Origin::Elsewhere, "[uno](https://a.it/b)"),
+        (Origin::Service, "https://a.it/b"),
+    ] {
+        let mut t = open("uno", cx);
+        t.keys("cmd-a");
+        assert!(t.input(|v, w, cx| v.paste_rich(&address, origin, w, cx)));
+        assert_eq!(t.markdown(), expected);
+    }
+    let copy = |t: &mut Test| {
+        let item = gpui::ClipboardItem::new_string("**a** e $x$".into());
+        t.cx.write_to_clipboard(item);
+    };
+    let mut t = open("", cx);
+    copy(&mut t);
+    t.keys("cmd-v");
+    assert_eq!(t.markdown(), "**a** e $x$");
+    let mut t = open("", cx);
+    copy(&mut t);
+    t.keys("cmd-shift-v");
+    assert_eq!(
+        t.view
+            .read_with(t.cx, |v, _| v.editor().state().doc().text_content()),
+        "**a** e $x$"
+    );
 }

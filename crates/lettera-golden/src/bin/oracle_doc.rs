@@ -10,6 +10,7 @@ fn main() -> ExitCode {
     let check = match args.next().as_deref() {
         Some("doc") => lettera_golden::doc_oracle::check,
         Some("stato") => lettera_golden::state_oracle::check,
+        Some("link") => check_addresses,
         _ => return usage(),
     };
     let Some(text) = args.next().and_then(|p| std::fs::read_to_string(p).ok()) else {
@@ -37,7 +38,26 @@ fn main() -> ExitCode {
     ExitCode::from(u8::from(failed > 0))
 }
 
+/// The addresses and the formulas without dollars in a text, with the positions in UTF-16 units.
+fn check_addresses(case: &serde_json::Value) -> Result<usize, String> {
+    let text = case["text"].as_str().ok_or("no text")?;
+    let units = |end: usize| text[..end].encode_utf16().count();
+    let found: Vec<_> = lettera_doc::find_addresses(text)
+        .into_iter()
+        .map(|a| serde_json::json!([units(a.range.start), units(a.range.end), a.href]))
+        .collect();
+    let found = serde_json::Value::from(found);
+    let latex: Vec<_> =
+        lettera_doc::find_bare_latex(text).into_iter().map(|r| serde_json::json!([units(r.start), units(r.end)])).collect();
+    let latex = serde_json::Value::from(latex);
+    if found == case["found"] && latex == case["latex"] {
+        Ok(1)
+    } else {
+        Err(format!("{text:?}\n rust {found} {latex}\n   ts {} {}", case["found"], case["latex"]))
+    }
+}
+
 fn usage() -> ExitCode {
-    eprintln!("usage: oracle_doc <doc | stato> <cases.jsonl>");
+    eprintln!("usage: oracle_doc <doc | stato | link> <cases.jsonl>");
     ExitCode::from(2)
 }

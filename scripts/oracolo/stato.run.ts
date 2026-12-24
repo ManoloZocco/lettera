@@ -41,6 +41,8 @@ const TESTI = [
   "\"ciao\"", "l'\"arco\"", "\"'a'\"", "'a' ", "po' \"a\"", "—\"a\"", "a -- b", "a...", "---- ", "<- ->", "(c) (r)", "(tm)", "(sm)", "+/-", "!=", "<<a>>", "3x4", "3 * 45", "x^2", "y^3 ",
   "1/2 ", "1/4⏎", "a 3/4 b", "11/2 ", "![a](b.png)", "a ![](b.png \"t\")", "![a b](c d)", "f(x)", "a[1]", "{b}", "(⌫", "([{⌫⌫⌫", "((a)", "(a(", "[a](b)",
   "# ⌫", "- ⌫", "**a**⌫", "\"⌫", "1/2 ⌫", "--⌫⌫", "> ⌫⌫", "``` ⌫", "[ ] ⌫", "---⌫", "1. ⌫a", "- [ ] ⌫", "==a==⌫⌫", "😀\"a\"", "è--",
+  "a.it ", "vedi a.it⏎", "https://a.it/b?c=d ", "(a.it) ", "[a.it] ", "me@a.it ", "a.it, ", "1.2.3.4 ", "file://a ", "a.it:80 ", "è.it ", "`a.it` ", "**a.it** ", "a.it ⌫ ", "a.it b.it ",
+  "a.it b⌫⌫⌫ ", "\"a.it\" ", "a.it⏎⌫",
 ];
 
 /** I comandi delle tabelle senza argomenti. */
@@ -289,7 +291,7 @@ function operazione(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknow
 
 it("scrive i casi", () => {
   const editor = new Editor({ element: document.createElement("div"), extensions: createDocumentExtensions({ placeholder: "" }) });
-  const plugins = editor.state.plugins.filter((p) => !/^(autolink|snippetExpander)\$/.test(chiave(p)));
+  const plugins = editor.state.plugins.filter((p) => !/^snippetExpander\$/.test(chiave(p)));
   const cambi: Transaction[] = [];
   editor.on("transaction", ({ transaction }) => transaction.docChanged && cambi.push(transaction));
   const { schema } = editor;

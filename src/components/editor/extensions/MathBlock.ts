@@ -1,6 +1,6 @@
 import { Node, mergeAttributes, nodePasteRule } from "@tiptap/core";
 import { isDisplayEquation } from "@/lib/bare-latex";
-import { bareLatexPasteRule } from "./bare-latex-paste-rule";
+import { bareLatexPasteRule, skipMarked } from "./paste-rules";
 import { keepsOwnEvents, replaceNodeText } from "./source-field";
 
 let katexInstance: typeof import("katex")["default"] | null = null;
@@ -180,13 +180,13 @@ export const MathBlock = Node.create<MathBlockOptions>({
 
   addPasteRules() {
     return [
-      nodePasteRule({
+      skipMarked(nodePasteRule({
         find: /\$\$\s*\n?([\s\S]*?)\n?\s*\$\$/g,
         type: this.type,
         getAttributes: (match) => ({ latex: match[1]!.trim() }),
         getContent: (attrs) =>
           attrs?.latex ? [{ type: "text", text: attrs.latex as string }] : [],
-      }),
+      }), ["code"]),
       // Bare (undelimited) full equations — e.g. pasted "E = AD \times FE"
       // with no $$...$$ wrapping. Promoted to a centered display block,
       // matching how these read in the original source and in scientific

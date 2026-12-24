@@ -75,6 +75,13 @@ describe("insertPlainText", () => {
     insertPlainText(ed, "XY");
     expect(blocks(ed)).toEqual([["paragraph", "aXYb", false]]);
   });
+
+  it("il testo prende il formato di quello dove si incolla", () => {
+    const ed = make("<p><strong>ab</strong></p>");
+    ed.commands.setTextSelection(2);
+    insertPlainText(ed, "XY");
+    expect(ed.getHTML()).toBe("<p><strong>aXYb</strong></p>");
+  });
 });
 
 describe("duplicateSelection", () => {

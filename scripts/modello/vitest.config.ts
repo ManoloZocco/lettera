@@ -7,9 +7,9 @@ import { defineConfig } from "vitest/config";
 const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /**
- * L'ambiente dei test dell'app (jsdom, alias `@`, setup) per il solo `schema.run.ts`, che
- * riscrive `crates/lettera-model/src/schema_generated.rs`. Si chiama `.run.ts` e non `.test.ts` perché
- * `bun run test` non lo raccolga. Si lancia con `bun run modello:schema`.
+ * L'ambiente dei test dell'app (jsdom, alias `@`, setup) per le entrate `*.run.ts`, che
+ * riscrivono i file Rust generati. Si chiamano `.run.ts` e non `.test.ts` perché
+ * `bun run test` non lo raccolga. Si lanciano con `bun run modello:schema` e `bun run modello:tld`.
  */
 export default defineConfig({
   root: radice,
@@ -19,7 +19,7 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/setupTests.ts"],
-    include: ["scripts/modello/schema.run.ts"],
+    include: ["scripts/modello/*.run.ts"],
     testTimeout: 60_000,
   },
 });

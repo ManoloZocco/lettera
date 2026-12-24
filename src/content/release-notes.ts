@@ -143,6 +143,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Incollare non cambia più nomi di file, link e codice",
+        description:
+          "Un nome come «relazione_finale.txt» diventava una formula, e un link incollato da una pagina poteva perdere il suo indirizzo e portare alla pagina iniziale del sito. Ora restano come sono, e così il codice. «Incolla senza formattazione» dentro una parola in grassetto prende il grassetto.",
+      },
+      {
+        tag: "fixed",
         title: "Tab e Backspace negli elenchi e nel codice",
         description:
           "Backspace sul primo punto di un elenco subito dopo un elenco di attività non lo fonde più con l'ultima attività, e ⇧Tab non fa più rientrare le voci successive né cancella una variabile o una nota a inizio riga. Tab con una selezione che va oltre un blocco di codice non trasforma più in codice i paragrafi.",

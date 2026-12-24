@@ -1,6 +1,6 @@
 //! The editor as a GPUI view.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -9,9 +9,9 @@ use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment, ListState,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, SharedString,
-    Size, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list, point, prelude::*, px,
-    quad, size,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Resource,
+    SharedString, Size, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list, point,
+    prelude::*, px, quad, size,
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
@@ -20,10 +20,10 @@ use lettera_model::{Attrs, MarkType, Value};
 use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::clipboard::Rich;
-use crate::flow::{Flow, PICTURE_RADIUS, Part, PlacedText, lay_out};
+use crate::flow::{Flow, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
 use crate::layout::Caret;
 use crate::motion::{self, Step};
-use crate::pictures::{FindPicture, Picture, Sizes};
+use crate::pictures::{self, FindPicture, Picture, Sizes};
 use crate::style::Style;
 
 /// How long the cursor stays on, and then off.
@@ -38,6 +38,17 @@ pub enum EditorEvent {
     Selected,
     /// Someone wants to open a link.
     OpenLink(String),
+}
+
+/// Where something to put in the document comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// This editor, or another one like it.
+    Ours,
+    /// Another program: its text can be written in Markdown or in LaTeX.
+    Elsewhere,
+    /// A service that got the selected text, and gives back what takes its place.
+    Service,
 }
 
 /// A block of the document, the children of its root.
@@ -92,6 +103,8 @@ pub struct EditorView {
     cursor_on: bool,
     blink: Option<Task<()>>,
     find_picture: Option<FindPicture>,
+    /// The pictures that this editor holds, by their `src`.
+    loaded: HashMap<SharedString, Resource>,
     snippets: Rc<[Snippet]>,
     sizes: Sizes,
     last_block: u64,
@@ -117,6 +130,8 @@ impl EditorView {
             cx.notify();
         })
         .detach();
+        cx.on_release(|this, cx| this.release_pictures(None, cx))
+            .detach();
         let mut view = EditorView {
             focus,
             editor: Editor::new(State::new(doc)),
@@ -136,6 +151,7 @@ impl EditorView {
             cursor_on: true,
             blink: None,
             find_picture: None,
+            loaded: HashMap::new(),
             snippets: Rc::new([]),
             sizes: Sizes::new(),
             last_block: 0,
@@ -187,6 +203,7 @@ impl EditorView {
     /// How to find the pictures. Without it, they are shown as empty frames.
     pub fn set_pictures(&mut self, find: FindPicture, cx: &mut Context<Self>) {
         self.find_picture = Some(find);
+        self.release_pictures(None, cx);
         cx.notify();
     }
 
@@ -202,13 +219,30 @@ impl EditorView {
             let Some((width, flow)) = &mut block.flow else {
                 continue;
             };
-            let shows = |(_, node): &(_, Node)| picture_src(node).as_ref() == Some(src);
-            if flow.pictures.iter().any(shows) {
+            if flow.pictures.iter().any(|picture| picture.src == *src) {
                 *width = None;
                 self.list.remeasure_items(ix..ix + 1);
             }
         }
         cx.notify();
+    }
+
+    /// Forgets the pictures that no block near the screen has; all of them, without a window.
+    fn release_pictures(&mut self, mut window: Option<&mut Window>, cx: &mut App) {
+        if self.loaded.is_empty() {
+            return;
+        }
+        let shown: HashSet<&SharedString> = self
+            .blocks
+            .iter()
+            .filter(|_| window.is_some())
+            .filter_map(|block| block.flow.as_ref())
+            .flat_map(|(_, flow)| flow.pictures.iter().map(|picture| &picture.src))
+            .collect();
+        let gone = |src: &SharedString, _: &mut Resource| !shown.contains(src);
+        for (_, resource) in self.loaded.extract_if(gone) {
+            pictures::release(&resource, window.as_deref_mut(), cx);
+        }
     }
 
     fn paint_pictures(
@@ -219,22 +253,28 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) {
         let visible = window.content_mask().bounds;
-        for (bounds, node) in &flow.pictures {
+        for PlacedPicture { bounds, src, node } in &flow.pictures {
             let bounds = *bounds + origin;
-            let Some(find) = self
-                .find_picture
-                .clone()
-                .filter(|_| bounds.intersects(&visible))
-            else {
+            if !bounds.intersects(&visible) {
                 continue;
-            };
-            let (Some(src), Some(resource)) = (picture_src(node), find(node)) else {
-                continue;
+            }
+            let resource = match self.loaded.get(src) {
+                Some(resource) => resource.clone(),
+                None => {
+                    let Some(resource) = self.find_picture.as_ref().and_then(|find| find(node))
+                    else {
+                        continue;
+                    };
+                    pictures::hold(&resource, cx);
+                    self.loaded.insert(src.clone(), resource.clone());
+                    resource
+                }
             };
             let Some(Ok(picture)) = window.use_asset::<Picture>(&resource, cx) else {
                 continue;
             };
-            if self.sizes.get(&src) != Some(&picture.size) {
+            if self.sizes.get(src) != Some(&picture.size) {
+                let src = src.clone();
                 // Not while a frame is being drawn.
                 let view = cx.entity();
                 cx.defer(move |cx| {
@@ -856,6 +896,7 @@ impl EditorView {
     pub(crate) fn paste_rich(
         &mut self,
         rich: &Rich,
+        origin: Origin,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -869,10 +910,10 @@ impl EditorView {
             crate::clipboard::from_rich(rich)
         };
         if let Some(slice) = slice {
-            return self.paste_slice(&slice, window, cx);
+            return self.paste_slice(&slice, origin, window, cx);
         }
         let text = rich.text.replace("\r\n", "\n").replace('\r', "\n");
-        !text.is_empty() && self.paste_text(&text, window, cx)
+        !text.is_empty() && self.paste_text(&text, origin, window, cx)
     }
 
     fn paste_item(
@@ -883,20 +924,22 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) {
         self.finish_composition(window, cx);
-        let rich = item
+        if plain {
+            if let Some(text) = item.text() {
+                self.run(window, cx, |tr| commands::insert_plain_text(tr, &text));
+            }
+            return;
+        }
+        let ours = item
             .metadata()
-            .filter(|_| !plain)
             .and_then(|m| crate::clipboard::from_metadata(m));
-        if let Some(slice) = rich {
-            self.paste_slice(&slice, window, cx);
+        if let Some(slice) = ours {
+            self.paste_slice(&slice, Origin::Ours, window, cx);
             return;
         }
         #[cfg(target_os = "macos")]
-        if let Some(rich) = Some(())
-            .filter(|()| !plain)
-            .and_then(|()| crate::macos::clipboard())
-        {
-            self.paste_rich(&rich, window, cx);
+        if let Some(rich) = crate::macos::clipboard() {
+            self.paste_rich(&rich, Origin::Elsewhere, window, cx);
             return;
         }
         if let Some(text) = item.text() {
@@ -904,29 +947,44 @@ impl EditorView {
                 text,
                 ..Rich::default()
             };
-            self.paste_rich(&rich, window, cx);
+            self.paste_rich(&rich, Origin::Elsewhere, window, cx);
         }
     }
 
-    fn paste_slice(&mut self, slice: &Slice, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn paste_slice(
+        &mut self,
+        slice: &Slice,
+        origin: Origin,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         self.run(window, cx, |tr| {
-            if !commands::paste_cells(tr, slice)? {
-                tr.replace_selection(slice)?;
+            match origin {
+                Origin::Service => tr.replace_selection(slice)?,
+                _ => {
+                    commands::paste(tr, slice, origin == Origin::Elsewhere)?;
+                }
             }
             Ok(lettera_model::validate(&tr.doc().to_model()).is_ok())
         })
     }
 
-    fn paste_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    fn paste_text(
+        &mut self,
+        text: &str,
+        origin: Origin,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Ok((from, _)) = self.editor.state().selection().ends(self.doc()) else {
             return false;
         };
-        if from.parent().def().code || !text.contains('\n') {
-            self.run(window, cx, |tr| tr.insert_text(text).map(|()| true))
-        } else if let Some(slice) = crate::clipboard::from_text(text, &from.marks()) {
-            self.paste_slice(&slice, window, cx)
-        } else {
-            false
+        let slice = Some(())
+            .filter(|()| !from.parent().def().code)
+            .and_then(|()| crate::clipboard::from_text(text, &from.marks()));
+        match slice {
+            Some(slice) => self.paste_slice(&slice, origin, window, cx),
+            None => self.run(window, cx, |tr| tr.insert_text(text).map(|()| true)),
         }
     }
 
@@ -1172,36 +1230,16 @@ impl EditorView {
             return;
         };
         let near = first.saturating_sub(40)..last + 40;
-        let mut far = Vec::new();
         for (ix, block) in self.blocks.iter_mut().enumerate() {
             if !near.contains(&ix) {
-                if let Some((_, flow)) = block.flow.take() {
-                    far.extend(flow.pictures.iter().map(|(_, node)| node.clone()));
-                }
+                block.flow = None;
                 // The one made from the layout would keep it.
                 if matches!(block.reading, Some((Some(_), _))) {
                     block.reading = None;
                 }
             }
         }
-        let Some(find) = self.find_picture.clone().filter(|_| !far.is_empty()) else {
-            return;
-        };
-        let shown = |node: &Node| {
-            let blocks = self.blocks.iter().filter_map(|block| block.flow.as_ref());
-            let mut pictures = blocks.flat_map(|(_, flow)| &flow.pictures);
-            pictures.any(|(_, other)| picture_src(other) == picture_src(node))
-        };
-        for resource in far
-            .iter()
-            .filter(|node| !shown(node))
-            .filter_map(|node| find(node))
-        {
-            if let Some(Ok(picture)) = cx.fetch_asset::<Picture>(&resource) {
-                cx.drop_image(picture.image, Some(window));
-            }
-            cx.remove_asset::<Picture>(&resource);
-        }
+        self.release_pictures(Some(window), cx);
     }
 
     fn paint_block(
@@ -1322,13 +1360,6 @@ pub struct Snippet {
     pub text: String,
     /// The same as a document.
     pub content: Node,
-}
-
-fn picture_src(node: &Node) -> Option<SharedString> {
-    match node.attrs().get("src") {
-        Some(Value::String(src)) => Some(src.clone().into()),
-        _ => None,
-    }
 }
 
 /// The line of a block that is the nearest below or above a cursor, or the first one of the block.

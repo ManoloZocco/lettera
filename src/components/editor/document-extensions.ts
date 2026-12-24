@@ -1,7 +1,7 @@
 import type { Extensions } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import Underline from "@tiptap/extension-underline";
-import Link from "@tiptap/extension-link";
+import { LetteraLink } from "./extensions/LetteraLink";
 import { ImageWithRelativeSrc } from "./extensions/ImageWithRelativeSrc";
 import { LetteraStarterKit, LetteraHighlight } from "./extensions/MarkNesting";
 import Superscript from "@tiptap/extension-superscript";
@@ -78,7 +78,7 @@ export function createDocumentExtensions(options: {
     : []),
   Underline,
   LetteraHighlight.configure({ multicolor: true }),
-  Link.configure({
+  LetteraLink.configure({
     openOnClick: false,
     HTMLAttributes: {
       class: "lettera-link",

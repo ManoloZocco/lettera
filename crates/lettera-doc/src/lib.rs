@@ -21,15 +21,19 @@
 //! ```
 
 pub mod commands;
+mod autolink;
 mod content;
 mod editor;
 mod error;
 mod fit;
 mod fragment;
 mod history;
+mod latex;
+mod linkify;
 mod map;
 mod mark;
 mod node;
+mod paste;
 mod resolve;
 mod selection;
 mod settle;
@@ -38,6 +42,7 @@ mod state;
 mod step;
 mod structure;
 mod table;
+mod tlds_generated;
 mod transform;
 mod typing;
 
@@ -46,6 +51,8 @@ pub use editor::{Editor, Key};
 pub use error::Error;
 pub use fragment::Fragment;
 pub use history::{History, Recording};
+pub use latex::find_bare_latex;
+pub use linkify::{find_addresses, Address};
 pub use map::{Bias, Mapped, Mapping, StepMap};
 pub use mark::Mark;
 pub use node::{node_def, Node};

@@ -80,7 +80,7 @@ const LAST: [Rule; 9] = [
 ];
 
 /// The spaces of JavaScript, as the rules of the app see them.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
 

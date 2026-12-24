@@ -1,5 +1,6 @@
 //! A document being edited: the state, what can be undone, and what happens by itself.
 
+use crate::autolink::link_addresses;
 use crate::commands::{keys, Done};
 use crate::history::{History, Recording};
 use crate::node::utf16_len;
@@ -87,19 +88,22 @@ impl Editor {
     ) -> Result<(), Error> {
         let mut history = self.history.clone();
         history.record(&self.state, change, how, time, composition)?;
-        self.finish(change, history, how, time).map(|_| ())
+        self.finish(change, history, how, time, false).map(|_| ())
     }
 
     /// Goes to the state after a change that is already in `history`, and gives the corrections.
+    /// `travelled` if the change is undone or done again.
     fn finish(
         &mut self,
         change: &Transaction,
         mut history: History,
         how: Recording,
         time: u64,
+        travelled: bool,
     ) -> Result<Transaction, Error> {
         let after = self.state.apply(change);
         let mut fixes = after.transaction();
+        link_addresses(&mut fixes, change, travelled)?;
         fixes.settle(&self.state)?;
         let consequence = match how {
             Recording::Skip => Recording::Skip,
@@ -158,7 +162,7 @@ impl Editor {
         let mut history = self.history.clone();
         history.close_group();
         history.record(&self.state, &change, Recording::Normal, time, None)?;
-        let fixes = self.finish(&change, history, Recording::Normal, time)?;
+        let fixes = self.finish(&change, history, Recording::Normal, time, false)?;
         self.conversion = Some(Conversion {
             changes: [change, fixes],
             typed: (cursor - size, cursor),
@@ -239,7 +243,7 @@ impl Editor {
     fn travel(&mut self, change: Option<Transaction>, history: History, time: u64) -> Done {
         match change {
             Some(change) => self
-                .finish(&change, history, Recording::Normal, time)
+                .finish(&change, history, Recording::Normal, time, true)
                 .map(|_| true),
             None => Ok(false),
         }

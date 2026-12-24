@@ -86,7 +86,9 @@ extern "C-unwind" fn read_selection(_: &AnyObject, _: Sel, board: &AnyObject) ->
     let Some(rich) = read(board) else {
         return Bool::NO;
     };
-    let done = with_editor(|editor, window, cx| editor.paste_rich(&rich, window, cx));
+    let done = with_editor(|editor, window, cx| {
+        editor.paste_rich(&rich, crate::view::Origin::Service, window, cx)
+    });
     Bool::new(done.unwrap_or(false))
 }
 

@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use gpui::{Bounds, FontStyle, FontWeight, Hsla, Pixels, Point, Window, point, px, size};
+use gpui::{
+    Bounds, FontStyle, FontWeight, Hsla, Pixels, Point, SharedString, Window, point, px, size,
+};
 use lettera_doc::{Node, Rect, TableMap};
 use lettera_model::{NodeType, Value};
 
@@ -87,8 +89,16 @@ pub(crate) struct Flow {
     pub texts: Vec<PlacedText>,
     pub parts: Vec<Placed>,
     pub quads: Vec<Quad>,
-    /// The nodes of the pictures, in their places.
-    pub pictures: Vec<(Bounds<Pixels>, Node)>,
+    /// The pictures.
+    pub pictures: Vec<PlacedPicture>,
+}
+
+/// A picture in its place.
+#[derive(Debug)]
+pub(crate) struct PlacedPicture {
+    pub bounds: Bounds<Pixels>,
+    pub src: SharedString,
+    pub node: Node,
 }
 
 /// The corners of a picture.
@@ -496,7 +506,13 @@ impl Builder<'_> {
         let high = wide * ratio;
         let bounds = Bounds::new(at + point((width - wide) / 2., px(0.)), size(wide, high));
         self.leaf(node, pos, bounds);
-        self.flow.pictures.push((bounds, node.clone()));
+        if let Some(src) = string(node, "src") {
+            self.flow.pictures.push(PlacedPicture {
+                bounds,
+                src: src.to_owned().into(),
+                node: node.clone(),
+            });
+        }
         let mut look = around.look.clone();
         look.color = self.style.colors.muted;
         look.size = em * 0.8;
