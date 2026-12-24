@@ -1454,10 +1454,28 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > dopo una ricarica dal disco non sostituisce nei posti di prima"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_file_read_again_is_searched_again)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > dopo una sostituzione passa al risultato che segue"
 gruppo = "C"
 origine = "src/components/editor/FindReplace.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs (replacing_one_or_all)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > le espressioni regolari conoscono le lettere accentate e le emoji"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (a_whole_word_can_have_accents, an_expression_may_find_nothing_or_not_be_one)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -4296,6 +4314,15 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/sidebar/move-into-folder.test.ts#se nella cartella c'è già un file con quel nome lo dice, e le schede restano dove sono"
+gruppo = "C"
+origine = "src/components/sidebar/move-into-folder.test.ts"
+destinazione = "crates/lettera-disk/src/lib.rs (renaming_never_writes_over_another_file)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/start-screen/StartScreen.test.tsx#StartScreen > labels the search field and announces the number of results"
@@ -8762,6 +8789,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/code-save.test.ts#«Salva con nome» sopra un file aperto > uno script rimasto senza file tiene il suo nome, e si salva con quello"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-workspace/src/panes.rs (scripts_keep_their_whole_name_and_previews_follow)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/code-view-registry.test.ts#onCodeScroll / notifyCodeScroll > a listener that throws does not stop the others"
 gruppo = "A"
 origine = "src/lib/code-view-registry.test.ts"
@@ -12734,6 +12770,24 @@ classificato_da = "import"
 id = "test:src/lib/menu-bridge.test.ts#Save in the menu > is enabled for an untitled rich document with text to save"
 gruppo = "A"
 origine = "src/lib/menu-bridge.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/path-utils.test.ts#renamedPath > does not take a dot in the folder for an extension"
+gruppo = "A"
+origine = "src/lib/path-utils.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/path-utils.test.ts#renamedPath > keeps the extension and every dot of the new name"
+gruppo = "A"
+origine = "src/lib/path-utils.test.ts"
 destinazione = ""
 stato = "aperta"
 motivo = ""

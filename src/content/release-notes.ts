@@ -77,6 +77,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Rinominare o spostare un file non ne cancella un altro",
+        description:
+          "Dando a un file il nome di uno che c'è già, o spostandolo in una cartella che ne ha uno uguale, l'altro file andava perso. Ora Lettera avvisa e non tocca nulla. Rinominando una scheda, un titolo come «Capitolo 1.2» resta intero, e si possono cambiare solo le maiuscole.",
+      },
+      {
+        tag: "fixed",
         title: "«Trova e sostituisci» non rovina più il testo",
         description:
           "Sostituendo una parola all'inizio di un paragrafo, il paragrafo si univa a quello prima. Ora non succede, e il testo nuovo entra com'è scritto e con lo stile di quello vecchio. «Sostituisci tutto» con il campo vuoto cancella le parole trovate, «Parola intera» riconosce le lettere accentate e certe espressioni regolari non bloccano più l'app.",

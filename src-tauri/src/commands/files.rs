@@ -77,6 +77,19 @@ pub(super) fn validate_path(path: &str) -> Result<PathBuf, String> {
     Err("Security Error: Path is not within a trusted scope. Please open the folder first.".to_string())
 }
 
+/// Validates a path that is about to get another name, or to be deleted: its folder is resolved,
+/// its name is not. A link stays the link and not the file it points at, and on a disk that does
+/// not tell «a» from «A» the name keeps the case it was written in.
+fn validate_entry(path: &str) -> Result<PathBuf, String> {
+    let resolved = validate_path(path)?;
+    let path = PathBuf::from(path);
+    let entry = path.parent().zip(path.file_name());
+    // A path with no name, such as `/`, is the resolved one.
+    let Some((parent, name)) = entry else { return Ok(resolved) };
+    let parent = parent.canonicalize().map_err(|e| format!("Invalid parent path: {}", e))?;
+    Ok(parent.join(name))
+}
+
 /// Validate a path for write/delete operations (must be within a trusted scope)
 pub(crate) fn validate_write_path(path: &str) -> Result<PathBuf, String> {
     validate_path(path)
@@ -264,10 +277,9 @@ pub async fn create_directory(path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn rename_path(old_path: String, new_path: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let validated_old = validate_write_path(&old_path)?;
-        let validated_new = validate_write_path(&new_path)?;
-        fs::rename(&validated_old, &validated_new)
-            .map_err(|e| format!("Failed to rename {} to {}: {}", old_path, new_path, e))
+        let validated_old = validate_entry(&old_path)?;
+        let validated_new = validate_entry(&new_path)?;
+        lettera_disk::rename(&validated_old, &validated_new)
     })
     .await
     .map_err(|e| format!("Task join error: {}", e))?
@@ -280,7 +292,7 @@ pub async fn rename_path(old_path: String, new_path: String) -> Result<(), Strin
 #[tauri::command]
 pub async fn delete_path(path: String, permanently: Option<bool>) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let validated = validate_write_path(&path)?;
+        let validated = validate_entry(&path)?;
         let remove_permanently = |p: &std::path::Path| {
             if p.is_dir() {
                 fs::remove_dir_all(p)
@@ -711,6 +723,40 @@ mod tests {
             ["a.md", "b.mdx", "c.mdown", "d.MKD", "e.text"]
         );
         assert_eq!(previews[&paths[2]], "Titolo\nPrima riga");
+    }
+
+    #[test]
+    fn renaming_and_deleting_act_on_the_name_itself() {
+        let dir = tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        add_trusted_scope(root.clone());
+        let path = |name: &str| root.join(name).to_string_lossy().into_owned();
+        let rename = |old: &str, new: &str| {
+            tauri::async_runtime::block_on(rename_path(path(old), path(new)))
+        };
+        let names = || {
+            let mut names: Vec<_> = fs::read_dir(&root)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        fs::write(path("uno.md"), "uno").unwrap();
+        fs::write(path("due.md"), "due").unwrap();
+
+        assert_eq!(rename("uno.md", "due.md"), Err(lettera_disk::FILE_EXISTS.into()));
+        rename("uno.md", "Uno.md").unwrap();
+        assert_eq!(names(), ["Uno.md", "due.md"]);
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(path("due.md"), path("link.md")).unwrap();
+            rename("link.md", "altro.md").unwrap();
+            assert_eq!(names(), ["Uno.md", "altro.md", "due.md"]);
+            tauri::async_runtime::block_on(delete_path(path("altro.md"), Some(true))).unwrap();
+            assert_eq!(names(), ["Uno.md", "due.md"]);
+        }
     }
 
     // The write commands canonicalize the path (validate_write_path) before

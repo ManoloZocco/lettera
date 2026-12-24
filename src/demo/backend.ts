@@ -119,7 +119,11 @@ export function createBackend(seed: DemoSeed): Record<string, DemoHandler> {
       addParents(destination);
       return null;
     },
-    rename_path: ({ oldPath, newPath }: { oldPath: string; newPath: string }) => (move(oldPath, newPath), null),
+    rename_path: ({ oldPath, newPath }: { oldPath: string; newPath: string }) => {
+      if (files.has(newPath) || binaries.has(newPath) || dirs.has(newPath)) throw "FILE_EXISTS";
+      move(oldPath, newPath);
+      return null;
+    },
     delete_path: ({ path }: { path: string }) => {
       move(path, `/.Cestino/${nameOf(path)}`);
       return null;

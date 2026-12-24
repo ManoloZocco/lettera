@@ -1182,6 +1182,7 @@
   "sidebar.contextMenu.moveTo": "Sposta in…",
   "sidebar.contextMenu.moveToTitle": "Sposta «{{name}}» in",
   "fileMenu.moveFailed": "Impossibile spostare",
+  "fileMenu.nameTaken": "C'è già un file con questo nome. Scegline un altro.",
   "workspaceSearch.label": "Cerca nel testo di tutti i file della cartella",
   "sidebar.outlineExpand": "Espandi «{{title}}»",
   "sidebar.outlineCollapse": "Comprimi «{{title}}»",

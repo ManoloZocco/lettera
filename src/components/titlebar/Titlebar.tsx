@@ -9,7 +9,7 @@ import { DocumentTitle } from "./DocumentTitle";
 import { SyncIndicator } from "./SyncIndicator";
 import { FileText, X, Plus, Settings, Columns2, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NEW_FILE, getFolderPath, joinPath, stripExtension, tabLabel } from "@/lib/path-utils";
+import { NEW_FILE, renamedPath, tabLabel } from "@/lib/path-utils";
 import { renamePath, revealPath } from "@/lib/tauri";
 import { openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
 import { revealLabelKey } from "@/lib/platform";
@@ -108,11 +108,7 @@ export function Titlebar() {
     }
 
     try {
-      const dir = getFolderPath(tab.path);
-      const ext = tab.path.includes(".") ? tab.path.split(".").pop() : "md";
-      const cleanName = stripExtension(newName);
-      const newPath = joinPath(dir, `${cleanName}.${ext}`);
-      
+      const newPath = renamedPath(tab.path, newName);
       await renamePath(tab.path, newPath);
       useAppStore.getState().renameTabPath(tab.path, newPath);
     } catch (err) {

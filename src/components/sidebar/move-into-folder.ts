@@ -10,6 +10,13 @@ export async function refreshTree() {
   }
 }
 
+async function moveFailed(err: unknown) {
+  const [{ toast }, { default: i18n }] = await Promise.all([import("sonner"), import("@/i18n")]);
+  toast.error(i18n.t("fileMenu.moveFailed"), {
+    description: err instanceof Error ? err.message : String(err),
+  });
+}
+
 /**
  * Physically moves a file/folder into a directory, with an "Undo" toast —
  * a stray drag & drop should never be a one-way operation.
@@ -38,6 +45,7 @@ export async function moveIntoFolder(sourcePath: string, targetDirPath: string) 
               await refreshTree();
             } catch (err) {
               console.error("Undo move failed:", err);
+              void moveFailed(err);
             }
           },
         },
@@ -46,5 +54,6 @@ export async function moveIntoFolder(sourcePath: string, targetDirPath: string) 
     );
   } catch (err) {
     console.error("Move failed:", err);
+    void moveFailed(err);
   }
 }

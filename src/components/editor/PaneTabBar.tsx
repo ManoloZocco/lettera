@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/stores/app-store";
 import { flushEditorContent } from "@/lib/editor-content-flush";
 import { FileText, X, Plus, Columns2, ArrowRightLeft, FolderOpen } from "lucide-react";
-import { NEW_FILE, getFolderPath, joinPath, stripExtension, tabLabel } from "@/lib/path-utils";
+import { NEW_FILE, renamedPath, tabLabel } from "@/lib/path-utils";
 import { renamePath, revealPath } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import { usePlatform } from "@/hooks/usePlatform";
@@ -51,7 +51,6 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
   const newFile = useAppStore((s) => s.newFile);
   const moveTabToOtherPane = useAppStore((s) => s.moveTabToOtherPane);
   const openFileInPane = useAppStore((s) => s.openFileInPane);
-  const updateTab = useAppStore((s) => s.updateTab);
   const vaultFolder = useAppStore((s) => s.settings.vaultFolder);
   const caseInsensitiveFs = useCaseInsensitiveFs();
 
@@ -90,17 +89,9 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
     }
 
     try {
-      const dir = getFolderPath(tab.path);
-      const ext = tab.path.includes(".") ? tab.path.split(".").pop() : "md";
-      const cleanName = stripExtension(newName.trim());
-      const newPath = joinPath(dir, `${cleanName}.${ext}`);
-
+      const newPath = renamedPath(tab.path, newName);
       await renamePath(tab.path, newPath);
-      updateTab(
-        tab.id,
-        { path: newPath, title: newName.trim() },
-        { syncMatchingPath: true },
-      );
+      useAppStore.getState().renameTabPath(tab.path, newPath);
     } catch (err) {
       console.error("Rename from split tab bar failed:", err);
       toast.error(t("fileMenu.renameFailed", { name: newName.trim() }), {

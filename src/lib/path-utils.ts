@@ -22,6 +22,18 @@ export function stripExtension(name: string): string {
   return name.replace(/(.)\.[^.]+$/, "$1");
 }
 
+/**
+ * The path of a file after the user wrote `name` as its title. The extension
+ * stays, and is not needed in the name: in «Capitolo 1.2» the dot is not one.
+ */
+export function renamedPath(path: string, name: string): string {
+  const fileName = getFileName(path);
+  const extension = fileName.slice(stripExtension(fileName).length);
+  const clean = name.trim();
+  const hasIt = extension !== "" && clean.toLowerCase().endsWith(extension.toLowerCase());
+  return joinPath(getFolderPath(path), hasIt ? clean : clean + extension);
+}
+
 export function getExtension(path: string): string {
   const name = path.split(/[/\\]/).pop() ?? "";
   const dot = name.lastIndexOf(".");

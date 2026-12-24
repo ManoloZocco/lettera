@@ -95,6 +95,25 @@ static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 /// them it is read-only.
 pub const READ_ONLY_FILE: &str = "READ_ONLY_FILE";
 
+/// The error of a rename to a name that another file has already.
+pub const FILE_EXISTS: &str = "FILE_EXISTS";
+
+/// Renames or moves a file or a folder. `fs::rename` writes over a file that has the new name
+/// already, and that file would be lost: here it is an error, [`FILE_EXISTS`].
+pub fn rename(old: &Path, new: &Path) -> Result<(), String> {
+    // Links are looked at as they are: one that points to the other file is not that file.
+    let real = |path: &Path| match fs::symlink_metadata(path) {
+        Ok(found) if !found.file_type().is_symlink() => fs::canonicalize(path).ok(),
+        _ => None,
+    };
+    let taken = fs::symlink_metadata(new).is_ok();
+    // On a disk that does not tell «a» from «A» the new name may be of the file itself.
+    if taken && (real(new).is_none() || real(new) != real(old)) {
+        return Err(FILE_EXISTS.into());
+    }
+    fs::rename(old, new).map_err(|e| format!("Failed to rename {} to {}: {}", old.display(), new.display(), e))
+}
+
 /// True when `error`, met opening a file for writing, means the user cannot
 /// write it: no permission (read-only bits or attribute, another owner, an
 /// ACL, a file locked in the Finder) or a read-only volume.
@@ -222,6 +241,34 @@ pub fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn renaming_never_writes_over_another_file() {
+        let dir = tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        fs::write(path("uno.md"), "uno").unwrap();
+        fs::write(path("due.md"), "due").unwrap();
+        fs::create_dir(path("cartella")).unwrap();
+        fs::write(path("cartella/uno.md"), "altro").unwrap();
+
+        assert_eq!(rename(&path("uno.md"), &path("due.md")), Err(FILE_EXISTS.into()));
+        assert_eq!(rename(&path("uno.md"), &path("cartella/uno.md")), Err(FILE_EXISTS.into()));
+        assert_eq!(rename(&path("uno.md"), &path("cartella")), Err(FILE_EXISTS.into()));
+        assert_eq!(fs::read_to_string(path("due.md")).unwrap(), "due");
+        assert_eq!(fs::read_to_string(path("cartella/uno.md")).unwrap(), "altro");
+
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(path("due.md"), path("link.md")).unwrap();
+            assert_eq!(rename(&path("link.md"), &path("due.md")), Err(FILE_EXISTS.into()));
+            assert_eq!(rename(&path("due.md"), &path("link.md")), Err(FILE_EXISTS.into()));
+        }
+
+        rename(&path("uno.md"), &path("Uno.md")).unwrap();
+        rename(&path("Uno.md"), &path("cartella/tre.md")).unwrap();
+        assert_eq!(fs::read_to_string(path("cartella/tre.md")).unwrap(), "uno");
+        assert!(rename(&path("manca"), &path("altro")).is_err());
+    }
 
     #[test]
     fn atomic_write_survives_concurrent_writers() {

@@ -1182,6 +1182,7 @@
   "sidebar.contextMenu.moveTo": "Move to…",
   "sidebar.contextMenu.moveToTitle": "Move “{{name}}” to",
   "fileMenu.moveFailed": "Could not move",
+  "fileMenu.nameTaken": "A file with this name already exists. Choose another one.",
   "workspaceSearch.label": "Search the text of every file in the folder",
   "sidebar.outlineExpand": "Expand “{{title}}”",
   "sidebar.outlineCollapse": "Collapse “{{title}}”",

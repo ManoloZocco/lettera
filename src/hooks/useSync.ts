@@ -168,7 +168,7 @@ async function loadSyncFile<T>(
     // File exists but is corrupt JSON — rename to .bak
     console.warn(`Sync file corrupt: ${filename}, renaming to .bak`);
     try {
-      await renamePath(path, `${path}.bak`);
+      await renamePath(path, `${path}.${Date.now()}.bak`);
     } catch {
       // Best-effort rename
     }

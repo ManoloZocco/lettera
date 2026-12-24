@@ -155,11 +155,18 @@ export async function copyImageFile(srcPath: string, destDir: string, fileName: 
  * Every rename in the app comes through here, which is why the synced
  * document is moved to its new key from here too: one door, so a file renamed
  * from the sidebar, the tab bar or the titlebar all reach the network the
- * same way.
+ * same way. A name that another file has already is refused, with an error
+ * that says so to the user.
  */
 export async function renamePath(oldPath: string, newPath: string): Promise<void> {
   await savesDone(oldPath);
-  await invoke<void>("rename_path", { oldPath, newPath });
+  try {
+    await invoke<void>("rename_path", { oldPath, newPath });
+  } catch (err) {
+    if (String(err) !== "FILE_EXISTS") throw err;
+    const { default: i18n } = await import("@/i18n");
+    throw new Error(i18n.t("fileMenu.nameTaken"));
+  }
   const { pushRenamedFile } = await import("@/lib/vault-sync-bridge");
   void pushRenamedFile(oldPath, newPath);
 }
@@ -291,14 +298,16 @@ async function saveCodeTabAs(tab: import("@/stores/app-store").Tab): Promise<boo
     import("@/lib/code-languages"),
   ]);
   // An untitled document is Markdown (its preview is built from the editor): it is saved as .md.
-  const untitled = tab.path === paths.NEW_FILE;
-  const ext = untitled ? "md" : paths.getExtension(tab.path);
+  // A script that lost its file has the name of that file as its title.
+  const isScript = tab.codeLanguage !== undefined && tab.codeLanguage !== "markdown";
+  const name = tab.path !== paths.NEW_FILE ? paths.getFileName(tab.path) : isScript ? tab.title : `${tab.title || "Untitled"}.md`;
+  const ext = paths.getExtension(name);
   const path = await saveDialog({
     filters: [
       ...(ext ? [{ name: `*.${ext}`, extensions: [ext] }] : []),
       { name: i18nMod.default.t("dialog.allFiles"), extensions: ["*"] },
     ],
-    defaultPath: untitled ? `${tab.title || "Untitled"}.md` : paths.getFileName(tab.path),
+    defaultPath: name,
   });
   if (!path) return false;
 
