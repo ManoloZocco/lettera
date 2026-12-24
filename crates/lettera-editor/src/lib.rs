@@ -11,6 +11,8 @@ mod clipboard;
 mod flow;
 mod inline;
 mod layout;
+#[cfg(target_os = "macos")]
+pub mod macos;
 mod motion;
 mod style;
 mod view;

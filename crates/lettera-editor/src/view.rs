@@ -18,6 +18,7 @@ use lettera_model::{Attrs, MarkType, Value};
 
 use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
+use crate::clipboard::Rich;
 use crate::flow::{Flow, Part, PlacedText, lay_out};
 use crate::layout::Caret;
 use crate::motion::{self, Step};
@@ -100,8 +101,12 @@ impl EditorView {
     /// An editor for a document.
     pub fn new(doc: Node, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
-        cx.on_focus(&focus, window, |this, _, cx| this.blink(cx))
-            .detach();
+        cx.on_focus(&focus, window, |this, _window, cx| {
+            #[cfg(target_os = "macos")]
+            crate::macos::set_editor(cx.weak_entity(), _window, cx);
+            this.blink(cx);
+        })
+        .detach();
         cx.on_blur(&focus, window, |this, _, cx| {
             this.blink = None;
             cx.notify();
@@ -701,15 +706,18 @@ impl EditorView {
 
     // Clipboard
 
-    fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn has_selection(&self) -> bool {
         let state = self.editor.state();
-        let selection = state.selection();
-        if selection.is_empty(state.doc()) {
-            return false;
+        !state.selection().is_empty(state.doc())
+    }
+
+    /// What is selected, as a piece of the document and as a plain text.
+    fn selected_slice(&self) -> Option<(Slice, String)> {
+        let state = self.editor.state();
+        if !self.has_selection() {
+            return None;
         }
-        let Ok(slice) = selection.content(state.doc()) else {
-            return false;
-        };
+        let slice = state.selection().content(state.doc()).ok()?;
         let text = match commands::selected_texts(&state.transaction()) {
             Ok(Some(rows)) => rows
                 .iter()
@@ -737,12 +745,56 @@ impl EditorView {
                 text
             }
         };
+        Some((slice, text))
+    }
+
+    /// What is selected, for another program.
+    pub(crate) fn selected_rich(&self) -> Option<Rich> {
+        let (slice, text) = self.selected_slice()?;
+        Some(Rich {
+            text,
+            rtf: crate::clipboard::to_rtf(&slice),
+            html: None,
+        })
+    }
+
+    fn copy_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((slice, text)) = self.selected_slice() else {
+            return false;
+        };
         let item = match crate::clipboard::to_metadata(&slice) {
             Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
             None => ClipboardItem::new_string(text),
         };
         cx.write_to_clipboard(item);
+        #[cfg(target_os = "macos")]
+        if let Some(rich) = self.selected_rich() {
+            crate::macos::add_to_clipboard(&rich);
+        }
         true
+    }
+
+    /// Puts what comes from another program in place of the selection. False if it was nothing.
+    pub(crate) fn paste_rich(
+        &mut self,
+        rich: &Rich,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.finish_composition(window, cx);
+        // In the code there is no format.
+        let code = |(from, _): (lettera_doc::ResolvedPos, _)| from.parent().def().code;
+        let ends = self.editor.state().selection().ends(self.doc());
+        let slice = if ends.is_ok_and(code) {
+            None
+        } else {
+            crate::clipboard::from_rich(rich)
+        };
+        if let Some(slice) = slice {
+            return self.paste_slice(&slice, window, cx);
+        }
+        let text = rich.text.replace("\r\n", "\n").replace('\r', "\n");
+        !text.is_empty() && self.paste_text(&text, window, cx)
     }
 
     fn paste_item(
@@ -759,29 +811,44 @@ impl EditorView {
             .and_then(|m| crate::clipboard::from_metadata(m));
         if let Some(slice) = rich {
             self.paste_slice(&slice, window, cx);
-        } else if let Some(text) = item.text() {
-            let text = text.replace("\r\n", "\n").replace('\r', "\n");
-            self.paste_text(&text, window, cx);
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(rich) = Some(())
+            .filter(|()| !plain)
+            .and_then(|()| crate::macos::clipboard())
+        {
+            self.paste_rich(&rich, window, cx);
+            return;
+        }
+        if let Some(text) = item.text() {
+            let rich = Rich {
+                text,
+                ..Rich::default()
+            };
+            self.paste_rich(&rich, window, cx);
         }
     }
 
-    fn paste_slice(&mut self, slice: &Slice, window: &mut Window, cx: &mut Context<Self>) {
+    fn paste_slice(&mut self, slice: &Slice, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.run(window, cx, |tr| {
             if !commands::paste_cells(tr, slice)? {
                 tr.replace_selection(slice)?;
             }
             Ok(lettera_model::validate(&tr.doc().to_model()).is_ok())
-        });
+        })
     }
 
-    fn paste_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn paste_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Ok((from, _)) = self.editor.state().selection().ends(self.doc()) else {
-            return;
+            return false;
         };
         if from.parent().def().code || !text.contains('\n') {
-            self.run(window, cx, |tr| tr.insert_text(text).map(|()| true));
+            self.run(window, cx, |tr| tr.insert_text(text).map(|()| true))
         } else if let Some(slice) = crate::clipboard::from_text(text, &from.marks()) {
-            self.paste_slice(&slice, window, cx);
+            self.paste_slice(&slice, window, cx)
+        } else {
+            false
         }
     }
 

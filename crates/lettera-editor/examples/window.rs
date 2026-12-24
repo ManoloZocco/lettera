@@ -94,6 +94,42 @@ mod reader {
             eprintln!("selected {range:?} {read:?}");
         }
     }
+
+    /// What a service does with what is selected: it takes the RTF, and gives it back changed.
+    pub fn service() {
+        // SAFETY: methods of NSView, NSPasteboard and NSServicesMenuRequestor.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let window: *mut AnyObject = msg_send![app, keyWindow];
+            let view: *mut AnyObject = msg_send![window, firstResponder];
+            let rtf = NSString::from_str("public.rtf");
+            let valid: *mut AnyObject =
+                msg_send![view, validRequestorForSendType: &*rtf, returnType: &*rtf];
+            let board: Retained<AnyObject> =
+                msg_send![class!(NSPasteboard), pasteboardWithUniqueName];
+            let nothing: *const AnyObject = std::ptr::null();
+            let sent: bool = timed(
+                "to the service",
+                || msg_send![view, writeSelectionToPasteboard: &*board, types: nothing],
+            );
+            let text: Option<Retained<NSString>> = msg_send![&*board, stringForType: &*rtf];
+            let changed = text
+                .map(|t| t.to_string())
+                .unwrap_or_default()
+                .replace("o ba", "O {\\b BA}");
+            let changed = NSString::from_str(&changed);
+            let _: bool = msg_send![&*board, setString: &*changed, forType: &*rtf];
+            let back: bool = timed(
+                "from the service",
+                || msg_send![view, readSelectionFromPasteboard: &*board],
+            );
+            eprintln!(
+                "service: valid {}, sent {sent}, back {back}",
+                std::ptr::eq(valid, view)
+            );
+            let _: () = msg_send![&*board, releaseGlobally];
+        }
+    }
 }
 
 /// The editor, with a clock around each frame.
@@ -146,6 +182,16 @@ impl Measured {
             reader::ask();
             wait(1000).await;
             reader::selection();
+            reader::service();
+            let text = this.update(cx, |this, cx| {
+                let editor = this.editor.read(cx).editor();
+                let (_, to) = editor.state().selection().range(editor.state().doc());
+                editor
+                    .state()
+                    .doc()
+                    .text_between(to.saturating_sub(12), to + 8, "|")
+            });
+            eprintln!("after the service: {:?}", text.unwrap());
             this.update(cx, |this, cx| {
                 this.work.clear();
                 this.mode = "scroll".into();
@@ -254,6 +300,8 @@ fn main() {
                 view
             });
             window.focus(&editor.read(cx).focus_handle(cx), cx);
+            #[cfg(target_os = "macos")]
+            lettera_editor::macos::install();
             window.on_next_frame(move |_, _| eprintln!("first frame after {:?}", start.elapsed()));
             cx.new(|cx| {
                 let mut this = Measured {

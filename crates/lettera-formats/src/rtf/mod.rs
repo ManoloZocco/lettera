@@ -13,6 +13,9 @@ mod lexer;
 mod prelude;
 mod table;
 mod text;
+mod write;
+
+pub use self::write::write;
 
 use std::rc::Rc;
 

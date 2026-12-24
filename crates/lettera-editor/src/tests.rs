@@ -501,3 +501,58 @@ fn text_from_other_programs(cx: &mut TestAppContext) {
     let copied = t.cx.read_from_clipboard().and_then(|i| i.text()).unwrap();
     assert_eq!(copied, "prima\ndopo");
 }
+
+#[gpui::test]
+fn text_with_a_format(cx: &mut TestAppContext) {
+    let rich = |rtf: Option<&str>, html: Option<&str>| crate::clipboard::Rich {
+        text: "testo".into(),
+        rtf: rtf.map(str::to_owned),
+        html: html.map(str::to_owned),
+    };
+    let paste = |t: &mut Test, rich: crate::clipboard::Rich| {
+        assert!(t.input(|v, w, cx| v.paste_rich(&rich, w, cx)));
+    };
+    // To a service and back: the format stays, and the paragraph is the same.
+    let mut t = open("## Il **gatto** nero\n\nfine", cx);
+    let (il, nero) = (t.position("Il"), t.position("nero"));
+    t.select(Selection::Text {
+        anchor: il + 1,
+        head: nero + 2,
+    });
+    let copied = t.input(|v, _, _| v.selected_rich()).unwrap();
+    assert_eq!(copied.text, "l gatto ne");
+    paste(&mut t, copied);
+    assert_eq!(t.markdown(), "## Il **gatto** nero\n\nfine");
+    t.keys("cmd-a");
+    let copied = t.input(|v, _, _| v.selected_rich()).unwrap();
+    paste(&mut t, copied);
+    assert_eq!(t.markdown(), "## Il **gatto** nero\n\nfine");
+    // From a page: the format, without its colors.
+    let mut t = open("prima dopo", cx);
+    t.keys("alt-right right");
+    let html = "<span style=\"color: rgb(31, 31, 31)\">una <b>parola</b>,</span>";
+    paste(&mut t, rich(Some("{\\rtf1 no}"), Some(html)));
+    assert_eq!(t.markdown(), "prima una **parola**,dopo");
+    let colored = t.view.read_with(t.cx, |v, _| {
+        let mut colored = false;
+        v.editor().state().doc().descendants(|n, _| {
+            colored |= n
+                .marks()
+                .iter()
+                .any(|m| m.kind() == &lettera_model::MarkType::TextStyle);
+            true
+        });
+        colored
+    });
+    assert!(!colored);
+    paste(&mut t, rich(None, Some("<ul><li>a</li><li>b</li></ul>")));
+    assert!(
+        t.markdown().contains("-   a\n    \n-   b"),
+        "{}",
+        t.markdown()
+    );
+    // In the code there is only text.
+    let mut t = open("```\nuno\n```", cx);
+    paste(&mut t, rich(None, Some("<b>no</b>")));
+    assert_eq!(t.markdown(), "```\ntestouno\n```");
+}
