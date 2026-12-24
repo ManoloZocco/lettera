@@ -15,7 +15,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -23,6 +23,7 @@ use crate::palette::Dismiss;
 use crate::pictures;
 use crate::settings_panel;
 use crate::side::Panel;
+use crate::sound;
 use crate::window::LetteraWindow;
 
 /// The room for the three buttons of macOS.
@@ -474,6 +475,7 @@ impl LetteraWindow {
                 .children(self.goal(colors, cx))
                 .child(div().flex_1())
                 .children(language)
+                .child(self.sounds_button(colors, cx))
                 .child(mode)
                 .child(place)
                 .when(tab.path.is_some() || tab.unsaved, |bar| bar.child(texts.get(state))),
@@ -564,6 +566,8 @@ impl Render for LetteraWindow {
         div()
             .key_context(if page { "Lettera Page" } else { "Lettera" })
             .track_focus(&self.focus)
+            .capture_key_up(|event, _, cx| sound::released(&event.keystroke, cx))
+            .on_modifiers_changed(|event, _, cx| sound::modifiers(event, cx))
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
@@ -580,6 +584,8 @@ impl Render for LetteraWindow {
             .on_action(|_: &ZoomReset, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(1.)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
+            .on_action(cx.listener(|this, _: &ShowMixer, window, cx| this.toggle_mixer(window, cx)))
+            .on_action(|_: &ToggleSounds, _, cx| settings_panel::change(cx, |s| s.ambient_playing = !s.ambient_playing))
             .on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx)))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
@@ -659,6 +665,7 @@ impl Render for LetteraWindow {
             .children(status)
             .child(self.notices(&colors, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).aria_label(self.said.clone()).absolute().size_0()))
+            .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))

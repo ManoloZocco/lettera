@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ToggleSounds, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );

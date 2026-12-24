@@ -215,6 +215,23 @@ pub fn install() -> bool {
     true
 }
 
+/// The place on the keyboard of the key that is being answered, whatever is written on it.
+pub fn key_code() -> Option<u16> {
+    /// `NSEventTypeKeyDown`, `NSEventTypeKeyUp` and `NSEventTypeFlagsChanged`.
+    const KEYS: std::ops::RangeInclusive<usize> = 10..=12;
+    // SAFETY: GPUI answers the events in the main thread; the application may have none now, and only
+    // an event of the keyboard has a key.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let event: *mut AnyObject = msg_send![app, currentEvent];
+        if event.is_null() {
+            return None;
+        }
+        let kind: usize = msg_send![event, type];
+        KEYS.contains(&kind).then(|| msg_send![event, keyCode])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

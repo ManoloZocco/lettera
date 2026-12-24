@@ -1,4 +1,15 @@
 # Checked from this folder: cargo deny check
+[graph]
+# Only where Lettera runs: some crates take others for Android and for the web.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-pc-windows-msvc",
+    "x86_64-pc-windows-msvc",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu",
+]
+
 [advisories]
 ignore = [
     { id = "RUSTSEC-2026-0192", reason = "ttf-parser is no longer maintained; it comes from gpui, for SVG, and Typst reads our fonts with it" },

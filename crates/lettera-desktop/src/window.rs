@@ -44,9 +44,10 @@ use crate::search::{Chosen as Place, SearchPanel};
 use crate::settings_panel::{Done, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
+use crate::mixer::Mixer;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
-use crate::{Environment, Start, print, writing};
+use crate::{Environment, Start, print, sound, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -131,6 +132,7 @@ pub struct LetteraWindow {
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     pub(crate) synonyms: Option<(Entity<SynonymsPanel>, Subscription)>,
+    pub(crate) mixer: Option<(Entity<Mixer>, Subscription)>,
     /// What a screen reader hears of something that was done.
     pub(crate) said: SharedString,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
@@ -168,6 +170,7 @@ impl LetteraWindow {
             if window.is_window_active() {
                 this.look_at_the_disk(window, cx);
             } else {
+                sound::forget_keys(cx);
                 this.save_shown(window, cx);
                 this.keep_statistics(cx);
             }
@@ -240,6 +243,7 @@ impl LetteraWindow {
             find: None,
             palette: None,
             synonyms: None,
+            mixer: None,
             said: SharedString::default(),
             settings: None,
             versions: None,

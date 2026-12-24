@@ -10,6 +10,10 @@ publish = false
 [dependencies]
 # For the channels of the mixer, and for the JSON of the packs.
 lettera-config = { path = "../lettera-config" }
+# The clicks are WAV files, and the recordings Ogg Vorbis.
+hound = "3.5"
+lewton = "0.10"
+sha2 = "0.11"
 
 [lints]
 workspace = true

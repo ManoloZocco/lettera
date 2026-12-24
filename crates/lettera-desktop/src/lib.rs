@@ -1,7 +1,7 @@
 //! The native app of Lettera, on GPUI: windows with tabs and panes, files, menus. What it does with
 //! them is decided in the crates below, which know nothing of windows.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
 
@@ -17,6 +17,7 @@ mod fonts;
 mod look;
 mod manuscript;
 mod menus;
+mod mixer;
 mod modes;
 mod keys;
 mod notices;
@@ -32,6 +33,7 @@ mod restore;
 mod search;
 mod settings_panel;
 mod side;
+mod sound;
 mod start_screen;
 mod synonyms;
 #[cfg(test)]
@@ -68,6 +70,19 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     menus::install(cx);
     backup::schedule(cx);
     writing::start(cx);
+    #[cfg(not(test))]
+    sound::start(cx);
+    #[cfg(test)]
+    tests::sounds(cx);
+}
+
+/// A folder that comes with the app; while the app is being made it is in the sources.
+fn resources(name: &str, in_the_sources: &str) -> PathBuf {
+    let app = std::env::current_exe().unwrap_or_default();
+    let folder = app.parent().unwrap_or(Path::new("."));
+    let places = ["../Resources", ".", "../lib/lettera"].map(|place| folder.join(place).join(name));
+    let sources = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(in_the_sources));
+    places.into_iter().chain(sources).find(|place| place.is_dir()).unwrap_or_default()
 }
 
 /// What is in a window that opens.

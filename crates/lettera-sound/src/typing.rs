@@ -296,6 +296,11 @@ impl Typing {
         }
     }
 
+    /// If there is nothing to hear, and the sound card can rest.
+    pub fn is_silent(&self) -> bool {
+        self.clicks.is_empty()
+    }
+
     /// Adds the clicks to a piece of sound, left and right.
     pub fn render(&mut self, out: &mut [[f32; 2]]) {
         self.clicks.retain_mut(|click| {

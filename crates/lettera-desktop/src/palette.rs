@@ -137,6 +137,9 @@ pub fn commands(rich: bool, text: bool, split: bool,
         let words = ["scroll", "scorrimento", "sincronizza", "sync", "anteprima", "preview"];
         add("markdownPreview.scrollSync", "view", &words, Box::new(menus::FollowSource));
     }
+    let words = ["ambient", "suoni", "sounds", "mixer", "pioggia", "rain", "play", "pausa", "pause"];
+    add("ambient.togglePlayback", "app", &words, Box::new(menus::ToggleSounds));
+    add("ambient.openMixer", "app", &words, Box::new(menus::ShowMixer));
     add("command.newDocument", "file", &[], Box::new(menus::New));
     add("command.openFile", "file", &["open", "import", "apri", "file"], Box::new(menus::Open));
     add("command.openFolder", "file", &["folder", "directory", "cartella", "progetto"], Box::new(menus::OpenFolder));

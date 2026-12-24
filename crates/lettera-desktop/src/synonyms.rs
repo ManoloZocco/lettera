@@ -1,6 +1,6 @@
 //! The synonyms of the word at the cursor, by meaning, in a small panel beside it.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use gpui::{
     AnyElement, App, Bounds, Context, EntityInputHandler, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels, Role,
@@ -15,7 +15,7 @@ use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::Dismiss;
 use crate::ui::{option, step_inside};
-use crate::{Environment, LetteraWindow, Texts};
+use crate::{Environment, LetteraWindow, Texts, resources};
 
 const WIDTH: Pixels = px(340.);
 const MARGIN: Pixels = px(16.);
@@ -74,13 +74,9 @@ impl Focusable for SynonymsPanel {
     }
 }
 
-/// Where the data of the thesaurus are: in the app, or in the sources while it is being made.
+/// Where the data of the thesaurus are.
 fn data() -> PathBuf {
-    let app = std::env::current_exe().unwrap_or_default();
-    let folder = app.parent().unwrap_or(Path::new("."));
-    let places = ["../Resources/thesaurus", "thesaurus", "../lib/lettera/thesaurus"].map(|place| folder.join(place));
-    let sources = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src-tauri/resources/thesaurus"));
-    places.into_iter().chain(sources).find(|place| place.is_dir()).unwrap_or_default()
+    resources("thesaurus", "src-tauri/resources/thesaurus")
 }
 
 impl SynonymsPanel {

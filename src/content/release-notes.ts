@@ -87,6 +87,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Se il file lettera.json non si leggeva, creare il progetto lo rifaceva da capo e si perdevano l'ordine e i titoli dei capitoli. Ora resta com'è e Lettera lo dice.",
       },
+      {
+        tag: "fixed",
+        title: "Il mixer dice se una variante di un suono non si scarica",
+        description:
+          "Scegliendo un'altra variante di un suono ambientale non si vedeva né lo scaricamento né l'errore, se non riusciva. Ora si vedono entrambi, e intanto resta il suono di prima.",
+      },
     ],
   },
   {

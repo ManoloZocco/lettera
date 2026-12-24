@@ -14,6 +14,8 @@ export interface AmbientDownloads {
   /** Downloads in flight, 0–1. */
   progress: Partial<Record<RecordedAmbientId, number>>;
   failed: ReadonlySet<RecordedAmbientId>;
+  /** The take last asked for on each channel: it may still be on its way, or have failed. */
+  wanted: Partial<Record<ChannelId, AmbientVariant>>;
   /**
    * Runs `apply` at once for a noise or a sound already downloaded; otherwise
    * downloads the sound first and runs `apply` when it is in, so the window
@@ -28,6 +30,7 @@ export function useAmbientDownloads(): AmbientDownloads {
   const [downloaded, setDownloaded] = useState<ReadonlySet<RecordedAmbientId>>(new Set());
   const [progress, setProgress] = useState<Partial<Record<RecordedAmbientId, number>>>({});
   const [failed, setFailed] = useState<ReadonlySet<RecordedAmbientId>>(new Set());
+  const [wanted, setWanted] = useState<Partial<Record<ChannelId, AmbientVariant>>>({});
   // Read synchronously by `ensure`, which may run twice before a re-render.
   const downloadedRef = useRef<Set<RecordedAmbientId>>(new Set());
   const inFlight = useRef(new Set<RecordedAmbientId>());
@@ -50,7 +53,10 @@ export function useAmbientDownloads(): AmbientDownloads {
 
   const ensure = useCallback((variant: AmbientVariant, apply: () => void) => {
     const channel = channelOfVariant(variant);
-    if (channel) latest.current.set(channel, variant);
+    if (channel) {
+      latest.current.set(channel, variant);
+      setWanted((w) => (w[channel] === variant ? w : { ...w, [channel]: variant }));
+    }
     if (!isRecordedAmbient(variant) || downloadedRef.current.has(variant)) {
       apply();
       return;
@@ -92,5 +98,5 @@ export function useAmbientDownloads(): AmbientDownloads {
       });
   }, []);
 
-  return { downloaded, progress, failed, ensure };
+  return { downloaded, progress, failed, wanted, ensure };
 }

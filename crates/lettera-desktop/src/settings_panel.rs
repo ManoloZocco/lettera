@@ -10,19 +10,20 @@ use gpui::{
 };
 use lettera_config::settings::{
     AccentColor, Background, DocxStyle, EditorWidth, FocusScope, FontFamily, ParagraphIndent, PdfLineSpacing, PdfMargins, Settings, Spacing,
-    ThemeMode,
+    ThemeMode, TypingSound,
 };
 use lettera_config::{Json, json};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::{Color, Palette, Theme};
 
 use crate::look::{self, color};
+use crate::mixer::Mixer;
 use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
 use crate::environment::MACHINE;
 use crate::keys::{self, Shortcut};
-use crate::{Environment, LetteraWindow, Texts, backup};
+use crate::{Environment, LetteraWindow, Texts, backup, sound};
 
 /// The user is done.
 pub struct Done;
@@ -52,6 +53,8 @@ enum Control {
     FirstKeys,
     /// The fonts of this computer, and how the text looks.
     Fonts,
+    /// The mixer of the ambient sounds.
+    Mixer,
 }
 
 /// Something to choose, with its name.
@@ -68,6 +71,7 @@ pub enum Section {
     Appearance,
     Editor,
     Writing,
+    Sounds,
     Data,
     Language,
     Export,
@@ -75,8 +79,8 @@ pub enum Section {
 }
 
 impl Section {
-    const ALL: [Self; 8] =
-        [Self::General, Self::Appearance, Self::Editor, Self::Writing, Self::Data, Self::Language, Self::Export, Self::Shortcuts];
+    const ALL: [Self; 9] =
+        [Self::General, Self::Appearance, Self::Editor, Self::Writing, Self::Sounds, Self::Data, Self::Language, Self::Export, Self::Shortcuts];
 
     fn key(self) -> &'static str {
         match self {
@@ -84,6 +88,7 @@ impl Section {
             Self::Appearance => "settings.tabs.appearance",
             Self::Editor => "settings.tabs.editor",
             Self::Writing => "settings.tabs.writingModes",
+            Self::Sounds => "settings.tabs.sounds",
             Self::Shortcuts => "settings.tabs.shortcuts",
             Self::Data => "settings.tabs.vaultData",
             Self::Language => "settings.tabs.language",
@@ -289,6 +294,23 @@ impl Rows<'_> {
         ]);
     }
 
+    fn sounds(&mut self) {
+        let keyboards = [
+            (TypingSound::None, self.texts.get("settings.experience.none")),
+            (TypingSound::CherryMx, "Cherry MX Black".into()),
+            (TypingSound::CherryMxBrown, "Cherry MX Brown".into()),
+        ];
+        let about = Some("settings.experience.typingSoundDesc");
+        self.choices("settings.experience.typingSound", about, |s| &mut s.typing_sound, keyboards);
+        if self.now.typing_sound != TypingSound::None {
+            let percent = (self.now.typing_volume * 100.).round();
+            self.steps("settings.experience.volume", None, (percent, 5.), (0., 100.), format!("{percent}%"), |s, percent| {
+                s.typing_volume = (percent / 100.).clamp(0., 1.);
+            });
+        }
+        self.add("ambient.title", Some("settings.experience.ambientSoundDesc"), Control::Mixer);
+    }
+
     fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
         let (none, clear) = (self.texts.get(none), self.texts.get(clear));
         self.add(id, Some(about), Control::Folder { path, none, clear, set });
@@ -355,6 +377,7 @@ impl Rows<'_> {
             Section::Editor => rows.editor(),
             Section::Writing => rows.writing(),
             Section::Shortcuts => rows.shortcuts(&environment.shortcuts),
+            Section::Sounds => rows.sounds(),
             Section::Data => rows.data(),
             Section::Language => {
                 let languages = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
@@ -414,6 +437,7 @@ pub struct SettingsPanel {
     font_scroll: UniformListScrollHandle,
     tabs: [FocusHandle; Section::ALL.len()],
     message: Option<SharedString>,
+    mixer: Entity<Mixer>,
     /// The command that waits for its keys, those that it has got, and who listens to them.
     waiting: Option<(&'static Shortcut, Option<String>, Subscription)>,
     /// Where the keys of a command are, or were, being chosen.
@@ -462,6 +486,7 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     if backups(&cx.global::<Environment>().settings) != before {
         backup::schedule(cx);
     }
+    sound::follow(cx);
     changed(new_language, saved.then_some(()).ok_or(MACHINE), cx);
 }
 
@@ -521,6 +546,7 @@ impl SettingsPanel {
                 font_scroll,
                 tabs: std::array::from_fn(|_| cx.focus_handle()),
                 message: None,
+                mixer: cx.new(|cx| Mixer::new(false, cx)),
                 waiting: None,
                 waiting_focus: cx.focus_handle(),
                 waiting_at: None,
@@ -663,7 +689,7 @@ impl SettingsPanel {
                     .into_any_element()
             }
             // They need a place of their own.
-            Control::Choices(_) | Control::Fonts => div().into_any_element(),
+            Control::Choices(_) | Control::Fonts | Control::Mixer => div().into_any_element(),
         }
     }
 
@@ -863,6 +889,9 @@ impl SettingsPanel {
         if matches!(row.control, Control::Fonts) {
             let list = self.font_list(&row, colors, cx);
             return div().flex().flex_col().gap_2().child(line).child(list).into_any_element();
+        }
+        if matches!(row.control, Control::Mixer) {
+            return div().flex().flex_col().gap_3().child(line).child(self.mixer.clone()).into_any_element();
         }
         if let Control::Choices(choices) = &mut row.control {
             let choices = std::mem::take(choices);

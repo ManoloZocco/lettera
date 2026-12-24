@@ -3,16 +3,30 @@
 #![allow(clippy::unwrap_used)]
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use lettera_config::settings::{FocusScope, FontFamily, Settings};
+use lettera_config::ambient::{Channel, Variant};
+use lettera_config::settings::{FocusScope, FontFamily, Settings, TypingSound};
+use lettera_sound::ambient::Status;
+use lettera_sound::files::{self, Recording};
 use lettera_workspace::panes::{Kind, Split, TabId};
 use tempfile::TempDir;
 
 use crate::export::Format;
 use crate::modes::Mode;
+use crate::sound::{self, Sounds, Source};
 use crate::{Environment, LetteraWindow, Start, prepare};
+
+/// The sounds without a card, that nobody hears; and without a network.
+pub(crate) fn sounds(cx: &mut gpui::App) {
+    let folder = cx.global::<Environment>().config_dir.join("sounds");
+    let source = Source { fetch: Arc::new(|_, _| Err("no network".into())), is: Recording::is, decode: Recording::decode };
+    sound::install(false, folder, source, cx);
+    cx.intercept_keystrokes(|event, _, cx| sound::pressed(&event.keystroke, cx)).detach();
+}
 
 struct Test<'a> {
     window: Entity<LetteraWindow>,
@@ -1242,7 +1256,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     test.keys("mod-,");
     // Every section, as a screen reader has it: role, name and the rest.
     let mut sections = Vec::new();
-    for _ in 0..7 {
+    for _ in 0..8 {
         let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
         let nodes = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone());
         sections.push(nodes.collect::<Vec<_>>());
@@ -1254,7 +1268,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     };
     find(0, "Dialog", "Impostazioni");
     assert_eq!(find(0, "TabList", "Impostazioni")["orientation"], "Vertical");
-    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Vault e dati", "Lingua", "Esporta"].into_iter().enumerate() {
+    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Suoni", "Vault e dati", "Lingua", "Esporta"].into_iter().enumerate() {
         let tab = find(ix, "Tab", name);
         assert_eq!((&tab["selected"], &tab["position_in_set"]), (&true.into(), &(ix + 1).into()), "{name}");
         find(ix, "TabPanel", name);
@@ -1479,7 +1493,7 @@ fn without_a_vault_there_are_no_versions(cx: &mut TestAppContext) {
 fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
-    test.keys("mod-, down down down down");
+    test.keys("mod-,").click("settings.tabs.vaultData");
     assert_eq!(test.rows(), ["Vault", "Backup", "Salvataggio automatico"]);
     let path = folder.path().to_owned();
     test.click("settings.vaultData.vault");
@@ -2812,4 +2826,225 @@ fn the_palette_is_read_out_loud_and_has_the_preview_where_it_can_be(cx: &mut Tes
     let before = follows(&mut test);
     test.keys("enter");
     assert_eq!(follows(&mut test), !before);
+}
+
+// The sounds.
+
+const OGG: &[u8] = include_bytes!("../../../src-tauri/src/commands/testdata/ambient-test.ogg");
+
+impl Test<'_> {
+    /// How loud the next tenth of a second is.
+    fn loudness(&mut self) -> f32 {
+        self.cx.update(|_, cx| cx.global::<Sounds>().render(4800).iter().flatten().fold(0f32, |peak, sample| peak.max(sample.abs())))
+    }
+
+    /// A network that has a short recording in the place of each one, while it is there.
+    fn network(&mut self) -> Arc<AtomicBool> {
+        let there = Arc::new(AtomicBool::new(true));
+        let is_there = there.clone();
+        let source = Source {
+            fetch: Arc::new(move |_, progress| {
+                progress(1);
+                if is_there.load(Ordering::Relaxed) { Ok(OGG.to_vec()) } else { Err("no network".into()) }
+            }),
+            is: |_, bytes| bytes == OGG,
+            decode: |_, bytes| files::ogg(bytes, 11025),
+        };
+        let folder = self.folder.path().join("recordings");
+        self.cx.update(|_, cx| sound::install(false, folder, source, cx));
+        self.cx.run_until_parked();
+        there
+    }
+
+    fn mix(&mut self) -> Settings {
+        self.cx.update(|_, cx| cx.global::<Environment>().settings.clone())
+    }
+
+    fn status(&mut self, channel: Channel) -> Status {
+        self.cx.update(|_, cx| cx.global::<Sounds>().status(channel))
+    }
+
+    fn has_mixer(&mut self) -> bool {
+        self.window.read_with(self.cx, |this, _| this.mixer.is_some())
+    }
+}
+
+#[gpui::test]
+fn the_keyboard_clicks_at_each_key(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { typing_sound: TypingSound::CherryMx, ..settings() }, cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    assert_eq!(test.loudness(), 0., "opening is not writing");
+    let hush = |test: &mut Test| while test.loudness() > 0. {};
+    for key in ["a", "è", "backspace", "enter", "cmd-b"] {
+        test.keys(key);
+        assert!(test.loudness() > 0., "{key}");
+        hush(&mut test);
+        // The system repeats a key that is held.
+        test.keys(key);
+        assert_eq!(test.loudness(), 0., "{key}");
+        let mut keystroke = gpui::Keystroke::parse(key).unwrap();
+        keystroke.modifiers = Default::default();
+        test.cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        assert!(test.loudness() > 0., "{key} comes up");
+        hush(&mut test);
+    }
+    let shift = |down: bool| gpui::ModifiersChangedEvent { modifiers: gpui::Modifiers { shift: down, ..Default::default() }, ..Default::default() };
+    test.cx.simulate_event(shift(true));
+    assert!(test.loudness() > 0.);
+    hush(&mut test);
+    test.cx.simulate_event(shift(false));
+    assert!(test.loudness() > 0.);
+    // The capitals, locked and then not.
+    for on in [true, false] {
+        hush(&mut test);
+        test.cx.simulate_event(gpui::ModifiersChangedEvent { capslock: gpui::Capslock { on }, ..Default::default() });
+        assert!(test.loudness() > 0.);
+    }
+    // A key that is down when another window comes in front.
+    test.keys("x").cx.deactivate_window();
+    test.cx.update(|window, _| window.activate_window());
+    test.cx.run_until_parked();
+    hush(&mut test);
+    test.keys("x");
+    assert!(test.loudness() > 0.);
+}
+
+#[gpui::test]
+fn who_chooses_a_keyboard_hears_it(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("a");
+    assert_eq!(test.loudness(), 0.);
+    test.keys("mod-,").click("settings.tabs.sounds").click("settings.experience.typingSound-2");
+    assert!(test.loudness() > 0.);
+    while test.loudness() > 0. {}
+    test.click("settings.experience.volume−");
+    assert!(test.loudness() > 0.);
+    let now = test.mix();
+    assert_eq!((now.typing_sound, now.typing_volume), (TypingSound::CherryMxBrown, 0.45));
+    while test.loudness() > 0. {}
+    test.click("settings.experience.typingSound-0").keys("escape").write("a");
+    assert_eq!(test.loudness(), 0.);
+}
+
+#[gpui::test]
+fn a_sound_is_downloaded_and_then_plays(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let network = test.network();
+    network.store(false, Ordering::Relaxed);
+    test.click("sounds");
+    assert!(test.names("Dialog").contains(&"Suoni ambientali".to_owned()));
+    let switches = test.names("Switch");
+    assert_eq!(switches.len(), 7);
+    assert!(switches.contains(&"Pioggia, da scaricare (0,8 MB)".to_owned()) && switches.contains(&"Rumore".to_owned()), "{switches:?}");
+    // It does not come: nothing changes, and one can try again.
+    test.click("mixer-rain");
+    assert!(test.names("Alert").contains(&"Pioggia: Download non riuscito".to_owned()), "{:?}", test.names("Alert"));
+    assert!(!test.mix().ambient_mix[Channel::Rain].on);
+    network.store(true, Ordering::Relaxed);
+    test.click("mixer-rain-again");
+    assert_eq!((test.status(Channel::Rain), test.names("Alert").len()), (Status::Playing, 0));
+    let now = test.mix();
+    assert!(now.ambient_playing && now.ambient_mix[Channel::Rain].on);
+    assert!(test.loudness() > 0.);
+    assert!(test.names("Button").contains(&"Suoni ambientali, 1 suono attivo".to_owned()), "{:?}", test.names("Button"));
+    // Another take of it, and a noise, that has nothing to download.
+    test.click("mixer-rain-take-1").click("mixer-noise").click("mixer-noise-volume+");
+    let mix = test.mix().ambient_mix;
+    assert_eq!((mix[Channel::Rain].variant.id(), mix[Channel::Noise].volume), ("rain-courtyard", 0.55));
+    assert_eq!((test.status(Channel::Rain), test.status(Channel::Noise)), (Status::Playing, Status::Playing));
+    // Off: it fades away.
+    test.click("mixer-play");
+    for _ in 0..10 {
+        test.loudness();
+    }
+    assert_eq!(test.loudness(), 0.);
+    // The next time what was downloaded is there without a network.
+    network.store(false, Ordering::Relaxed);
+    test.click("mixer-play");
+    assert_eq!(test.status(Channel::Rain), Status::Playing);
+}
+
+#[gpui::test]
+fn a_take_that_does_not_come_leaves_the_one_of_before(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let network = test.network();
+    test.click("sounds").click("mixer-rain");
+    network.store(false, Ordering::Relaxed);
+    test.click("mixer-rain-take-1");
+    assert!(test.names("Alert").contains(&"Pioggia: Download non riuscito".to_owned()));
+    assert_eq!((test.mix().ambient_mix[Channel::Rain].variant.id(), test.status(Channel::Rain)), ("rain-countryside", Status::Playing));
+    // Back to it: there is nothing wrong any more.
+    test.click("mixer-rain-take-0");
+    assert!(test.names("Alert").is_empty(), "{:?}", test.names("Alert"));
+    // Second thoughts while it is on its way: it comes, but it is not wanted any more.
+    network.store(true, Ordering::Relaxed);
+    test.cx.update(|_, cx| {
+        crate::mixer::choose(Variant::RainCourtyard, cx);
+        crate::mixer::choose(Variant::RainCountryside, cx);
+    });
+    test.cx.run_until_parked();
+    assert_eq!(test.mix().ambient_mix[Channel::Rain].variant, Variant::RainCountryside);
+    assert!(folder.path().join("recordings/rain-courtyard.ogg").exists());
+}
+
+#[gpui::test]
+fn the_panel_of_the_sounds_closes_as_the_others(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").click("sounds");
+    assert!(test.has_mixer());
+    // The keys go around in it.
+    test.keys(&"tab ".repeat(40)).keys("escape");
+    assert!(!test.has_mixer());
+    test.write("1 ").click("sounds").click("sounds");
+    assert!(!test.has_mixer());
+    test.write("2 ").click("sounds");
+    test.cx.simulate_click(gpui::point(gpui::px(500.), gpui::px(200.)), Default::default());
+    assert!(!test.has_mixer());
+    assert_eq!(test.shown(0), "1 2 uno");
+    test.keys("mod-k").write("mixer").keys("enter");
+    assert!(test.has_mixer());
+}
+
+#[gpui::test]
+fn a_mix_is_saved_with_a_name(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut with_noise = settings();
+    with_noise.ambient_mix[Channel::Noise].on = true;
+    let mut test = start(&folder, with_noise, cx);
+    let names = |test: &mut Test| test.mix().ambient_mixes.iter().map(|mix| mix.name.lossy().into_owned()).collect::<Vec<_>>();
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-,").click("settings.tabs.sounds").click("mix-new").keys("enter");
+    assert_eq!(names(&mut test), ["Mix 1"]);
+    let change = |test: &mut Test, change: fn(&mut Settings)| {
+        test.cx.update(|_, cx| crate::settings_panel::change(cx, change));
+        test.cx.run_until_parked();
+    };
+    change(&mut test, |settings| settings.ambient_mix[Channel::Noise].volume = 0.8);
+    test.click("mix-new").write("mix 1").keys("enter");
+    assert!(test.names("Alert").contains(&"Esiste già un mix con questo nome.".to_owned()));
+    // Escape is for the name, and not for the settings.
+    test.keys("escape");
+    assert!(test.has_settings());
+    test.click("mix-new").write("Forte").keys("enter").click("mix-0");
+    assert_eq!((names(&mut test), test.mix().ambient_mix[Channel::Noise].volume), (vec!["Mix 1".to_owned(), "Forte".into()], 0.5));
+    // F2 is for what has the keys, and not for the tab.
+    test.keys("f2").write("Piano").keys("enter").click("mix-rename-1").write("Altro").keys("escape").click("mix-delete-0");
+    assert_eq!(names(&mut test), ["Forte"]);
+    test.click("mix-undo");
+    assert_eq!(names(&mut test), ["Piano", "Forte"]);
+    assert_eq!(Environment::load(folder.path().join("config")).settings.ambient_mixes.len(), 2);
+    change(&mut test, |settings| settings.ambient_mix[Channel::Noise].on = false);
+    assert!(test.names("Button").iter().all(|name| name != "Salva come nuovo mix…"), "there is nothing to save");
 }

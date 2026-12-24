@@ -2,10 +2,11 @@
 //! port of `src/lib/{audio,audio-mapping,ambient-engine}.ts`, with the same figures; there Web Audio
 //! makes the samples, here this crate does.
 //!
-//! No I/O: files come already decoded, and the samples go to whoever has the sound card. The clock
+//! No I/O: files come as bytes, and the samples go to whoever has the sound card. The clock
 //! and the dice come from outside too.
 
 pub mod ambient;
+pub mod files;
 pub mod keys;
 pub mod noise;
 pub mod strikes;

@@ -104,6 +104,22 @@ describe("AmbientMixer", () => {
     expect(settings().ambientMix.waves.on).toBe(true);
   });
 
+  it("shows the progress and the failure of another take, and keeps the one it has", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await render();
+    await act(async () => container.querySelector<HTMLButtonElement>('button[data-channel-name="Pioggia"]')!.click());
+    await act(async () => button("In cortile").click());
+    expect(container.querySelector('[role="progressbar"][aria-label="Download di Pioggia"]')).not.toBeNull();
+    await act(async () => finishDownload!(false));
+    expect(container.textContent).toContain("Download non riuscito");
+    expect(settings().ambientMix.rain).toMatchObject({ on: true, variant: "rain-countryside" });
+    await act(async () => button("In campagna").click());
+    expect(container.textContent).not.toContain("Download non riuscito");
+    await act(async () => button("In cortile").click());
+    await act(async () => finishDownload!(true));
+    expect(settings().ambientMix.rain.variant).toBe("rain-courtyard");
+  });
+
   it("toggles playback from the header", async () => {
     await render();
     await act(async () => button("Riproduci i suoni ambientali").click());

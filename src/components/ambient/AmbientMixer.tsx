@@ -102,7 +102,8 @@ export function AmbientMixer({ context }: { context: "panel" | "settings" }) {
   };
 
   const chooseVariant = (channel: AmbientChannelDef, variant: AmbientVariant) => {
-    if (variant === mix[channel.id].variant) return;
+    // Also the take it has: it forgets another one that did not come.
+    if (variant === mix[channel.id].variant && variant === (downloads.wanted[channel.id] ?? variant)) return;
     withSound(channel, variant, () => setChannel(channel.id, { variant }));
   };
 
@@ -197,7 +198,14 @@ export function AmbientMixer({ context }: { context: "panel" | "settings" }) {
           const state = mix[channel.id];
           const name = t(channel.labelKey);
           const Icon = CHANNEL_ICONS[channel.id];
-          const variant = state.variant;
+          // Another take, while it is on its way or if it did not come: until
+          // then the channel keeps the one it has.
+          const wanted = downloads.wanted[channel.id];
+          const pending =
+            wanted !== undefined &&
+            isRecordedAmbient(wanted) &&
+            (downloads.progress[wanted] !== undefined || downloads.failed.has(wanted));
+          const variant = pending ? wanted : state.variant;
           const fraction = isRecordedAmbient(variant) ? downloads.progress[variant] : undefined;
           const downloading = fraction !== undefined;
           const failed = isRecordedAmbient(variant) && downloads.failed.has(variant);
