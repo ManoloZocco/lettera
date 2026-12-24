@@ -1202,6 +1202,8 @@
   "stats.goalProgress": "Avanzamento dell’obiettivo giornaliero",
   "toast.regionLabel": "Notifiche",
   "statusBar.label": "Barra di stato",
+  "statusBar.selectedWords_one": "{{count}} parola selezionata",
+  "statusBar.selectedChars_one": "{{count}} carattere selezionato",
   "statusBar.selectedWords": "{{count}} parole selezionate",
   "statusBar.selectedChars": "{{count}} caratteri selezionati",
   "pomodoro.title": "Timer Pomodoro",

@@ -1125,6 +1125,14 @@ fn the_status_bar_counts_the_active_document(cx: &mut TestAppContext) {
         assert_eq!(this.status.counts.unwrap().words, 5);
         assert_eq!((this.status.line, this.status.column), (2, 3));
     });
+    let labels = |test: &mut Test| test.names("Label").into_iter().filter(|name| name.contains("selezionat")).collect::<Vec<_>>();
+    assert!(labels(&mut test).is_empty());
+    test.keys("shift-end");
+    assert_eq!(labels(&mut test), ["5 parole, 2 parole selezionate", "23 caratteri, 13 caratteri selezionati"]);
+    test.keys("right shift-left");
+    assert_eq!(labels(&mut test), ["5 parole, 1 parola selezionata", "23 caratteri, 1 carattere selezionato"]);
+    test.click("place").write("1").keys("enter").write("> ").wait(2.1);
+    assert!(test.on_disk("uno.md").starts_with("> una"), "{}", test.on_disk("uno.md"));
 }
 
 // The settings.
@@ -2676,4 +2684,132 @@ fn the_language_follows_the_text(cx: &mut TestAppContext) {
     test.click("language").click("menu-0");
     test.cx.update(|_, cx| cx.global_mut::<Environment>().language_chosen = None);
     assert_eq!(test.open("uno.md").wait(1.).language(), "disabled");
+}
+
+#[gpui::test]
+fn a_markdown_escaped_by_mistake_has_a_good_copy(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let bad = r"\#\# Introduzione Testo con \*\*grassetto\*\*. \#\# Dati \| a \| b \| \| --- \| --- \| \| 1 \| 2 \|";
+    test.put("chat.md", bad);
+    test.put("chat_clean.md", "mia");
+    test.put("buona.md", r"Vedi \[1\], \[2\], \[3\] e \[4\].");
+    test.open("buona.md");
+    assert!(test.notices().is_empty());
+    test.open("chat.md").remedy();
+    assert_eq!(test.tabs(0), ["buona", "chat", "chat_clean 2"]);
+    assert!(test.on_disk("chat_clean 2.md").starts_with("## Introduzione Testo con **grassetto**.\n\n## Dati\n\n| a | b |\n"));
+    assert_eq!((test.on_disk("chat.md"), test.on_disk("chat_clean.md")), (bad.to_owned(), "mia".into()));
+}
+
+#[gpui::test]
+fn after_escape_tab_goes_out_of_the_document(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    let writing = |test: &mut Test| {
+        let view = test.window.read_with(test.cx, |this, _| this.shown_view(this.panes.active().unwrap().id()).unwrap());
+        test.cx.update(|window, cx| gpui::Focusable::focus_handle(&view, cx).is_focused(window))
+    };
+    test.open("uno.md").keys("tab escape x tab").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), writing(&mut test)), ("&#9;x\tuno".into(), true));
+    test.keys("escape tab");
+    assert!(!writing(&mut test));
+    test.open("uno.md").keys("escape shift-tab").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), writing(&mut test)), ("&#9;x\tuno".into(), false));
+}
+
+#[gpui::test]
+fn each_file_opens_as_what_it_is(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir_all(folder.path().join("libro/parte")).unwrap();
+    test.put("libro/lettera.json", r#"{"binderVersion": "1", "title": "Libro", "tree": []}"#);
+    let kinds = [
+        ("uno.md", Kind::Rich),
+        ("uno.txt", Kind::Code),
+        ("uno.py", Kind::Code),
+        ("uno.html", Kind::Code),
+        ("libro/uno.txt", Kind::Rich),
+        ("libro/parte/due.txt", Kind::Rich),
+        ("libro/uno.py", Kind::Code),
+    ];
+    for (name, kind) in kinds {
+        test.put(name, "<p>*uno*</p>");
+        test.open(name);
+        test.window.read_with(test.cx, |this, _| assert_eq!(this.panes.active().unwrap().kind, kind, "{name}"));
+    }
+    // A chapter is written as one, and a file of code as it is.
+    test.write("x").open("libro/parte/due.txt").keys("mod-a").write("**due** ").wait(2.1);
+    assert_eq!((test.on_disk("libro/uno.py"), test.on_disk("libro/parte/due.txt")), ("x<p>*uno*</p>".into(), "**due**".into()));
+}
+
+#[gpui::test]
+fn a_file_asked_for_twice_opens_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let path = test.put("uno.md", "---\ntitolo: Uno\n---\n\nuno");
+    test.window.update_in(test.cx, |this, window, cx| {
+        this.open(&path, None, window, cx).detach();
+        this.open(&path, None, window, cx).detach();
+    });
+    test.cx.run_until_parked();
+    assert_eq!(test.tabs(0), ["uno"]);
+    // Its head goes away if it is not in the file any more.
+    test.cx.deactivate_window();
+    test.put_from_outside("uno.md", "due");
+    test.cx.update(|window, _| window.activate_window());
+    test.cx.run_until_parked();
+    test.write("e ").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "e due");
+}
+
+#[gpui::test]
+fn every_file_that_cannot_be_written_is_said(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { auto_save_interval: 0., ..settings() }, cx);
+    let lock = |path: &str, locked: bool| {
+        let mut permissions = std::fs::metadata(path).unwrap().permissions();
+        permissions.set_readonly(locked);
+        std::fs::set_permissions(path, permissions).unwrap();
+    };
+    for name in ["uno.md", "due.rs", "tre.md", "chiuso.md"] {
+        let path = test.put(name, "a");
+        lock(&path, name != "tre.md");
+    }
+    test.open("uno.md").write("1").open("due.rs").write("2").open("tre.md").write("3");
+    assert!(!test.close_window());
+    test.answer("Salva e chiudi");
+    assert!(test.is_open());
+    let said = test.notices();
+    assert!(said.len() == 2 && ["uno.md", "due.rs"].iter().all(|name| said.iter().any(|text| text.contains(name))), "{said:?}");
+    assert_eq!((test.on_disk("tre.md"), test.tabs(0)), ("3a".into(), vec!["uno*".to_owned(), "due*".into(), "tre".into()]));
+    // The same with another name.
+    test.wait(10.).keys("mod-shift-s").save_panel("chiuso.md");
+    assert!(test.notices().iter().any(|text| text.contains("chiuso.md")), "{:?}", test.notices());
+    assert_eq!((test.on_disk("chiuso.md"), test.tabs(0)[2].as_str()), ("a".into(), "tre"));
+    for name in ["uno.md", "due.rs", "chiuso.md"] {
+        lock(&test.path(name), false);
+    }
+}
+
+#[gpui::test]
+fn the_palette_is_read_out_loud_and_has_the_preview_where_it_can_be(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.rs", "due");
+    test.open("due.rs").keys("mod-k").write("anteprima");
+    assert_eq!(test.found(), Some(vec![]));
+    test.keys("escape").open("uno.md").keys("mod-k").write("anteprima");
+    let found = test.found().unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(test.names("Dialog").contains(&"Palette dei comandi".to_owned()), "{:?}", test.names("Dialog"));
+    assert_eq!((test.names("ListBoxOption"), test.names("Status").contains(&"1 risultati".to_owned())), (found, true), "{:?}", test.names("Status"));
+    test.keys("enter").keys("mod-k").write("scorrimento");
+    assert_eq!(test.found().unwrap().len(), 1);
+    let follows = |test: &mut Test| test.cx.update(|_, cx| cx.global::<Environment>().settings.markdown_preview_scroll_sync);
+    let before = follows(&mut test);
+    test.keys("enter");
+    assert_eq!(follows(&mut test), !before);
 }

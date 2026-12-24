@@ -1202,6 +1202,8 @@
   "stats.goalProgress": "Daily goal progress",
   "toast.regionLabel": "Notifications",
   "statusBar.label": "Status bar",
+  "statusBar.selectedWords_one": "{{count}} word selected",
+  "statusBar.selectedChars_one": "{{count}} character selected",
   "statusBar.selectedWords": "{{count}} words selected",
   "statusBar.selectedChars": "{{count}} characters selected",
   "pomodoro.title": "Pomodoro timer",

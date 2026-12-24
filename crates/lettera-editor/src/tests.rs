@@ -556,6 +556,8 @@ fn text_with_a_format(cx: &mut TestAppContext) {
         colored
     });
     assert!(!colored);
+    paste(&mut t, rich(None, Some("<mark>giallo</mark>")));
+    assert!(t.markdown().contains("==giallo=="), "{}", t.markdown());
     paste(
         &mut t,
         rich(

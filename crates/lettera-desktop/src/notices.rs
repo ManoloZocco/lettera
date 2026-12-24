@@ -13,6 +13,8 @@ pub enum Remedy {
     Move { from: String, to: String },
     /// Makes a project of the open folder.
     CreateProject,
+    /// Writes a copy of a file without its unwanted escapes.
+    Repair(String),
 }
 
 pub struct Notice {

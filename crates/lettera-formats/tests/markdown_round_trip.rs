@@ -185,3 +185,28 @@ fn a_table_inside_a_cell_is_written_once() {
     let deep = (0..18).fold(p("fondo"), |inside, _| table(vec![vec![vec![inside]]]));
     assert_eq!(trip(deep).0.matches("fondo").count(), 1);
 }
+
+#[test]
+fn a_tab_stays_where_it_is() {
+    let md = "a\tb\n\n&#9;rientro\n\n## Titolo\tuno\n\n-   voce&#9;uno\n    -   sotto\n\n> cit\tazione\n\n| x\ty | z |\n| --- | --- |\n| 1\t2 | 3 |";
+    let read = |md: &str| to_json(&markdown::read(md, None).unwrap());
+    let doc = read(md);
+    for text in ["a\\tb", "\\trientro", "Titolo\\tuno", "voce\\tuno", "cit\\tazione", "x\\ty", "1\\t2"] {
+        assert!(doc.contains(&format!("\"{text}\"")), "{text}: {doc}");
+    }
+    let written = markdown::write(&markdown::read(md, None).unwrap(), None).unwrap();
+    assert_eq!(read(&written), doc, "{written}");
+    // The end of a line in a paragraph with a tab is still only a space.
+    let doc = read("a\tb\nc");
+    assert!(doc.contains("a\\tb c") && !doc.contains("hardBreak"), "{doc}");
+}
+
+#[test]
+fn a_reference_to_a_note_is_not_only_a_small_number() {
+    let md = "Testo[^1] e x<sup>2</sup>.\n\n[^1]: La nota";
+    let doc = markdown::read(md, None).unwrap();
+    let json = to_json(&doc);
+    assert!(json.contains("footnoteRef") && json.contains("superscript"), "{json}");
+    let written = markdown::write(&doc, None).unwrap();
+    assert!(written.starts_with("Testo[^1] e x^2^.") && written.contains("[^1]: La nota"), "{written}");
+}

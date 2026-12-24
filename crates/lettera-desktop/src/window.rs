@@ -77,6 +77,8 @@ pub(crate) struct Status {
     pub line: usize,
     pub column: usize,
     pub cursor: usize,
+    /// The words and the characters that are selected.
+    pub selected: (usize, usize),
 }
 
 pub struct LetteraWindow {
@@ -824,7 +826,10 @@ impl LetteraWindow {
         if let Some(shown) = shown {
             let state = shown.view.read(cx).editor().state();
             (self.status.line, self.status.column) = state.line_and_column();
-            self.status.cursor = state.selection().range(state.doc()).0;
+            let (from, to) = state.selection().range(state.doc());
+            self.status.cursor = from;
+            let words = |text: String| text.split_whitespace().count();
+            self.status.selected = if from == to { (0, 0) } else { (words(state.doc().text_between(from, to, " ")), to - from) };
         }
         cx.notify();
     }
@@ -858,6 +863,7 @@ impl LetteraWindow {
         match remedy {
             Remedy::Reload(path) => self.reload(path.clone(), true, window, cx),
             Remedy::CreateProject => self.compile_project(true, window, cx),
+            Remedy::Repair(path) => self.write_repaired(path.clone(), window, cx),
             Remedy::Move { from, to } => {
                 let failed = ("fileMenu.moveFailed", file_name(from).to_owned());
                 self.relocate(from.clone(), to.clone(), failed, false, window, cx);
@@ -1005,11 +1011,17 @@ impl LetteraWindow {
         cx.spawn_in(window, async move |this, cx| {
             let read = cx.background_spawn({
                 let path = path.clone();
-                async move { Document::read(&path) }
+                async move { Document::read(&path).map(|document| (document, Document::repaired(&path).is_some())) }
             });
             let read = read.await;
             this.update_in(cx, |this, window, cx| match read {
-                Ok(document) => {
+                Ok((document, is_escaped)) => {
+                    if is_escaped {
+                        let texts = this.texts(cx);
+                        let (text, about) = (texts.get("repair.detected"), texts.get("repair.detectedDesc"));
+                        let button = (texts.get("repair.createClean"), Remedy::Repair(path.clone()));
+                        this.notify(&format!("open:{path}"), text, Some(about), Some(button), cx);
+                    }
                     this.panes.open(pane, &path, document.kind(), document);
                     this.panes.focus(pane);
                     cx.global_mut::<Environment>().change(|settings| recent::add(settings, &path, recent::now()));
@@ -1019,6 +1031,34 @@ impl LetteraWindow {
             })
             .ok();
         })
+    }
+
+    /// Writes a copy of a file without its unwanted escapes, next to it, and opens it.
+    fn write_repaired(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |this, cx| {
+            let written = cx.background_spawn(async move {
+                let text = Document::repaired(&path).ok_or("there is nothing to repair")?;
+                let base = Path::new(folder(&path)).join(paths::title_of(&path));
+                let base = base.to_string_lossy();
+                // Not over an older one, that the user may have changed.
+                let names = (1..).map(|n| if n == 1 { format!("{base}_clean.md") } else { format!("{base}_clean {n}.md") });
+                let name = names.into_iter().find(|name| !Path::new(name).exists()).unwrap_or_default();
+                lettera_disk::atomic_write(Path::new(&name), text.as_bytes())?;
+                Ok::<_, String>(name)
+            });
+            let written = written.await;
+            this.update_in(cx, |this, window, cx| {
+                let key = if written.is_ok() { "repair.created" } else { "repair.failed" };
+                let text = this.texts(cx).get(key);
+                this.notify("repair", text, written.as_ref().err().map(|error| error.clone().into()), None, cx);
+                if let Ok(name) = written {
+                    this.read_files(cx);
+                    this.open(&name, None, window, cx).detach();
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Opens a new document with what is in a file of another format.

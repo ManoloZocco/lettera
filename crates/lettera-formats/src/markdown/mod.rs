@@ -9,6 +9,7 @@
 
 mod from_model;
 mod marked;
+mod repair;
 mod rules;
 mod tab;
 mod tree;
@@ -16,6 +17,7 @@ mod turndown;
 
 use std::fmt;
 
+pub use repair::{is_escaped, repair};
 pub use marked::{to_unsanitized_html, Error as MarkedError};
 
 use lettera_model::js::is_space;

@@ -426,16 +426,28 @@ impl LetteraWindow {
         };
         let counts = self.status.counts.map(|counts| {
             let minutes = lettera_lang::count::reading_minutes(counts.words);
+            let (words, characters) = self.status.selected;
+            let one = |id: &'static str, all: usize, unit: &str, selected: usize, said: &str| {
+                let count = format!("{} {}", texts.number(all), texts.get(unit));
+                let said = texts.with(&format!("{said}{}", if selected == 1 { "_one" } else { "" }), "count", &selected.to_string());
+                let label = if selected > 0 { format!("{count}, {said}") } else { count.clone() };
+                let selected = (selected > 0).then(|| div().text_color(color(colors.primary)).child(format!("({})", texts.number(selected))));
+                div().id(id).role(Role::Label).aria_label(label).flex().gap_1().child(count).children(selected).into_any_element()
+            };
             [
-                format!("{} {}", texts.number(counts.words), texts.get("common.words")),
-                format!("{} {}", texts.number(counts.characters), texts.get("common.chars")),
-                format!("{minutes} {}", texts.get("status.minRead")),
+                one("words", counts.words, "common.words", words, "statusBar.selectedWords"),
+                one("characters", counts.characters, "common.chars", characters, "statusBar.selectedChars"),
+                div().child(format!("{minutes} {}", texts.get("status.minRead"))).into_any_element(),
             ]
         });
         let place = format!(
             "{} {} · {} {}",
             texts.get("statusBar.ln"), self.status.line, texts.get("statusBar.col"), self.status.column
         );
+        let place = button("place", format!("{}: {place}", texts.get("statusBar.cursorPosition")).into(), colors)
+            .debug_selector(|| "place".into())
+            .child(place)
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_palette(":", window, cx)));
         let code = tab.content.is_plain().then(|| {
             let language = tab.path.as_deref().and_then(Language::of).map(Language::label);
             let language = language.map_or_else(|| texts.get("code.language.plain"), SharedString::from);

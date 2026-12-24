@@ -9,10 +9,11 @@ use lettera_doc::{Node, plain};
 use lettera_formats::import::{Error, Warning};
 use lettera_formats::{docx, markdown, odt, rtf};
 use lettera_model::{Node as Model, NodeType, Value};
-use lettera_workspace::files::{OpenKind, is_image, open_kind};
+use lettera_workspace::files::{OpenKind, is_image, is_prose, open_kind};
 use lettera_workspace::panes::{Content, Kind};
 use lettera_workspace::paths::{extension, folder};
 
+use crate::manuscript::project_of;
 use crate::pictures::Details;
 
 /// What is between two lines of a file. A file that has more than one kind keeps them all.
@@ -65,8 +66,12 @@ impl Content for Document {
     fn is_blank(&self) -> bool {
         let mut blank = true;
         self.doc.descendants(|node, _| {
-            let text = node.text().map(|text| text.trim().is_empty());
-            blank &= text.unwrap_or(!node.is_leaf() || node.is_textblock() || *node.kind() == NodeType::HardBreak);
+            blank &= match node.kind() {
+                NodeType::Text => node.text().is_none_or(|text| text.trim().is_empty()),
+                NodeType::CodeBlock | NodeType::Blockquote | NodeType::Table | NodeType::Callout | NodeType::LayoutRow => false,
+                NodeType::HardBreak => true,
+                _ => !node.is_leaf() || node.is_textblock(),
+            };
             blank
         });
         blank
@@ -95,6 +100,11 @@ fn place_pictures(node: &mut Model, folder: &str) {
     for child in &mut node.content {
         place_pictures(child, folder);
     }
+}
+
+/// If a file opens as a document. In a project, a text is one of its chapters.
+fn is_rich(path: &str) -> bool {
+    open_kind(path) == OpenKind::Rich || (is_prose(path) && project_of(folder(path)).is_some())
 }
 
 /// When a file was written; `None` if it is not there.
@@ -181,6 +191,15 @@ impl Document {
         Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..Self::plain(&file.text)? })
     }
 
+    /// The Markdown of a file without its unwanted escapes, if it seems to have some: see [`markdown::repair`].
+    pub fn repaired(path: &str) -> Option<String> {
+        if !is_rich(path) {
+            return None;
+        }
+        let text = decode_text(&read_capped(Path::new(path)).ok()?).ok()?.text;
+        markdown::is_escaped(&text).then(|| markdown::repair(&text))
+    }
+
     /// The source of a document that has nothing to save: what is in its file, or what would be.
     pub fn to_source(&self, path: Option<&str>) -> Result<Self, String> {
         match path {
@@ -192,7 +211,7 @@ impl Document {
 
     /// The document that a file would be with this text.
     pub fn of(path: &str, text: &str) -> Result<Self, String> {
-        let document = if open_kind(path) == OpenKind::Rich { Self::parse(text)? } else { Self::plain(text)? };
+        let document = if is_rich(path) { Self::parse(text)? } else { Self::plain(text)? };
         if document.is_cards() { Err("CARDS".to_owned()) } else { Ok(document) }
     }
 
@@ -275,6 +294,9 @@ mod tests {
         assert!(!blank("---"));
         assert!(!blank("![](foto.png)"));
         assert!(!blank("$$x$$"));
+        // Someone put these there, although they are empty.
+        assert!(!blank("```\n```"));
+        assert!(!blank("| |\n|---|\n| |"));
     }
 
     #[test]

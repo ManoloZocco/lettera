@@ -155,6 +155,8 @@ pub struct EditorView {
     spoken: RunIds,
     /// What this is, if it is only to be read.
     read_only: Option<SharedString>,
+    /// Escape was the last key: Tab goes out of the document, for who has only the keyboard.
+    escaped: bool,
     /// The colours of a file of code.
     code: Option<Progress>,
     loading: Option<Task<()>>,
@@ -270,6 +272,7 @@ impl EditorView {
             language: None,
             spoken: Rc::default(),
             read_only: None,
+            escaped: false,
             code: None,
             loading: None,
             fade: None,
@@ -1291,6 +1294,7 @@ impl EditorView {
     }
 
     fn mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.escaped = false;
         window.focus(&self.focus, cx);
         self.finish_composition(window, cx);
         match self.part_at(ev.position) {
@@ -2256,6 +2260,13 @@ impl Render for EditorView {
             )
             .cursor(CursorStyle::IBeam)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, _| {
+                match event.keystroke.key.as_str() {
+                    "escape" => this.escaped = true,
+                    "tab" => {}
+                    _ => this.escaped = false,
+                }
+            }))
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(
                 MouseButton::Left,
@@ -2298,12 +2309,16 @@ impl Render for EditorView {
             LeaveBlock => |this, w, cx| if this.has_lines(cx) {
                 this.press(Key::ModEnter, w, cx);
             };
-            Tab => |this, w, cx| {
+            Tab => |this, w, cx| if std::mem::take(&mut this.escaped) {
+                cx.propagate();
+            } else {
                 if this.has_lines(cx) && !this.expand_snippet("", w, cx) {
                     this.press(Key::Tab, w, cx);
                 }
             };
-            BackTab => |this, w, cx| if this.has_lines(cx) {
+            BackTab => |this, w, cx| if std::mem::take(&mut this.escaped) {
+                cx.propagate();
+            } else if this.has_lines(cx) {
                 this.press(Key::ShiftTab, w, cx);
             };
             Left => |this, w, cx| this.horizontal(false, Step::Character, false, w, cx);
