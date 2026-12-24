@@ -296,15 +296,16 @@ fn save_as_over_an_open_file_loses_nothing(cx: &mut TestAppContext) {
     test.put("due.md", "---\nb: 2\n---\n\ndue");
     test.open("due.md").open("uno.md").keys("mod-shift-s");
     test.save_panel("due.md");
-    test.keys("ctrl-tab").write("e ").wait(2.1);
-    assert_eq!(test.on_disk("due.md"), "---\na: 1\n---\n\ne uno", "it was read again, head and all");
+    assert_eq!(test.tabs(0), ["due"]);
+    test.write("e ").wait(2.1);
+    assert_eq!(test.on_disk("due.md"), "---\na: 1\n---\n\ne uno", "the head goes with it");
 
     test.put("tre.md", "tre");
     test.open("tre.md").write("mio ").open("uno.md").keys("mod-shift-s");
     test.save_panel("tre.md");
-    assert_eq!(test.tabs(0), ["due", "due", "tre*", "tre"]);
+    assert_eq!(test.tabs(0), ["due", "tre*", "tre"]);
     test.keys("ctrl-shift-tab").wait(5.);
-    assert_eq!((test.shown(0), test.tabs(0)[2].as_str()), ("mio tre".into(), "tre*"));
+    assert_eq!((test.shown(0), test.tabs(0)[1].as_str()), ("mio tre".into(), "tre*"));
     assert!(test.on_disk("tre.md").ends_with("uno"));
 }
 
@@ -516,6 +517,15 @@ fn a_file_changed_by_another_app_is_read_again(cx: &mut TestAppContext) {
     test.cx.run_until_parked();
     assert_eq!((test.shown(0), test.tabs(0)), ("altro".into(), vec!["uno".to_owned()]));
     assert_eq!(test.notices(), ["Aggiornato dal disco"]);
+
+    // A copy can bring the date of the original with it.
+    test.cx.deactivate_window();
+    test.put("uno.md", "vecchio");
+    let before = SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(test.path("uno.md")).unwrap().set_modified(before).unwrap();
+    test.cx.update(|window, _| window.activate_window());
+    test.cx.run_until_parked();
+    assert_eq!(test.shown(0), "vecchio");
 }
 
 #[gpui::test]

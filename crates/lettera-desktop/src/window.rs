@@ -650,7 +650,6 @@ impl LetteraWindow {
     /// Asks where to save a tab, and writes it there: it is of that file from then on.
     pub fn save_as(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let Some(tab) = self.panes.tab(id) else { return Task::ready(false) };
-        let was_new = tab.path.is_none();
         let directory = tab.path.as_deref().map(folder).or(self.folder.as_deref()).map(PathBuf::from);
         let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
         let name = format!("{}.md", tab.title);
@@ -678,32 +677,13 @@ impl LetteraWindow {
                     this.report(&error, &path, cx);
                     return false;
                 }
-                // A new document open in both panes becomes this file in both. One that had a file
-                // leaves its twin with it.
-                let title = lettera_workspace::paths::title_of(&path).to_owned();
-                let taken = this.tabs_of(&path);
-                let mine: Vec<TabId> = match this.panes.tab(id) {
-                    Some(tab) => this.panes.tabs().filter(|t| t.id() == id || was_new && t.is_twin(tab)).map(Tab::id).collect(),
-                    None => return false,
-                };
-                // Who had this file open sees what was written over it. If it had changes, though,
-                // they are only there: it goes on without a file.
-                for other in taken.into_iter().filter(|other| !mine.contains(other)) {
-                    this.panes.update(other, false, |tab| {
-                        if tab.unsaved {
-                            tab.path = None;
-                        } else {
-                            tab.content = document.clone();
-                        }
-                    });
+                if this.panes.tab(id).is_none() {
+                    return false;
                 }
-                for id in mine {
-                    this.panes.update(id, false, |tab| {
-                        tab.path = Some(path.clone());
-                        tab.title.clone_from(&title);
-                        tab.content = document.with_doc(tab.content.doc.clone());
-                    });
-                }
+                this.panes.saved_as(id, &path, |tab| {
+                    tab.content = document.with_doc(tab.content.doc.clone());
+                    tab.unsaved = !tab.content.doc.is_same(&document.doc);
+                });
                 for (id, shown) in &this.shown {
                     let path = this.panes.tab(*id).and_then(|tab| tab.path.as_deref());
                     shown.view.update(cx, |view, cx| show_pictures(view, path, cx));

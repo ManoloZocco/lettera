@@ -399,6 +399,48 @@ impl<T: Content> Panes<T> {
         self.tabs_mut().filter(|tab| changed.contains(&tab.id)).for_each(change);
     }
 
+    /// A document was saved under another name: `change` is what is new in its tab, besides the path.
+    /// A document that had no file takes the name in both panes; one that had it leaves its twin
+    /// there. Whoever had the new file open sees what was written over it, once in a pane. If they
+    /// had changes, though, no file has them any more: they go on as a document without a file.
+    pub fn saved_as(&mut self, id: TabId, path: &str, change: impl Fn(&mut Tab<T>)) {
+        let Some(source) = self.tab(id).cloned() else { return };
+        let is_mine = |tab: &Tab<T>| tab.id == id || source.path.is_none() && tab.is_twin(&source);
+        let is_other = |tab: &Tab<T>| tab.path.as_deref() == Some(path) && source.path.as_deref() != Some(path);
+        let others: Vec<TabId> = self.tabs().filter(|tab| is_other(tab)).map(|tab| tab.id).collect();
+        for tab in self.tabs_mut().filter(|tab| is_mine(tab)) {
+            tab.path = Some(path.into());
+            tab.title = title_of(path).into();
+            change(tab);
+        }
+        let Some(saved) = self.tab(id).cloned() else { return };
+
+        let edited: Vec<TabId> =
+            self.tabs().filter(|tab| tab.unsaved && others.contains(&tab.id)).map(|tab| tab.id).collect();
+        let document = self.new_id();
+        let mut copies = [TabId(self.new_id()), TabId(self.new_id())].into_iter();
+        for pane in &mut self.panes {
+            let mut shown = pane.tabs.iter().find(|tab| !others.contains(&tab.id) && tab.is_same_document(&saved)).map(|tab| tab.id);
+            for mut tab in std::mem::take(&mut pane.tabs) {
+                let source = if let Kind::Preview(source) = tab.kind { source } else { tab.id };
+                if edited.contains(&tab.id) || edited.contains(&source) {
+                    (tab.path, tab.document) = (None, document);
+                } else if others.contains(&tab.id) {
+                    let was = tab.id;
+                    let copy = shown.is_none().then(|| copies.next()).flatten();
+                    shown = shown.or(copy);
+                    if pane.active == Some(was) {
+                        pane.active = shown;
+                    }
+                    let Some(id) = copy else { continue };
+                    // Not the same tab: its editor has another text.
+                    tab = Tab { id, ..saved.clone() };
+                }
+                pane.tabs.push(tab);
+            }
+        }
+    }
+
     /// Follows a file, or a folder with files in it, that has a new path.
     pub fn rename(&mut self, old: &str, new: &str) {
         for tab in self.tabs_mut() {
@@ -802,6 +844,46 @@ mod tests {
         // From the tab itself, with its twin.
         panes.update(id(&panes, 0, 0), true, |tab| tab.title = "Renamed".into());
         check(&panes, "Renamed* b", "Renamed*", 0);
+    }
+
+    #[test]
+    fn saving_over_an_open_file() {
+        let mut panes = panes("ab", "b");
+        let (a, old) = (id(&panes, 0, 0), id(&panes, 1, 0));
+        write(&mut panes, a, "nuovo");
+        panes.saved_as(a, "/b.md", |tab| tab.unsaved = false);
+        let seen = |panes: &Panes<String>, pane: usize| -> Vec<_> {
+            let of = |tab: &Tab<String>| (tab.path.clone(), tab.content.clone(), tab.unsaved);
+            panes.panes()[pane].tabs().iter().map(of).collect()
+        };
+        let b = (Some("/b.md".to_owned()), "nuovo".to_owned(), false);
+        assert_eq!((seen(&panes, 0), seen(&panes, 1)), (vec![b.clone()], vec![b.clone()]));
+        assert_ne!(id(&panes, 1, 0), old);
+        assert_eq!(panes.panes()[1].active().map(Tab::id), Some(id(&panes, 1, 0)));
+
+        // Changes that only a tab has stay, and in both panes they are one document.
+        let mut panes = self::panes("ab", "b");
+        let (a, first) = (id(&panes, 0, 0), id(&panes, 0, 1));
+        write(&mut panes, first, "mio");
+        panes.saved_as(a, "/b.md", |_| {});
+        let mine = (None, "mio".to_owned(), true);
+        assert_eq!((seen(&panes, 0)[1].clone(), seen(&panes, 1)), (mine.clone(), vec![mine]));
+        assert!(panes.panes()[0].tabs()[1].is_twin(&panes.panes()[1].tabs()[0]));
+    }
+
+    #[test]
+    fn a_new_document_takes_its_name_in_both_panes() {
+        let mut panes: Panes<String> = Panes::default();
+        let id = panes.open_new(None, "x".into());
+        panes.toggle_split();
+        panes.saved_as(id, "/n.md", |_| {});
+        assert!(panes.tabs().count() == 2 && panes.tabs().all(|tab| tab.path.as_deref() == Some("/n.md")));
+        panes.saved_as(id, "/m.md", |_| {});
+        let paths: Vec<_> = panes.tabs().filter_map(|tab| tab.path.as_deref()).collect();
+        assert_eq!(paths, ["/m.md", "/n.md"], "one with a file leaves its twin there");
+        let before = panes.clone();
+        panes.saved_as(id, "/m.md", |_| {});
+        assert_eq!(panes.tabs().collect::<Vec<_>>(), before.tabs().collect::<Vec<_>>(), "over itself nothing changes");
     }
 
     #[test]

@@ -303,20 +303,26 @@ async function saveCodeTabAs(tab: import("@/stores/app-store").Tab): Promise<boo
   if (!path) return false;
 
   const text = liveTabText(tab);
+  let { textEncoding } = tab;
   try {
     await registerTrustedScope(paths.getFolderPath(path));
-    await saveCodeFile(path, text, tab.textEncoding);
+    try {
+      await saveCodeFile(path, text, textEncoding);
+    } catch (err) {
+      // The old encoding cannot store a character: a new file can be UTF-8, and nothing is lost.
+      if (saveErrorCode(err) !== "UNMAPPABLE_CHARACTER") throw err;
+      textEncoding = { encoding: "utf-8", bom: false };
+      await saveCodeFile(path, text, textEncoding);
+    }
   } catch (err) {
     await reportSaveError(err, path, tab.textEncoding);
     return false;
   }
   const title = paths.stripExtension(paths.getFileName(path));
   const content = liveTabText(tab);
-  useAppStore.getState().updateTab(
-    tab.id,
-    { path, title, content, isUnsaved: content !== text, codeLanguage: codeLanguageForPath(path) },
-    { syncMatchingPath: untitled },
-  );
+  useAppStore.getState().savedAs(tab.id, {
+    path, title, content, textEncoding, isUnsaved: content !== text, codeLanguage: codeLanguageForPath(path),
+  });
   // The preview of this code tab now renders the file it was saved as: images resolve from its path.
   useAppStore.setState((s) => {
     const panes = s.panes.map((pane) => ({
@@ -385,13 +391,8 @@ export async function saveDocumentAs(): Promise<boolean> {
     await registerTrustedScope(paths.getFolderPath(path));
     await saveDocument(path, source, activeTab.frontmatter);
     const content = liveTabText(activeTab);
-    // An unsaved document open in both panes becomes this file in both;
-    // a saved one saved under a new name leaves its twin on the old file.
-    useAppStore.getState().updateTab(
-      activeTab.id,
-      { path, title: paths.stripExtension(paths.getFileName(path)), content, isUnsaved: content !== source.html, twinKey: undefined },
-      { syncMatchingPath: activeTab.path === paths.NEW_FILE },
-    );
+    const title = paths.stripExtension(paths.getFileName(path));
+    useAppStore.getState().savedAs(activeTab.id, { path, title, content, isUnsaved: content !== source.html, twinKey: undefined });
     void useAppStore.getState().refreshTabMtime(path);
     return true;
   } catch (err) {

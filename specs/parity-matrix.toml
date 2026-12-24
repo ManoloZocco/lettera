@@ -5432,6 +5432,33 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/hooks/useExternalChanges.test.tsx#un file con data 100 invece di 100 si rilegge 0 volte"
+gruppo = "C"
+origine = "src/hooks/useExternalChanges.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_file_changed_by_another_app_is_read_again)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useExternalChanges.test.tsx#un file con data 101 invece di 100 si rilegge 1 volte"
+gruppo = "C"
+origine = "src/hooks/useExternalChanges.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_file_changed_by_another_app_is_read_again)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useExternalChanges.test.tsx#un file con data 99 invece di 100 si rilegge 1 volte"
+gruppo = "C"
+origine = "src/hooks/useExternalChanges.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_file_changed_by_another_app_is_read_again)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useKeybindings.test.tsx#useKeybindings in an inactive editor > leaves the key alone, so the active pane or the native menu gets it"
 gruppo = "C"
 origine = "src/hooks/useKeybindings.test.tsx"
@@ -8564,6 +8591,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/code-save.test.ts#saving code tabs > «Salva con nome» passa a UTF-8 se la codifica del file non ha un carattere"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/code-save.test.ts#saving documents that cannot be written > due file diversi hanno ciascuno il suo avviso"
 gruppo = "C"
 origine = "src/lib/code-save.test.ts"
@@ -8616,6 +8652,33 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/code-save.test.ts#«Salva con nome» sopra un file aperto > chi lo mostra senza modifiche mostra il file nuovo, una volta per riquadro"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-workspace/src/panes.rs (saving_over_an_open_file, a_new_document_takes_its_name_in_both_panes); crates/lettera-desktop/src/tests.rs (save_as_over_an_open_file_loses_nothing)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/code-save.test.ts#«Salva con nome» sopra un file aperto > le modifiche non salvate diventano un documento senza file, lo stesso nei due riquadri"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-workspace/src/panes.rs (saving_over_an_open_file, a_new_document_takes_its_name_in_both_panes); crates/lettera-desktop/src/tests.rs (save_as_over_an_open_file_loses_nothing)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/code-save.test.ts#«Salva con nome» sopra un file aperto > salvare sul proprio file non tocca la gemella"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-workspace/src/panes.rs (saving_over_an_open_file, a_new_document_takes_its_name_in_both_panes); crates/lettera-desktop/src/tests.rs (save_as_over_an_open_file_loses_nothing)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/lib/code-view-registry.test.ts#onCodeScroll / notifyCodeScroll > a listener that throws does not stop the others"

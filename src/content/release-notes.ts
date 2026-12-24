@@ -91,7 +91,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Un file modificato altrove non viene sovrascritto",
         description:
-          "Se un altro programma o la sincronizzazione cambiavano un file proprio mentre Lettera lo apriva, la scheda teneva il testo vecchio e il salvataggio successivo cancellava quello nuovo. Ora Lettera se ne accorge. Un doppio clic su un file lento non apre più due schede uguali.",
+          "Se un altro programma o la sincronizzazione cambiavano un file proprio mentre Lettera lo apriva, la scheda teneva il testo vecchio e il salvataggio successivo cancellava quello nuovo. Ora Lettera se ne accorge, anche se il file rimesso ha una data più vecchia. «Salva con nome» sopra un file già aperto aggiorna le altre schede, e ciò che lì non era salvato resta in un documento senza titolo. Un doppio clic su un file lento non apre più due schede uguali.",
       },
       {
         tag: "fixed",

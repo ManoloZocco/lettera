@@ -49,7 +49,8 @@ export function useExternalChanges() {
             void useAppStore.getState().refreshTabMtime(path);
             continue;
           }
-          if (diskMtime <= info.known) continue;
+          // Older too: a copy, an archive or a sync can keep the date of the original.
+          if (diskMtime === info.known) continue;
 
           const fileName = getFileName(path);
           if (!info.dirty) {

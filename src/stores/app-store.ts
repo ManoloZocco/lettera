@@ -267,7 +267,7 @@ export interface Tab {
   parsedDoc?: { html: string; json: Record<string, unknown> };
   /**
    * Last-modified time (ms epoch) of the file as last seen by Lettera —
-   * set on open and after each save. A newer mtime on disk means the file
+   * set on open and after each save. Another mtime on disk means the file
    * was changed outside the editor (external change detection).
    */
   lastKnownMtime?: number;
@@ -521,6 +521,13 @@ interface AppState {
    * its twins too. A tab that has been closed is simply skipped.
    */
   updateTab: (tabId: string, patch: Partial<Tab>, options?: { syncMatchingPath?: boolean }) => void;
+  /**
+   * `tabId` was saved under another name, `patch.path`: an untitled document takes it in both
+   * panes, a saved one leaves its twin on the old file. Whoever had the new path open sees
+   * the file that was written over it; unsaved edits become an untitled document, because no
+   * file has them any more.
+   */
+  savedAs: (tabId: string, patch: Partial<Tab> & { path: string }) => void;
   /**
    * Writes the editor's HTML into one tab, found by id in either pane (it may
    * no longer be the active one when a deferred write lands), and into every
@@ -1735,6 +1742,43 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           tab.id === tabId || (syncTwins && sharesFileWith(tab, source)) ? { ...tab, ...patch } : tab,
         ),
       })) as [PaneState, PaneState];
+      return mirrorActivePane(newPanes, state.activePaneIndex);
+    });
+  },
+
+  savedAs: (tabId, patch) => {
+    const { path } = patch;
+    const source = findTabInPanes(get(), (t) => t.id === tabId)?.tab;
+    if (!source) return;
+    const isOther = (t: Tab) => t.path === path && source.path !== path;
+    const others = new Set(get().panes.flatMap((pane) => pane.tabs.filter(isOther).map((t) => t.id)));
+    get().updateTab(tabId, patch, { syncMatchingPath: source.path === NEW_FILE });
+    if (others.size === 0) return;
+
+    set((state) => {
+      const saved = findTabInPanes(state, (t) => t.id === tabId)?.tab;
+      if (!saved) return state;
+      // Cards write their file by themselves: without one they would have nowhere to go.
+      const edited = (t: Tab) => others.has(t.id) && t.isUnsaved;
+      const detached = new Set(state.panes.flatMap((p) => p.tabs.filter((t) => edited(t) && !t.isCardMode).map((t) => t.id)));
+      const twinKey = generateTabId();
+      const newPanes = state.panes.map((pane) => {
+        // One tab for a file in a pane.
+        let shown = pane.tabs.find((t) => !others.has(t.id) && isSameDocument(t, saved))?.id;
+        let { activeTabId } = pane;
+        const tabs = pane.tabs.flatMap((t) => {
+          if (detached.has(t.id) || (t.previewSourceId && detached.has(t.previewSourceId))) {
+            return [{ ...t, path: NEW_FILE, twinKey, lastKnownMtime: undefined }];
+          }
+          if (!others.has(t.id) || edited(t)) return [t];
+          // A new id: the editor must not show the state it keeps for the old one.
+          const copy = shown ? null : { ...saved, id: generateTabId() };
+          shown ??= copy!.id;
+          if (t.id === activeTabId) activeTabId = shown;
+          return copy ? [copy] : [];
+        });
+        return { ...pane, tabs, activeTabId };
+      }) as [PaneState, PaneState];
       return mirrorActivePane(newPanes, state.activePaneIndex);
     });
   },

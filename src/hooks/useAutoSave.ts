@@ -51,11 +51,11 @@ export function useAutoSave(
 
     savingRef.current = true;
     try {
-      // External-change guard: if the file on disk is newer than the version
-      // we loaded, someone else wrote it — ask before overwriting their work.
+      // External-change guard: if the file on disk is not the version we
+      // loaded (a copy can also bring an older date), someone else wrote it — ask before overwriting their work.
       if (tab.lastKnownMtime) {
         const diskMtime = await getFileMtime(currentFile);
-        if (diskMtime !== null && diskMtime > tab.lastKnownMtime) {
+        if (diskMtime !== null && diskMtime !== tab.lastKnownMtime) {
           const { ask } = await import("@tauri-apps/plugin-dialog");
           const overwrite = await ask(
             i18n.t("conflict.overwritePrompt", "This file was changed outside Lettera. Overwrite it with your version?"),

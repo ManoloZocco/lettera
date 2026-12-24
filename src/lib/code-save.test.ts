@@ -177,6 +177,19 @@ describe("saving code tabs", () => {
     expect(useAppStore.getState().panes[0].tabs[0]!.isUnsaved).toBe(true);
   });
 
+  it("«Salva con nome» passa a UTF-8 se la codifica del file non ha un carattere", async () => {
+    showTabs([codeTab({ content: "😀" })], "code-1");
+    vi.mocked(saveDialog).mockResolvedValue("/y/b.ini");
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === "write_text_file" && (args as { encoding: string }).encoding !== "utf-8") throw "UNMAPPABLE_CHARACTER";
+      return undefined;
+    });
+    await expect(saveDocumentAs()).resolves.toBe(true);
+    expect(useAppStore.getState().panes[0].tabs[0]).toMatchObject({
+      path: "/y/b.ini", isUnsaved: false, textEncoding: { encoding: "utf-8", bom: false },
+    });
+  });
+
   it("un file di codice in sola lettura non si salva e lo dice", async () => {
     showTabs([codeTab()], "code-1");
     vi.mocked(invoke).mockImplementation(async (cmd) => {
@@ -203,6 +216,44 @@ describe("saving code tabs", () => {
     expect(invokeCalls("write_text_file")[0]![1]).toMatchObject({ path: "/x/a.ini", text: "x\n" });
     expect(invokeCalls("atomic_write_file")).toHaveLength(0);
     await act(async () => root.unmount());
+  });
+});
+
+describe("«Salva con nome» sopra un file aperto", () => {
+  const rich = (id: string, path: string, text: string, isUnsaved = false): Tab =>
+    ({ id, path, title: id, content: `<p>${text}</p>`, isUnsaved, lastKnownMtime: 1 });
+
+  function show(left: Tab[], right: Tab[]) {
+    showTabs(left, left[0]!.id);
+    const { panes } = useAppStore.getState();
+    useAppStore.setState({ panes: [panes[0], { tabs: right, activeTabId: right[0]?.id ?? null }] });
+  }
+
+  beforeEach(() => useAppStore.setState(useAppStore.getInitialState()));
+
+  it("chi lo mostra senza modifiche mostra il file nuovo, una volta per riquadro", () => {
+    show([rich("a", "/x/a.md", "nuovo"), rich("b", "/x/b.md", "vecchio")], [rich("b2", "/x/b.md", "vecchio")]);
+    useAppStore.getState().savedAs("a", { path: "/x/b.md", title: "b" });
+    const { panes, tabs } = useAppStore.getState();
+    expect(tabs.map((t) => t.id)).toEqual(["a"]);
+    expect(panes[1].tabs).toMatchObject([{ path: "/x/b.md", title: "b", content: "<p>nuovo</p>" }]);
+    expect(panes[1].tabs[0]!.id).not.toBe("b2");
+    expect(panes[1].activeTabId).toBe(panes[1].tabs[0]!.id);
+  });
+
+  it("le modifiche non salvate diventano un documento senza file, lo stesso nei due riquadri", () => {
+    show([rich("a", "/x/a.md", "nuovo"), rich("b", "/x/b.md", "mio", true)], [rich("b2", "/x/b.md", "mio", true)]);
+    useAppStore.getState().savedAs("a", { path: "/x/b.md" });
+    const { panes } = useAppStore.getState();
+    const [mine, twin] = [panes[0].tabs[1]!, panes[1].tabs[0]!];
+    expect(mine).toMatchObject({ id: "b", path: NEW_FILE, content: "<p>mio</p>", isUnsaved: true, lastKnownMtime: undefined });
+    expect(twin).toMatchObject({ id: "b2", path: NEW_FILE, twinKey: mine.twinKey });
+  });
+
+  it("salvare sul proprio file non tocca la gemella", () => {
+    show([rich("a", "/x/a.md", "uno")], [rich("a2", "/x/a.md", "uno")]);
+    useAppStore.getState().savedAs("a", { path: "/x/a.md", isUnsaved: false });
+    expect(useAppStore.getState().panes[1].tabs[0]).toMatchObject({ id: "a2", path: "/x/a.md" });
   });
 });
 
