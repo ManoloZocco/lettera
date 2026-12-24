@@ -10,7 +10,7 @@ actions!(
     lettera,
     [
         New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
-        ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
+        ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
 
@@ -52,6 +52,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("shift-\\"), ToggleSplit, None),
         KeyBinding::new(key!("alt-\\"), ToggleOrientation, None),
         KeyBinding::new(key!("alt-s"), SwapPanes, None),
+        KeyBinding::new(key!("alt-p"), TogglePreview, None),
         KeyBinding::new(key!("q"), Quit, None),
         // In today's app these keys are both "Save as" and "Strikethrough", and it depends on where
         // they arrive first. Every app saves with them: the text is struck with the X.
@@ -208,6 +209,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             separator(),
             MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
             MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
+            MenuItem::action(t("menu.view.markdownPreview"), TogglePreview),
             separator(),
             MenuItem::action(t("statusBar.zoomIn"), ZoomIn),
             MenuItem::action(t("statusBar.zoomOut"), ZoomOut),

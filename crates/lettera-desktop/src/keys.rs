@@ -64,6 +64,7 @@ pub const ALL: &[Shortcut] = shortcuts! {
     "view.splitToggle", "Mod+Shift+\\", menus::ToggleSplit;
     "view.splitOrientation", "Mod+Alt+\\", menus::ToggleOrientation;
     "view.swapPanes", "Mod+Alt+S", menus::SwapPanes;
+    "view.markdownPreview", "Mod+Alt+P", menus::TogglePreview;
 };
 
 /// The other command that has the same keys.

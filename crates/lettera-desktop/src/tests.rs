@@ -2016,3 +2016,273 @@ fn a_picture_chosen_for_a_document_goes_in_that_one(cx: &mut TestAppContext) {
     test.wait(2.1);
     assert_eq!(test.on_disk("qui/uno.md"), "qui");
 }
+
+// The preview of a source.
+
+impl Test<'_> {
+    /// The first block that a pane shows.
+    fn top(&mut self, pane: usize) -> f32 {
+        // What one frame moves is seen in the next.
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+        self.window.update_in(self.cx, |this, window, cx| {
+            let id = this.panes.panes()[pane].active().unwrap().id();
+            this.view(id, window, cx).unwrap().read(cx).first_shown()
+        })
+    }
+
+    fn kinds(&mut self) -> [Vec<Kind>; 2] {
+        self.window.read_with(self.cx, |this, _| {
+            [0, 1].map(|pane| this.panes.panes()[pane].tabs().iter().map(|tab| tab.kind).collect())
+        })
+    }
+}
+
+#[gpui::test]
+fn a_document_becomes_its_source_with_the_preview(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    // As someone wrote it, and not as the app would.
+    let source = "---\na: 1\n---\n\nTitolo\n======\n\n* **uno**\n* due\n";
+    test.put("uno.md", source);
+    test.open("uno.md").keys("mod-alt-p");
+    let id = test.active();
+    assert_eq!(test.kinds(), [vec![Kind::Code], vec![Kind::Preview(id)]]);
+    assert_eq!(test.shown(0), source.replace('\n', ""));
+    assert_eq!(test.shown(1), "Titolounodue");
+    assert_eq!((test.tabs(0), test.on_disk("uno.md")), (vec!["uno".to_owned()], source.trim_end().to_owned()));
+    assert!(test.spoken().contains("Anteprima Markdown"));
+
+    // What is written is seen after a pause, once.
+    test.keys("mod-down").write("* tre").wait(0.1);
+    assert_eq!(test.shown(1), "Titolounodue");
+    test.write("!").wait(0.1);
+    assert_eq!(test.shown(1), "Titolounodue", "the pause starts again");
+    test.wait(0.1);
+    assert_eq!(test.shown(1), "Titolounoduetre!");
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno*".to_owned()], vec!["uno".to_owned()]));
+    test.keys("mod-z").wait(0.2);
+    assert_eq!(test.shown(1), "Titolounodue", "undoing is a change too");
+    test.write("* tre");
+
+    // Going back writes the file as it is, and the document has all of it.
+    test.keys("mod-alt-p");
+    assert_eq!(test.on_disk("uno.md"), format!("{source}* tre"));
+    assert_eq!(test.kinds(), [vec![Kind::Rich], vec![]]);
+    assert_eq!((test.shown(0), test.tabs(0)), ("Titolounoduetre".into(), vec!["uno".to_owned()]));
+    test.write("Il ").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "---\na: 1\n---\n\n# Il Titolo\n\n-   **uno**\n    \n-   due\n    \n-   tre");
+}
+
+#[gpui::test]
+fn a_preview_is_only_read(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "- [ ] uno\n\ndue");
+    test.open("uno.md").keys("mod-alt-p");
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(1, window, cx));
+    test.write("no").keys("backspace enter mod-b mod-a mod-x mod-v mod-z delete").wait(5.);
+    assert_eq!((test.shown(1), test.tabs(1)), ("unodue".into(), vec!["uno".to_owned()]));
+    assert_eq!(test.on_disk("uno.md"), "- [ ] uno\n\ndue");
+    // What was selected can be copied.
+    test.keys("mod-a mod-c");
+    let copied = test.cx.read_from_clipboard().and_then(|item| item.text()).unwrap();
+    assert!(copied.contains("due"), "{copied}");
+    // Saving from here saves the source, and going back works from here too.
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(0, window, cx));
+    test.write("# ");
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(1, window, cx));
+    test.keys("mod-s");
+    assert_eq!(test.on_disk("uno.md"), "# - [ ] uno\n\ndue");
+    test.keys("mod-alt-p");
+    assert_eq!(test.kinds(), [vec![Kind::Rich], vec![]]);
+}
+
+#[gpui::test]
+fn a_document_without_a_file_has_its_preview(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-n").write("ciao").keys("mod-alt-p");
+    assert_eq!((test.shown(0), test.shown(1), test.tabs(0)), ("ciao".into(), "ciao".into(), vec!["Senza titolo*".to_owned()]));
+    test.write("# ").keys("mod-alt-p");
+    assert_eq!(test.tabs(0), ["Senza titolo*"]);
+    test.keys("mod-alt-p").keys("mod-s");
+    test.save_panel("nuovo.md");
+    assert_eq!((test.on_disk("nuovo.md"), test.tabs(0), test.tabs(1)), ("# ciao".into(), vec!["nuovo".to_owned()], vec!["nuovo".to_owned()]));
+}
+
+#[gpui::test]
+fn closing_a_preview_gives_the_document_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "# uno");
+    test.open("uno.md").keys("mod-alt-p");
+    let preview = test.window.read_with(test.cx, |this, _| this.panes.panes()[1].active().unwrap().id());
+    test.window.update_in(test.cx, |this, window, cx| this.close(preview, window, cx));
+    assert_eq!((test.kinds(), test.shown(0)), ([vec![Kind::Rich], vec![]], "uno".into()));
+
+    // With something to save the source stays, and it can have its preview again.
+    test.keys("mod-alt-p").write("#");
+    let preview = test.window.read_with(test.cx, |this, _| this.panes.panes()[1].active().unwrap().id());
+    test.window.update_in(test.cx, |this, window, cx| this.close(preview, window, cx));
+    assert_eq!((test.kinds(), test.shown(0)), ([vec![Kind::Code], vec![]], "## uno".into()));
+    test.keys("mod-alt-p");
+    assert_eq!((test.shown(1), test.tabs(0)), ("uno".into(), vec!["uno*".to_owned()]));
+
+    // Closing the source closes the preview.
+    test.wait(2.1);
+    let source = test.active();
+    test.window.update_in(test.cx, |this, window, cx| this.close(source, window, cx));
+    assert_eq!(test.kinds(), [vec![], vec![]]);
+}
+
+#[gpui::test]
+fn a_source_changed_by_another_app_is_read_again(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "# uno");
+    test.open("uno.md").keys("mod-alt-p");
+    test.put_from_outside("uno.md", "# *due*");
+    test.cx.deactivate_window();
+    test.cx.update(|window, _| window.activate_window());
+    test.wait(0.2);
+    assert_eq!((test.shown(0), test.shown(1)), ("# *due*".into(), "due".into()));
+    // A file that cannot be written: nothing changes.
+    test.write("x");
+    test.put_from_outside("uno.md", "tre");
+    test.keys("mod-alt-p").answer("Annulla");
+    assert_eq!(test.kinds()[0], [Kind::Code]);
+    assert_eq!(test.on_disk("uno.md"), "tre");
+}
+
+#[gpui::test]
+fn the_session_has_no_previews(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "# uno");
+    test.open("uno.md").keys("mod-alt-p").wait(5.);
+    assert!(test.close_window());
+    let settings = test.cx.read(|cx| cx.global::<Environment>().settings.clone());
+    let mut test = start(&folder, settings, &mut test.cx.cx);
+    test.wait(1.);
+    assert_eq!((test.kinds()[0].as_slice(), test.shown(0)), ([Kind::Rich].as_slice(), "uno".into()));
+}
+
+#[gpui::test]
+fn a_preview_scrolls_with_its_source(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let part = |name: &str| format!("# {name}\n\n{}", "testo\n\n".repeat(100));
+    test.put("uno.md", &["uno", "due", "tre"].map(part).concat());
+    test.open("uno.md").keys("mod-alt-p");
+    let scroll = |test: &mut Test, pane: usize, by: f32| {
+        test.top(pane);
+        test.window.update_in(test.cx, |this, window, cx| {
+            let id = this.panes.panes()[pane].active().unwrap().id();
+            this.view(id, window, cx).unwrap().update(cx, |view, cx| view.scroll_by(gpui::px(by), cx));
+        });
+        test.cx.run_until_parked();
+    };
+    let go = |test: &mut Test, line: usize| {
+        test.window.update_in(test.cx, |this, window, cx| {
+            let id = this.panes.panes()[0].active().unwrap().id();
+            let view = this.view(id, window, cx).unwrap();
+            view.update(cx, |view, cx| view.scroll_to_block(line - 1, gpui::px(0.), window, cx));
+        });
+        test.cx.run_until_parked();
+    };
+    assert_eq!((test.top(0), test.top(1)), (0., 0.));
+    // The second heading is at line 203, and is the block 101 of the preview.
+    go(&mut test, 203);
+    assert_eq!(test.top(1).round(), 101.);
+    go(&mut test, 304);
+    assert!((150. ..153.).contains(&test.top(1)), "{}", test.top(1));
+    // Not the other way round.
+    scroll(&mut test, 1, -2000.);
+    assert!(test.top(1) < 150.);
+    assert_eq!(test.top(0), 303.);
+    // Writing brings the preview back to where the source is.
+    test.window.update_in(test.cx, |this, window, cx| {
+        let id = this.panes.active().unwrap().id();
+        let view = this.view(id, window, cx).unwrap();
+        view.update(cx, |view, cx| view.go_to_line(306, window, cx));
+    });
+    test.write("x").wait(0.2);
+    assert!((150. ..153.).contains(&test.top(1)), "{}", test.top(1));
+
+    // On its own.
+    test.click("follow-source");
+    assert!(!test.settings_now().markdown_preview_scroll_sync);
+    go(&mut test, 1);
+    assert!(test.top(1) > 150.);
+    test.click("follow-source");
+    assert_eq!(test.top(1), 0.);
+}
+
+#[gpui::test]
+fn a_document_that_cannot_be_saved_or_read_has_no_preview(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("mio ");
+    test.put_from_outside("uno.md", "altro");
+    test.keys("mod-alt-p").answer("Annulla");
+    assert_eq!((test.kinds(), test.shown(0)), ([vec![Kind::Rich], vec![]], "mio uno".into()));
+    test.put("due.md", "due");
+    test.open("due.md");
+    std::fs::remove_file(test.path("due.md")).unwrap();
+    test.keys("mod-alt-p");
+    assert_eq!((test.kinds()[0].len(), test.kinds()[1].len(), test.shown(0)), (2, 0, "due".into()));
+    assert!(test.notices().iter().any(|text| text.contains("Impossibile aprire")), "{:?}", test.notices());
+}
+
+#[gpui::test]
+fn nothing_typed_during_the_change_is_lost(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    test.open("uno.md");
+    let mut written = String::new();
+    for round in 0..40 {
+        let press = |test: &mut Test| test.window.update_in(test.cx, |this, window, cx| this.toggle_preview(window, cx));
+        press(&mut test);
+        for _ in 0..round % 10 {
+            test.cx.executor().tick();
+        }
+        test.window.update_in(test.cx, |this, window, cx| {
+            let id = this.panes.active().unwrap().id();
+            let view = this.view(id, window, cx).unwrap();
+            view.update(cx, |view, cx| {
+                view.go_to_end(window, cx);
+                view.run(window, cx, |tr| tr.insert_text("a").map(|()| true));
+            });
+        });
+        // It is already changing: this does nothing.
+        if test.window.read_with(test.cx, |this, _| this.switching) {
+            press(&mut test);
+        }
+        test.cx.run_until_parked();
+        written.push('a');
+        assert_eq!(test.shown(0).trim_end(), written, "round {round}");
+        assert_eq!(test.kinds()[1].len(), 1 - round % 2, "round {round}");
+    }
+    test.wait(3.);
+    assert_eq!(test.on_disk("uno.md"), written);
+}
+
+#[gpui::test]
+fn the_versions_of_a_source_are_its_text_as_it_is(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { backup_folder: String::new(), ..with_vault(&folder) }, cx);
+    test.put("vault/uno.md", "Titolo\n======");
+    test.open("vault/uno.md").keys("mod-alt-p").keys("mod-down").write("\n\n* a").wait(2.1).wait(60.1);
+    test.write(&" b".repeat(200)).wait(2.1);
+    // Asked from the preview, they are those of the source.
+    test.window.update_in(test.cx, |this, window, cx| {
+        this.focus_pane(1, window, cx);
+        this.toggle_versions(window, cx);
+    });
+    test.keys("down").keys("enter").answer("Ripristina questa versione").wait(0.2);
+    assert_eq!((test.shown(0), test.shown(1)), ("Titolo======* a".into(), "Titoloa".into()));
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno*".to_owned()], vec!["uno".to_owned()]));
+}

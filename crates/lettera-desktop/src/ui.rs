@@ -12,7 +12,7 @@ use lettera_workspace::panes::{Kind, Split, TabId};
 use crate::divider::Edge;
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, TogglePreview, FollowSource,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -280,6 +280,7 @@ impl LetteraWindow {
         let view = id.and_then(|id| self.view(id, window, cx));
         let missing = self.texts(cx).get("imageViewer.cannotDisplay");
         let picture = id.and_then(|id| self.panes.tab(id)).and_then(|tab| pictures::viewer(tab, colors, missing));
+        let follow = if let Some(id) = id { self.follow_button(id, colors, cx) } else { None };
         let split = self.panes.split();
         let ratio = if pane == 0 { self.panes.ratio() } else { 1. - self.panes.ratio() };
         let bar = split.is_some().then(|| {
@@ -299,7 +300,7 @@ impl LetteraWindow {
             .when(pane == 1 && split == Some(Split::Vertical), |p| p.border_t_1().border_color(color(colors.border)))
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
             .children(bar)
-            .children(view.map(|view| div().flex_1().min_h_0().child(view)))
+            .children(view.map(|view| div().relative().flex_1().min_h_0().child(view).children(follow)))
             .children(picture.map(|picture| div().flex_1().min_h_0().child(picture)))
             .into_any_element()
     }
@@ -474,6 +475,8 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ToggleSplit, window, cx| this.toggle_split(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleOrientation, _, cx| this.toggle_orientation(cx)))
             .on_action(cx.listener(|this, _: &SwapPanes, window, cx| this.swap_panes(window, cx)))
+            .on_action(cx.listener(|this, _: &TogglePreview, window, cx| this.toggle_preview(window, cx)))
+            .on_action(cx.listener(|this, _: &FollowSource, window, cx| this.toggle_following(window, cx)))
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &Zoom, window, _| window.zoom_window())
             .on_mouse_down(MouseButton::Left, |_, _, _| {})

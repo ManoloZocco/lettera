@@ -150,6 +150,8 @@ pub struct EditorView {
     language: Option<String>,
     /// The nodes given to the screen reader.
     spoken: RunIds,
+    /// What this is, if it is only to be read.
+    read_only: Option<SharedString>,
     /// The colours of a file of code.
     code: Option<Progress>,
     loading: Option<Task<()>>,
@@ -259,6 +261,7 @@ impl EditorView {
             last_block: 0,
             language: None,
             spoken: Rc::default(),
+            read_only: None,
             code: None,
             loading: None,
         };
@@ -286,6 +289,60 @@ impl EditorView {
             self.list.remeasure();
             cx.notify();
         }
+    }
+
+    /// Makes it a text that can be read, selected and copied, and not changed: only
+    /// [`EditorView::follow`] gives it another one. `label` is for who does not see it.
+    pub fn set_read_only(&mut self, label: impl Into<SharedString>) {
+        self.read_only = Some(label.into());
+    }
+
+    /// The first block that is shown, counting from 0, and the part of it that has gone by.
+    pub fn first_shown(&self) -> f32 {
+        let top = self.list.logical_scroll_top();
+        let flow = self
+            .blocks
+            .get(top.item_ix)
+            .and_then(|block| block.flow.as_ref());
+        let gone = flow.map_or(0., |(_, flow)| top.offset_in_item / flow.height.max(px(1.)));
+        top.item_ix as f32 + gone.clamp(0., 1.)
+    }
+
+    /// How tall what can be seen is, and how tall are some of the blocks. None before the first frame.
+    pub fn heights(&mut self, blocks: Range<usize>, window: &Window) -> Option<(Pixels, Pixels)> {
+        let visible = self.list.viewport_bounds().size.height;
+        if self.width == Pixels::ZERO || visible == Pixels::ZERO {
+            return None;
+        }
+        let end = blocks.end.min(self.blocks.len());
+        let mut all = Pixels::ZERO;
+        for ix in blocks.start..end {
+            all += self.block_height(ix, window);
+        }
+        Some((visible, all))
+    }
+
+    /// Puts at the top what is at some distance below the start of a block.
+    pub fn scroll_to_block(
+        &mut self,
+        mut block: usize,
+        mut below: Pixels,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        while block + 1 < self.blocks.len() {
+            let height = self.block_height(block, window);
+            if below < height {
+                break;
+            }
+            below -= height;
+            block += 1;
+        }
+        self.list.scroll_to(gpui::ListOffset {
+            item_ix: block,
+            offset_in_item: below,
+        });
+        cx.notify();
     }
 
     /// Scrolls down, or up if the distance is negative.
@@ -715,7 +772,7 @@ impl EditorView {
     /// Keeps a place: the selection, or the one that is the nearest to a point of the window. None if
     /// the point is not on this document, or if nothing but text can be there.
     pub fn keep_place(&mut self, at: Option<Point<Pixels>>) -> Option<Place> {
-        if self.editor.is_plain() {
+        if self.editor.is_plain() || self.read_only.is_some() {
             return None;
         }
         let (from, to) = match at {
@@ -779,8 +836,18 @@ impl EditorView {
         }
     }
 
-    /// Does something to the document, and shows what changed. An error leaves all as it was.
+    /// Does something to the document, if it can be changed.
     fn edit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Editor) -> Done,
+    ) -> bool {
+        self.read_only.is_none() && self.apply(window, cx, change)
+    }
+
+    /// Does something, and shows what changed. An error leaves all as it was.
+    fn apply(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -812,7 +879,6 @@ impl EditorView {
         done
     }
 
-    /// Changes the selection.
     /// Shows where a search found something: the places, in order, and which one it is at.
     pub fn set_found(
         &mut self,
@@ -835,7 +901,7 @@ impl EditorView {
 
     /// Selects.
     pub fn select(&mut self, selection: Selection, window: &mut Window, cx: &mut Context<Self>) {
-        self.edit(window, cx, |editor| editor.select(selection).map(|()| true));
+        self.apply(window, cx, |editor| editor.select(selection).map(|()| true));
     }
 
     /// Keeps the cursor on for a while, then makes it blink.
@@ -1436,6 +1502,9 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.read_only.is_some() {
+            return;
+        }
         let now = self.now();
         let marked = self.marked.take();
         let range = range.or(marked.as_ref().map(|m| m.range.clone()));
@@ -1791,6 +1860,7 @@ impl EditorView {
         }
         if let Some(cursor) = selection.cursor_pos()
             && self.cursor_on
+            && self.read_only.is_none()
             && self.focus.is_focused(window)
             && cursor >= base
             && cursor <= base + self.blocks[ix].node.size()
@@ -2019,10 +2089,12 @@ impl Render for EditorView {
             .bg(style.colors.background)
             .key_context("LetteraEditor")
             .track_focus(&self.focus)
-            .role(match self.field {
-                Some(_) => accesskit::Role::TextInput,
-                None => accesskit::Role::MultilineTextInput,
+            .role(match (&self.field, &self.read_only) {
+                (Some(_), _) => accesskit::Role::TextInput,
+                (_, Some(_)) => accesskit::Role::Document,
+                (_, None) => accesskit::Role::MultilineTextInput,
             })
+            .when_some(self.read_only.clone(), |root, label| root.aria_label(label))
             .when_some(self.field.clone(), |root, field| {
                 root.aria_label(field.label)
                     .aria_placeholder(field.placeholder)

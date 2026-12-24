@@ -72,8 +72,15 @@ impl Content for Document {
         blank
     }
 
+    /// What cannot be a document stays a source: a deck of cards, or lists that never end.
     fn to_rich(&self, _: Option<&str>) -> Self {
-        self.clone()
+        let read = if self.is_plain() { self.to_text().and_then(|text| Self::parse(&text)) } else { Err(String::new()) };
+        match read {
+            Ok(rich) if !rich.is_cards() => {
+                Self { modified: self.modified, encoding: self.encoding, bom: self.bom, home: self.home.clone(), ..rich }
+            }
+            _ => self.clone(),
+        }
     }
 }
 
@@ -165,6 +172,22 @@ impl Document {
         }
         let file = decode_text(&read_capped(Path::new(path))?)?;
         Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..Self::of(path, &file.text)? })
+    }
+
+    /// A text file as it is, also when it could be shown as a document.
+    pub fn read_source(path: &str) -> Result<Self, String> {
+        let modified = modified(path);
+        let file = decode_text(&read_capped(Path::new(path))?)?;
+        Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..Self::plain(&file.text)? })
+    }
+
+    /// The source of a document that has nothing to save: what is in its file, or what would be.
+    pub fn to_source(&self, path: Option<&str>) -> Result<Self, String> {
+        match path {
+            _ if self.is_plain() => Ok(self.clone()),
+            Some(path) => Self::read_source(path),
+            None => Ok(Self { home: self.home.clone(), ..Self::plain(&self.to_text()?)? }),
+        }
     }
 
     /// The document that a file would be with this text.

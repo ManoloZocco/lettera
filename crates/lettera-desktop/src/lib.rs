@@ -20,6 +20,7 @@ mod notices;
 mod palette;
 pub mod pictures;
 mod popup;
+mod preview;
 mod print;
 mod recent;
 mod recovery;

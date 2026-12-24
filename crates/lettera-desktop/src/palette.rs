@@ -7,7 +7,7 @@ use gpui::{
 };
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
-use lettera_workspace::panes::TabId;
+use lettera_workspace::panes::{PreviewStatus, TabId};
 
 use crate::look::{self, color};
 use crate::menus;
@@ -81,7 +81,8 @@ fn found(entries: &[Entry], query: &str) -> Vec<usize> {
 }
 
 /// The commands. `rich` is if there is a document to format, and `text` if there is any text.
-pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Window, cx: &App) -> Vec<Entry> {
+pub fn commands(rich: bool, text: bool, split: bool,
+    preview: PreviewStatus, texts: &Texts, window: &Window, cx: &App) -> Vec<Entry> {
     let os = cx.platform_info().os;
     let mut entries = Vec::new();
     let mut add = |label: &str, category: &str, keywords: &[&str], action: Box<dyn Action>| {
@@ -119,6 +120,14 @@ pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Win
     if split {
         let words = ["scambia", "swap", "riquadri", "panes", "sinistra", "destra", "anteprima", "preview"];
         add("keybindings.action.view.swapPanes", "view", &words, Box::new(menus::SwapPanes));
+    }
+    if preview != PreviewStatus::Unavailable {
+        let words = ["markdown", "anteprima", "preview", "sorgente", "source"];
+        add("keybindings.action.view.markdownPreview", "view", &words, Box::new(menus::TogglePreview));
+    }
+    if matches!(preview, PreviewStatus::Active { .. }) {
+        let words = ["scroll", "scorrimento", "sincronizza", "sync", "anteprima", "preview"];
+        add("markdownPreview.scrollSync", "view", &words, Box::new(menus::FollowSource));
     }
     add("command.newDocument", "file", &[], Box::new(menus::New));
     add("command.openFile", "file", &["open", "import", "apri", "file"], Box::new(menus::Open));

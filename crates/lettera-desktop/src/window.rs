@@ -21,6 +21,7 @@ use lettera_lang::frequency::{self, Frequency};
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
+use crate::preview::Following;
 use crate::versions::{self, VersionsPanel};
 use lettera_workspace::files::{Language, OpenKind, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
@@ -78,6 +79,9 @@ pub struct LetteraWindow {
     pub(crate) panes: Panes<Document>,
     shown: HashMap<TabId, Shown>,
     waiting: HashMap<TabId, Waiting>,
+    pub(crate) previews: HashMap<TabId, Following>,
+    /// A document is becoming its source, or the other way round.
+    pub(crate) switching: bool,
     /// One save at a time, so that the last text is the last to be written.
     pub(crate) turn: Arc<Mutex<()>>,
     pub(crate) saving: usize,
@@ -191,6 +195,8 @@ impl LetteraWindow {
             panes: Panes::default(),
             shown: HashMap::new(),
             waiting: HashMap::new(),
+            previews: HashMap::new(),
+            switching: false,
             turn: Arc::default(),
             saving: 0,
             asking: HashSet::new(),
@@ -244,6 +250,7 @@ impl LetteraWindow {
         let tab = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image)?;
         let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
+        let preview = matches!(tab.kind, Kind::Preview(_)).then(|| self.texts(cx).get("markdownPreview.label"));
         let syntax = syntax(tab);
         let style = look::style(plain, &look::palette(window, cx), cx);
         let typing = typing(&cx.global::<Environment>().settings);
@@ -256,6 +263,9 @@ impl LetteraWindow {
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
             show_pictures(&mut view, folder, cx);
+            if let Some(label) = preview {
+                view.set_read_only(label);
+            }
             view
         });
         let events = cx.subscribe_in(&view, window, move |this, view, event, window, cx| match event {
@@ -272,6 +282,11 @@ impl LetteraWindow {
         Some(view)
     }
 
+    /// The editor of a tab, if it was made.
+    pub(crate) fn shown_view(&self, id: TabId) -> Option<Entity<EditorView>> {
+        self.shown.get(&id).map(|shown| shown.view.clone())
+    }
+
     /// The user changed the document of a tab.
     fn changed(&mut self, id: TabId, doc: Node, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(tab) = self.panes.tab(id).filter(|tab| !tab.content.is_plain()) {
@@ -283,6 +298,7 @@ impl LetteraWindow {
             tab.unsaved = true;
         });
         self.follow(Some(id), window, cx);
+        self.render_previews(window, cx);
         self.unsaved_changed(window);
         self.save_later(id, window, cx);
         self.count(cx);
@@ -290,7 +306,7 @@ impl LetteraWindow {
     }
 
     /// Brings the editors up to date with the documents, except the one that is ahead.
-    fn follow(&mut self, ahead: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn follow(&mut self, ahead: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
         for (id, shown) in &self.shown {
             let Some(tab) = self.panes.tab(*id).filter(|_| Some(*id) != ahead) else { continue };
             if !shown.view.read(cx).editor().state().doc().is_same(&tab.content.doc) {
@@ -361,7 +377,10 @@ impl LetteraWindow {
         (self.palette, self.settings, self.backups) = (None, None, None);
         if self.versions.take().is_none() {
             let (id, file, document) = match self.panes.active() {
-                Some(tab) => (Some(tab.id()), tab.path.clone(), Some(tab.content.clone())),
+                Some(tab) => {
+                    let id = self.written_in(tab.id());
+                    (Some(id), tab.path.clone(), self.panes.tab(id).map(|tab| tab.content.clone()))
+                }
                 None => (None, None, None),
             };
             let panel = VersionsPanel::new(file.as_deref(), document.as_ref(), cx);
@@ -464,14 +483,14 @@ impl LetteraWindow {
             if answer.await != Ok(0) {
                 return;
             }
-            let Ok(Some((path, now))) = this.read_with(cx, |this, _| {
+            let Ok(Some((path, now, plain))) = this.read_with(cx, |this, _| {
                 let tab = this.panes.tab(id)?;
-                Some((tab.path.clone()?, tab.content.to_text().ok()?))
+                Some((tab.path.clone()?, tab.content.to_text().ok()?, tab.content.is_plain()))
             }) else {
                 return;
             };
             let text = cx.background_spawn(versions::take_back(version, now)).await;
-            let document = text.and_then(|text| Document::of(&path, &text));
+            let document = text.and_then(|text| if plain { Document::plain(&text) } else { Document::of(&path, &text) });
             this.update_in(cx, |this, window, cx| {
                 let shown = document.ok().filter(|document| this.put(id, document, window, cx));
                 let texts = this.texts(cx);
@@ -503,8 +522,12 @@ impl LetteraWindow {
     }
 
     /// After the tabs changed: forgets those that are gone, gives the keys to the active one.
-    fn tabs_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.shown.retain(|id, _| self.panes.tab(*id).is_some());
+    pub(crate) fn tabs_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // A document that became its source has another editor.
+        self.shown.retain(|id, shown| {
+            let plain = shown.view.read(cx).editor().is_plain();
+            self.panes.tab(*id).is_some_and(|tab| tab.content.is_plain() == plain)
+        });
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
         self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
         for id in self.panes.tabs().map(Tab::id) {
@@ -519,6 +542,7 @@ impl LetteraWindow {
         }
         self.names_changed(window, cx);
         self.follow(None, window, cx);
+        self.render_previews(window, cx);
         // After the editors have the text of now, that may come from the disk.
         if let Some((find, _)) = &self.find {
             find.update(cx, |find, cx| find.look_in(view, window, cx));
@@ -606,7 +630,7 @@ impl LetteraWindow {
         let active = self.panes.active();
         let rich = active.is_some_and(|tab| tab.kind == Kind::Rich);
         let texts = self.texts(cx);
-        let mut entries = palette::commands(rich, active.is_some(), self.panes.split().is_some(), texts, window, cx);
+        let mut entries = palette::commands(rich, active.is_some(), self.panes.split().is_some(), self.panes.preview_status(), texts, window, cx);
         let category = texts.get("start.recent");
         let file = |label: String, keywords: Vec<String>, choice| Entry {
             label: label.into(),
@@ -987,7 +1011,7 @@ impl LetteraWindow {
         })
     }
 
-    fn cannot_open(&mut self, path: &str, error: &str, cx: &mut Context<Self>) {
+    pub(crate) fn cannot_open(&mut self, path: &str, error: &str, cx: &mut Context<Self>) {
         let text = self.texts(cx).get(match error {
             "BINARY_FILE" => "code.binaryFile",
             "FILE_TOO_LARGE" => "import.fileTooLarge",
@@ -1253,7 +1277,8 @@ impl LetteraWindow {
     }
 
     fn tabs_of(&self, path: &str) -> Vec<TabId> {
-        self.panes.tabs().filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect()
+        let written = self.panes.tabs().filter(|tab| !matches!(tab.kind, Kind::Preview(_)));
+        written.filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect()
     }
 
     /// The file has `document` now. The tab may have gone on meanwhile.
@@ -1268,6 +1293,10 @@ impl LetteraWindow {
     ) -> bool {
         // By the path: this tab may be closed by now, and its twin not.
         for id in self.tabs_of(path) {
+            // The source of a document and the document do not have the same text.
+            if self.panes.tab(id).is_some_and(|tab| tab.content.is_plain() != document.is_plain()) {
+                continue;
+            }
             self.panes.update(id, false, |tab| {
                 tab.content.modified = modified;
                 tab.unsaved = !tab.content.doc.is_same(&document.doc);
@@ -1285,6 +1314,7 @@ impl LetteraWindow {
 
     /// Asks where to save a tab, and writes it there: it is of that file from then on.
     pub fn save_as(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let id = self.written_in(id);
         let Some(tab) = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image) else { return Task::ready(false) };
         let directory = home(tab).or(self.folder.as_deref()).map(PathBuf::from);
         let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
@@ -1415,6 +1445,7 @@ impl LetteraWindow {
 
     /// ⌘S: a document that has no file yet asks for one.
     pub fn save_or_ask(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let id = self.written_in(id);
         if self.panes.tab(id).is_some_and(|tab| tab.kind == Kind::Image) {
             return Task::ready(true);
         }
@@ -1435,8 +1466,9 @@ impl LetteraWindow {
         self.read_files(cx);
         let mut seen = HashSet::new();
         let open: Vec<(String, Document)> = self.panes.tabs()
+            .filter(|tab| !matches!(tab.kind, Kind::Preview(_)))
             .filter_map(|tab| Some((tab.path.clone()?, tab.content.clone())))
-            .filter(|(path, _)| seen.insert(path.clone()))
+            .filter(|(path, document)| seen.insert((path.clone(), document.is_plain())))
             .collect();
         for (path, document) in open {
             cx.spawn_in(window, async move |this, cx| {
@@ -1455,14 +1487,17 @@ impl LetteraWindow {
             let _turn = turn.lock().await;
             let read = cx.background_spawn({
                 let path = path.clone();
-                async move { Document::read(&path) }
+                async move {
+                    let document = Document::read(&path)?;
+                    // Someone may have the source of it.
+                    let source = if document.kind() == Kind::Rich { Document::read_source(&path)? } else { document.clone() };
+                    Ok::<_, String>((document, source))
+                }
             });
-            let Ok(document) = read.await else { return };
+            let Ok((document, source)) = read.await else { return };
             this.update_in(cx, |this, window, cx| {
-                let tabs: Vec<(TabId, bool)> = this.panes.tabs()
-                    .filter(|tab| tab.path.as_deref() == Some(path.as_str()))
-                    .map(|tab| (tab.id(), tab.unsaved))
-                    .collect();
+                let unsaved = |id: TabId| (id, this.panes.tab(id).is_some_and(|tab| tab.unsaved));
+                let tabs: Vec<(TabId, bool)> = this.tabs_of(&path).into_iter().map(unsaved).collect();
                 if tabs.is_empty() {
                     return;
                 }
@@ -1477,7 +1512,7 @@ impl LetteraWindow {
                 for (id, _) in tabs {
                     this.waiting.remove(&id);
                     this.panes.update(id, false, |tab| {
-                        tab.content = document.clone();
+                        tab.content = if tab.content.is_plain() { source.clone() } else { document.clone() };
                         tab.unsaved = false;
                     });
                 }
