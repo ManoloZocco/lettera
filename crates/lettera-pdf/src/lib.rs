@@ -3,6 +3,7 @@
 //! The document becomes a source for Typst ([`source`]), with one of the looks in `src/looks`. No
 //! I/O: who calls gives the fonts and the pictures.
 
+mod cards;
 mod diagram;
 mod drawing;
 mod math;
@@ -11,6 +12,7 @@ mod world;
 
 use std::collections::{HashMap, HashSet};
 
+pub use cards::{Background, Card, CardLook, Mark, Strip, lay_out_cards};
 pub use drawing::{Drawer, Drawing};
 
 use lettera_model::{Node, NodeType};
@@ -142,7 +144,7 @@ impl Pages {
         let scale = f64::from(width) / page.frame.width().to_pt();
         // More than what a screen has would only take the memory.
         let options = typst_render::RenderOptions {
-            pixel_per_pt: scale.clamp(0.01, 8.).into(),
+            pixel_per_pt: scale.clamp(0.01, 12.).into(),
             ..Default::default()
         };
         let picture = typst_render::render(page, &options);
@@ -162,37 +164,54 @@ pub fn write(doc: &Node, options: &Options, resources: &Resources) -> Result<Vec
 /// Makes the pages of a document. A formula or a diagram that is wrong leaves its source, and a
 /// picture that it cannot read leaves its caption.
 pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<Pages, Error> {
+    // Paper is light.
+    compile(
+        &[doc],
+        false,
+        resources,
+        &|has_picture, diagrams, refused| {
+            source::source(doc, options, has_picture, diagrams, refused)
+        },
+    )
+}
+
+/// Makes a source: it is told which pictures there are, the files of the diagrams, and what Typst refused.
+type Write<'a> =
+    dyn Fn(&dyn Fn(&str) -> bool, &HashMap<String, String>, &HashSet<String>) -> String + 'a;
+
+/// Lays out what `write` makes of some documents, without what Typst refuses of them.
+fn compile(
+    docs: &[&Node],
+    is_dark: bool,
+    resources: &Resources,
+    write: &Write,
+) -> Result<Pages, Error> {
     let mut world = world::Pages::new(resources)?;
     let mut doubtful = HashMap::new();
-    source::find_doubtful(doc, &mut doubtful);
+    docs.iter()
+        .for_each(|doc| source::find_doubtful(doc, &mut doubtful));
     let mut diagrams = HashMap::new();
     let sources = doubtful
         .iter()
         .filter(|(_, node)| node.kind == NodeType::MermaidDiagram);
     for (ix, (source, _)) in sources.enumerate() {
-        // Paper is light.
-        if let Ok(svg) = diagram::svg(source, false, &world) {
+        if let Ok(svg) = diagram::svg(source, is_dark, &world) {
             let name = format!("/diagram-{ix}.svg");
             world.set_picture(&name, svg)?;
             diagrams.insert(source.clone(), name);
         }
     }
-    let mut lay_out = |doc: &Node, refused: &HashSet<String>| {
-        let has_picture = |src: &str| resources.pictures.contains_key(src);
-        world.set_source(source::source(
-            doc,
-            options,
-            &has_picture,
-            &diagrams,
-            refused,
-        ));
+    let has_picture = |src: &str| resources.pictures.contains_key(src);
+    let mut lay_out = |write: &Write, refused: &HashSet<String>| {
+        world.set_source(write(&has_picture, &diagrams, refused));
         typst::compile::<PagedDocument>(&world)
             .output
             .map_err(Error::new)
     };
-    let pages = lay_out(doc, &HashSet::new()).or_else(|error| {
+    let pages = lay_out(write, &HashSet::new()).or_else(|error| {
         // Which ones, each in a document of its own.
         let mut refused = HashSet::new();
+        let options = Options::default();
         for (name, node) in doubtful {
             let mut alone = Node::new(NodeType::Doc);
             let mut node = node.clone();
@@ -200,6 +219,11 @@ pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<P
                 node.kind = NodeType::MathBlock;
             }
             alone.content.push(node);
+            let alone = |has_picture: &dyn Fn(&str) -> bool,
+                         diagrams: &HashMap<String, String>,
+                         refused: &HashSet<String>| {
+                source::source(&alone, &options, has_picture, diagrams, refused)
+            };
             if lay_out(&alone, &HashSet::new()).is_err() {
                 refused.insert(name);
             }
@@ -207,7 +231,7 @@ pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<P
         if refused.is_empty() {
             return Err(error);
         }
-        lay_out(doc, &refused)
+        lay_out(write, &refused)
     });
     // What Typst remembers for the next time would stay in memory.
     typst::comemo::evict(0);

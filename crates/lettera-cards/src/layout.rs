@@ -1,6 +1,6 @@
 //! The measures of a card, in the pixels of a card [`WIDTH`] wide: whoever draws it multiplies them.
 
-use crate::settings::{Corner, Direction, Fill, Margins, Ratio, Settings, Spacing};
+use crate::settings::{Corner, Direction, Fill, Margins, NumberFormat, Ratio, Settings, Spacing};
 use crate::Overrides;
 
 pub const WIDTH: f64 = 320.;
@@ -98,6 +98,14 @@ impl Settings {
         Zones {
             header: zone(text(self.header.enabled && !card.hide_header, title), number(is_top)),
             footer: zone(text(self.footer.enabled && !card.hide_footer, &self.footer.text), number(!is_top)),
+        }
+    }
+
+    /// What the number of a card says; `ix` starts from zero.
+    pub fn number(&self, ix: usize, count: usize) -> String {
+        match self.page_number.format {
+            NumberFormat::Current => format!("{}", ix + 1),
+            NumberFormat::Total => format!("{}/{count}", ix + 1),
         }
     }
 

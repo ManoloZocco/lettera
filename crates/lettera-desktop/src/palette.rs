@@ -142,6 +142,9 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
         let words = ["sinonimi", "synonyms", "thesaurus", "dizionario", "parola", "word"];
         add("command.thesaurus", "edit", &words, Box::new(menus::Synonyms));
     }
+    if rich {
+        add("cardMode.toggle", "view", &["schede", "carte", "cards", "slide", "paragrafi", "paragraph"], Box::new(menus::ToggleCards));
+    }
     add("command.toggleSidebar", "view", &[], Box::new(menus::ToggleSidebar));
     add("command.toggleTypewriter", "view", &[], Box::new(menus::ToggleTypewriter));
     add("command.toggleFocus", "view", &[], Box::new(menus::ToggleFocus));

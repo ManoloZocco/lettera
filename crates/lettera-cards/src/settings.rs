@@ -223,6 +223,18 @@ impl Settings {
         (settings, others.map(|(key, value)| (key.clone(), value.clone())).collect())
     }
 
+    /// A look that the user saved, without what makes a file a deck.
+    pub fn to_json(&self) -> String {
+        crate::yaml::to_json(&<Self as Field>::write(self)).to_string()
+    }
+
+    /// JSON is a part of YAML.
+    pub fn from_json(text: &str) -> Option<Self> {
+        let yaml = crate::yaml::read(text)?;
+        yaml.as_hash()?;
+        Some(Self::read(&yaml).0)
+    }
+
     pub(crate) fn write(&self, others: &Hash) -> Yaml {
         let mut all = Hash::new();
         all.insert(Yaml::String("cardMode".to_owned()), Yaml::Boolean(true));

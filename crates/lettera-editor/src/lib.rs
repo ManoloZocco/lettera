@@ -28,6 +28,7 @@ mod tests;
 pub use focus::{Fade, FindAround, FindParts, Lit, Typewriter};
 pub use formula::{DrawFormula, Formula, FormulaDrawing, FormulaKind, draw_formulas};
 pub use inline::parse_color;
+pub use layout::Align;
 pub use pictures::{FindPicture, is_picture};
 pub use spelling::Spelling;
 pub use style::{CodeColors, Colors, Style};

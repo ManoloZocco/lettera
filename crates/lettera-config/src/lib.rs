@@ -15,6 +15,7 @@ pub mod file;
 pub mod limits;
 pub mod location;
 pub mod migrate;
+pub mod presets;
 pub mod settings;
 pub mod snippets;
 pub mod sync;

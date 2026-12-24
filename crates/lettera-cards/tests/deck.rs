@@ -68,7 +68,7 @@ fn what_is_not_of_the_cards_is_not_lost() {
     // The comment ends at its first arrow: that one is a text of the card.
     let written = deck.write().unwrap();
     assert!(written.contains("\ntitle: Il mio diario\ntags:\n  - a\n  - \"2\"\n\n---"), "{written}");
-    assert_eq!(deck.to_markdown().unwrap().lines().take(3).collect::<Vec<_>>(), ["---", "title: Il mio diario", "tags:"]);
+    assert_eq!(deck.frontmatter().unwrap(), "---\ntitle: Il mio diario\ntags:\n  - a\n  - \"2\"\n---");
 }
 
 #[test]
@@ -124,6 +124,27 @@ fn a_paragraph_that_is_too_long_is_divided_between_sentences() {
 }
 
 #[test]
+fn a_deck_is_a_document_again() {
+    let doc = document("# Uno\n\ndue\n\n---\n\ntre");
+    let deck = Deck::of(&doc, Settings::default(), at_most(100));
+    assert_eq!((deck.document(), deck.frontmatter()), (doc, None));
+}
+
+#[test]
+fn a_look_is_kept_as_json() {
+    let settings = with(|s| {
+        s.header.text = "\"Diario\": sì, \u{1f600}\n- #uno".into();
+        s.background.gradient = Some(Default::default());
+        s.export.jpeg_quality = 0.85;
+    });
+    let text = settings.to_json();
+    assert_eq!(Settings::from_json(&text), Some(settings));
+    assert!(text.contains("\"fontSize\":18,") && !text.contains("cardMode"), "{text}");
+    assert_eq!(Settings::from_json("[1]"), None);
+    assert_eq!(Settings::from_json("{"), None);
+}
+
+#[test]
 fn a_document_keeps_its_frontmatter_as_a_deck() {
     let deck = Deck::of(&document("uno"), Settings::default(), at_most(9)).with_frontmatter("---\ntitle: Diario\ncardMode: false\n---");
     let text = deck.write().unwrap();
@@ -173,8 +194,7 @@ fn letters_are_as_large_as_they_can_be() {
 
 #[test]
 fn margins_follow_the_shape_of_the_card() {
-    let mut settings = Settings::default();
-    settings.margins = Ratio::Story.margins_of(Spacing::Compact);
+    let mut settings = with(|s| s.margins = Ratio::Story.margins_of(Spacing::Compact));
     settings.set_ratio(Ratio::Square);
     assert_eq!((settings.margins_level(), settings.margins.top), (Some(Spacing::Compact), 25.));
     // Those of the user are scaled.

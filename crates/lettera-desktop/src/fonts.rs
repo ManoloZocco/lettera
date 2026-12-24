@@ -35,11 +35,12 @@ fn decode(files: impl Iterator<Item = &'static [u8]>) -> Vec<Cow<'static, [u8]>>
     files.filter_map(|file| wuff::decompress_woff2(file).ok()).map(Cow::Owned).collect()
 }
 
-/// The files of the fonts for the pages of a PDF, with the one of the formulas, and those of a font of
-/// the system.
-pub fn for_pages(wanted: Option<&str>) -> Vec<Vec<u8>> {
-    let ours = ["Literata", "Inter"];
-    let system = wanted.filter(|name| !ours.contains(name)).map(of_the_system).unwrap_or_default();
+/// The files of the fonts for the pages of a PDF, with the one of the formulas, and those of other fonts
+/// of the system.
+pub fn for_pages<'a>(wanted: impl IntoIterator<Item = &'a str>) -> Vec<Vec<u8>> {
+    let ours = ["Literata", "Inter", "JetBrains Mono", "Special Elite"];
+    let others: BTreeSet<&str> = wanted.into_iter().filter(|name| !ours.contains(name)).collect();
+    let system = others.into_iter().flat_map(of_the_system);
     decoded().into_iter().map(Cow::into_owned).chain([FORMULAS.to_vec()]).chain(system).collect()
 }
 

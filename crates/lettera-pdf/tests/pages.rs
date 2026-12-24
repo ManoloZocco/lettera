@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use lettera_formats::markdown::read;
-use lettera_pdf::{Look, Options, Resources, lay_out, write};
+use lettera_pdf::{
+    Background, Card, CardLook, Look, Mark, Options, Resources, Strip, lay_out, lay_out_cards,
+    write,
+};
 
 fn resources() -> Resources {
     Resources {
@@ -123,4 +126,98 @@ fn a_formula_wider_than_the_page_is_made_smaller() {
     };
     assert!(margin_is_white("a + b"));
     assert!(margin_is_white(&["x_1 + y^2"; 12].join(" + ")));
+}
+
+fn card(markdown: &str) -> Card {
+    Card {
+        doc: read(markdown, None).unwrap(),
+        size: 18.,
+        font: "Libertinus Serif".into(),
+        align: None,
+        header: None,
+        footer: None,
+    }
+}
+
+fn card_look() -> CardLook {
+    CardLook {
+        title: "Carte".into(),
+        language: "it".into(),
+        size: (320., 320. * 16. / 9.),
+        margins: [74., 24., 74., 24.],
+        background: Background::Plain([255, 255, 255]),
+        is_dark: false,
+        color: [26, 26, 26],
+        line_height: 1.6,
+        paragraph_gap: 12.,
+        strip: (16., 12., 10.),
+        mark: None,
+    }
+}
+
+/// If a pixel of a row of a card is not of the background.
+fn is_written(picture: &lettera_pdf::Picture, rows: std::ops::Range<u32>) -> bool {
+    let row = |y: u32| (y * picture.width * 4) as usize..((y + 1) * picture.width * 4) as usize;
+    let first = &picture.pixels[..4];
+    rows.into_iter()
+        .any(|y| picture.pixels[row(y)].chunks(4).any(|pixel| pixel != first))
+}
+
+#[test]
+fn every_card_is_a_page_of_the_size_that_was_asked_for() {
+    let cards = [
+        card("# Uno\n\ndue[^1] $x^2$\n\n- tre\n\n[^1]: nota"),
+        card(""),
+        card(&"Una frase lunga. ".repeat(500)),
+    ];
+    let pages = lay_out_cards(&cards, &card_look(), &resources()).unwrap();
+    assert_eq!(pages.count(), 3);
+    let picture = pages.picture(0, 1080).unwrap();
+    assert_eq!((picture.width, picture.height), (1080, 1920));
+    assert!(is_written(&picture, 250..960) && !is_written(&picture, 0..240));
+    assert!(!is_written(&pages.picture(1, 1080).unwrap(), 0..1920));
+    // Too long: it is cut before the margin.
+    let long = pages.picture(2, 1080).unwrap();
+    assert!(is_written(&long, 1500..1660) && !is_written(&long, 1680..1920));
+}
+
+#[test]
+fn a_card_has_its_strips_its_mark_and_its_colours() {
+    let strip = |number: bool| {
+        Some(Strip {
+            text: "\"#panic()".into(),
+            font: "Libertinus Serif".into(),
+            number: number.then(|| ("1/1".into(), true)),
+        })
+    };
+    for place in [(0, 0), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
+        let look = CardLook {
+            background: Background::Gradient {
+                from: [0, 0, 0],
+                to: [255, 0, 0],
+                angle: 180.,
+            },
+            is_dark: true,
+            color: [255, 255, 255],
+            mark: Some(Mark {
+                text: "Lettera".into(),
+                place,
+                opacity: 0.8,
+            }),
+            ..card_look()
+        };
+        let one = Card {
+            header: strip(true),
+            footer: strip(false),
+            align: Some("center"),
+            ..card("testo")
+        };
+        let pages = lay_out_cards(&[one], &look, &resources()).unwrap();
+        let picture = pages.picture(0, 320).unwrap();
+        let red = |y: u32| picture.pixels[(y * picture.width * 4) as usize];
+        assert!(red(0) < 10 && red(picture.height - 1) > 245);
+        let row = |y: u32| (0..320).any(|x| picture.pixels[((y * 320 + x) * 4 + 2) as usize] > 100);
+        assert!((74..90).any(row) && (478..495).any(row));
+        assert_eq!((12..30).any(row), place.1 == -1);
+    }
 }

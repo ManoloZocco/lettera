@@ -124,7 +124,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
 
   // ── Parse content synchronously on first render ────────
   // We use stable initial states rather than mutating a ref during render
-  const [{ settings: parsedSettings, slides: parsedSlides }] = useState(() =>
+  const [{ settings: parsedSettings, slides: parsedSlides, others }] = useState(() =>
     parseCardDocument(content)
   );
 
@@ -242,9 +242,9 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   /** Writes the cards in the tab, if they changed since the last time. */
   const syncTab = useCallback(() => {
     if (!saveTimerRef.current || !findTab(tabId)?.isCardMode) return;
-    const raw = serializeCardDocument({ settings: settingsRef.current, slides: slidesRef.current });
+    const raw = serializeCardDocument({ settings: settingsRef.current, slides: slidesRef.current, others });
     useAppStore.getState().updateTab(tabId, { content: raw });
-  }, [tabId]);
+  }, [tabId, others]);
 
   const writeTab = useCallback(async () => {
     const tab = findTab(tabId);

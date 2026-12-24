@@ -14,6 +14,7 @@ import {
 import { createSettingsSync } from "@/lib/settings-sync";
 import { joinPath } from "@/lib/path-utils";
 import type { KeybindingsMap } from "@/lib/keybindings";
+import type { CardPreset } from "@/components/card-mode/types";
 import type { SnippetsList } from "@/lib/snippets";
 import type { WritingStats } from "@/lib/writing-stats";
 import { applyRetention } from "@/lib/writing-stats";
@@ -162,10 +163,11 @@ export function useAppConfiguration(): boolean {
 
         // 2. Then the configuration itself, from whichever sede is in force.
         const dir = await resolveConfigDir();
-        const [fullSettings, keybindings, snippets, writingStats] = await Promise.all([
+        const [fullSettings, keybindings, snippets, cardPresets, writingStats] = await Promise.all([
           loadJsonFile<Partial<AppSettings>>(joinPath(dir, "settings.json")).catch(() => null),
           loadJsonFile<KeybindingsMap>(joinPath(dir, "keybindings.json")).catch(() => null),
           loadJsonFile<SnippetsList>(joinPath(dir, "snippets.json")).catch(() => null),
+          loadJsonFile<CardPreset[]>(joinPath(dir, "card-presets.json")).catch(() => null),
           loadJsonFile<WritingStats>(joinPath(dir, "writing-stats.json")).catch(() => null),
         ]);
 
@@ -180,6 +182,9 @@ export function useAppConfiguration(): boolean {
         }
         if (snippets) {
           store.setSnippets(snippets);
+        }
+        if (Array.isArray(cardPresets)) {
+          store.setCardPresets(cardPresets);
         }
         if (writingStats) {
           store.setWritingStats(applyRetention(writingStats));
@@ -271,6 +276,7 @@ export function useAppConfiguration(): boolean {
       subscribeAutoSaveJson((s) => s.settings, "settings.json", configLoadedRef),
       subscribeAutoSaveJson((s) => s.keybindings, "keybindings.json", configLoadedRef),
       subscribeAutoSaveJson((s) => s.snippets, "snippets.json", configLoadedRef),
+      subscribeAutoSaveJson((s) => s.cardPresets, "card-presets.json", configLoadedRef),
       subscribeAutoSaveJson((s) => s.writingStats, "writing-stats.json", configLoadedRef),
     ];
     return () => unsubs.forEach((fn) => fn());

@@ -219,13 +219,16 @@ pub fn to_pdf(pages: &lettera_pdf::Pages) -> Result<Vec<u8>, String> {
 
 /// The pages, with settings of their own.
 pub fn pages(doc: &Node, home: Option<&str>, options: &lettera_pdf::Options) -> Result<lettera_pdf::Pages, String> {
+    let resources = resources([doc], home, options.font.as_deref());
+    lettera_pdf::lay_out(doc, options, &resources).map_err(|e| e.to_string())
+}
+
+/// The files that the pages of some documents need, with those of their fonts.
+pub fn resources<'a>(docs: impl IntoIterator<Item = &'a Node>, home: Option<&str>, fonts: impl IntoIterator<Item = &'a str>) -> Resources {
     // Typst reads every format of the web, but not the bitmaps of Windows.
     let readable = |data: Vec<u8>| if data.starts_with(b"BM") { to_png(&data) } else { Some(data) };
-    let resources = Resources {
-        fonts: fonts::for_pages(options.font.as_deref()),
-        pictures: pictures(doc, home).filter_map(|(src, data)| Some((src, readable(data)?))).collect(),
-    };
-    lettera_pdf::lay_out(doc, options, &resources).map_err(|e| e.to_string())
+    let pictures = docs.into_iter().flat_map(|doc| pictures(doc, home));
+    Resources { fonts: fonts::for_pages(fonts), pictures: pictures.filter_map(|(src, data)| Some((src, readable(data)?))).collect() }
 }
 
 /// The language of what the user writes: that of the spelling, or of the app if the spelling is off.

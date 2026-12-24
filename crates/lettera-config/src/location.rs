@@ -39,19 +39,21 @@ pub enum ConfigFile {
     Settings,
     Keybindings,
     Snippets,
+    CardPresets,
     WritingStats,
 }
 
 impl ConfigFile {
     /// In load order.
-    pub const ALL: [ConfigFile; 4] =
-        [ConfigFile::Settings, ConfigFile::Keybindings, ConfigFile::Snippets, ConfigFile::WritingStats];
+    pub const ALL: [ConfigFile; 5] =
+        [ConfigFile::Settings, ConfigFile::Keybindings, ConfigFile::Snippets, ConfigFile::CardPresets, ConfigFile::WritingStats];
 
     pub fn name(self) -> &'static str {
         match self {
             ConfigFile::Settings => "settings.json",
             ConfigFile::Keybindings => "keybindings.json",
             ConfigFile::Snippets => "snippets.json",
+            ConfigFile::CardPresets => "card-presets.json",
             ConfigFile::WritingStats => "writing-stats.json",
         }
     }

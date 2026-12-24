@@ -192,6 +192,22 @@ pub struct EditorView {
 
 impl EventEmitter<EditorEvent> for EditorView {}
 
+fn height_of(
+    doc: &Node,
+    style: &Style,
+    width: Pixels,
+    look: (&Sizes, Formulas),
+    window: &Window,
+) -> Pixels {
+    let mut previous = None;
+    let mut height = Pixels::ZERO;
+    for block in doc.content().iter() {
+        height += lay_out((block, None), previous, width, style, look, None, window).height;
+        previous = Some(block);
+    }
+    height
+}
+
 impl EditorView {
     /// An editor for a document.
     pub fn new(doc: Node, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -457,6 +473,23 @@ impl EditorView {
             .and_then(|block| block.flow.as_ref());
         let gone = flow.map_or(0., |(_, flow)| top.offset_in_item / flow.height.max(px(1.)));
         top.item_ix as f32 + gone.clamp(0., 1.)
+    }
+
+    /// How tall a document would be with another look and another width, without the space around it.
+    pub fn height_with(&self, style: &Style, width: Pixels, window: &Window) -> Pixels {
+        height_of(
+            self.doc(),
+            style,
+            width,
+            (&self.sizes, self.formulas),
+            window,
+        )
+    }
+
+    /// The same for a document that no editor shows.
+    pub fn height(doc: &Node, style: &Style, width: Pixels, window: &Window) -> Pixels {
+        let look = (&Sizes::default(), Formulas::default());
+        height_of(doc, style, width, look, window)
     }
 
     /// How tall what can be seen is, and how tall are some of the blocks. None before the first frame.

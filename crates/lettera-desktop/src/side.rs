@@ -1,10 +1,10 @@
 //! The sidebar: the files, the headings of the document, the statistics of the writing.
 
 use gpui::{
-    AnyElement, App, Context, Div, FocusHandle, Focusable, FontWeight, KeyDownEvent, Role, SharedString, Stateful, Window, div,
+    AnyElement, App, Context, Div, FocusHandle, FontWeight, KeyDownEvent, Role, SharedString, Stateful, Window, div,
     prelude::*, px, relative,
 };
-use lettera_doc::{Node, Selection};
+use lettera_doc::Node;
 use lettera_lang::stats::{all_time_words, current_streak, format_duration, last_n_days, today_record};
 use lettera_lang::{count, date::Day};
 use lettera_model::{NodeType, Value};
@@ -261,9 +261,9 @@ impl LetteraWindow {
 
     /// Goes to a heading of the active document.
     fn go_to_heading(&mut self, pos: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(view) = self.panes.active().map(|tab| tab.id()).and_then(|id| self.view(id, window, cx)) else { return };
-        view.update(cx, |view, cx| view.select(Selection::cursor(pos + 1), window, cx));
-        window.focus(&view.focus_handle(cx), cx);
+        let Some(id) = self.panes.active().map(|tab| tab.id()) else { return };
+        self.select_in(id, pos + 1, pos + 1, window, cx);
+        self.give_keys(window, cx);
     }
 
     fn outline_panel(&self, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {

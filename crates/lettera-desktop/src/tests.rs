@@ -15,6 +15,7 @@ use lettera_sound::files::{self, Recording};
 use lettera_workspace::panes::{Kind, Split, TabId};
 use tempfile::TempDir;
 
+use crate::cards_panel::Section;
 use crate::export::Format;
 use crate::modes::Mode;
 use crate::sound::{self, Sounds, Source};
@@ -338,13 +339,321 @@ fn a_character_that_the_file_cannot_have_goes_in_a_new_one(cx: &mut TestAppConte
     assert_eq!((test.on_disk("nuovo.md"), test.tabs(0)), ("😀 perché".into(), vec!["nuovo".to_owned()]));
 }
 
+// Cards.
+
+const CARDS: &str = "---\ncardMode: true\ntitle: Diario\n---\n\n<!-- card: {} -->\n\nuna\n\n---\n\n<!-- card: {} -->\n\ndue\n";
+
+impl Test<'_> {
+    /// The texts of the cards that are on the screen.
+    fn cards(&mut self) -> Vec<String> {
+        self.window.read_with(self.cx, |this, _| {
+            let deck = this.panes.active().and_then(|tab| tab.content.deck.clone());
+            deck.iter().flat_map(|deck| &deck.cards).map(|card| card.doc.text_content()).collect()
+        })
+    }
+}
+
 #[gpui::test]
-fn a_deck_of_cards_does_not_open_as_a_text(cx: &mut TestAppContext) {
+fn a_deck_whose_look_cannot_be_read_opens_as_its_source(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
-    test.put("carte.md", "---\ncardMode: true\n---\n\n<!-- card: {} -->\n\nuna");
+    let text = "---\ncardMode: true\nfonts: *a\n---\n\n<!-- card: {} -->\n\nuna";
+    test.put("carte.md", text);
     test.open("carte.md");
-    assert_eq!((test.tabs(0).len(), test.notices().len()), (0, 1));
+    test.window.read_with(test.cx, |this, _| {
+        let tab = this.panes.active().unwrap();
+        assert!(tab.content.is_plain() && tab.content.to_text().unwrap().contains("*a"));
+    });
+}
+
+#[gpui::test]
+fn a_card_is_written_and_saved_in_its_deck(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    assert_eq!(test.cards(), ["una", "due"]);
+    // Only to look at it changes nothing.
+    test.wait(3.);
+    assert_eq!(test.on_disk("carte.md"), CARDS.trim_end());
+    test.write("Ora ").wait(3.);
+    assert_eq!(test.cards(), ["Ora una", "due"]);
+    let text = test.on_disk("carte.md");
+    assert!(text.contains("title: Diario") && text.contains("Ora una") && text.contains("due"), "{text}");
+}
+
+#[gpui::test]
+fn cards_are_added_moved_and_thrown_away(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.keys("mod-shift-enter").write("mezzo");
+    assert_eq!(test.cards(), ["una", "mezzo", "due"]);
+    test.keys("mod-shift-down");
+    assert_eq!(test.cards(), ["una", "due", "mezzo"]);
+    test.write("in ");
+    // What was written after a change of the cards stays when it is undone.
+    test.keys("mod-alt-z");
+    assert_eq!(test.cards().len(), 3);
+    assert!(test.cards()[1].contains("in ") && test.cards()[2] == "due", "{:?}", test.cards());
+    test.click("cards-view-1").click("thumbnail-0").click("card-delete-0");
+    test.answer("Annulla");
+    assert_eq!(test.cards().len(), 3);
+    test.click("card-delete-0");
+    test.answer("Elimina");
+    assert_eq!((test.cards().len(), test.cards()[1].as_str()), (2, "due"));
+}
+
+#[gpui::test]
+fn a_document_becomes_cards_and_comes_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let paragraph = "parola ".repeat(120);
+    let text = format!("---\ntitle: Diario\n---\n\n# Titolo\n\n{0}\n\n{0}\n\n{0}\n", paragraph.trim());
+    test.put("a.md", &text);
+    test.open("a.md");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_cards(window, cx));
+    test.wait(3.);
+    let cards = test.cards();
+    assert!(cards.len() > 1 && cards[0].starts_with("Titolo"), "{}", cards.len());
+    assert!(test.on_disk("a.md").contains("cardMode: true") && test.on_disk("a.md").contains("title: Diario"));
+    test.click("cards-leave");
+    test.wait(3.);
+    let back = test.on_disk("a.md");
+    assert!(!back.contains("cardMode") && back.starts_with("---\ntitle: Diario\n---\n\n# Titolo"), "{back}");
+}
+
+#[gpui::test]
+fn the_letters_of_a_card_get_smaller_until_the_text_is_in_it(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", &CARDS.replace("una", &"Una parola. ".repeat(600)).replace("due", &"parola ".repeat(150)));
+    test.open("carte.md");
+    test.write("x");
+    let sizes = test.window.read_with(test.cx, |this, _| {
+        let deck = this.panes.active().unwrap().content.deck.clone().unwrap();
+        deck.cards.iter().map(|card| card.own.font_size).collect::<Vec<_>>()
+    });
+    assert!(sizes[1].is_some_and(|size| size > 7. && size < 18.), "{sizes:?}");
+    assert_eq!(sizes[0], Some(7.));
+    let before = test.cards().len();
+    test.click("card-divide-0");
+    assert!(test.cards().len() > before);
+}
+
+#[gpui::test]
+fn the_look_of_the_cards_is_chosen_in_the_panel(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.click("cardSettings.aspectRatio-0").click("card-color-1").click("cardSettings.fontSize+").wait(3.);
+    let text = test.on_disk("carte.md");
+    assert!(text.contains("aspectRatio: 1:1") && text.contains("#000000") && text.contains("fontSize: 19"), "{text}");
+    // Without the panel there is more room for the cards.
+    test.click("cards-panel");
+    assert!(test.cx.debug_bounds("card-reset").is_none());
+}
+
+#[gpui::test]
+fn all_the_cards_on_the_screen_lead_to_each_of_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.click("cards-view-1").click("thumbnail-1").write("di ");
+    assert_eq!(test.cards(), ["una", "di due"]);
+}
+
+#[gpui::test]
+fn the_same_deck_in_two_panes_is_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.keys("mod-shift-\\");
+    test.open("carte.md");
+    test.write("ecco ");
+    test.window.read_with(test.cx, |this, cx| {
+        assert_eq!(this.decks.len(), 2);
+        for (cards, _) in this.decks.values() {
+            assert_eq!(cards.read(cx).view().read(cx).editor().state().doc().text_content(), "ecco una");
+        }
+    });
+}
+
+#[gpui::test]
+fn the_cards_are_exported_as_the_panel_says(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.window.update_in(test.cx, |this, _, cx| {
+        for (cards, _) in this.decks.values() {
+            cards.update(cx, |cards, cx| {
+                cards.open = vec![Section::Export];
+                cx.notify();
+            });
+        }
+    });
+    test.wait(0.1);
+    let size = |data: &[u8]| {
+        let picture = image::load_from_memory(data).unwrap();
+        (picture.width(), picture.height())
+    };
+    test.click("card-export").save_panel("una.png");
+    assert_eq!(size(&std::fs::read(test.path("una.png")).unwrap()), (2160, 3840));
+    test.click("cardSettings.exportFormat-1").click("cardSettings.resolution-0").click("card-export").save_panel("una.jpg");
+    assert_eq!(size(&std::fs::read(test.path("una.jpg")).unwrap()), (1080, 1920));
+    // Each card in its file; the second time they do not take the place of the first.
+    test.click("cardSettings.scope-1");
+    for _ in 0..2 {
+        test.click("card-export");
+        test.cx.simulate_path_prompt_response(|_| Some(vec![folder.path().to_owned()]));
+        test.cx.run_until_parked();
+    }
+    for name in ["slide-01.jpg", "slide-02.jpg", "cards/slide-01.jpg", "cards/slide-02.jpg"] {
+        assert!(folder.path().join(name).exists(), "{name}");
+    }
+    test.click("cardSettings.zip").click("card-export").save_panel("tutte.zip");
+    let zip = zip::ZipArchive::new(std::fs::File::open(test.path("tutte.zip")).unwrap()).unwrap();
+    assert_eq!(zip.file_names().map(|name| name.unwrap().into_owned()).collect::<Vec<_>>(), ["slide-01.jpg", "slide-02.jpg"]);
+    test.click("cardSettings.exportFormat-2").click("card-export").save_panel("tutte.pdf");
+    assert!(std::fs::read(test.path("tutte.pdf")).unwrap().starts_with(b"%PDF"));
+    test.keys("mod-shift-c");
+    let copied = test.cx.update(|_, cx| cx.read_from_clipboard()).unwrap();
+    assert!(matches!(copied.entries()[0], gpui::ClipboardEntry::Image(_)));
+    assert_eq!(test.notices(), ["Copiato negli appunti"]);
+}
+
+#[gpui::test]
+fn a_look_of_the_cards_is_saved_for_the_next_decks(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.window.update_in(test.cx, |this, window, cx| {
+        for (cards, _) in this.decks.values() {
+            cards.update(cx, |cards, cx| {
+                cards.open = vec![Section::Presets];
+                cards.change(|settings| settings.font_size = 30., window, cx);
+                let (field, _) = cards.preset.as_ref().unwrap();
+                window.focus(&gpui::Focusable::focus_handle(field, cx), cx);
+            });
+        }
+    });
+    test.wait(0.1);
+    test.write("Grande").keys("enter");
+    test.click("card-reset").wait(3.);
+    assert!(test.on_disk("carte.md").contains("fontSize: 18"));
+    test.click("card-preset-0").wait(3.);
+    assert!(test.on_disk("carte.md").contains("fontSize: 30") && test.on_disk("carte.md").contains("title: Diario"));
+    // They are in a file, for the next time.
+    let names = |test: &mut Test| {
+        let folder = test.cx.update(|_, cx| cx.global::<Environment>().config_dir.clone());
+        Environment::load(folder).presets.into_iter().map(|preset| preset.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&mut test), ["Grande"]);
+    test.click("card-preset-delete-0").answer("Elimina");
+    assert!(names(&mut test).is_empty());
+}
+
+#[gpui::test]
+fn a_heading_leads_to_its_card(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", &CARDS.replace("due", "# Seconda"));
+    test.open("carte.md").wait(1.);
+    let pos = test.window.read_with(test.cx, |this, _| this.outline[0].pos);
+    test.window.update_in(test.cx, |this, window, cx| {
+        let id = this.panes.active().unwrap().id();
+        this.select_in(id, pos + 1, pos + 1, window, cx);
+    });
+    test.write("La ");
+    assert_eq!(test.cards(), ["una", "La Seconda"]);
+    assert!(test.window.read_with(test.cx, |this, _| this.status.cursor > pos));
+}
+
+#[gpui::test]
+fn a_deck_has_nothing_to_do_with_the_other_tabs(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("grandi.md", &CARDS.replace("cardMode: true", "cardMode: true\nfontSize: 30"));
+    test.put("piccole.md", &CARDS.replace("cardMode: true", "cardMode: true\nfontSize: 12"));
+    test.put("testo.md", "testo");
+    test.open("testo.md").open("grandi.md").open("piccole.md");
+    // It is saved also if the user goes to another tab at once.
+    test.write("ecco ");
+    test.open("testo.md").wait(3.);
+    let text = test.on_disk("piccole.md");
+    assert!(text.contains("fontSize: 12") && text.contains("ecco una"), "{text}");
+    test.open("grandi.md").write("poi ").wait(3.);
+    let text = test.on_disk("grandi.md");
+    assert!(text.contains("fontSize: 30") && text.contains("poi una"), "{text}");
+    assert_eq!((test.on_disk("testo.md"), test.tabs(0)), ("testo".into(), vec!["testo".to_owned(), "grandi".into(), "piccole".into()]));
+}
+
+#[gpui::test]
+fn a_version_of_a_deck_is_taken_back_also_from_before_the_cards(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    let id = test.active();
+    let mut put = |text: &str| {
+        let document = crate::document::Document::of("carte.md", text).unwrap();
+        test.window.update_in(test.cx, |this, window, cx| assert!(this.put(id, &document, window, cx)));
+        test.wait(3.);
+        (test.cards(), test.shown(0), test.on_disk("carte.md"))
+    };
+    let (cards, shown, text) = put(&CARDS.replace("una", "di prima"));
+    assert_eq!((cards.len(), shown.as_str()), (2, "di prima"));
+    assert!(text.contains("di prima"));
+    let (cards, shown, text) = put("---\ntitolo: x\n---\n\nprima delle card");
+    assert_eq!((cards.len(), shown.as_str(), text.as_str()), (0, "prima delle card", "---\ntitolo: x\n---\n\nprima delle card"));
+    test.write("e ").wait(3.);
+    assert!(test.on_disk("carte.md").ends_with("e prima delle card"));
+}
+
+#[gpui::test]
+fn a_deck_that_no_file_has_keeps_the_window_open(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-n").write("testo");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_cards(window, cx));
+    test.write("altro ");
+    assert_eq!(test.cards(), ["altro testo"]);
+    assert!(!test.can(&crate::menus::TogglePreview) && test.can(&lettera_editor::actions::Bold));
+    assert!(!test.close_window());
+    test.answer("Annulla");
+    assert!(test.is_open());
+}
+
+#[gpui::test]
+fn the_settings_of_the_cards_are_read_out_loud(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.window.update_in(test.cx, |this, _, cx| {
+        for (cards, _) in this.decks.values() {
+            cards.update(cx, |cards, cx| {
+                cards.open = vec![Section::Elements, Section::Margins, Section::Typography];
+                cx.notify();
+            });
+        }
+    });
+    test.wait(0.1);
+    assert_eq!(test.names("Switch").len(), 3);
+    assert!(test.names("Switch").iter().all(|name| !name.is_empty()));
+    assert!(test.names("Slider").contains(&"Dimensione font".to_owned()));
+    let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
+    let nodes: Vec<_> = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone()).collect();
+    let find = |label: &str| nodes.iter().find(|node| node["label"] == label).cloned().unwrap_or_else(|| panic!("{label}"));
+    assert_eq!(find("Allinea a sinistra")["toggled"], "True", "{}", find("Allinea a sinistra"));
+    assert_eq!(find("Allinea a destra")["toggled"], "False");
+    assert_eq!((find("Tipografia")["expanded"].as_bool(), find("Canvas")["expanded"].as_bool()), (Some(true), Some(false)));
 }
 
 // Files of code.
@@ -2399,7 +2708,7 @@ fn the_ways_of_writing(cx: &mut TestAppContext) {
     test.open("due.rs").open("uno.md");
     let now = |test: &mut Test| {
         test.window.read_with(test.cx, |this, cx| {
-            let view = this.shown_view(this.panes.active().unwrap().id()).unwrap();
+            let view = this.shown_view(this.panes.active().unwrap().id(), cx).unwrap();
             let view = view.read(cx);
             (this.modes.mode, view.fade().map(|fade| format!("{:?}", fade.lit)), view.typewriter().is_some())
         })
@@ -2735,7 +3044,7 @@ fn after_escape_tab_goes_out_of_the_document(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
     let writing = |test: &mut Test| {
-        let view = test.window.read_with(test.cx, |this, _| this.shown_view(this.panes.active().unwrap().id()).unwrap());
+        let view = test.window.read_with(test.cx, |this, cx| this.shown_view(this.panes.active().unwrap().id(), cx).unwrap());
         test.cx.update(|window, cx| gpui::Focusable::focus_handle(&view, cx).is_focused(window))
     };
     test.open("uno.md").keys("tab escape x tab").wait(2.1);
@@ -3454,7 +3763,7 @@ impl Test<'_> {
     /// The table of a document, as rows of texts.
     fn table(&mut self) -> Vec<Vec<String>> {
         self.window.read_with(self.cx, |this, cx| {
-            let view = this.shown_view(this.panes.active().unwrap().id()).unwrap();
+            let view = this.shown_view(this.panes.active().unwrap().id(), cx).unwrap();
             let table = crate::tables::table_of(view.read(cx)).unwrap();
             table.content().iter().map(|row| row.content().iter().map(|cell| cell.text_content()).collect()).collect()
         })
@@ -3462,7 +3771,7 @@ impl Test<'_> {
 
     fn look(&mut self, name: &str) -> lettera_model::Value {
         self.window.read_with(self.cx, |this, cx| {
-            let view = this.shown_view(this.panes.active().unwrap().id()).unwrap();
+            let view = this.shown_view(this.panes.active().unwrap().id(), cx).unwrap();
             crate::tables::table_of(view.read(cx)).unwrap().attrs().get(name).unwrap().clone()
         })
     }

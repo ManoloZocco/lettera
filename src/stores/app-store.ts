@@ -671,6 +671,7 @@ interface AppState {
   /** Toggle card mode for the active tab. Pass the live editor for fresh HTML. */
   toggleCardMode: () => void;
   cardPresets: CardPreset[];
+  setCardPresets: (presets: CardPreset[]) => void;
   addCardPreset: (preset: CardPreset) => void;
   removeCardPreset: (id: string) => void;
   updateCardPreset: (id: string, preset: Partial<CardPreset>) => void;
@@ -2578,8 +2579,9 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       if (!tab) return;
 
       if (tab.isCardMode) {
-        const html = cards.cardSlidesToHtml(cards.parseCardDocument(tab.content).slides);
-        get().updateTab(tabId, { content: html, isCardMode: false, isUnsaved: true });
+        const { slides, others } = cards.parseCardDocument(tab.content);
+        const frontmatter = tab.frontmatter || cards.frontmatterOfOthers(others);
+        get().updateTab(tabId, { content: cards.cardSlidesToHtml(slides), isCardMode: false, isUnsaved: true, ...(frontmatter ? { frontmatter } : {}) });
         if (get().activeTabId === tabId) set({ activeCardSettings: null });
         return;
       }
@@ -2588,11 +2590,12 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const currentSettings = get().activeCardSettings ?? DEFAULT_CARD_SETTINGS;
       // Smart split by paragraphs based on card space (font size is never reduced)
       const doc = cards.buildCardDocumentFromHtmlByParagraphs(liveTabText(tab), currentSettings);
-      get().updateTab(tabId, { content: cards.serializeCardDocument(doc), isCardMode: true });
+      get().updateTab(tabId, { content: cards.serializeCardDocument({ ...doc, others: cards.othersOfFrontmatter(tab.frontmatter) }), isCardMode: true });
       if (get().activeTabId === tabId) set({ activeCardSettings: currentSettings });
     });
   },
   cardPresets: [],
+  setCardPresets: (cardPresets) => set({ cardPresets }),
   addCardPreset: (preset) => set((s) => ({ cardPresets: [...s.cardPresets, preset] })),
   removeCardPreset: (id) => set((s) => ({ cardPresets: s.cardPresets.filter((p) => p.id !== id) })),
   updateCardPreset: (id, updates) => set((s) => ({

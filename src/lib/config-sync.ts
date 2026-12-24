@@ -16,6 +16,7 @@ import {
   type ConfigLocation,
 } from "@/lib/config-location";
 import type { KeybindingsMap } from "@/lib/keybindings";
+import type { CardPreset } from "@/components/card-mode/types";
 import type { SnippetsList } from "@/lib/snippets";
 import { receiveWritingStats, type WritingStats } from "@/lib/writing-stats";
 
@@ -57,6 +58,10 @@ export async function applyIncomingConfig(
       break;
     case "snippets.json":
       store.setSnippets(parsed as SnippetsList);
+      break;
+    case "card-presets.json":
+      if (!Array.isArray(parsed)) return false;
+      store.setCardPresets(parsed as CardPreset[]);
       break;
     case "writing-stats.json": {
       // Each device keeps its own count, so what arrives is merged and never

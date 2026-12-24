@@ -270,7 +270,7 @@ impl LetteraWindow {
             return;
         }
         let lines = self.panes.tab(self.written_in(id)).map_or(1, |tab| tab.content.doc.content().iter().count());
-        let Some(view) = self.shown_view(id) else { return };
+        let Some(view) = self.shown_view(id, cx) else { return };
         if let Some(following) = self.previews.get(&id) {
             view.update(cx, |view, cx| follow(view, following, lines, window, cx));
         }
@@ -281,7 +281,7 @@ impl LetteraWindow {
         let on = !cx.global::<Environment>().settings.markdown_preview_scroll_sync;
         cx.global_mut::<Environment>().change(|settings| settings.markdown_preview_scroll_sync = on);
         for id in self.previews.keys().copied().collect::<Vec<_>>() {
-            let source = self.shown_view(self.written_in(id)).map(|view| view.read(cx).first_shown());
+            let source = self.shown_view(self.written_in(id), cx).map(|view| view.read(cx).first_shown());
             if let Some(following) = self.previews.get_mut(&id) {
                 following.line = source.filter(|_| on);
             }

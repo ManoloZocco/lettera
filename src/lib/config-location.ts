@@ -2,7 +2,7 @@
  * Where the configuration lives, and how it moves when you change your mind.
  *
  * One switch, two alternatives, valid for the whole configuration: settings,
- * shortcuts, snippets, writing statistics.
+ * shortcuts, snippets, card presets, writing statistics.
  *
  * - `app`: files in Lettera's own folder, travelling on the P2P channel as
  *   entities of their own. Change vault and the settings stay.
@@ -21,6 +21,7 @@ export const CONFIG_FILES = [
   "settings.json",
   "keybindings.json",
   "snippets.json",
+  "card-presets.json",
   "writing-stats.json",
 ] as const;
 

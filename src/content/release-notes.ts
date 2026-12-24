@@ -65,6 +65,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "I preset delle card restano dopo la chiusura",
+        description:
+          "I preset salvati nella Modalità Card si perdevano chiudendo Lettera. Ora si ritrovano, e seguono le impostazioni nel vault se è lì che le tieni.",
+      },
+      {
+        tag: "fixed",
+        title: "La Modalità Card non toglie più titolo ed etichette dal file",
+        description:
+          "Passando alle card, dalla testata del file sparivano le voci che non riguardano le card, come il titolo o le etichette. Ora restano, anche quando torni al documento.",
+      },
+      {
+        tag: "fixed",
         title: "«Metti in evidenza» su più file non toglie quelli già in evidenza",
         description:
           "Scegliendo più file nell'elenco, quelli che erano già in evidenza ne uscivano. Ora restano, e si aggiungono gli altri.",

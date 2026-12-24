@@ -101,6 +101,8 @@ export interface SlideData {
 export interface CardDocument {
   settings: CardSettings;
   slides: SlideData[];
+  /** What the frontmatter has that is not of the cards, as a title: it goes back in the file as it is. */
+  others?: Record<string, unknown>;
 }
 
 export interface CardPreset {

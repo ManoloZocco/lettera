@@ -1,5 +1,6 @@
 //! How a document looks: fonts, sizes, colours.
 
+use crate::layout::Align;
 use crate::syntax::Token;
 use gpui::{FontFeatures, Hsla, Pixels, SharedString, hsla, px, rgba};
 
@@ -18,6 +19,8 @@ pub struct Style {
     pub line_height: f32,
     /// The widest that the column of text can be.
     pub measure: Pixels,
+    /// How the lines are placed, where the document does not say it.
+    pub align: Align,
     /// The space after a paragraph.
     pub paragraph_gap: f32,
     /// How much the space after a heading grows.
@@ -107,6 +110,7 @@ impl Default for Style {
             size: px(18.),
             line_height: 1.8,
             measure: px(680.),
+            align: Align::Left,
             paragraph_gap: 1.25,
             heading_gap: 1.,
             list_gap: 1.,

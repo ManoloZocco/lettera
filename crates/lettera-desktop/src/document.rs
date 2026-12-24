@@ -1,8 +1,10 @@
 //! A document of a tab, and its file.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::SystemTime;
 
+use lettera_cards::Deck;
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
 use lettera_disk::{atomic_write, pictures, read_capped};
 use lettera_doc::{Node, State, plain};
@@ -15,6 +17,9 @@ use lettera_workspace::paths::{extension, folder};
 
 use crate::manuscript::project_of;
 use crate::pictures::Details;
+
+/// The look of a deck of cards cannot be read.
+const BROKEN_DECK: &str = "CARDS";
 
 /// What is between two lines of a file. A file that has more than one kind keeps them all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +65,8 @@ pub struct Document {
     pub home: Option<String>,
     /// If the file is a picture, and not a text at all.
     pub picture: Option<Details>,
+    /// If it is a deck of cards. The document has the texts of them all.
+    pub deck: Option<Arc<Deck>>,
 }
 
 impl Content for Document {
@@ -77,11 +84,11 @@ impl Content for Document {
         blank
     }
 
-    /// What cannot be a document stays a source: a deck of cards, or lists that never end.
+    /// What cannot be a document stays a source: a deck of cards with a look that cannot be read, or lists that never end.
     fn to_rich(&self, _: Option<&str>) -> Self {
         let read = if self.is_plain() { self.to_text().and_then(|text| Self::parse(&text)) } else { Err(String::new()) };
         match read {
-            Ok(rich) if !rich.is_cards() => {
+            Ok(rich) if rich.deck.is_none() => {
                 Self { modified: self.modified, encoding: self.encoding, bom: self.bom, home: self.home.clone(), ..rich }
             }
             _ => self.clone(),
@@ -115,6 +122,11 @@ pub fn modified(path: &str) -> Option<SystemTime> {
 impl Document {
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.replace("\r\n", "\n");
+        if lettera_cards::is_deck(&text) {
+            // Read as a text, or with the usual look, what is of the cards would be lost.
+            let deck = Deck::read(&text).map_err(|_| BROKEN_DECK.to_owned())?;
+            return Ok(Self::parse("")?.with_deck(Arc::new(deck)));
+        }
         let (frontmatter, body) = markdown::split_frontmatter(&text);
         let doc = markdown::read(body, None).map_err(|e| e.to_string())?;
         // As it is after the first change: there is always a paragraph to write in, at the end.
@@ -130,6 +142,7 @@ impl Document {
             bom: false,
             home: None,
             picture: None,
+            deck: None,
         })
     }
 
@@ -146,6 +159,7 @@ impl Document {
             bom: false,
             home: None,
             picture: None,
+            deck: None,
         })
     }
 
@@ -154,6 +168,7 @@ impl Document {
         match (&self.picture, self.is_plain()) {
             (Some(_), _) => Kind::Image,
             (_, true) => Kind::Code,
+            (_, false) if self.deck.is_some() => Kind::Cards,
             (_, false) => Kind::Rich,
         }
     }
@@ -172,10 +187,24 @@ impl Document {
         }
     }
 
-    /// If the file is a deck of cards: read as a text, the notes about its cards would be lost.
-    fn is_cards(&self) -> bool {
-        let head = self.frontmatter.as_deref().unwrap_or_default();
-        head.lines().any(|line| line.split_once(':').is_some_and(|(key, value)| key.trim() == "cardMode" && value.trim() == "true"))
+    /// The same file with other cards.
+    pub fn with_deck(&self, deck: Arc<Deck>) -> Self {
+        Self { doc: deck.document(), frontmatter: None, deck: Some(deck), ..self.clone() }
+    }
+
+    /// The document that a deck was made of, or that it would be.
+    pub fn without_deck(&self) -> Self {
+        let frontmatter = self.deck.as_ref().and_then(|deck| deck.frontmatter());
+        Self { frontmatter, deck: None, ..self.clone() }
+    }
+
+    /// If two of them have the same text. The look of the cards is a part of theirs.
+    pub fn is_same(&self, other: &Self) -> bool {
+        match (&self.deck, &other.deck) {
+            (Some(deck), Some(other)) => Arc::ptr_eq(deck, other),
+            (None, None) => self.doc.is_same(&other.doc),
+            _ => false,
+        }
     }
 
     pub fn read(path: &str) -> Result<Self, String> {
@@ -215,8 +244,14 @@ impl Document {
 
     /// The document that a file would be with this text.
     pub fn of(path: &str, text: &str) -> Result<Self, String> {
-        let document = if is_rich(path) { Self::parse(text)? } else { Self::plain(text)? };
-        if document.is_cards() { Err("CARDS".to_owned()) } else { Ok(document) }
+        if !is_rich(path) {
+            return Self::plain(text);
+        }
+        match Self::parse(text) {
+            // So nothing of it is lost, and it can be put right by hand.
+            Err(error) if error == BROKEN_DECK => Self::plain(text),
+            read => read,
+        }
     }
 
     /// A new document with what is in a file of another format, which stays as it is. The pictures
@@ -253,9 +288,9 @@ impl Document {
         Self { encoding: TextEncoding::Utf8, bom: false, ..self.clone() }
     }
 
-    /// Another text for the same file.
-    pub fn with_doc(&self, doc: Node) -> Self {
-        Self { doc, ..self.clone() }
+    /// The text of another document, for the same file.
+    pub fn with_text_of(&self, other: &Self) -> Self {
+        Self { doc: other.doc.clone(), frontmatter: other.frontmatter.clone(), deck: other.deck.clone(), ..self.clone() }
     }
 
     /// The text of the file.
@@ -266,6 +301,9 @@ impl Document {
         if let Some(end) = self.line_end {
             let text = plain::text(self.doc.content());
             return Ok(if end == LineEnd::Lf { text } else { text.replace('\n', end.as_str()) });
+        }
+        if let Some(deck) = &self.deck {
+            return deck.write().map_err(|e| e.to_string());
         }
         markdown::write(&self.doc.to_model(), self.frontmatter.as_deref()).map_err(|e| e.to_string())
     }

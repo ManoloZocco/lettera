@@ -31,6 +31,7 @@ import { printCurrentDocument } from "@/lib/print";
 import { openSettingsWindow } from "@/lib/settings-window";
 import {
   buildCardDocumentFromHtmlByParagraphs,
+  othersOfFrontmatter,
   serializeCardDocument,
 } from "@/components/card-mode/useCardDocument";
 import { buildCrashReport, formatCrashReportForClipboard } from "@/lib/crash-reporter";
@@ -173,7 +174,7 @@ const COMMANDS_DEF = [
     if (!html || html.startsWith("__IMAGE__")) return;
 
     const doc = buildCardDocumentFromHtmlByParagraphs(html);
-    const raw = serializeCardDocument(doc);
+    const raw = serializeCardDocument({ ...doc, others: othersOfFrontmatter(tab.frontmatter) });
     store.setActiveCardSettings(doc.settings);
     useAppStore.setState((s) => ({
       tabs: s.tabs.map((t) =>

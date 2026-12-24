@@ -1337,3 +1337,25 @@ fn the_colors_of_our_own_text_stay(cx: &mut TestAppContext) {
     let end = t.position("dopo") + 5;
     assert!(is_red(&mut t, end), "{}", t.markdown());
 }
+
+#[gpui::test]
+fn a_document_is_measured_with_another_look(cx: &mut TestAppContext) {
+    let test = open("uno\n\ndue parole", cx);
+    test.view.update_in(test.cx, |view, window, _| {
+        let style = |size: f32| Style {
+            size: px(size),
+            line_height: 1.5,
+            paragraph_gap: 1.,
+            ..Style::default()
+        };
+        // Two lines, and the space between them.
+        assert_eq!(view.height_with(&style(20.), px(1000.), window), px(80.));
+        assert_eq!(view.height_with(&style(10.), px(1000.), window), px(40.));
+        assert!(view.height_with(&style(20.), px(60.), window) > px(80.));
+        let doc = view.editor().state().doc().clone();
+        assert_eq!(
+            EditorView::height(&doc, &style(20.), px(1000.), window),
+            px(80.)
+        );
+    });
+}

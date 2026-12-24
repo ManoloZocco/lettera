@@ -5,11 +5,13 @@ use std::fmt::Write as _;
 
 use lettera_model::{Mark, MarkType, Node, NodeType, Value};
 
+use crate::cards::{Background, Card, CardLook, Strip};
 use crate::{Look, Options, PageNumbers, math};
 
 const COMMON: &str = include_str!("looks/common.typ");
 const CLASSIC: &str = include_str!("looks/classic.typ");
 const MODERN: &str = include_str!("looks/modern.typ");
+const CARDS: &str = include_str!("looks/cards.typ");
 
 /// The source for Typst of a document. `has_picture` says if there is the file of a picture, and
 /// `refused` are the formulas to leave as they are written and the pictures to leave out, by name.
@@ -55,8 +57,100 @@ pub(crate) fn source(
         diagrams,
         refused,
         cited: HashSet::new(),
+        on_cards: false,
     };
     writer.blocks(&doc.content);
+    writer.out
+}
+
+/// The source of some cards: a page for each one.
+pub(crate) fn cards(
+    cards: &[Card],
+    look: &CardLook,
+    has_picture: &dyn Fn(&str) -> bool,
+    diagrams: &HashMap<String, String>,
+    refused: &HashSet<String>,
+) -> String {
+    let paint = |[r, g, b]: [u8; 3]| format!("rgb({r}, {g}, {b})");
+    let fill = match look.background {
+        Background::Plain(color) => paint(color),
+        // For Typst the angle starts from the left.
+        Background::Gradient { from, to, angle } => format!(
+            "gradient.linear({}, {}, angle: {}deg, space: rgb)",
+            paint(from),
+            paint(to),
+            (angle + 270.) % 360.
+        ),
+    };
+    let mark = look.mark.as_ref().map_or("none".into(), |mark| {
+        let place = match mark.place {
+            (0, 0) => "center",
+            (-1, -1) => "top + left",
+            (1, -1) => "top + right",
+            (-1, _) => "bottom + left",
+            _ => "bottom + right",
+        };
+        format!("({}, {place}, {})", quoted(&mark.text), mark.opacity)
+    });
+    let [top, right, bottom, left] = look.margins;
+    let mut out = format!(
+        "#let doc-title = {}\n#let doc-lang = {}\n#let doc-size = 16pt\n#let doc-line-height = {}\n\
+         #let doc-margin = 0pt\n#let doc-numbers = none\n#let doc-paper = ({}pt, {}pt)\n\
+         #let doc-font = (\"Inter\",)\n#let doc-dark = {}\n#let doc-color = {}\n#let doc-fill = {fill}\n\
+         #let doc-gap = {}pt\n#let doc-strip = ({}pt, {}pt, {}pt)\n#let doc-mark = {mark}\n\
+         #let doc-inset = (top: {top}pt, right: {right}pt, bottom: {bottom}pt, left: {left}pt)\n",
+        quoted(&look.title),
+        quoted(&look.language),
+        look.line_height,
+        look.size.0,
+        look.size.1,
+        look.is_dark,
+        paint(look.color),
+        look.paragraph_gap,
+        look.strip.0,
+        look.strip.1,
+        look.strip.2,
+    );
+    out += &CARDS.replace("#include-common\n", COMMON);
+    let mut notes = HashMap::new();
+    cards
+        .iter()
+        .for_each(|card| find_notes(&card.doc, &mut notes));
+    let options = Options::default();
+    let mut writer = Writer {
+        out,
+        options: &options,
+        has_picture,
+        notes,
+        diagrams,
+        refused,
+        cited: HashSet::new(),
+        on_cards: true,
+    };
+    let strip = |strip: &Option<Strip>| {
+        strip.as_ref().map_or("none".into(), |strip| {
+            let (number, left) = strip
+                .number
+                .as_ref()
+                .map_or(("none".into(), false), |number| {
+                    (quoted(&number.0), number.1)
+                });
+            let (text, font) = (quoted(&strip.text), quoted(&strip.font));
+            format!("({text}, {font}, {number}, {left})")
+        })
+    };
+    for card in cards {
+        let start = format!(
+            "#card({}pt, {}, {}, {}, {})",
+            card.size,
+            quoted(&card.font),
+            quoted(card.align.unwrap_or("left")),
+            strip(&card.header),
+            strip(&card.footer),
+        );
+        writer.wrap(&start, &card.doc.content);
+        writer.out.push('\n');
+    }
     writer.out
 }
 
@@ -207,6 +301,8 @@ struct Writer<'a> {
     diagrams: &'a HashMap<String, String>,
     /// The notes that already have a number.
     cited: HashSet<&'a str>,
+    /// The notes stay where they are in the text: a card has no bottom of the page for them.
+    on_cards: bool,
 }
 
 impl<'a> Writer<'a> {
@@ -291,6 +387,11 @@ impl<'a> Writer<'a> {
                 for column in &node.content {
                     self.wrap("", &column.content);
                 }
+            }
+            NodeType::FootnoteContent if self.on_cards => {
+                let _ = write!(self.out, "#note({})[", number(node, "index").unwrap_or(1.));
+                self.inline(&node.content);
+                self.out.push(']');
             }
             // They are at the bottom of the page where they are cited.
             NodeType::FootnoteContent => {}
@@ -447,6 +548,11 @@ impl<'a> Writer<'a> {
         let Some(content) = self.notes.get(id).copied() else {
             return;
         };
+        if self.on_cards {
+            let index = number(content, "index").unwrap_or(1.);
+            let _ = write!(self.out, "#super[{index}]");
+            return;
+        }
         let label = quoted(&picture_name(id));
         if self.cited.insert(id) {
             self.out += "#[#footnote[";

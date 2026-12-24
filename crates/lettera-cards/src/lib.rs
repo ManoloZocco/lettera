@@ -72,7 +72,7 @@ impl Overrides {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Card {
     pub doc: Node,
     pub own: Overrides,
@@ -116,7 +116,7 @@ impl Card {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Deck {
     pub settings: Settings,
     /// There is always one.
@@ -243,14 +243,21 @@ impl Deck {
         self.cards = paginate::paginate(&blocks, &mut fits).into_iter().map(|doc| Card { doc, own: Overrides::default() }).collect();
     }
 
-    /// The Markdown of a document with all the cards, and a line between a card and the next.
-    pub fn to_markdown(&self) -> Result<String, Error> {
-        let texts: Vec<String> = self.cards.iter().map(|card| write_text(&card.doc)).collect::<Result<_, _>>()?;
-        let body = texts.join("\n\n---\n\n");
-        Ok(match self.others.is_empty() {
-            true => body,
-            false => format!("---\n{}---\n\n{body}", yaml::write(&yaml_rust2::Yaml::Hash(self.others.clone()))),
-        })
+    /// A document with the texts of all the cards, and a line between a card and the next.
+    pub fn document(&self) -> Node {
+        let mut blocks = Vec::new();
+        for (ix, card) in self.cards.iter().enumerate() {
+            if ix > 0 {
+                blocks.extend(node_def(&NodeType::HorizontalRule).map(|def| Node::new(def, None, Fragment::empty(), Vec::new())));
+            }
+            blocks.extend(card.doc.content().iter().cloned());
+        }
+        Card::document(Fragment::from_nodes(blocks))
+    }
+
+    /// The frontmatter of that document: what it has that is not of the cards.
+    pub fn frontmatter(&self) -> Option<String> {
+        (!self.others.is_empty()).then(|| format!("---\n{}---", yaml::write(&yaml_rust2::Yaml::Hash(self.others.clone()))))
     }
 }
 

@@ -122,6 +122,10 @@ impl FindPanel {
         self.find(0, cx);
     }
 
+    pub fn looks_in(&self, view: &Entity<EditorView>) -> bool {
+        self.target.as_ref().is_some_and(|(target, _)| target == view)
+    }
+
     /// Finds everything again. The current one is the first from a position on.
     fn find(&mut self, from: usize, cx: &mut Context<Self>) {
         let Some((view, _)) = &self.target else {

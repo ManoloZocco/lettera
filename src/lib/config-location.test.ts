@@ -85,7 +85,7 @@ describe("configMigrationPlan", () => {
   it("moves every configuration file to the new home", () => {
     const plan = configMigrationPlan("app", "vault", "/home/m/.config/lettera", "/home/m/Scrittura");
 
-    expect(plan).toHaveLength(4);
+    expect(plan).toHaveLength(5);
     expect(plan[0]).toEqual({
       file: "settings.json",
       source: "/home/m/.config/lettera/settings.json",

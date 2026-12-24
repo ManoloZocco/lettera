@@ -17,7 +17,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -496,6 +496,8 @@ impl LetteraWindow {
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
             .children(bar)
             .children(view.map(|view| {
+                let deck = id.and_then(|id| self.decks.get(&id)).map(|(cards, _)| cards.clone().into_any_element());
+                let view = deck.unwrap_or_else(|| view.into_any_element());
                 let menu = cx.listener(|this, event: &MouseDownEvent, window, cx| this.open_context(Some(event.position), window, cx));
                 div().relative().flex_1().min_h_0().on_mouse_down(MouseButton::Right, menu).child(view).children(follow)
             }))
@@ -639,7 +641,9 @@ impl Render for LetteraWindow {
         };
         // The menus of what cannot be done now are off.
         let active = self.panes.active();
-        let (text, rich) = (active.is_some(), active.is_some_and(|tab| tab.kind == Kind::Rich));
+        let kind = active.map(|tab| tab.kind);
+        // A card has formatted text too, but it is exported in its own way.
+        let (text, whole, rich) = (kind.is_some(), kind == Some(Kind::Rich), matches!(kind, Some(Kind::Rich | Kind::Cards)));
         let can_save = active.is_some_and(|tab| tab.path.is_some() || tab.unsaved);
         let has_preview = self.panes.preview_status() != PreviewStatus::Unavailable;
         let sidebar = self.sidebar_open.then(|| self.sidebar(&colors, window, cx).into_any_element());
@@ -698,12 +702,12 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &FocusFormatBar, window, cx| this.format.update(cx, |bar, cx| bar.enter(window, cx))))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx))))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportHtml, window, cx| this.export(Format::Html, window, cx))))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &CopyAsHtml, _, cx| this.copy_as_html(cx))))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx))))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx))))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportHtml, window, cx| this.export(Format::Html, window, cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &CopyAsHtml, _, cx| this.copy_as_html(cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertFormula, window, cx| this.insert_formula(window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &FormulaBlock, window, cx| this.turn_into_source(NodeType::MathBlock, window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &Diagram, window, cx| this.turn_into_source(NodeType::MermaidDiagram, window, cx))))
@@ -716,7 +720,7 @@ impl Render for LetteraWindow {
                 }
             }))
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| this.dropped(files, window.mouse_position(), window, cx)))
-            .when(rich, |page| page.on_action(cx.listener(|this, _: &Print, window, cx| this.print(window, cx))))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &Print, window, cx| this.print(window, cx))))
             .when(text, |page| page.on_action(cx.listener(|this, _: &RenameTab, window, cx| this.start_rename(window, cx))))
             .when(text, |page| page.on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx))))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_file(window, cx)))
@@ -740,6 +744,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ToggleOrientation, _, cx| this.toggle_orientation(cx)))
             .on_action(cx.listener(|this, _: &SwapPanes, window, cx| this.swap_panes(window, cx)))
             .when(has_preview, |page| page.on_action(cx.listener(|this, _: &TogglePreview, window, cx| this.toggle_preview(window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &ToggleCards, window, cx| this.toggle_cards(window, cx))))
             .on_action(cx.listener(|this, _: &FollowSource, window, cx| this.toggle_following(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleTypewriter, window, cx| this.toggle_typewriter(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleFocus, window, cx| this.toggle_mode(Mode::Focus, window, cx)))

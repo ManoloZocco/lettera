@@ -16,11 +16,15 @@ use crate::inline::{Inline, Look};
 
 /// How the lines are placed between the two sides.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum Align {
+pub enum Align {
+    /// At the left.
     #[default]
     Left,
+    /// In the middle.
     Center,
+    /// At the right.
     Right,
+    /// As wide as the column, except the last one.
     Justify,
 }
 

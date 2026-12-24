@@ -13,7 +13,7 @@ use gpui::{
 };
 use lettera_config::settings::Settings;
 use lettera_disk::{DAMAGED_COPY, FileEntry, READ_ONLY_FILE};
-use lettera_doc::{Node, Selection, Typing};
+use lettera_doc::{Node, Typing};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::import::Warning;
 use lettera_lang::count::{self, Counts};
@@ -28,6 +28,7 @@ use lettera_workspace::files::{Language, OpenKind, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
 
+use crate::cards::CardsView;
 use crate::document::{Document, modified};
 use crate::export::{self, Format};
 use crate::files::Tree;
@@ -63,7 +64,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_millis(300);
 
 /// The editor of a tab. The document is in the tab: an editor is made when the tab is shown.
-struct Shown {
+pub(crate) struct Shown {
     view: Entity<EditorView>,
     _events: Subscription,
 }
@@ -87,7 +88,9 @@ pub(crate) struct Status {
 
 pub struct LetteraWindow {
     pub(crate) panes: Panes<Document>,
-    shown: HashMap<TabId, Shown>,
+    pub(crate) shown: HashMap<TabId, Shown>,
+    /// Those of the tabs that are decks of cards: they have an editor for each card.
+    pub(crate) decks: HashMap<TabId, (Entity<CardsView>, Subscription)>,
     waiting: HashMap<TabId, Waiting>,
     pub(crate) previews: HashMap<TabId, Following>,
     /// A document is becoming its source, or the other way round.
@@ -215,6 +218,7 @@ impl LetteraWindow {
         Self {
             panes: Panes::default(),
             shown: HashMap::new(),
+            decks: HashMap::new(),
             waiting: HashMap::new(),
             previews: HashMap::new(),
             switching: false,
@@ -276,6 +280,9 @@ impl LetteraWindow {
         if let Some(shown) = self.shown.get(&id) {
             return Some(shown.view.clone());
         }
+        if let Some(cards) = self.cards(id, window, cx) {
+            return Some(cards.read(cx).view().clone());
+        }
         let tab = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image)?;
         let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
@@ -312,20 +319,27 @@ impl LetteraWindow {
                 let doc = view.read(cx).editor().state().doc().clone();
                 this.changed(id, doc, window, cx);
             }
-            EditorEvent::Selected => this.place(cx),
+            event => this.editor_asks(id, view, event, window, cx),
+        });
+        self.shown.insert(id, Shown { view: view.clone(), _events: events });
+        Some(view)
+    }
+
+    /// What an editor needs from the window, besides keeping what is written.
+    pub(crate) fn editor_asks(&mut self, id: TabId, view: &Entity<EditorView>, event: &EditorEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            EditorEvent::Selected => self.place(cx),
             EditorEvent::Formula(pos) => {
                 let (pos, view) = (*pos, Some(view.clone()));
-                this.format.update(cx, |bar, cx| {
+                self.format.update(cx, |bar, cx| {
                     bar.look_at(view, cx);
                     bar.edit_formula(pos, window, cx);
                 });
             }
-            EditorEvent::OpenLink(link) => this.open_link(id, link, window, cx),
-            EditorEvent::Pictures(pictures, place) => this.add_pictures(id, pictures.clone(), *place, window, cx),
-            EditorEvent::Submitted => {}
-        });
-        self.shown.insert(id, Shown { view: view.clone(), _events: events });
-        Some(view)
+            EditorEvent::OpenLink(link) => self.open_link(id, link, window, cx),
+            EditorEvent::Pictures(pictures, place) => self.add_pictures(id, pictures.clone(), *place, window, cx),
+            EditorEvent::Changed | EditorEvent::Submitted => {}
+        }
     }
 
     fn page_style(&self, plain: bool, window: &Window, cx: &gpui::App) -> lettera_editor::Style {
@@ -347,18 +361,31 @@ impl LetteraWindow {
     }
 
     /// The editor of a tab, if it was made.
-    pub(crate) fn shown_view(&self, id: TabId) -> Option<Entity<EditorView>> {
-        self.shown.get(&id).map(|shown| shown.view.clone())
+    pub(crate) fn shown_view(&self, id: TabId, cx: &gpui::App) -> Option<Entity<EditorView>> {
+        let card = || self.decks.get(&id).map(|(cards, _)| cards.read(cx).view().clone());
+        self.shown.get(&id).map(|shown| shown.view.clone()).or_else(card)
     }
 
     /// The user changed the document of a tab.
     fn changed(&mut self, id: TabId, doc: Node, window: &mut Window, cx: &mut Context<Self>) {
+        self.replaced(id, |tab| tab.content.doc = doc.clone(), &doc, window, cx);
+    }
+
+    /// `change` puts in a tab what the user wrote, and `doc` is the document then.
+    pub(crate) fn replaced(
+        &mut self,
+        id: TabId,
+        change: impl Fn(&mut Tab<Document>),
+        doc: &Node,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(tab) = self.panes.tab(id).filter(|tab| !tab.content.is_plain()) {
             self.written.entry(id).or_insert_with(|| (tab.content.doc.clone(), doc.clone())).1 = doc.clone();
             writing::active(cx);
         }
         self.panes.update(id, true, |tab| {
-            tab.content.doc = doc.clone();
+            change(tab);
             tab.unsaved = true;
         });
         self.follow(Some(id), window, cx);
@@ -377,6 +404,11 @@ impl LetteraWindow {
                 shown.view.update(cx, |view, cx| view.follow(&tab.content.doc, window, cx));
             }
         }
+        for (id, (cards, _)) in &self.decks {
+            if let Some(deck) = self.panes.tab(*id).filter(|_| Some(*id) != ahead).and_then(|tab| tab.content.deck.as_ref()) {
+                cards.update(cx, |cards, cx| cards.follow(deck, window, cx));
+            }
+        }
     }
 
     pub(crate) fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -384,6 +416,9 @@ impl LetteraWindow {
         let styles = [false, true].map(|plain| self.page_style(plain, window, cx));
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx));
+        }
+        for (cards, _) in self.decks.values() {
+            cards.update(cx, |cards, cx| cards.restyle(window, cx));
         }
         if let Some((find, _)) = &self.find {
             find.update(cx, |find, cx| find.restyle(window, cx));
@@ -426,6 +461,9 @@ impl LetteraWindow {
                     view.set_exit_hints(hints.0.clone(), hints.1.clone());
                 }
             });
+        }
+        for (cards, _) in self.decks.values() {
+            cards.update(cx, |cards, cx| cards.equip(cx));
         }
         self.give_modes(cx);
         self.restyle(window, cx);
@@ -602,7 +640,11 @@ impl LetteraWindow {
     }
 
     /// Puts another text in a tab, as the user could: it can be undone, and is to be saved.
-    fn put(&mut self, id: TabId, document: &Document, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn put(&mut self, id: TabId, document: &Document, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if document.deck.is_some() || self.panes.tab(id).is_some_and(|tab| tab.content.deck.is_some()) {
+            self.become_document(id, document, window, cx);
+            return true;
+        }
         let Some(view) = self.view(id, window, cx) else { return false };
         view.update(cx, |view, cx| view.replace_document(&document.doc, window, cx));
         let done = view.read(cx).editor().state().doc() == &document.doc;
@@ -628,8 +670,9 @@ impl LetteraWindow {
         // A document that became its source has another editor.
         self.shown.retain(|id, shown| {
             let plain = shown.view.read(cx).editor().is_plain();
-            self.panes.tab(*id).is_some_and(|tab| tab.content.is_plain() == plain)
+            self.panes.tab(*id).is_some_and(|tab| tab.content.is_plain() == plain && tab.content.deck.is_none())
         });
+        self.decks.retain(|id, _| self.panes.tab(*id).is_some_and(|tab| tab.content.deck.is_some()));
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
         self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
         for id in self.panes.tabs().map(Tab::id) {
@@ -667,7 +710,7 @@ impl LetteraWindow {
 
     /// The keys go to what is in front.
     pub(crate) fn give_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
-        let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
+        let shown = self.panes.active().and_then(|tab| self.shown_view(tab.id(), cx));
         let focus = if let Some((palette, _)) = &self.palette {
             palette.focus_handle(cx)
         } else if let Some((settings, _)) = &self.settings {
@@ -681,7 +724,7 @@ impl LetteraWindow {
         } else if let Some((compile, _)) = &self.compile {
             compile.focus_handle(cx)
         } else {
-            shown.map_or_else(|| self.focus.clone(), |shown| shown.view.focus_handle(cx))
+            shown.map_or_else(|| self.focus.clone(), |view| view.focus_handle(cx))
         };
         window.focus(&focus, cx);
     }
@@ -733,10 +776,10 @@ impl LetteraWindow {
 
     fn entries(&self, window: &Window, cx: &Context<Self>) -> Vec<Entry> {
         let active = self.panes.active();
-        let rich = active.is_some_and(|tab| tab.kind == Kind::Rich);
+        let rich = active.is_some_and(|tab| matches!(tab.kind, Kind::Rich | Kind::Cards));
         let texts = self.texts(cx);
-        let shown = active.and_then(|tab| self.shown.get(&tab.id()));
-        let in_table = rich && shown.is_some_and(|shown| crate::tables::table_of(shown.view.read(cx)).is_some());
+        let shown = active.and_then(|tab| self.shown_view(tab.id(), cx));
+        let in_table = rich && shown.is_some_and(|shown| crate::tables::table_of(shown.read(cx)).is_some());
         let there = (active.is_some(), self.panes.split().is_some(), in_table);
         let mut entries = palette::commands(rich, there, self.panes.preview_status(), texts, window, cx);
         let category = texts.get("start.recent");
@@ -769,8 +812,8 @@ impl LetteraWindow {
             Choice::Tab(id) => self.activate(self.panes.focused(), *id, window, cx),
             Choice::File(path) => self.open(path, None, window, cx).detach(),
             Choice::Line(line) => {
-                if let Some(shown) = self.panes.active().and_then(|tab| self.shown.get(&tab.id())) {
-                    shown.view.clone().update(cx, |view, cx| view.go_to_line(*line, window, cx));
+                if let Some(shown) = self.panes.active().and_then(|tab| self.shown_view(tab.id(), cx)) {
+                    shown.update(cx, |view, cx| view.go_to_line(*line, window, cx));
                 }
             }
             Choice::Nothing => {}
@@ -821,11 +864,9 @@ impl LetteraWindow {
                 let Some(tab) = this.panes.active().filter(|tab| tab.path.as_deref() == Some(place.hit.path.as_str())) else { return };
                 let (id, doc) = (tab.id(), tab.content.doc.clone());
                 let found = place.query.find_near(&doc, &place.hit.before, &place.hit.after, place.skip);
-                let Some(view) = this.view(id, window, cx) else { return };
-                view.update(cx, |view, cx| match found {
-                    Some((anchor, head)) => view.select(Selection::Text { anchor, head }, window, cx),
-                    None => cx.notify(),
-                });
+                if let Some((anchor, head)) = found {
+                    this.select_in(id, anchor, head, window, cx);
+                }
                 this.give_keys(window, cx);
             })
             .ok();
@@ -894,13 +935,14 @@ impl LetteraWindow {
     }
 
     /// Finds the line and the column of the cursor.
-    fn place(&mut self, cx: &mut Context<Self>) {
-        let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
+    pub(crate) fn place(&mut self, cx: &mut Context<Self>) {
+        let shown = self.panes.active().and_then(|tab| self.shown_view(tab.id(), cx));
         if let Some(shown) = shown {
-            let state = shown.view.read(cx).editor().state();
+            let state = shown.read(cx).editor().state();
             (self.status.line, self.status.column) = state.line_and_column();
             let (from, to) = state.selection().range(state.doc());
-            self.status.cursor = from;
+            let deck = self.panes.active().and_then(|tab| self.decks.get(&tab.id()));
+            self.status.cursor = from + deck.map_or(0, |(cards, _)| cards.read(cx).start(cx));
             let words = |text: String| text.split_whitespace().count();
             self.status.selected = if from == to { (0, 0) } else { (words(state.doc().text_between(from, to, " ")), to - from) };
         }
@@ -1356,7 +1398,7 @@ impl LetteraWindow {
     // Saving.
 
     /// Saves when the typing pauses, as the settings say, and anyway every now and then.
-    fn save_later(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn save_later(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let interval = cx.global::<Environment>().settings.auto_save_interval;
         let Some(tab) = self.panes.tab(id) else { return };
         if interval <= 0. || tab.path.is_none() || self.leaving {
@@ -1452,7 +1494,7 @@ impl LetteraWindow {
             }
             self.panes.update(id, false, |tab| {
                 tab.content.modified = modified;
-                tab.unsaved = !tab.content.doc.is_same(&document.doc);
+                tab.unsaved = !tab.content.is_same(document);
             });
         }
         versions::record(path, document, cx);
@@ -1502,12 +1544,16 @@ impl LetteraWindow {
                     return false;
                 }
                 this.panes.saved_as(id, &path, |tab| {
-                    tab.content = document.with_doc(tab.content.doc.clone());
-                    tab.unsaved = !tab.content.doc.is_same(&document.doc);
+                    tab.content = document.with_text_of(&tab.content);
+                    tab.unsaved = !tab.content.is_same(&document);
                 });
                 for (id, shown) in &this.shown {
                     let folder = this.panes.tab(*id).and_then(home).map(str::to_owned);
                     shown.view.update(cx, |view, cx| show_pictures(view, folder, cx));
+                }
+                for (id, (cards, _)) in &this.decks {
+                    let folder = this.panes.tab(*id).and_then(home).map(str::to_owned);
+                    cards.update(cx, |cards, cx| cards.set_folder(folder, cx));
                 }
                 let whole = this.saved(id, &path, &document, modified(&path), window, cx);
                 this.tabs_changed(window, cx);
@@ -1643,7 +1689,7 @@ impl LetteraWindow {
                 async move {
                     let document = Document::read(&path)?;
                     // Someone may have the source of it.
-                    let source = if document.kind() == Kind::Rich { Document::read_source(&path)? } else { document.clone() };
+                    let source = if document.is_plain() { document.clone() } else { Document::read_source(&path)? };
                     Ok::<_, String>((document, source))
                 }
             });
@@ -1666,6 +1712,10 @@ impl LetteraWindow {
                     this.waiting.remove(&id);
                     this.panes.update(id, false, |tab| {
                         tab.content = if tab.content.is_plain() { source.clone() } else { document.clone() };
+                        // A document can have become a deck of cards, or the other way round.
+                        if matches!(tab.kind, Kind::Rich | Kind::Cards) {
+                            tab.kind = tab.content.kind();
+                        }
                         tab.unsaved = false;
                     });
                 }
@@ -1930,17 +1980,17 @@ fn syntax(tab: &Tab<Document>) -> Option<&'static str> {
     }
 }
 
-fn typing(settings: &Settings) -> Typing {
+pub(crate) fn typing(settings: &Settings) -> Typing {
     Typing { typography: settings.smart_typography, close_brackets: settings.auto_close_brackets }
 }
 
 /// The folder of the file of a tab, or of the one that the document comes from.
-fn home(tab: &Tab<Document>) -> Option<&str> {
+pub(crate) fn home(tab: &Tab<Document>) -> Option<&str> {
     tab.path.as_deref().map(folder).or(tab.content.home.as_deref())
 }
 
 /// Shows the pictures of a document, whose addresses start from a folder.
-fn show_pictures(view: &mut EditorView, folder: Option<String>, cx: &mut Context<EditorView>) {
+pub(crate) fn show_pictures(view: &mut EditorView, folder: Option<String>, cx: &mut Context<EditorView>) {
     let beside = folder.map(PathBuf::from);
     let find = move |node: &Node| match node.attrs().get("src") {
         Some(Value::String(src)) if src.starts_with("https://") || src.starts_with("http://") => {
@@ -2009,7 +2059,7 @@ async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext)
 }
 
 /// What is said on the empty last line of a callout, and of a quote.
-fn exit_hints(cx: &gpui::App) -> (SharedString, SharedString) {
+pub(crate) fn exit_hints(cx: &gpui::App) -> (SharedString, SharedString) {
     let texts = &cx.global::<Environment>().texts;
     (texts.get("editor.calloutExitHint"), texts.get("editor.blockquoteExitHint"))
 }

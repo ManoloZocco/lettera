@@ -11,7 +11,7 @@ actions!(
     lettera,
     [
         New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
-        ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
+        ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, ToggleCards, AddCard, MoveCardUp, MoveCardDown, DeleteCard, CopyCard, UndoCards, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
 
@@ -63,6 +63,11 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("alt-f"), ToggleFocus, None),
         KeyBinding::new(key!("alt-d"), ToggleDialogue, None),
         KeyBinding::new(key!("alt-enter"), TogglePage, None),
+        KeyBinding::new(key!("shift-enter"), AddCard, Some("Cards > LetteraEditor")),
+        KeyBinding::new(key!("shift-up"), MoveCardUp, Some("Cards > LetteraEditor")),
+        KeyBinding::new(key!("shift-down"), MoveCardDown, Some("Cards > LetteraEditor")),
+        KeyBinding::new(key!("shift-c"), CopyCard, Some("Cards")),
+        KeyBinding::new(key!("alt-z"), UndoCards, Some("Cards")),
         KeyBinding::new("escape", LeavePage, Some("Page")),
         KeyBinding::new(key!("alt-="), PageLarger, Some("Page")),
         KeyBinding::new(key!("alt-+"), PageLarger, Some("Page")),
@@ -238,6 +243,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
             MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
             MenuItem::action(t("menu.view.markdownPreview"), TogglePreview),
+            MenuItem::action(t("cardMode.toggle"), ToggleCards),
             separator(),
             MenuItem::action(t("menu.view.typewriter"), ToggleTypewriter),
             MenuItem::action(t("menu.view.focus"), ToggleFocus),

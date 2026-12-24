@@ -37,6 +37,7 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 | `crates/lettera-theme/` | Colori dei temi, accenti e misure del testo. `src/palettes_generated.rs` si rigenera con `bun run modello:temi`. |
 | `crates/lettera-editor/` | L'editor GPUI sopra `lettera-doc`: impaginazione, cursore, tastiera, accessibilità, colori della sintassi. Non conosce l'app. **Fuori dal workspace**, con il suo `Cargo.lock`, Rust 1.100 ed edition 2024; qui si usa `cargo fmt`. |
 | `crates/lettera-desktop/` | L'app nativa: finestre, schede, menu, impostazioni, file. **Fuori dal workspace.** Configurazione in una cartella sua (`com.lettera.editor.native`, oppure `LETTERA_CONFIG`). Le prove della finestra stanno in `src/tests.rs`. |
+| `crates/lettera-desktop/src/cards*.rs` | La modalità Card della nativa: la vista (un editor per card), il pannello delle impostazioni e l'esportazione, che impagina con `lettera_pdf::lay_out_cards`. |
 | `crates/sync-peer/` | Peer di prova senza interfaccia. **Fuori dal workspace**, con il suo `Cargo.lock`. |
 | `src/` | Frontend React/TipTap e logica TS, con i test vitest. |
 | `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |

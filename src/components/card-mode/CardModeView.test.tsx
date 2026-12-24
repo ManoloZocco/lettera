@@ -188,6 +188,25 @@ describe("Card Mode writes in its own tab", () => {
     expect(useAppStore.getState().panes[0].tabs[0]!.content).toContain("cardMode: true");
   });
 
+  it("keeps what the frontmatter has that is not of the cards", async () => {
+    const card = { ...cards("carte", "/doc/carte.md"), content: raw.replace("cardMode: true", "cardMode: true\ntitle: Diario\ntags:\n  - a") };
+    seed({ tabs: [card], activeTabId: "carte" });
+    await mount(card);
+    await type("<p>nuova</p>");
+    await wait(2500);
+    expect(lastWritten()).toMatch(/title: Diario\ntags:\n {2}- a/);
+    await act(async () => {
+      useAppStore.getState().toggleCardMode();
+      await vi.dynamicImportSettled();
+    });
+    expect(tabOf("carte").frontmatter).toBe("---\ntitle: Diario\ntags:\n  - a\n---");
+    await act(async () => {
+      useAppStore.getState().toggleCardMode();
+      await vi.dynamicImportSettled();
+    });
+    expect(tabOf("carte").content).toMatch(/title: Diario\ntags:/);
+  });
+
   it("leaves the editor of the other pane in use when it goes", async () => {
     const card = cards("carte", "/doc/carte.md");
     seed({ tabs: [sheet("a", "/doc/a.md", "<p>uno</p>")], activeTabId: "a" }, { tabs: [card], activeTabId: "carte" });

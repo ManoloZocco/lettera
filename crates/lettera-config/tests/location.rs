@@ -83,11 +83,11 @@ fn ignores_anything_that_is_not_one_of_the_configuration_files() {
 #[test]
 fn moves_every_configuration_file_to_the_new_home() {
     let plan = migration_plan(ConfigLocation::App, ConfigLocation::Vault, APP, VAULT);
-    assert_eq!(plan.len(), 4);
+    assert_eq!(plan.len(), 5);
     assert_eq!(plan[0].file, ConfigFile::Settings);
     assert_eq!(plan[0].source, "/home/m/.config/lettera/settings.json");
     assert_eq!(plan[0].destination, "/home/m/Scrittura/.lettera/settings.json");
-    assert_eq!(plan[3].destination, "/home/m/Scrittura/.lettera/writing-stats.json");
+    assert_eq!(plan[4].destination, "/home/m/Scrittura/.lettera/writing-stats.json");
 }
 
 #[test]

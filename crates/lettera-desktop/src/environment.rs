@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::Global;
-use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, settings::Settings, snippets::{self, Snippet}};
+use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, presets::{self, Preset}, settings::Settings, snippets::{self, Snippet}};
 
 use crate::languages::{self, Language};
 use crate::texts::Texts;
@@ -15,6 +15,8 @@ pub const SHORTCUTS: &str = "keybindings.json";
 
 pub const SNIPPETS: &str = "snippets.json";
 
+pub const PRESETS: &str = "card-presets.json";
+
 pub struct Environment {
     /// The folder of the app, with the session in it.
     pub config_dir: PathBuf,
@@ -23,6 +25,8 @@ pub struct Environment {
     /// The keys that the user chose: the command and them, as in [`SHORTCUTS`].
     pub shortcuts: Vec<(String, String)>,
     pub snippets: Vec<Snippet>,
+    /// The looks of the cards that the user saved.
+    pub presets: Vec<Preset>,
     /// The translations of the community that this computer has.
     pub languages: Vec<Language>,
     /// When the user chose the language of the text by hand.
@@ -72,7 +76,7 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), languages: Vec::new(), language_chosen: None, changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), presets: Vec::new(), languages: Vec::new(), language_chosen: None, changed: false }
     }
 
     /// Looks for the translations, and takes the words of the language of the user.
@@ -141,13 +145,16 @@ impl Environment {
             let text = |folder: &Path| std::fs::read_to_string(folder.join(name)).ok();
             text(&config_dir).or_else(|| text(Path::new(&folder)))
         };
-        let (shortcuts, snippets) = (text(SHORTCUTS), text(SNIPPETS));
+        let (shortcuts, snippets, looks) = (text(SHORTCUTS), text(SNIPPETS), text(PRESETS));
         let mut environment = Self::new(config_dir, settings);
         if let OpenedList::Read { entries, .. } = file::open_keybindings(shortcuts.as_deref(), &mut Names::default()) {
             environment.shortcuts = entries;
         }
         if let OpenedList::Read { entries, .. } = snippets::open(snippets.as_deref(), &mut Names::default()) {
             environment.snippets = entries;
+        }
+        if let OpenedList::Read { entries, .. } = presets::open(looks.as_deref(), &mut Names::default()) {
+            environment.presets = entries;
         }
         environment.find_languages();
         environment
@@ -161,6 +168,11 @@ impl Environment {
     /// Writes the snippets; false if it could not.
     pub fn save_snippets(&self) -> bool {
         self.save_list(SNIPPETS, snippets::open, &snippets::to_json(&self.snippets))
+    }
+
+    /// Writes the looks of the cards; false if it could not.
+    pub fn save_presets(&self) -> bool {
+        self.save_list(PRESETS, presets::open, &presets::to_json(&self.presets))
     }
 
     /// Writes a file that is a list. One that cannot be read whole is copied first.

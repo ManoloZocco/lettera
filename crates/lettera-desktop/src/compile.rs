@@ -76,7 +76,7 @@ impl Render for Dragged {
 }
 
 /// A field with a text in it.
-fn field(label: SharedString, text: &str, window: &mut Window, cx: &mut App) -> Option<Entity<EditorView>> {
+pub(crate) fn field(label: SharedString, text: &str, window: &mut Window, cx: &mut App) -> Option<Entity<EditorView>> {
     let doc = lettera_doc::plain::document(text).ok()?;
     let style = field_style(&look::palette(window, cx), px(12.), cx);
     Some(cx.new(|cx| EditorView::field(doc, label.clone(), label, style, window, cx)))

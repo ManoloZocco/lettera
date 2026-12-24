@@ -29,6 +29,29 @@ function mergeExportOptions(
   };
 }
 
+// --- What is not of the cards ---
+
+/** The entries of a frontmatter that are not settings of the cards. */
+function otherEntries(yaml: unknown): Record<string, unknown> {
+  if (!yaml || typeof yaml !== "object" || Array.isArray(yaml)) return {};
+  return Object.fromEntries(Object.entries(yaml).filter(([key]) => !(key in DEFAULT_CARD_SETTINGS)));
+}
+
+/** The same for the frontmatter block (`---` included) of a document that becomes cards. */
+export function othersOfFrontmatter(block: string | undefined): Record<string, unknown> {
+  if (!block) return {};
+  try {
+    return otherEntries(parse(block.replace(/^---\n/, "").replace(/\n---$/, "")));
+  } catch {
+    return {};
+  }
+}
+
+/** The frontmatter block of the document that some cards become, if there is something to put in it. */
+export function frontmatterOfOthers(others: Record<string, unknown> | undefined): string | undefined {
+  return others && Object.keys(others).length > 0 ? `---\n${stringify(others)}---` : undefined;
+}
+
 // --- Parsing ---
 
 export function parseCardDocument(raw: string): CardDocument {
@@ -131,13 +154,13 @@ export function parseCardDocument(raw: string): CardDocument {
     slides.push({ id: crypto.randomUUID(), content: "" });
   }
 
-  return { settings, slides };
+  return { settings, slides, others: otherEntries(parsedYaml) };
 }
 
 // --- Serialization ---
 
 export function serializeCardDocument(doc: CardDocument): string {
-  const { settings, slides } = doc;
+  const { settings, slides, others } = doc;
 
   // Build YAML frontmatter with explicit field list
   const frontmatterObj = {
@@ -154,6 +177,7 @@ export function serializeCardDocument(doc: CardDocument): string {
     footer: settings.footer,
     safeMargins: settings.safeMargins,
     exportOptions: settings.exportOptions,
+    ...others,
   };
 
   const frontmatter = stringify(frontmatterObj);

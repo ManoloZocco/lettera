@@ -33,6 +33,21 @@ pub(crate) fn write(value: &Yaml) -> String {
     out
 }
 
+/// The same value for JSON, that has no keys but texts.
+pub(crate) fn to_json(value: &Yaml) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        Yaml::Hash(hash) => Value::Object(hash.iter().filter_map(|(key, value)| Some((key.as_str()?.to_owned(), to_json(value)))).collect()),
+        Yaml::Array(list) => list.iter().map(to_json).collect(),
+        Yaml::String(text) => text.as_str().into(),
+        Yaml::Boolean(value) => (*value).into(),
+        Yaml::Integer(value) => (*value).into(),
+        // Without a needless `.0`, as the app of today writes them.
+        Yaml::Real(value) => value.parse::<i64>().map(Value::from).ok().or_else(|| value.parse::<f64>().ok().map(Value::from)).unwrap_or(Value::Null),
+        _ => Value::Null,
+    }
+}
+
 /// A map or a list, one entry on each line.
 fn block(out: &mut String, value: &Yaml, indent: usize) {
     match value {

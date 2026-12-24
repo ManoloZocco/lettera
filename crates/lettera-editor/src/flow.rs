@@ -297,7 +297,7 @@ pub(crate) fn lay_out(
     };
     let around = Around {
         look: Look::text(style),
-        align: Align::Left,
+        align: style.align,
         line_height: style.line_height,
         depth: 0,
         tight: None,
