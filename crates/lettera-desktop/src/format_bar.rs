@@ -1,14 +1,14 @@
 //! The bar that appears by the selected text, with what can be done to it, and the field for the address
 //! of a link.
 
-use gpui::{AnyWindowHandle, 
+use gpui::{AnyWindowHandle, Task, 
     Action, Anchor, App, Bounds, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, Orientation, Pixels, Point, Role,
     SharedString, Subscription, Window, accesskit::Toggled, anchored, canvas, div, point, prelude::*, px,
 };
 use lettera_doc::commands::{self, BlockType, CurrentBlock};
 use lettera_doc::{Selection, State};
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
-use lettera_lang::synonym;
+use lettera_lang::synonym::{self, Target};
 use lettera_model::{NodeType, Attrs, MarkType, Value};
 use lettera_theme::Palette;
 
@@ -19,6 +19,7 @@ use crate::palette::{Dismiss, field_style};
 use crate::popup::{Done, Item, Popup};
 use crate::tables::{EDITS, Edit, EditTable};
 use crate::ui::pressable;
+use crate::spelling;
 use crate::{Environment, LetteraWindow, Texts};
 
 const HEIGHT: Pixels = px(34.);
@@ -42,8 +43,12 @@ enum About {
 type Act = fn() -> Box<dyn Action>;
 
 /// What a menu can do.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 enum Choice {
+    /// Another word in place of the one that is wrong.
+    Word(Target, SharedString),
+    /// Teaches a word to the dictionary, or forgets it.
+    Teach(SharedString, bool),
     Block(BlockType),
     Act(Act),
     Table(Edit),
@@ -173,13 +178,15 @@ pub struct FormatBar {
     known: Option<Known>,
     link: Option<Link>,
     menu: Option<(Entity<Popup<Choice>>, Subscription)>,
+    /// What a wrong word could be: the menu waits for it.
+    asking: Option<Task<()>>,
     /// Where it was when it was drawn.
     at: Option<(Anchor, Point<Pixels>)>,
 }
 
 impl FormatBar {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self { tools: std::array::from_fn(|_| cx.focus_handle()), view: None, known: None, link: None, menu: None, at: None }
+        Self { tools: std::array::from_fn(|_| cx.focus_handle()), view: None, known: None, link: None, menu: None, asking: None, at: None }
     }
 
     /// The editor that is in front.
@@ -319,6 +326,35 @@ impl FormatBar {
             }
             view.selected_ends(window)
         });
+        let wrong = view.update(cx, |view, _| view.wrong_word(window).filter(|_| view.can_write()));
+        let Some((from, to, text)) = wrong else {
+            self.asking = None;
+            self.open_context_with(Vec::new(), ends, at, window, cx);
+            return;
+        };
+        // It takes a moment: some languages make words out of words.
+        let found = spelling::suggest(text.clone(), cx);
+        self.asking = Some(cx.spawn_in(window, async move |this, cx| {
+            let found = found.await;
+            this.update_in(cx, |this, window, cx| {
+                let teach = Choice::Teach(text.clone().into(), true);
+                let target = Target { from, to, text, before: None };
+                let words = found.into_iter().map(SharedString::from);
+                let mut items: Vec<_> = words.map(|word| Item { label: word.clone(), does: Choice::Word(target.clone(), word), apart: false, on: None }).collect();
+                let label = cx.global::<Environment>().texts.get("spelling.teach");
+                items.push(Item { label, does: teach, apart: !items.is_empty(), on: None });
+                this.open_context_with(items, ends, at, window, cx);
+            })
+            .ok();
+        }));
+    }
+
+    /// `words` are what can be done with a wrong word: they come first.
+    fn open_context_with(&mut self, words: Vec<Item<Choice>>, ends: [Option<Bounds<Pixels>>; 2], at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((view, _)) = &self.view else { return };
+        let taught = synonym::target(view.read(cx).editor().state(), None).filter(|_| words.is_empty() && view.read(cx).can_write()).map(|word| word.text);
+        let taught = taught.filter(|word| spelling::is_taught(word, cx));
+        let Some((view, _)) = &self.view else { return };
         let by_cursor = ends[1].or(ends[0]).map(|end| end.bottom_left());
         let middle = || Bounds::new(Point::default(), window.viewport_size()).center();
         let at = at.or(by_cursor).unwrap_or_else(middle);
@@ -335,7 +371,15 @@ impl FormatBar {
             ("toolbar.thesaurus", || Box::new(Synonyms), writes && is_rich && synonym::target(state, None).is_some(), false),
         ];
         let acts = acts.into_iter().filter(|(_, _, can, _)| *can);
-        let mut items: Vec<_> = acts.map(|(name, act, _, apart)| Item { label: texts.get(name), does: Choice::Act(act), apart, on: None }).collect();
+        let mut items = words;
+        if let Some(word) = taught {
+            items.push(Item { label: texts.get("spelling.forget"), does: Choice::Teach(word.into(), false), apart: false, on: None });
+        }
+        let first = items.len();
+        items.extend(acts.map(|(name, act, _, apart)| Item { label: texts.get(name), does: Choice::Act(act), apart, on: None }));
+        if let Some(item) = items.get_mut(first) {
+            item.apart = first > 0;
+        }
         if writes && is_rich && commands::in_table(&state.transaction()) {
             let from = items.len();
             items.extend(Self::table_edits(texts));
@@ -362,6 +406,10 @@ impl FormatBar {
                 (Some(Choice::Block(block)), Some((view, _))) => {
                     view.update(cx, |view, cx| view.run(window, cx, |tr| commands::turn_into(tr, *block)));
                 }
+                (Some(Choice::Word(target, word)), Some((view, _))) => {
+                    view.update(cx, |view, cx| view.change(window, cx, |editor, now| synonym::replace(editor, target, word, now)));
+                }
+                (Some(Choice::Teach(word, known)), _) => spelling::teach(word, *known, cx),
                 (Some(Choice::Act(act)), _) => window.dispatch_action(act(), cx),
                 (Some(Choice::Table(edit)), _) => window.dispatch_action(Box::new(EditTable(*edit)), cx),
                 _ => {}

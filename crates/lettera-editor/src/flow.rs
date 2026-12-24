@@ -1,5 +1,7 @@
 //! A block of the document laid out, with all that it contains.
 
+use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
 
 use gpui::{Bounds, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, Window, point, px, size};
@@ -10,6 +12,7 @@ use crate::formula::{Formula, FormulaKind};
 use crate::inline::{Inline, Item, Look, parse_color};
 use crate::layout::{Align, Paragraph, Shape};
 use crate::pictures::{Extent, Name, Sizes};
+use crate::spelling::Spelling;
 use crate::style::{Style, callout, heading};
 use crate::syntax::{self, Tokens};
 
@@ -21,6 +24,47 @@ pub(crate) struct Text {
     pub inline: Inline,
     pub paragraph: Paragraph,
     painted: Painted,
+    /// The words that are wrong, for the spelling that was asked.
+    wrong: RefCell<Option<(u64, Wrong)>>,
+}
+
+/// The bytes of the words that are wrong.
+type Wrong = Rc<[Range<usize>]>;
+
+impl Text {
+    /// If the spelling was already asked about it.
+    pub fn is_checked(&self, spelling: &Spelling) -> bool {
+        matches!(&*self.wrong.borrow(), Some((id, _)) if *id == spelling.id())
+    }
+
+    /// The words that are wrong. Code has none, nor what is not text.
+    pub fn wrong(&self, spelling: &Spelling, style: &Style) -> Wrong {
+        if let Some((id, wrong)) = &*self.wrong.borrow()
+            && *id == spelling.id()
+        {
+            return wrong.clone();
+        }
+        let is_source = matches!(
+            self.node.kind(),
+            NodeType::CodeBlock | NodeType::MathBlock | NodeType::MermaidDiagram
+        );
+        let mut wrong = if is_source {
+            Vec::new()
+        } else {
+            spelling.check(&self.inline.text)
+        };
+        wrong.retain(|word| {
+            let mut items = self.inline.items.iter();
+            !items.any(|item| {
+                (item.atom || item.look.font.family == style.code_font)
+                    && item.bytes.start < word.end
+                    && word.start < item.bytes.end
+            })
+        });
+        let wrong: Wrong = wrong.into();
+        *self.wrong.borrow_mut() = Some((spelling.id(), wrong.clone()));
+        wrong
+    }
 }
 
 /// Where the colours of the words come from.
@@ -454,6 +498,7 @@ impl Builder<'_> {
             inline,
             paragraph,
             painted,
+            wrong: RefCell::default(),
         }
     }
 

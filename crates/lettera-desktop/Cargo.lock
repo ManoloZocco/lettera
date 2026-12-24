@@ -3860,6 +3860,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "cpal",
+ "flate2",
  "futures",
  "gpui",
  "gpui_platform",
@@ -3875,6 +3876,7 @@ dependencies = [
  "lettera-pdf",
  "lettera-project",
  "lettera-sound",
+ "lettera-spell",
  "lettera-theme",
  "lettera-thesaurus",
  "lettera-workspace",
@@ -3992,6 +3994,14 @@ dependencies = [
  "lettera-config",
  "lewton",
  "sha2",
+]
+
+[[package]]
+name = "lettera-spell"
+version = "0.1.0"
+dependencies = [
+ "lettera-lang",
+ "spellbook",
 ]
 
 [[package]]
@@ -7384,6 +7394,16 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash 0.2.0",
+ "hashbrown 0.17.2",
 ]
 
 [[package]]

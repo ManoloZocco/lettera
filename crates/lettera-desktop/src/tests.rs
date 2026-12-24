@@ -35,7 +35,7 @@ struct Test<'a> {
 }
 
 fn settings() -> Settings {
-    Settings { language: "it".into(), smart_typography: false, ..Settings::default() }
+    Settings { language: "it".into(), smart_typography: false, spellcheck: false, ..Settings::default() }
 }
 
 /// Opens a window. What the app keeps is in `folder/config`.
@@ -3467,6 +3467,16 @@ impl Test<'_> {
         })
     }
 
+    /// Chooses something of the menu that is open.
+    fn pick(&mut self, wanted: &str) -> &mut Self {
+        let names = self.names("MenuItem");
+        let at = names.iter().position(|name| name == wanted).unwrap_or_else(|| panic!("{names:?}"));
+        for _ in 0..at {
+            self.keys("down");
+        }
+        self.press("enter")
+    }
+
     /// Opens the menu of the table and chooses in it.
     fn in_menu(&mut self, wanted: &str) -> &mut Self {
         self.click("format-ellipsis");
@@ -3982,4 +3992,57 @@ fn the_language_waits_for_who_writes(cx: &mut TestAppContext) {
     assert_eq!(test.write(&italian).wait(2.1).language(), "fr");
     ago(&mut test, 2);
     assert_eq!(test.write(&italian).wait(2.1).language(), "it");
+}
+
+#[gpui::test]
+fn a_wrong_word_is_corrected_from_the_menu_or_taught(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = Settings { spellcheck: true, spellcheck_language: lettera_config::settings::SpellcheckLanguage::It, ..settings() };
+    let mut test = start(&folder, settings, cx);
+    test.put("uno.md", "propio **Zorblax**, `coddice`");
+    test.open("uno.md");
+    let wrong = |test: &mut Test| {
+        test.window.update_in(test.cx, |this, window, cx| {
+            let view = this.active_view(window, cx).unwrap();
+            view.update(cx, |view, cx| {
+                let mut words = Vec::new();
+                for at in [1, 10, 21] {
+                    view.select(lettera_doc::Selection::cursor(at), window, cx);
+                    words.extend(view.wrong_word(window).map(|(_, _, word)| word));
+                }
+                words
+            })
+        })
+    };
+    // The dictionary comes a moment later.
+    for _ in 0..100 {
+        test.cx.run_until_parked();
+        if !wrong(&mut test).is_empty() {
+            break;
+        }
+    }
+    assert_eq!(wrong(&mut test), ["propio", "Zorblax"]);
+
+    test.keys("mod-up").keys("shift-f10");
+    let names = test.names("MenuItem");
+    assert_eq!(names[0], "proprio");
+    assert!(names.contains(&"Aggiungi al dizionario".to_owned()), "{names:?}");
+    test.keys("enter");
+    assert_eq!(wrong(&mut test), ["Zorblax"]);
+
+    // The name of someone is taught, and stays for the next time.
+    test.keys("mod-up right right right right right right right right right right shift-f10").pick("Aggiungi al dizionario");
+    assert_eq!(wrong(&mut test), [""; 0]);
+    let file = folder.path().join("config/dictionary.txt");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "Zorblax\n");
+    test.keys("mod-up right right right right right right right right right right shift-f10").pick("Togli dal dizionario");
+    assert_eq!(wrong(&mut test), ["Zorblax"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+    test.keys("mod-s");
+    assert_eq!(test.on_disk("uno.md").trim(), "proprio **Zorblax**, `coddice`");
+
+    // Off: nothing is wrong.
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |s| s.spellcheck = false));
+    test.cx.run_until_parked();
+    assert_eq!(wrong(&mut test), [""; 0]);
 }

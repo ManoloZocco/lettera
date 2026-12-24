@@ -28,6 +28,7 @@ use crate::inline::Look;
 use crate::layout::Caret;
 use crate::motion::{self, Step};
 use crate::pictures::{self, Extent, FindPicture, Name, Picture, Sizes};
+use crate::spelling::Spelling;
 use crate::style::Style;
 use crate::syntax::{self, Progress, Tokens};
 
@@ -154,6 +155,11 @@ pub struct EditorView {
     /// What a search found, in order, and which one it is at.
     found: Vec<(usize, usize)>,
     current: usize,
+    spelling: Option<Spelling>,
+    /// When a frame stops asking the spelling: the rest waits for the next one.
+    checks_until: Instant,
+    /// The last thing that happened is a change: the word at the cursor is not finished.
+    writes: bool,
     clock: Instant,
     cursor_on: bool,
     blink: Option<Task<()>>,
@@ -288,6 +294,9 @@ impl EditorView {
             reveal: false,
             found: Vec::new(),
             current: 0,
+            spelling: None,
+            checks_until: Instant::now(),
+            writes: false,
             clock: Instant::now(),
             cursor_on: true,
             blink: None,
@@ -508,6 +517,35 @@ impl EditorView {
             self.list.remeasure();
             cx.notify();
         }
+    }
+
+    /// Which words are wrong, or none if nobody looks for them.
+    pub fn set_spelling(&mut self, spelling: Option<Spelling>, cx: &mut Context<Self>) {
+        if self.spelling != spelling {
+            self.spelling = spelling;
+            cx.notify();
+        }
+    }
+
+    /// The wrong word that the cursor is in, or that is selected: where it is, and how it is written.
+    pub fn wrong_word(&mut self, window: &Window) -> Option<(usize, usize, String)> {
+        let spelling = self.spelling.clone()?;
+        let selection = self.editor.state().selection();
+        if !matches!(selection, Selection::Text { .. }) {
+            return None;
+        }
+        let (from, to) = selection.range(self.doc());
+        let ix = self.block_of(from);
+        let flow = self.flow(ix, self.width, window);
+        let text = Self::text_at(&flow, from - self.starts[ix])?;
+        let (start, inline) = (self.starts[ix] + text.start, &text.text.inline);
+        let wrong = text.text.wrong(&spelling, &self.style);
+        let mut words = wrong.iter().map(|word| {
+            let place = start + inline.unit(word.start)..start + inline.unit(word.end);
+            (place, &inline.text[word.clone()])
+        });
+        let (place, word) = words.find(|(word, _)| word.start <= from && to <= word.end)?;
+        Some((place.start, place.end, word.to_owned()))
     }
 
     /// The snippets that Tab and the space put in place of their abbreviations.
@@ -1138,6 +1176,7 @@ impl EditorView {
             cx.emit(EditorEvent::Changed);
         }
         if changed || self.editor.state().selection() != before.selection() {
+            self.writes = changed;
             self.upstream = false;
             self.goal = None;
             self.reveal = true;
@@ -2232,6 +2271,7 @@ impl EditorView {
                 window.paint_quad(fill(part.bounds + origin, colors.selection));
             }
         }
+        let mut waits = false;
         for text in &flow.texts {
             let at = origin + text.at;
             let bounds = text.bounds() + origin;
@@ -2324,6 +2364,36 @@ impl EditorView {
                 (parts.collect(), opacity)
             });
             paragraph.paint(inline, at, fade.as_ref(), window);
+            let Some(spelling) = self.spelling.as_ref().filter(|_| !text.label) else {
+                continue;
+            };
+            if !text.text.is_checked(spelling) && Instant::now() > self.checks_until {
+                if !waits {
+                    waits = true;
+                    cx.on_next_frame(window, |_, _, cx| cx.notify());
+                }
+                continue;
+            }
+            let wrong = text.text.wrong(spelling, &self.style);
+            let cursor = selection.cursor_pos().filter(|_| self.writes);
+            let start = base + text.start;
+            let cursor = cursor
+                .filter(|pos| (start..=start + text.size()).contains(pos))
+                .map(|pos| inline.byte(pos - start));
+            for word in wrong.iter() {
+                if cursor.is_some_and(|at| word.start <= at && at <= word.end) {
+                    continue;
+                }
+                let line = gpui::UnderlineStyle {
+                    thickness: px(1.),
+                    color: Some(colors.wrong.opacity(opacity)),
+                    wavy: true,
+                };
+                for rect in paragraph.rects(word, text.width, false) {
+                    let under = rect.bottom_left() - point(px(0.), rect.size.height * 0.16);
+                    window.paint_underline(under + at, rect.size.width, &line);
+                }
+            }
         }
         if let Some(cursor) = selection.cursor_pos()
             && self.block_of(cursor) == ix
@@ -2564,6 +2634,7 @@ macro_rules! listen {
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.color(window, cx);
+        self.checks_until = Instant::now() + COLORING;
         self.make_space(window);
         self.reveal_cursor(window);
         // When a frame is asked for a screen reader, the places are those of the last one.

@@ -55,6 +55,8 @@ pub struct Colors {
     pub border: Hsla,
     /// Behind the highlighted text.
     pub highlight: Hsla,
+    /// Under the words that are wrong.
+    pub wrong: Hsla,
     /// Behind what a search found.
     pub found: Hsla,
     /// Behind the one where the search is.
@@ -128,6 +130,7 @@ impl Default for Colors {
             surface: rgba(0xf6f5f4ff).into(),
             border: rgba(0x0000001a).into(),
             highlight: rgba(0xffd54f66).into(),
+            wrong: rgba(0xd4183dff).into(),
             found: rgba(0xffd54f66).into(),
             current: rgba(0xff980099).into(),
             selection: hsla(0.58, 0.8, 0.55, 0.25),

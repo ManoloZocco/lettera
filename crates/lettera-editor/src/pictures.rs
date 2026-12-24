@@ -133,8 +133,8 @@ impl Asset for Picture {
     fn load(source: Origin, cx: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
         let (formula, file) = match source {
             Origin::Formula(formula) => {
-                let draw = cx.try_global::<Drawer>().map(|drawer| drawer.0.clone());
-                (Some((formula, draw)), None)
+                let drawer = cx.try_global::<Drawer>().cloned();
+                (Some((formula, drawer)), None)
             }
             Origin::Picture(file) => {
                 // GPUI draws them larger than they are, so that they stay sharp.
@@ -149,13 +149,12 @@ impl Asset for Picture {
         async move {
             let Some((whole, scale)) = file else {
                 let nobody = || SharedString::from("nobody draws the formulas");
-                let (formula, draw) = formula.ok_or_else(nobody)?;
-                let draw = draw.ok_or_else(nobody)?;
-                // One at a time, and without holding a thread while it waits: what was written in the
+                let (formula, drawer) = formula.ok_or_else(nobody)?;
+                let drawer = drawer.ok_or_else(nobody)?;
+                // It does not hold a thread while it waits: what was written in the
                 // meantime takes away the ones that are not needed any more.
-                static TURN: futures::lock::Mutex<()> = futures::lock::Mutex::new(());
-                let turn = TURN.lock().await;
-                let drawing = draw(&formula)?;
+                let turn = drawer.turn.lock().await;
+                let drawing = (drawer.draw)(&formula)?;
                 drop(turn);
                 let picture = formula.picture(drawing);
                 return picture.ok_or_else(|| "the drawing has not its size".into());

@@ -17396,9 +17396,18 @@ classificato_da = "persona"
 id = "webview:ortografia"
 gruppo = "W"
 origine = "Correzione ortografica e suggerimenti"
+destinazione = "crates/lettera-spell/tests/spelling.rs, crates/lettera-desktop/src/tests.rs (a_wrong_word_is_corrected_from_the_menu_or_taught)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "webview:ortografia-di-sistema"
+gruppo = "W"
+origine = "Correttore del sistema al posto dei dizionari inclusi, come opzione"
 destinazione = "Fase 2"
 stato = "aperta"
-motivo = "da fare (spellbook di default, spellkit come opzione)"
+motivo = "da fare (spellkit o NSSpellChecker, ISpellChecker)"
 classificato_da = "persona"
 
 [[voce]]

@@ -37,7 +37,7 @@ impl<T: 'static> Focusable for Popup<T> {
     }
 }
 
-impl<T: Copy + 'static> Popup<T> {
+impl<T: Clone + 'static> Popup<T> {
     pub fn new(label: SharedString, items: Vec<Item<T>>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
@@ -58,7 +58,7 @@ impl<T: Copy + 'static> Popup<T> {
             "up" => self.selected = (self.selected + count - 1) % count,
             "home" => self.selected = 0,
             "end" => self.selected = count - 1,
-            "enter" | "space" => cx.emit(Done(self.items.get(self.selected).map(|item| item.does))),
+            "enter" | "space" => cx.emit(Done(self.items.get(self.selected).map(|item| item.does.clone()))),
             _ => return,
         }
         cx.stop_propagation();
@@ -66,11 +66,11 @@ impl<T: Copy + 'static> Popup<T> {
     }
 }
 
-impl<T: Copy + 'static> Render for Popup<T> {
+impl<T: Clone + 'static> Render for Popup<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
         let items = self.items.iter().enumerate().flat_map(|(ix, item)| {
-            let (does, selected) = (item.does, ix == self.selected);
+            let (does, selected) = (item.does.clone(), ix == self.selected);
             let line = item.apart.then(|| div().h(px(1.)).my_1().bg(color(colors.border)).into_any_element());
             let row = div()
                 .id(ix)
@@ -94,7 +94,7 @@ impl<T: Copy + 'static> Render for Popup<T> {
                         cx.notify();
                     }
                 }))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Done(Some(does)))));
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Done(Some(does.clone())))));
             line.into_iter().chain([row.into_any_element()])
         });
         let menu = div()

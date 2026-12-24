@@ -425,6 +425,8 @@
   "statusBar.zoomIn": "Zoom in",
   "statusBar.zoomOut": "Zoom out",
   "statusBar.zoomReset": "Reset zoom",
+  "spelling.teach": "Add to dictionary",
+  "spelling.forget": "Remove from dictionary",
   "statusBar.spellcheck": "Spellcheck",
   "statusBar.spellcheck.short.off": "Off",
   "statusBar.spellcheck.disabled": "Disabled",

@@ -286,6 +286,7 @@ impl Rows<'_> {
             (ParagraphIndent::None, "settings.editor.none"),
             (ParagraphIndent::FirstLine, "settings.editor.firstLine"),
         ]);
+        self.switch("settings.editor.spellcheck", None, |s| &mut s.spellcheck);
         self.switch("settings.editor.smartTypography", None, |s| &mut s.smart_typography);
         self.switch("settings.editor.autoCloseBrackets", None, |s| &mut s.auto_close_brackets);
         self.switch("settings.editor.mermaidSplitView", None, |s| &mut s.mermaid_split_view);

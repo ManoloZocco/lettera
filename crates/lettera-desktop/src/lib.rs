@@ -39,6 +39,7 @@ mod settings_panel;
 mod side;
 mod snippets;
 mod sound;
+mod spelling;
 mod start_screen;
 mod synonyms;
 mod tables;

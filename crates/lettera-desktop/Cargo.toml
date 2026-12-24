@@ -17,6 +17,7 @@ cpal = "0.18.2"
 futures = "0.3"
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+flate2 = "1"
 jiff = "0.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "webp", "tiff"] }
 lettera-config = { path = "../lettera-config" }
@@ -29,6 +30,7 @@ lettera-model = { path = "../lettera-model" }
 lettera-pdf = { path = "../lettera-pdf" }
 lettera-project = { path = "../lettera-project" }
 lettera-thesaurus = { path = "../lettera-thesaurus" }
+lettera-spell = { path = "../lettera-spell" }
 lettera-sound = { path = "../lettera-sound" }
 lettera-theme = { path = "../lettera-theme" }
 lettera-workspace = { path = "../lettera-workspace" }
@@ -54,3 +56,7 @@ unsafe_op_in_unsafe_fn = "warn"
 
 [lints.clippy]
 unwrap_used = "warn"
+
+# Without this a dictionary takes seconds to be read.
+[profile.dev.package.spellbook]
+opt-level = 3

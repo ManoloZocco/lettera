@@ -93,11 +93,17 @@ pub struct FormulaDrawing {
 /// source.
 pub type DrawFormula = Arc<dyn Fn(&Formula) -> Result<FormulaDrawing, String> + Send + Sync>;
 
-pub(crate) struct Drawer(pub DrawFormula);
+/// Who draws, and whose turn it is: one drawing at a time.
+#[derive(Clone)]
+pub(crate) struct Drawer {
+    pub draw: DrawFormula,
+    pub turn: Arc<futures::lock::Mutex<()>>,
+}
 
 impl Global for Drawer {}
 
 /// The editors that are made from now on draw the formulas. Without it, they show their source.
 pub fn draw_formulas(draw: DrawFormula, cx: &mut App) {
-    cx.set_global(Drawer(draw));
+    let turn = Arc::default();
+    cx.set_global(Drawer { draw, turn });
 }

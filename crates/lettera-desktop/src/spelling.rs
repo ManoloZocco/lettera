@@ -1,0 +1,124 @@
+//! The spelling: the dictionary of the language of the text, and the words that the user taught to it.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui::{App, AppContext, Global, Task};
+use lettera_config::settings::Settings;
+use lettera_disk::atomic_write;
+use lettera_lang::language::Language;
+use lettera_spell::{Speller, Taught, dictionaries};
+
+use crate::settings_panel::changed;
+use crate::{Environment, resources};
+
+/// The words of the user, one for each line, in the folder of the app.
+const TAUGHT: &str = "dictionary.txt";
+
+enum Found {
+    Looking(#[allow(dead_code)] Task<()>),
+    Ready(Arc<Speller>),
+    /// Its files are not there, or are damaged.
+    Missing,
+}
+
+struct Spelling {
+    found: HashMap<&'static str, Found>,
+    taught: Rc<Taught>,
+    /// What the editors have, with the language that it is for.
+    given: Option<(Language, lettera_editor::Spelling)>,
+}
+
+impl Global for Spelling {}
+
+/// The language of the spelling, if it is on.
+fn language(settings: &Settings) -> Option<Language> {
+    Language::from_code(settings.spellcheck_language.as_str()).filter(|_| settings.spellcheck)
+}
+
+fn read(language: Language) -> Option<Speller> {
+    let folder = resources("dictionaries", "crates/lettera-spell/dictionaries");
+    let read = |name: String| {
+        let mut text = String::new();
+        let file = std::fs::File::open(folder.join(name)).ok()?;
+        flate2::read::GzDecoder::new(file).read_to_string(&mut text).ok()?;
+        Some(text)
+    };
+    let files = dictionaries(language).iter().map(|name| Some((read(format!("{name}.aff.gz"))?, read(format!("{name}.dic.gz"))?)));
+    let files: Vec<_> = files.collect::<Option<_>>()?;
+    Speller::new(language, files.iter().map(|(rules, words)| (rules.as_str(), words.as_str()))).ok()
+}
+
+fn path(cx: &App) -> PathBuf {
+    cx.global::<Environment>().config_dir.join(TAUGHT)
+}
+
+fn state(cx: &mut App) -> &mut Spelling {
+    if !cx.has_global::<Spelling>() {
+        let text = std::fs::read(path(cx)).unwrap_or_default();
+        let taught = Rc::new(Taught::read(&String::from_utf8_lossy(&text)));
+        cx.set_global(Spelling { found: HashMap::new(), taught, given: None });
+    }
+    cx.global_mut::<Spelling>()
+}
+
+/// The dictionary of now, if it is ready. The first time it is read, and then every window is told.
+fn speller(cx: &mut App) -> Option<Arc<Speller>> {
+    let language = language(&cx.global::<Environment>().settings)?;
+    match state(cx).found.get(language.code()) {
+        Some(Found::Ready(speller)) => return Some(speller.clone()),
+        Some(_) => return None,
+        None => {}
+    }
+    let reading = cx.background_spawn(async move { read(language) });
+    let task = cx.spawn(async move |cx| {
+        let speller = reading.await.map_or(Found::Missing, |speller| Found::Ready(Arc::new(speller)));
+        cx.update(|cx| {
+            state(cx).found.insert(language.code(), speller);
+            changed(false, Ok(()), cx);
+        });
+    });
+    state(cx).found.insert(language.code(), Found::Looking(task));
+    None
+}
+
+/// What the editors ask which words are wrong.
+pub(crate) fn for_the_editor(cx: &mut App) -> Option<lettera_editor::Spelling> {
+    let speller = speller(cx)?;
+    let state = state(cx);
+    if let Some((_, given)) = state.given.as_ref().filter(|(language, _)| *language == speller.language()) {
+        return Some(given.clone());
+    }
+    let (language, taught) = (speller.language(), state.taught.clone());
+    let given = lettera_editor::Spelling::new(move |text| speller.check(text, &taught));
+    state.given = Some((language, given.clone()));
+    Some(given)
+}
+
+/// What a wrong word could be.
+pub(crate) fn suggest(word: String, cx: &mut App) -> Task<Vec<String>> {
+    let Some(speller) = speller(cx) else { return Task::ready(Vec::new()) };
+    cx.background_spawn(async move { speller.suggest(&word) })
+}
+
+/// If the user taught this word.
+pub(crate) fn is_taught(word: &str, cx: &mut App) -> bool {
+    language(&cx.global::<Environment>().settings).is_some() && state(cx).taught.contains(word)
+}
+
+/// Teaches a word, or forgets it.
+pub(crate) fn teach(word: &str, known: bool, cx: &mut App) {
+    let path = path(cx);
+    let state = state(cx);
+    let taught = Rc::make_mut(&mut state.taught);
+    if !(if known { taught.add(word) } else { taught.remove(word) }) {
+        return;
+    }
+    let text = taught.write();
+    state.given = None;
+    let saved = path.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok()) && atomic_write(&path, text.as_bytes()).is_ok();
+    changed(false, saved.then_some(()).ok_or(TAUGHT), cx);
+}

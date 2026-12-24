@@ -49,7 +49,7 @@ use crate::pomodoro::PomodoroPanel;
 use crate::format_bar::FormatBar;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
-use crate::{Environment, Start, print, snippets, sound, writing};
+use crate::{Environment, Start, print, snippets, sound, spelling, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -284,6 +284,7 @@ impl LetteraWindow {
         let (typing, split) = (typing(settings), settings.mermaid_split_view);
         let snippets = if plain || is_preview { Vec::new() } else { snippets::for_the_editor(cx) };
         let hints = exit_hints(cx);
+        let spelling = if plain || is_preview { None } else { spelling::for_the_editor(cx) };
         let view = cx.new(|cx| {
             if plain {
                 let mut view = EditorView::plain(doc, "  ", style, window, cx);
@@ -294,6 +295,7 @@ impl LetteraWindow {
             view.set_typing(typing);
             view.set_split_diagrams(split, cx);
             view.set_snippets(snippets);
+            view.set_spelling(spelling, cx);
             view.set_exit_hints(hints.0, hints.1);
             show_pictures(&mut view, folder, cx);
             if let Some(label) = preview {
@@ -410,12 +412,14 @@ impl LetteraWindow {
         let settings = &cx.global::<Environment>().settings;
         let (typing, split) = (typing(settings), settings.mermaid_split_view);
         let (snippets, hints) = (snippets::for_the_editor(cx), exit_hints(cx));
+        let spelling = spelling::for_the_editor(cx);
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| {
                 view.set_typing(typing);
                 view.set_split_diagrams(split, cx);
                 if !view.editor().is_plain() {
                     view.set_snippets(snippets.clone());
+                    view.set_spelling(spelling.clone().filter(|_| view.can_write()), cx);
                     view.set_exit_hints(hints.0.clone(), hints.1.clone());
                 }
             });

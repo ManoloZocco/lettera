@@ -425,6 +425,8 @@
   "statusBar.zoomIn": "Aumenta zoom",
   "statusBar.zoomOut": "Riduci zoom",
   "statusBar.zoomReset": "Reimposta zoom",
+  "spelling.teach": "Aggiungi al dizionario",
+  "spelling.forget": "Togli dal dizionario",
   "statusBar.spellcheck": "Controllo ortografico",
   "statusBar.spellcheck.short.off": "Off",
   "statusBar.spellcheck.disabled": "Disattivato",
