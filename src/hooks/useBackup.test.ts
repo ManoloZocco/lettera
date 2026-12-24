@@ -1,0 +1,88 @@
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppStore } from "@/stores/app-store";
+import type { VaultFileEntry } from "@/lib/tauri";
+import { useBackup } from "./useBackup";
+
+const disk = vi.hoisted(() => ({
+  vault: [] as VaultFileEntry[],
+  snapshots: [] as string[],
+  manifest: null as unknown,
+  copied: [] as string[],
+  linked: [] as unknown[][],
+  written: [] as string[],
+  linkFails: false,
+}));
+
+vi.mock("@/lib/platform", () => ({ getDesktopPlatform: async () => "macos" }));
+vi.mock("@/lib/tauri", async (original) => ({
+  ...(await original<typeof import("@/lib/tauri")>()),
+  registerTrustedScope: async () => {},
+  createDirectory: async () => {},
+  deletePathPermanently: async () => {},
+  listVaultFiles: async () => disk.vault,
+  readDirectory: async () => disk.snapshots.map((name) => ({ name, path: name, isDirectory: true })),
+  loadJsonFile: async () => disk.manifest,
+  saveJsonFile: async (path: string) => void disk.written.push(path),
+  copyFile: async (_: string, to: string) => void disk.copied.push(to),
+  hardLinkFile: async (...link: unknown[]) => {
+    if (disk.linkFails) throw new Error("another size");
+    disk.linked.push(link);
+    return true;
+  },
+}));
+
+const file = (key: string) => ({ key, size: 7, modifiedAt: 1 });
+
+/** Runs the first backup, five seconds after the start. */
+async function backUp(backupFolder: string) {
+  useAppStore.setState((s) => ({
+    tabs: [],
+    settings: { ...s.settings, backupFolder, vaultFolder: "/casa/vault", backupInterval: 300_000 },
+  }));
+  const root = createRoot(document.createElement("div"));
+  const Probe = () => {
+    useBackup();
+    return null;
+  };
+  act(() => root.render(createElement(Probe)));
+  await vi.advanceTimersByTimeAsync(5000);
+  act(() => root.unmount());
+}
+
+describe("useBackup", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 24, 7, 30, 10) });
+    Object.assign(disk, { vault: [file("uno.md")], snapshots: [], manifest: null, copied: [], linked: [], written: [], linkFails: false });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("does not make the snapshot of a minute twice, from itself", async () => {
+    disk.snapshots = ["2026-12-24_0730"];
+    disk.manifest = { createdAt: "", files: [{ name: "uno.md", originalPath: "", ...file("uno.md") }] };
+    await backUp("/copie");
+    expect([disk.copied, disk.linked, disk.written]).toEqual([[], [], []]);
+  });
+
+  it("keeps the backups out of the backups when their folder is in the vault", async () => {
+    disk.vault = [file("backup/2026-12-23_0900/uno.md"), file("uno.md"), file("Backup-idee.md")];
+    await backUp("/casa/vault");
+    expect(disk.copied).toEqual([
+      "/casa/vault/backup/2026-12-24_0730/uno.md",
+      "/casa/vault/backup/2026-12-24_0730/Backup-idee.md",
+    ]);
+  });
+
+  it("copies again a file whose last copy has not the size it had", async () => {
+    disk.snapshots = ["2026-12-24_0700"];
+    disk.manifest = { createdAt: "", files: [{ name: "uno.md", originalPath: "", ...file("uno.md") }] };
+    await backUp("/copie");
+    expect(disk.linked).toEqual([
+      ["/copie/backup/2026-12-24_0700/uno.md", "/copie/backup/2026-12-24_0730/uno.md", 7],
+    ]);
+    disk.linkFails = true;
+    await backUp("/copie");
+    expect(disk.copied).toEqual(["/copie/backup/2026-12-24_0730/uno.md"]);
+  });
+});

@@ -5432,6 +5432,33 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/hooks/useBackup.test.ts#useBackup > copies again a file whose last copy has not the size it had"
+gruppo = "C"
+origine = "src/hooks/useBackup.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_vault_is_copied_and_never_emptied"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useBackup.test.ts#useBackup > does not make the snapshot of a minute twice, from itself"
+gruppo = "C"
+origine = "src/hooks/useBackup.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_vault_is_copied_and_never_emptied"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useBackup.test.ts#useBackup > keeps the backups out of the backups when their folder is in the vault"
+gruppo = "C"
+origine = "src/hooks/useBackup.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_vault_is_copied_and_never_emptied"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useCloseGuard.test.tsx#useCloseGuard > con una scheda codice attiva chiede prima di chiudere"
 gruppo = "C"
 origine = "src/hooks/useCloseGuard.test.tsx"

@@ -228,8 +228,8 @@ export async function copyFile(source: string, destination: string): Promise<voi
  * actually made, which is what keeps an unchanged file from costing a
  * second copy in every snapshot.
  */
-export async function hardLinkFile(source: string, destination: string): Promise<boolean> {
-  return invoke<boolean>("hard_link_file", { source, destination });
+export async function hardLinkFile(source: string, destination: string, size?: number): Promise<boolean> {
+  return invoke<boolean>("hard_link_file", { source, destination, size });
 }
 
 export async function getConfigDir(): Promise<string> {

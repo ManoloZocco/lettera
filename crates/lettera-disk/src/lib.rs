@@ -225,6 +225,89 @@ pub fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
     })
 }
 
+/// Copies a file, and makes the folders for the copy.
+///
+/// What is at `to` already is replaced, never written over: it can be the same file as `from`, or one
+/// that other backups have too under a second name (a hard link), and `fs::copy` would empty it
+/// everywhere.
+pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("Failed to copy {} to {}: {}", from.display(), to.display(), e);
+    if let Some(folder) = to.parent() {
+        fs::create_dir_all(folder).map_err(failed)?;
+    }
+    if fs::symlink_metadata(to).is_err() {
+        // Straight there: this way some file systems share the content instead of writing it again.
+        return fs::copy(from, to).map(|_| ()).map_err(|e| {
+            let _ = fs::remove_file(to);
+            failed(e)
+        });
+    }
+    let (file, tmp_path) = create_temp_file(to)?;
+    drop(file);
+    fs::copy(from, &tmp_path).and_then(|_| fs::rename(&tmp_path, to)).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        failed(e)
+    })
+}
+
+/// Gives a file a second name, or copies it where the file system has only one for each. True if the
+/// two are one file. An error if the file has not the size that it should: up to version 0.2.90 a
+/// backup could be emptied, and the next ones must not have it.
+pub fn link_or_copy(from: &Path, to: &Path, size: Option<u64>) -> Result<bool, String> {
+    let found = fs::metadata(from).map_err(|e| format!("Failed to read {}: {}", from.display(), e))?.len();
+    if size.is_some_and(|size| size != found) {
+        return Err(format!("{} has another size", from.display()));
+    }
+    if let Some(folder) = to.parent() {
+        fs::create_dir_all(folder).map_err(|e| format!("Failed to create directory: {e}"))?;
+    }
+    if fs::hard_link(from, to).is_ok() {
+        return Ok(true);
+    }
+    copy(from, to).map(|()| false)
+}
+
+/// A file of a folder, by its path from there with forward slashes.
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+pub struct VaultFile {
+    pub key: String,
+    pub size: u64,
+    #[serde(rename = "modifiedAt")]
+    pub modified_at: u64,
+}
+
+/// Every file of a folder, down to the last one, by key. The hidden ones are left out, with what
+/// Lettera keeps in `.lettera`, and so are the folders of the developers' tools. The links are not
+/// followed: one could lead back up, for ever, or out of the folder.
+pub fn all_files(root: &Path) -> Result<Vec<VaultFile>, String> {
+    let mut found = Vec::new();
+    let mut folders = vec![(root.to_owned(), String::new())];
+    while let Some((folder, prefix)) = folders.pop() {
+        let entries = fs::read_dir(&folder).map_err(|e| format!("Failed to read directory: {e}"))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("Failed to read entry: {e}"))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || name == "node_modules" || name == "target" {
+                continue;
+            }
+            let Ok(metadata) = fs::symlink_metadata(entry.path()) else { continue };
+            let key = format!("{prefix}{name}");
+            if metadata.is_dir() {
+                folders.push((entry.path(), format!("{key}/")));
+            } else if metadata.is_file() {
+                let modified = metadata.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+                found.push(VaultFile {
+                    key,
+                    size: metadata.len(),
+                    modified_at: modified.map_or(0, |d| d.as_millis() as u64),
+                });
+            }
+        }
+    }
+    found.sort_by(|a, b| a.key.cmp(&b.key));
+    Ok(found)
+}
+
 /// Largest file that is loaded into memory to be opened or imported.
 pub const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
 
@@ -242,6 +325,46 @@ pub fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_copy_never_writes_through_a_file_that_is_there() {
+        let dir = tempdir().unwrap();
+        let path = |name: &str| dir.path().join(name);
+        let read = |name: &str| fs::read_to_string(path(name)).unwrap();
+        fs::write(path("vault.md"), "di oggi").unwrap();
+        copy(&path("vault.md"), &path("1/uno.md")).unwrap();
+        fs::write(path("vault.md"), "di domani").unwrap();
+        // The second backup has the same file under another name.
+        assert_eq!(link_or_copy(&path("1/uno.md"), &path("2/uno.md"), Some(7)), Ok(true));
+        // Made again in the same minute: from itself to itself.
+        assert_eq!(link_or_copy(&path("2/uno.md"), &path("2/uno.md"), None), Ok(false));
+        assert_eq!((read("1/uno.md"), read("2/uno.md")), ("di oggi".into(), "di oggi".into()));
+        // And with the file changed meanwhile: the first backup keeps its own.
+        fs::remove_file(path("2/uno.md")).unwrap();
+        assert!(link_or_copy(&path("1/uno.md"), &path("2/uno.md"), Some(0)).is_err());
+        link_or_copy(&path("1/uno.md"), &path("2/uno.md"), None).unwrap();
+        copy(&path("vault.md"), &path("2/uno.md")).unwrap();
+        assert_eq!((read("1/uno.md"), read("2/uno.md")), ("di oggi".into(), "di domani".into()));
+        assert!(copy(&path("manca.md"), &path("2/uno.md")).is_err());
+        assert_eq!(read("2/uno.md"), "di domani");
+        assert_eq!(fs::read_dir(path("2")).unwrap().count(), 1, "no debris");
+    }
+
+    #[test]
+    fn all_the_files_of_a_folder() {
+        let dir = tempdir().unwrap();
+        for name in ["uno.md", "a/due.md", "a/b/tre.txt", ".lettera/history/uno.md", "node_modules/x.md"] {
+            let path = dir.path().join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, name).unwrap();
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("a/su")).unwrap();
+        let files = all_files(dir.path()).unwrap();
+        let keys: Vec<_> = files.iter().map(|file| (file.key.as_str(), file.size)).collect();
+        assert_eq!(keys, [("a/b/tre.txt", 11), ("a/due.md", 8), ("uno.md", 6)]);
+        assert!(files[0].modified_at > 0);
+    }
 
     #[test]
     fn renaming_never_writes_over_another_file() {

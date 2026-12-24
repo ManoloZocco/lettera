@@ -77,6 +77,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "I backup di un vault non si svuotano più",
+        description:
+          "Quando due backup partivano nello stesso minuto, per esempio riaprendo subito Lettera o cambiando l'intervallo nelle impostazioni, i file non modificati restavano vuoti in quel backup e in quelli precedenti. Ora non succede, e i file rimasti vuoti tornano interi dal backup successivo. I backup più vecchi già svuotati non si possono recuperare: i file del vault non sono mai stati toccati. Inoltre una cartella dei backup dentro il vault non finisce più nei backup stessi.",
+      },
+      {
+        tag: "fixed",
         title: "Rinominare o spostare un file non ne cancella un altro",
         description:
           "Dando a un file il nome di uno che c'è già, o spostandolo in una cartella che ne ha uno uguale, l'altro file andava perso. Ora Lettera avvisa e non tocca nulla. Rinominando una scheda, un titolo come «Capitolo 1.2» resta intero, si possono cambiare solo le maiuscole, una barra nel nome («Cap. 1/2») diventa un trattino invece di spostare il file, e i file recenti e preferiti seguono il nuovo nome.",

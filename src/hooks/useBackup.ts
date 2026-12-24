@@ -27,6 +27,7 @@ import {
   type SnapshotManifestFile,
 } from "@/lib/backup";
 import { isSyncableFileName, vaultPathForKey } from "@/lib/vault-sync";
+import { isInsideVault } from "@/lib/vault";
 import { isGuestFile } from "@/lib/vault-selectors";
 import { htmlToMarkdown } from "@/lib/markdown";
 import { getDesktopPlatform } from "@/lib/platform";
@@ -103,6 +104,9 @@ export function useBackup() {
         const timestamp = formatBackupTimestamp();
         const snapshotDir = joinPath(backupDir, timestamp);
         const previous = await findPreviousSnapshot(backupDir);
+        // Already done in this minute, by another window or before a change of the
+        // settings: a snapshot is never made from itself.
+        if (previous?.name === timestamp && previous.manifest) return;
 
         await createDirectory(snapshotDir);
 
@@ -113,8 +117,11 @@ export function useBackup() {
         // ── The vault ────────────────────────────────────
         if (vault) {
           await registerTrustedScope(vault);
-          const entries = (await listVaultFiles(vault)).filter((entry) =>
-            isSyncableFileName(entry.key),
+          // The backups can be inside the vault: each one would hold all those before.
+          const isBackup = (key: string) =>
+            isInsideVault(backupDir, vaultPathForKey(vault, key) ?? "", caseInsensitive);
+          const entries = (await listVaultFiles(vault)).filter(
+            (entry) => isSyncableFileName(entry.key) && !isBackup(entry.key),
           );
           const plan = incrementalSnapshotPlan(entries, previous?.manifest ?? null);
           const byKey = new Map(entries.map((entry) => [entry.key, entry]));
@@ -135,9 +142,12 @@ export function useBackup() {
               if (step.action === "link" && previous) {
                 const held = heldByPrevious.get(step.key);
                 // The copy in the last snapshot may be gone: the file itself is there.
-                await hardLinkFile(joinPath(previous.path, held?.name ?? step.key), destination).catch(() =>
-                  copyFile(source, destination),
-                );
+                // The size tells a copy that an older version of Lettera emptied.
+                await hardLinkFile(
+                  joinPath(previous.path, held?.name ?? step.key),
+                  destination,
+                  held?.size,
+                ).catch(() => copyFile(source, destination));
               } else {
                 await copyFile(source, destination);
               }
