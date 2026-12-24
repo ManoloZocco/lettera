@@ -1,10 +1,12 @@
-//! What a window of Lettera works on: the paths and the kinds of files, the vault, the preview
-//! beside its source. It is the port of `src/lib/{path-utils,document-formats,code-languages,
-//! file-icons,vault,vault-sync,vault-selectors,scroll-sync,main-view}.ts`, with the same results.
+//! What a window of Lettera works on: the paths and the kinds of files, the vault, the
+//! panes with their tabs, the preview beside its source. It is the port of `src/lib/{path-utils,document-formats,code-languages,
+//! file-icons,vault,vault-sync,vault-selectors,scroll-sync,main-view,
+//! markdown-preview}.ts` and of the panes in `src/stores/app-store.ts`, with the same results.
 //!
 //! No I/O: whether a file exists, or what is in it, comes from who calls.
 
 pub mod files;
+pub mod panes;
 pub mod paths;
 pub mod scroll;
 pub mod vault;

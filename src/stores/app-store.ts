@@ -1637,15 +1637,15 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       pane.tabs.some(isPreviewTab) ? { ...pane, tabs: pane.tabs.filter((t) => !isPreviewTab(t)) } : pane;
     const { panes, replaced } = endRemovedPreviews(state.panes, [withoutPreviews(state.panes[0]), withoutPreviews(state.panes[1])]);
     const pane0Tabs = panes[0].tabs;
-    // Merge pane 1 tabs into pane 0, avoiding duplicates by path. Reuse the
+    // Merge pane 1 tabs into pane 0, avoiding duplicates of a document. Reuse the
     // existing pane 0 tabs array when there's nothing new to merge (the
     // common case — pane 1 usually just duplicates pane 0's active tab) so
     // every component subscribed to `tabs`/`panes[0].tabs` (sidebar, tab bar,
     // the other pane's same-file sync, autosave) doesn't re-render on a
     // reference change that carries no actual data change.
-    const pane0Paths = new Set(pane0Tabs.filter((t) => t.path !== NEW_FILE).map((t) => t.path));
-    const uniquePane1Tabs = panes[1].tabs.filter((t) =>
-      t.path === NEW_FILE ? !pane0Tabs.some((p0) => isSameDocument(t, p0)) : !pane0Paths.has(t.path),
+    // A tab with unsaved edits that no tab of pane 0 has is not a duplicate.
+    const uniquePane1Tabs = panes[1].tabs.filter(
+      (t) => !pane0Tabs.some((p0) => isSameDocument(t, p0) && (!t.isUnsaved || (p0.isUnsaved && sharesFileWith(t, p0)))),
     );
     const mergedTabs = uniquePane1Tabs.length > 0
       ? [...pane0Tabs, ...uniquePane1Tabs]

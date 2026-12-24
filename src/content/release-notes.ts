@@ -83,6 +83,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Due riquadri sullo stesso file, senza perdere modifiche",
+        description:
+          "Con un file aperto come testo in un riquadro e come sorgente nell'altro, chiudere la vista divisa o aprire l'anteprima poteva far sparire la copia con modifiche non salvate. Ora quella scheda resta aperta. I file come «.gitignore» hanno il loro nome nella scheda invece di «Senza titolo».",
+      },
+      {
+        tag: "fixed",
         title: "Un file modificato altrove non viene sovrascritto",
         description:
           "Se un altro programma o la sincronizzazione cambiavano un file proprio mentre Lettera lo apriva, la scheda teneva il testo vecchio e il salvataggio successivo cancellava quello nuovo. Ora Lettera se ne accorge. Un doppio clic su un file lento non apre più due schede uguali.",

@@ -254,6 +254,18 @@ describe("markdown preview mode", () => {
       expect(s.activePaneIndex).toBe(0);
     });
 
+    it("keeps the same file's code tab in the other pane when it has unsaved edits", async () => {
+      seed({
+        panes: [[richTab()], [codeTab({ id: "mine", isUnsaved: true, content: "# Mie modifiche\n" })]],
+        splitMode: "horizontal",
+      });
+
+      await toggleMarkdownPreview();
+
+      expect(state().panes[1].tabs).toHaveLength(2);
+      expect(state().panes[1].tabs[0]).toMatchObject({ id: "mine", isUnsaved: true, content: "# Mie modifiche\n" });
+    });
+
     it("changes nothing when the document cannot be saved", async () => {
       seed({ panes: [[richTab({ isUnsaved: true })], []] });
       saveCurrentDocument.mockResolvedValue(false);
@@ -813,6 +825,18 @@ describe("markdown preview mode", () => {
       state().closeSplit();
 
       expect(state().panes[0].tabs.map((t) => t.id)).toEqual(["a", "b"]);
+    });
+
+    it("closeSplit keeps the unsaved edits of a rich tab whose file is open as code in the other pane", () => {
+      seed({
+        panes: [[codeTab()], [richTab({ id: "twin", isUnsaved: true, content: "<p>modifiche</p>" }), previewTab("code-1")]],
+        splitMode: "horizontal",
+      });
+
+      state().closeSplit();
+
+      expect(state().panes[0].tabs).toHaveLength(2);
+      expect(state().panes[0].tabs[1]).toMatchObject({ id: "twin", isUnsaved: true, content: "<p>modifiche</p>" });
     });
 
     it("closeSplit keeps an unsaved code tab of a saved file as code, with its text", () => {

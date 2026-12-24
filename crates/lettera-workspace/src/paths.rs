@@ -25,6 +25,30 @@ pub fn extension(path: &str) -> String {
     }
 }
 
+/// The name of a file without its extension: all of it for `.gitignore`.
+pub fn title_of(path: &str) -> &str {
+    let name = file_name(path);
+    match name.rsplit_once('.') {
+        Some((title, extension)) if !title.is_empty() && !extension.is_empty() => title,
+        _ => name,
+    }
+}
+
+/// If a path is a folder, or something inside it.
+pub fn is_in(path: &str, folder: &str) -> bool {
+    let folder = folder.trim_end_matches(SEPARATORS);
+    path.strip_prefix(folder).is_some_and(|rest| rest.is_empty() || rest.starts_with(SEPARATORS))
+}
+
+/// The new path of a file, after `old`, which is that file or a folder around it, became `new`.
+pub fn moved(path: &str, old: &str, new: &str) -> Option<String> {
+    if old.is_empty() || new.is_empty() || old == new || !is_in(path, old) {
+        return None;
+    }
+    let rest = &path[old.trim_end_matches(SEPARATORS).len()..];
+    Some(if rest.is_empty() { new.into() } else { format!("{}{rest}", new.trim_end_matches(SEPARATORS)) })
+}
+
 /// What a tab is called. A document that was never saved may still have a name: that of the file
 /// from which it was imported.
 pub fn tab_label<'a>(title: &'a str, is_new: bool, untitled: &'a str) -> &'a str {
@@ -49,6 +73,26 @@ mod tests {
         assert_eq!(extension("/a.b/C.MD"), "md");
         assert_eq!(extension("/a.b/Makefile"), "");
         assert_eq!(extension("/a/.gitignore"), "");
+    }
+
+    #[test]
+    fn the_title_is_the_name_without_the_extension() {
+        for (path, title) in
+            [("/a/b.md", "b"), ("C:\\a\\v1.2 bozza.md", "v1.2 bozza"), ("/a/.gitignore", ".gitignore"), ("Makefile", "Makefile")]
+        {
+            assert_eq!(title_of(path), title);
+        }
+    }
+
+    #[test]
+    fn a_folder_with_the_same_beginning_is_another_one() {
+        assert!(is_in("/Libro", "/Libro/") && is_in("/Libro/", "/Libro") && is_in("/Libro/Capitoli", "/Libro"));
+        assert!(!is_in("/Libro secondo", "/Libro") && !is_in("/Appunti", "/Libro"));
+        assert_eq!(moved("/Libro/a.md", "/Libro", "/Archivio/Libro").as_deref(), Some("/Archivio/Libro/a.md"));
+        assert_eq!(moved("/Libro/a.md", "/Libro/a.md", "/b.md").as_deref(), Some("/b.md"));
+        assert_eq!(moved("C:\\L\\a.md", "C:\\L", "D:\\").as_deref(), Some("D:\\a.md"));
+        assert_eq!(moved("/Libro secondo/a.md", "/Libro", "/x"), None);
+        assert_eq!(moved("/a.md", "/a.md", "/a.md"), None);
     }
 
     #[test]

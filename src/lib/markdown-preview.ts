@@ -15,6 +15,7 @@ import {
   generateTabId,
   mirrorActivePane,
   richTabFromCode,
+  sharesFileWith,
   type PaneState,
   type Tab,
 } from "@/stores/app-store";
@@ -99,8 +100,9 @@ function layoutAfterEntering(
     activeTabId: code.id,
   };
   // The other pane keeps no other copy of the document: its rich or code tab goes.
-  // Entering from a code tab keeps a copy with unsaved edits of its own, since the code tab does not hold them.
-  const keeps = (t: Tab) => !isSameDocument(t, rich.tab) || (keepUnsavedTwins && t.isUnsaved);
+  // One with unsaved edits of its own, which this tab does not hold, stays: a twin of the rich tab has the same text.
+  const keeps = (t: Tab) =>
+    !isSameDocument(t, rich.tab) || (t.isUnsaved && (keepUnsavedTwins || !sharesFileWith(t, rich.tab)));
   panes[otherPane] = {
     tabs: [...state.panes[otherPane].tabs.filter(keeps), preview],
     activeTabId: preview.id,

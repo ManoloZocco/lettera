@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NEW_FILE, tabLabel, UNTITLED } from "./path-utils";
+import { NEW_FILE, stripExtension, tabLabel, UNTITLED } from "./path-utils";
 
 describe("tabLabel", () => {
   const label = (path: string, title: string) => tabLabel({ path, title }, "Senza titolo");
@@ -13,5 +13,13 @@ describe("tabLabel", () => {
   it("keeps the whole title, dots included, and a file that is really called Untitled", () => {
     expect(label(NEW_FILE, "v1.2 bozza")).toBe("v1.2 bozza");
     expect(label("/casa/Untitled.md", UNTITLED)).toBe("Untitled");
+  });
+});
+
+describe("stripExtension", () => {
+  it("keeps the whole name of a file that starts with its only dot", () => {
+    expect(stripExtension(".gitignore")).toBe(".gitignore");
+    expect(stripExtension("v1.2 bozza.md")).toBe("v1.2 bozza");
+    expect(stripExtension("Makefile")).toBe("Makefile");
   });
 });

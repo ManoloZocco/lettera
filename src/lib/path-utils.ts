@@ -17,8 +17,9 @@ export function getFolderPath(path: string): string {
   return path.replace(/[/\\][^/\\]+$/, "");
 }
 
+/** `.gitignore` is all name: it has no extension. */
 export function stripExtension(name: string): string {
-  return name.replace(/\.[^.]+$/, "");
+  return name.replace(/(.)\.[^.]+$/, "$1");
 }
 
 export function getExtension(path: string): string {
