@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use lettera_config::settings::{AccentColor, ThemeMode};
+use lettera_config::settings::{AccentColor, Settings, ThemeMode};
 use lettera_theme::{Color, Palette, Theme, accent_colors};
 
 const ACCENTS: [AccentColor; 6] = [
@@ -186,5 +186,51 @@ fn the_colors_are_those_of_the_stylesheet() {
             compared += 1;
         }
         assert!(compared > 30, "{name}: {compared}");
+    }
+}
+
+#[test]
+fn in_the_dark_hours_the_theme_is_dark() {
+    let mut settings = Settings { theme_mode: ThemeMode::Sepia, ..Settings::default() };
+    let at = |settings: &Settings, time: &str| Theme::at(settings, false, lettera_theme::time(time).unwrap());
+    let own = Theme::resolve(ThemeMode::Sepia, false);
+    settings.theme_schedule.dark_from = "20:00".into();
+    settings.theme_schedule.dark_to = "07:00".into();
+    assert_eq!(at(&settings, "23:00"), own, "it is off");
+    settings.theme_schedule.enabled = true;
+    // Past midnight, with the first minute in and the last out.
+    for (time, theme) in
+        [("12:00", own), ("19:59", own), ("20:00", Theme::Dark), ("00:00", Theme::Dark), ("06:59", Theme::Dark), ("07:00", own)]
+    {
+        assert_eq!(at(&settings, time), theme, "{time}");
+    }
+    // A dark theme stays, and high contrast has its own.
+    for (mode, theme) in [
+        (ThemeMode::Nord, Theme::resolve(ThemeMode::Nord, false)),
+        (ThemeMode::HighContrastLight, Theme::HighContrastDark),
+        (ThemeMode::Light, Theme::Dark),
+    ] {
+        settings.theme_mode = mode;
+        assert_eq!(at(&settings, "22:00"), theme, "{mode:?}");
+    }
+    // The accent is that of the theme of now.
+    let accent = at(&settings, "22:00").palette(AccentColor::Rose).primary;
+    assert_eq!(accent, Theme::Dark.palette(AccentColor::Rose).primary);
+    // Within one day, and never when the two are the same.
+    settings.theme_schedule.dark_from = "01:00".into();
+    assert!(at(&settings, "03:00").is_dark() && !at(&settings, "23:00").is_dark());
+    settings.theme_schedule.dark_to = "01:00".into();
+    assert!(!at(&settings, "01:00").is_dark());
+    // A time that is not one is the usual one.
+    settings.theme_schedule.dark_from = "sera".into();
+    assert!(at(&settings, "20:00").is_dark() && !at(&settings, "19:00").is_dark());
+}
+
+#[test]
+fn a_time_of_the_day() {
+    use lettera_theme::time;
+    assert_eq!((time("07:05"), time("23:59"), time("7:00")), (Some(425), Some(1439), Some(420)));
+    for wrong in ["", "24:00", "12:60", "12:5", "+1:00", "12", "a:00"] {
+        assert_eq!(time(wrong), None, "{wrong}");
     }
 }

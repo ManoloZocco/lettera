@@ -16,6 +16,7 @@ mod notices;
 mod palette;
 mod recent;
 mod recovery;
+mod settings_panel;
 mod start_screen;
 #[cfg(test)]
 mod tests;

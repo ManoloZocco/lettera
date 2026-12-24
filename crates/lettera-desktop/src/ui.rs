@@ -13,11 +13,12 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
 use crate::palette::Dismiss;
+use crate::settings_panel;
 use crate::window::LetteraWindow;
 
 /// The room for the three buttons of macOS.
@@ -460,6 +461,10 @@ impl Render for LetteraWindow {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
+            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
+            .on_action(|_: &ZoomIn, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom + 0.05)))
+            .on_action(|_: &ZoomOut, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom - 0.05)))
+            .on_action(|_: &ZoomReset, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(1.)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
@@ -512,6 +517,7 @@ impl Render for LetteraWindow {
             )
             .children(self.status_bar(&colors, cx))
             .child(self.notices(&colors, cx))
+            .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
     }
 }

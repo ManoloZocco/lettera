@@ -3455,6 +3455,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
+ "jiff",
  "lettera-config",
  "lettera-disk",
  "lettera-doc",
@@ -3467,6 +3468,7 @@ dependencies = [
  "lettera-theme",
  "lettera-workspace",
  "resvg 0.49.0",
+ "serde_json",
  "tempfile",
  "wuff",
 ]

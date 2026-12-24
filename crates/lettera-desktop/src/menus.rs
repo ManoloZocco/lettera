@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, OpenSettings, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -25,6 +25,13 @@ pub fn install(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(key!("k"), CommandPalette, None),
         KeyBinding::new(key!("g"), GoToLine, None),
+        KeyBinding::new(key!(","), OpenSettings, None),
+        // The plus is above the equals sign on some keyboards, and alone on others.
+        KeyBinding::new(key!("="), ZoomIn, None),
+        KeyBinding::new(key!("+"), ZoomIn, None),
+        KeyBinding::new(key!("shift-="), ZoomIn, None),
+        KeyBinding::new(key!("-"), ZoomOut, None),
+        KeyBinding::new(key!("0"), ZoomReset, None),
         KeyBinding::new(key!("f"), Find, None),
         KeyBinding::new(key!("n"), New, None),
         KeyBinding::new(key!("alt-n"), NewWindow, None),
@@ -73,6 +80,11 @@ pub fn install(cx: &mut App) {
         }
     })
     .detach();
+    in_the_menu_bar(cx);
+}
+
+/// The menu bar, in the language of the settings.
+pub fn in_the_menu_bar(cx: &mut App) {
     let menus = menus(cx);
     cx.set_menus(menus);
 }
@@ -109,6 +121,8 @@ fn menus(cx: &App) -> Vec<Menu> {
     let mut menus = Vec::new();
     if cfg!(target_os = "macos") {
         menus.push(Menu::new("Lettera").items([
+            MenuItem::action(t("titlebar.settings"), OpenSettings),
+            separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             separator(),
             MenuItem::action(t("menu.file.quit"), Quit),
@@ -131,7 +145,11 @@ fn menus(cx: &App) -> Vec<Menu> {
         MenuItem::action(t("menu.file.close"), CloseTab),
     ];
     if !cfg!(target_os = "macos") {
-        file.extend([separator(), MenuItem::action(t("menu.file.quit"), Quit)]);
+        file.extend([
+            separator(),
+            MenuItem::action(t("titlebar.settings"), OpenSettings),
+            MenuItem::action(t("menu.file.quit"), Quit),
+        ]);
     }
     menus.extend([
         Menu::new(t("menu.file.title")).items(file),
@@ -172,6 +190,10 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("menu.view.toggleSidebar"), ToggleSidebar),
             MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
             MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
+            separator(),
+            MenuItem::action(t("statusBar.zoomIn"), ZoomIn),
+            MenuItem::action(t("statusBar.zoomOut"), ZoomOut),
+            MenuItem::action(t("statusBar.zoomReset"), ZoomReset),
         ]),
         Menu::new(t("menu.window.title")).items([
             MenuItem::action(t("menu.window.minimize"), Minimize),

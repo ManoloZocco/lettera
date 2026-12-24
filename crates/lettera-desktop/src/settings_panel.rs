@@ -1,0 +1,899 @@
+//! The settings, on top of the window: only those that this app already follows. A change is seen at
+//! once in every window.
+
+use std::rc::Rc;
+
+use gpui::{
+    AccessibleAction, AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ScrollHandle, ScrollStrategy, UniformListScrollHandle, KeyDownEvent, Orientation,
+    PathPromptOptions, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Toggled, Window, div,
+    prelude::*, px, rgba, uniform_list,
+};
+use lettera_config::settings::{
+    AccentColor, DocxStyle, EditorWidth, FontFamily, ParagraphIndent, PdfLineSpacing, PdfMargins, Settings, Spacing,
+    ThemeMode,
+};
+use lettera_config::{Json, json};
+use lettera_editor::{EditorEvent, EditorView};
+use lettera_theme::{Color, Palette, Theme};
+
+use crate::look::{self, color};
+use crate::menus::{self, FocusNext, FocusPrevious};
+use crate::palette::{Dismiss, field_style};
+use crate::ui::button;
+use crate::{Environment, LetteraWindow, Texts};
+
+/// The user is done.
+pub struct Done;
+
+/// A change of the settings that a control makes.
+type Set = Rc<dyn Fn(&mut Settings)>;
+
+struct Choice {
+    label: SharedString,
+    selected: bool,
+    swatch: Option<Color>,
+    set: Set,
+}
+
+enum Control {
+    Switch(bool, Set),
+    Choices(Vec<Choice>),
+    /// A number with its text, and the changes that make it smaller and bigger.
+    Steps { value: f64, range: (f64, f64), text: SharedString, less: Set, more: Set },
+    /// The fonts of this computer, and how the text looks.
+    Fonts,
+}
+
+/// Something to choose, with its name.
+struct Row {
+    id: &'static str,
+    label: SharedString,
+    about: Option<SharedString>,
+    control: Control,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    General,
+    Appearance,
+    Editor,
+    Data,
+    Language,
+    Export,
+}
+
+impl Section {
+    const ALL: [Self; 6] = [Self::General, Self::Appearance, Self::Editor, Self::Data, Self::Language, Self::Export];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::General => "settings.tabs.general",
+            Self::Appearance => "settings.tabs.appearance",
+            Self::Editor => "settings.tabs.editor",
+            Self::Data => "settings.tabs.vaultData",
+            Self::Language => "settings.tabs.language",
+            Self::Export => "settings.tabs.export",
+        }
+    }
+}
+
+/// Makes the rows from the settings of now.
+struct Rows<'a> {
+    texts: &'a Texts,
+    now: Settings,
+    rows: Vec<Row>,
+}
+
+impl Rows<'_> {
+    fn add(&mut self, id: &'static str, about: Option<&str>, control: Control) {
+        let about = about.map(|key| self.texts.get(key));
+        self.rows.push(Row { id, label: self.texts.get(id), about, control });
+    }
+
+    fn switch(&mut self, id: &'static str, about: Option<&str>, field: fn(&mut Settings) -> &mut bool) {
+        let on = *field(&mut self.now);
+        self.add(id, about, Control::Switch(on, Rc::new(move |settings| *field(settings) = !on)));
+    }
+
+    fn choices<T: Clone + PartialEq + 'static>(
+        &mut self,
+        id: &'static str,
+        about: Option<&str>,
+        field: fn(&mut Settings) -> &mut T,
+        options: impl IntoIterator<Item = (T, SharedString)>,
+    ) {
+        let now = field(&mut self.now).clone();
+        let choice = |(value, label): (T, SharedString)| Choice {
+            label,
+            selected: value == now,
+            swatch: None,
+            set: Rc::new(move |settings| *field(settings) = value.clone()),
+        };
+        let choices = options.into_iter().map(choice).collect();
+        self.add(id, about, Control::Choices(choices));
+    }
+
+    /// The same, with the names of the options in the texts.
+    fn named<T: Clone + PartialEq + 'static>(
+        &mut self,
+        id: &'static str,
+        field: fn(&mut Settings) -> &mut T,
+        options: &[(T, &str)],
+    ) {
+        let options: Vec<_> = options.iter().map(|(value, key)| (value.clone(), self.texts.get(key))).collect();
+        self.choices(id, None, field, options);
+    }
+
+    fn spacing(&mut self, id: &'static str, field: fn(&mut Settings) -> &mut Spacing) {
+        self.named(id, field, &[
+            (Spacing::Compact, "settings.editor.compact"),
+            (Spacing::Normal, "settings.editor.normal"),
+            (Spacing::Airy, "settings.editor.airy"),
+        ]);
+    }
+
+    fn steps(&mut self, id: &'static str, about: Option<&str>, (value, step): (f64, f64), range: (f64, f64), text: String, set: fn(&mut Settings, f64)) {
+        let to = |value: f64| -> Set { Rc::new(move |settings| set(settings, value)) };
+        self.add(id, about, Control::Steps { value, range, text: text.into(), less: to(value - step), more: to(value + step) });
+    }
+
+    /// A time of the day, that goes round midnight.
+    fn time(&mut self, id: &'static str, field: fn(&mut Settings) -> &mut String) {
+        const DAY: u32 = 24 * 60;
+        let text = field(&mut self.now).clone();
+        let now = lettera_theme::time(&text).unwrap_or(0);
+        let to = |minutes: u32| -> Set {
+            let text = format!("{:02}:{:02}", minutes % DAY / 60, minutes % 60);
+            Rc::new(move |settings| field(settings).clone_from(&text))
+        };
+        let (less, more) = (to(now + DAY - 15), to(now + 15));
+        self.add(id, None, Control::Steps { value: now.into(), range: (0., f64::from(DAY)), text: text.into(), less, more });
+    }
+
+    fn general(&mut self) {
+        self.named("settings.about.startupMode", |s| &mut s.skip_start_screen, &[
+            (false, "settings.about.startupMode.startScreen"),
+            (true, "settings.about.startupMode.blankSheet"),
+        ]);
+        self.switch("settings.saving.restoreSession", Some("settings.saving.restoreSessionDesc"), |s| &mut s.restore_session);
+        let limit = self.now.recent_files_limit;
+        let about = Some("settings.editor.recentFilesLimitDesc");
+        self.steps("settings.editor.recentFilesLimit", about, (limit, 1.), (1., 20.), limit.to_string(), Settings::set_recent_files_limit);
+    }
+
+    fn appearance(&mut self) {
+        let name = |mode: &ThemeMode| (*mode, self.texts.get(&format!("themes.{}", mode.as_str())));
+        let themes: Vec<_> = ThemeMode::ALL.iter().map(name).collect();
+        self.choices("settings.appearance.theme", None, |s| &mut s.theme_mode, themes);
+        if Theme::resolve(self.now.theme_mode, false).has_fixed_palette() {
+            self.add("settings.appearance.accentColor", Some("settings.appearance.accentColorFixed"), Control::Choices(Vec::new()));
+        } else {
+            let accent = |accent: &AccentColor| (*accent, self.texts.get(&format!("themes.accent.{}", accent.as_str())));
+            let accents: Vec<_> = AccentColor::ALL.iter().map(accent).collect();
+            self.choices("settings.appearance.accentColor", None, |s| &mut s.accent_color, accents);
+            if let Some(Row { control: Control::Choices(choices), .. }) = self.rows.last_mut() {
+                for (choice, accent) in choices.iter_mut().zip(AccentColor::ALL) {
+                    choice.swatch = Some(lettera_theme::accent_colors(*accent, false).0);
+                }
+            }
+        }
+        let about = Some("settings.appearance.themeSchedule.description");
+        self.switch("settings.appearance.themeSchedule.title", about, |s| &mut s.theme_schedule.enabled);
+        if self.now.theme_schedule.enabled {
+            self.time("settings.appearance.themeSchedule.from", |s| &mut s.theme_schedule.dark_from);
+            self.time("settings.appearance.themeSchedule.to", |s| &mut s.theme_schedule.dark_to);
+        }
+    }
+
+    fn editor(&mut self) {
+        self.add("settings.editor.fontFamily", None, Control::Fonts);
+        let (size, zoom) = (self.now.font_size, self.now.editor_zoom);
+        let about = Some("settings.editor.fontSizeDesc");
+        self.steps("settings.editor.fontSize", about, (size, 1.), (12., 28.), format!("{size} px"), Settings::set_font_size);
+        let percent = (zoom * 100.).round();
+        let about = Some("settings.editor.editorZoomDesc");
+        self.steps("settings.editor.editorZoom", about, (percent, 5.), (75., 150.), format!("{percent}%"), |s, percent| {
+            s.set_editor_zoom(percent / 100.);
+        });
+        self.spacing("settings.editor.lineHeight", |s| &mut s.line_height);
+        self.spacing("settings.editor.headingSpacing", |s| &mut s.heading_spacing);
+        self.spacing("settings.editor.paragraphSpacing", |s| &mut s.paragraph_spacing);
+        self.spacing("settings.editor.listSpacing", |s| &mut s.list_spacing);
+        self.spacing("settings.editor.listItemSpacing", |s| &mut s.list_item_spacing);
+        self.named("settings.editor.editorWidth", |s| &mut s.editor_width, &[
+            (EditorWidth::Narrow, "settings.editor.narrow"),
+            (EditorWidth::Normal, "settings.editor.normal"),
+            (EditorWidth::Wide, "settings.editor.wide"),
+            (EditorWidth::Full, "settings.editor.full"),
+        ]);
+        self.named("settings.editor.paragraphIndent", |s| &mut s.paragraph_indent, &[
+            (ParagraphIndent::None, "settings.editor.none"),
+            (ParagraphIndent::FirstLine, "settings.editor.firstLine"),
+        ]);
+        self.switch("settings.editor.smartTypography", None, |s| &mut s.smart_typography);
+        self.switch("settings.editor.autoCloseBrackets", None, |s| &mut s.auto_close_brackets);
+    }
+
+    fn data(&mut self) {
+        let options = [
+            (0., "off"),
+            (1000., "1second"),
+            (2000., "2seconds"),
+            (5000., "5seconds"),
+            (15_000., "15seconds"),
+            (30_000., "30seconds"),
+            (60_000., "1minute"),
+        ];
+        let options = options.map(|(ms, key)| (ms, self.texts.get(&format!("settings.saving.{key}"))));
+        self.choices("settings.saving.autoSave", Some("settings.saving.autoSaveDesc"), |s| &mut s.auto_save_interval, options);
+    }
+
+    fn export(&mut self) {
+        self.named("settings.export.margins", |s| &mut s.export_pdf_margins, &[
+            (PdfMargins::Narrow, "settings.export.margins.narrow"),
+            (PdfMargins::Normal, "settings.export.margins.normal"),
+            (PdfMargins::Wide, "settings.export.margins.wide"),
+        ]);
+        let size = self.now.export_pdf_font_size_pt;
+        self.steps("settings.export.fontSizePt", None, (size, 1.), (10., 14.), format!("{size} pt"), Settings::set_export_pdf_font_size);
+        self.named("settings.export.lineSpacing", |s| &mut s.export_pdf_line_spacing, &[
+            (PdfLineSpacing::Single, "settings.export.lineSpacing.single"),
+            (PdfLineSpacing::OnePointFive, "settings.export.lineSpacing.onePointFive"),
+            (PdfLineSpacing::Double, "settings.export.lineSpacing.double"),
+        ]);
+        self.named("settings.export.docxStyle", |s| &mut s.export_docx_style, &[
+            (DocxStyle::Classic, "settings.export.docxStyle.classic"),
+            (DocxStyle::Modern, "settings.export.docxStyle.modern"),
+        ]);
+    }
+
+    /// The rows of a section that have `wanted` in their words, or all if it is in the name of the section.
+    fn of(section: Section, wanted: &str, environment: &Environment) -> Vec<Row> {
+        let texts = &environment.texts;
+        let mut rows = Rows { texts, now: environment.settings.clone(), rows: Vec::new() };
+        match section {
+            Section::General => rows.general(),
+            Section::Appearance => rows.appearance(),
+            Section::Editor => rows.editor(),
+            Section::Data => rows.data(),
+            Section::Language => {
+                let languages = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
+                rows.choices("settings.language.title", None, |s| &mut s.language, languages);
+            }
+            Section::Export => rows.export(),
+        }
+        let has = |text: &str| text.to_lowercase().contains(wanted);
+        let mut rows = rows.rows;
+        if !has(&texts.get(section.key())) {
+            rows.retain(|row| {
+                let options = match &row.control {
+                    Control::Choices(choices) => choices.iter().any(|choice| has(&choice.label)),
+                    _ => false,
+                };
+                has(&row.label) || row.about.as_deref().is_some_and(has) || options
+            });
+        }
+        rows
+    }
+}
+
+/// The fonts of the app, and then those of the computer.
+fn fonts(texts: &Texts, cx: &App) -> Vec<(FontFamily, SharedString)> {
+    let own = [
+        (FontFamily::Literata, "Literata".into()),
+        (FontFamily::Inter, "Inter".into()),
+        (FontFamily::JetBrainsMono, "JetBrains Mono".into()),
+        (FontFamily::SpecialElite, "Special Elite".into()),
+        (FontFamily::System, texts.get("themes.font.systemDefault")),
+    ];
+    let mut names = cx.text_system().all_font_names();
+    // Those with a dot are of the system, for itself.
+    names.retain(|name| !name.starts_with('.') && own.iter().all(|(_, own)| own != name));
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    let others = names.into_iter().map(|name| (FontFamily::Os(name.clone()), name.into()));
+    own.clone().into_iter().chain(others).collect()
+}
+
+/// The place in the list of the font of the settings.
+fn font_now(fonts: &[(FontFamily, SharedString)], cx: &App) -> Option<usize> {
+    let now = &cx.global::<Environment>().settings.font_family;
+    fonts.iter().position(|(family, _)| family == now)
+}
+
+pub struct SettingsPanel {
+    section: Section,
+    query: Entity<EditorView>,
+    wanted: String,
+    fonts: Rc<Vec<(FontFamily, SharedString)>>,
+    /// Around everything: the keys do not go to the window below.
+    focus: FocusHandle,
+    /// Around each row, to know which one the keys are in.
+    rows: Vec<FocusHandle>,
+    scroll: ScrollHandle,
+    font_scroll: UniformListScrollHandle,
+    tabs: [FocusHandle; Section::ALL.len()],
+    message: Option<SharedString>,
+    _events: Subscription,
+}
+
+impl EventEmitter<Done> for SettingsPanel {}
+
+impl Focusable for SettingsPanel {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.tabs[self.section as usize].clone()
+    }
+}
+
+/// Changes the settings, and how every window looks.
+pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
+    let environment = cx.global_mut::<Environment>();
+    let language = environment.settings.language.clone();
+    environment.change(change);
+    environment.save();
+    if environment.settings.language != language {
+        environment.texts = Texts::new(&environment.settings.language);
+        menus::in_the_menu_bar(cx);
+    }
+    // The window that asks is busy until this is over.
+    cx.defer(|cx| {
+        for window in cx.windows().iter().filter_map(|window| window.downcast::<LetteraWindow>()) {
+            window.update(cx, |this, window, cx| this.settings_changed(window, cx)).ok();
+        }
+    });
+}
+
+impl SettingsPanel {
+    pub fn new(window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
+        let doc = lettera_doc::plain::document("").ok()?;
+        let style = field_style(&look::palette(window, cx), px(12.), cx);
+        let texts = &cx.global::<Environment>().texts;
+        let placeholder = texts.get("settings.search.placeholder");
+        let fonts = Rc::new(fonts(texts, cx));
+        let font_scroll = UniformListScrollHandle::new();
+        if let Some(at) = font_now(&fonts, cx) {
+            font_scroll.scroll_to_item(at, ScrollStrategy::Center);
+        }
+        let query = cx.new(|cx| EditorView::field(doc, placeholder.clone(), placeholder, style, window, cx));
+        Some(cx.new(|cx| {
+            let events = cx.subscribe(&query, |this: &mut Self, field, event, cx| {
+                if matches!(event, EditorEvent::Changed) {
+                    this.wanted = field.read(cx).text().trim().to_lowercase();
+                    let visible = this.visible(cx);
+                    // What is found may be in another section.
+                    if !visible.contains(&this.section)
+                        && let Some(first) = visible.first()
+                    {
+                        this.section = *first;
+                    }
+                    cx.notify();
+                }
+            });
+            Self {
+                section: Section::General,
+                query,
+                wanted: String::new(),
+                fonts,
+                focus: cx.focus_handle(),
+                rows: Vec::new(),
+                scroll: ScrollHandle::new(),
+                font_scroll,
+                tabs: std::array::from_fn(|_| cx.focus_handle()),
+                message: None,
+                _events: events,
+            }
+        }))
+    }
+
+    /// After a change of the theme.
+    pub fn restyle(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let style = field_style(&look::palette(window, cx), px(12.), cx);
+        self.query.update(cx, |query, cx| query.set_style(style, cx));
+        cx.notify();
+    }
+
+    fn visible(&self, cx: &App) -> Vec<Section> {
+        let environment = cx.global::<Environment>();
+        let found = |section: &Section| self.wanted.is_empty() || !Rows::of(*section, &self.wanted, environment).is_empty();
+        Section::ALL.into_iter().filter(found).collect()
+    }
+
+    fn show(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+        self.section = section;
+        self.scroll.set_offset(gpui::Point::default());
+        window.focus(&self.focus_handle(cx), cx);
+        cx.notify();
+    }
+
+    fn tab_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let visible = self.visible(cx);
+        let Some(at) = visible.iter().position(|section| *section == self.section) else { return };
+        let to = match event.keystroke.key.as_str() {
+            "down" => (at + 1) % visible.len(),
+            "up" => (at + visible.len() - 1) % visible.len(),
+            "home" => 0,
+            "end" => visible.len() - 1,
+            _ => return,
+        };
+        cx.stop_propagation();
+        self.show(visible[to], window, cx);
+    }
+
+    /// The keys stay in the panel.
+    fn step(&self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // As many as there can be out of here: one round finds the panel again.
+        for _ in 0..500 {
+            if next { window.focus_next(cx) } else { window.focus_prev(cx) }
+            if self.focus.contains_focused(window, cx) {
+                // It may be below what is on the screen.
+                if let Some(row) = self.rows.iter().position(|row| row.contains_focused(window, cx)) {
+                    self.scroll.scroll_to_item(row);
+                }
+                return;
+            }
+        }
+        window.focus(&self.focus_handle(cx), cx);
+    }
+
+    fn choices(&self, row: &Row, choices: Vec<Choice>, colors: &Palette) -> Stateful<Div> {
+        let choices = choices.into_iter().enumerate().map(|(ix, choice)| {
+            let set = choice.set;
+            button((row.id, ix), choice.label.clone(), colors)
+                .debug_selector(|| format!("{}-{ix}", row.id))
+                .aria_toggled(if choice.selected { Toggled::True } else { Toggled::False })
+                .gap_1p5()
+                .border_1()
+                .border_color(color(if choice.selected { colors.primary } else { colors.border }))
+                .when(choice.selected, |button| {
+                    button.bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary))
+                })
+                .children(choice.swatch.map(|swatch| div().size(px(12.)).rounded_full().bg(color(swatch))))
+                .child(choice.label)
+                .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
+        });
+        div()
+            .id(row.id)
+            .role(Role::Group)
+            .aria_label(row.label.clone())
+            .flex()
+            .flex_wrap()
+            .justify_end()
+            .gap_1()
+            .children(choices)
+    }
+
+    fn control(&self, row: &Row, colors: &Palette) -> AnyElement {
+        match &row.control {
+            Control::Switch(on, set) => {
+                let (on, set) = (*on, set.clone());
+                button(row.id, row.label.clone(), colors)
+                    .debug_selector(|| row.id.to_owned())
+                    .role(Role::Switch)
+                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                    .when_some(row.about.clone(), |switch, about| switch.aria_description(about))
+                    .child(
+                        div()
+                            .flex()
+                            .w(px(34.))
+                            .h(px(20.))
+                            .p(px(2.))
+                            .rounded_full()
+                            .bg(color(if on { colors.primary } else { colors.muted_foreground }))
+                            .when(on, |track| track.justify_end())
+                            .child(div().size(px(16.)).rounded_full().bg(color(colors.background))),
+                    )
+                    .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
+                    .into_any_element()
+            }
+            Control::Steps { value, range, text, less, more } => {
+                let sign = |sign: &'static str, set: &Set| {
+                    let (set, hover) = (set.clone(), color(colors.muted));
+                    // Not for the keys nor for a screen reader: for them there is one thing, with its arrows.
+                    div()
+                        .id((row.id, usize::from(sign == "+")))
+                        .debug_selector(|| format!("{}{sign}", row.id))
+                        .size(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover))
+                        .child(sign)
+                        .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
+                };
+                let by_voice = |set: &Set| {
+                    let set = set.clone();
+                    move |_: Option<&gpui::accesskit::ActionData>, _: &mut Window, cx: &mut App| {
+                        change(cx, |settings| set(settings));
+                    }
+                };
+                let (down, up, ring) = (less.clone(), more.clone(), color(colors.primary));
+                div()
+                    .id(row.id)
+                    .role(Role::Slider)
+                    .aria_label(row.label.clone())
+                    .aria_value(text.clone())
+                    .aria_numeric_value(*value)
+                    .aria_min_numeric_value(range.0)
+                    .aria_max_numeric_value(range.1)
+                    .on_a11y_action(AccessibleAction::Decrement, by_voice(less))
+                    .on_a11y_action(AccessibleAction::Increment, by_voice(more))
+                    .tab_index(0)
+                    .flex()
+                    .items_center()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .focus_visible(move |s| s.border_color(ring))
+                    .on_key_down(move |event, _, cx| {
+                        let set = match event.keystroke.key.as_str() {
+                            "left" | "down" => &down,
+                            "right" | "up" => &up,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        change(cx, |settings| set(settings));
+                    })
+                    .child(sign("−", less))
+                    .child(div().min_w(px(56.)).flex().justify_center().child(text.clone()))
+                    .child(sign("+", more))
+                    .into_any_element()
+            }
+            // They need a place of their own.
+            Control::Choices(_) | Control::Fonts => div().into_any_element(),
+        }
+    }
+
+    fn font_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let now = font_now(&self.fonts, cx);
+        let last = self.fonts.len().saturating_sub(1);
+        let to = match event.keystroke.key.as_str() {
+            "down" => now.map_or(0, |at| last.min(at + 1)),
+            "up" => now.map_or(0, |at| at.saturating_sub(1)),
+            "home" => 0,
+            "end" => last,
+            _ => return,
+        };
+        cx.stop_propagation();
+        self.font_scroll.scroll_to_item(to, ScrollStrategy::Nearest);
+        let family = self.fonts[to].0.clone();
+        change(cx, |settings| settings.font_family = family);
+    }
+
+    /// The fonts, in a list, and a line written with the one of now.
+    fn font_list(&self, row: &Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let style = look::style(false, colors, cx);
+        let example = cx.global::<Environment>().texts.get("settings.editor.fontPreview");
+        let (fonts, colors_, ring) = (self.fonts.clone(), *colors, color(colors.primary));
+        let chosen = font_now(&fonts, cx).map(|at| fonts[at].1.clone()).unwrap_or_default();
+        let list = uniform_list("fonts", fonts.len(), move |range, _, cx| {
+            let now = cx.global::<Environment>().settings.font_family.clone();
+            range
+                .map(|ix| {
+                    let (family, name) = fonts[ix].clone();
+                    let selected = family == now;
+                    button(("font", ix), name.clone(), &colors_)
+                        .debug_selector(|| format!("font-{ix}"))
+                        .role(Role::ListBoxOption)
+                        // The arrows of the list go through them.
+                        .tab_stop(false)
+                        .aria_selected(selected)
+                        .aria_position_in_set(ix + 1)
+                        .aria_size_of_set(fonts.len())
+                        .w_full()
+                        .h(px(26.))
+                        .justify_start()
+                        .when(selected, |row| row.aria_active_descendant().bg(color(colors_.primary.with_alpha(0.12))).text_color(color(colors_.primary)))
+                        .child(name)
+                        .on_click(move |_, _, cx| change(cx, |settings| settings.font_family = family.clone()))
+                })
+                .collect::<Vec<_>>()
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(
+                div()
+                    .id(row.id)
+                    .role(Role::ListBox)
+                    .aria_label(row.label.clone())
+                    .aria_value(chosen)
+                    .tab_index(0)
+                    .focus_visible(move |s| s.border_color(ring))
+                    .on_key_down(cx.listener(|this, event, _, cx| this.font_key(event, cx)))
+                    .h(px(140.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .child(list.track_scroll(&self.font_scroll).size_full()),
+            )
+            .child(
+                div()
+                    .p_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .bg(color(colors.background))
+                    .font_family(style.font)
+                    .text_size(style.size)
+                    .line_height(gpui::relative(1.5))
+                    .child(example),
+            )
+            .into_any_element()
+    }
+
+    fn row(&self, mut row: Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let quiet = color(colors.muted_foreground);
+        let words = div()
+            .flex_1()
+            .min_w(px(140.))
+            .child(row.label.clone())
+            .children(row.about.clone().map(|about| div().mt_0p5().text_size(px(12.)).text_color(quiet).child(about)));
+        let line = div().flex().items_start().gap_4().child(words);
+        if matches!(row.control, Control::Fonts) {
+            let list = self.font_list(&row, colors, cx);
+            return div().flex().flex_col().gap_2().child(line).child(list).into_any_element();
+        }
+        if let Control::Choices(choices) = &mut row.control {
+            let choices = std::mem::take(choices);
+            return line.child(div().max_w(px(330.)).child(self.choices(&row, choices, colors))).into_any_element();
+        }
+        line.child(self.control(&row, colors)).into_any_element()
+    }
+
+    // The file of the settings.
+
+    fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let texts = &cx.global::<Environment>().texts;
+        let buttons = [PromptButton::ok(texts.get("settings.reset.action")), PromptButton::cancel(texts.get("common.cancel"))];
+        let (question, done) = (texts.get("settings.reset.confirm"), texts.get("settings.reset.success"));
+        let answer = window.prompt(PromptLevel::Warning, &question, None, &buttons, cx);
+        cx.spawn(async move |this, cx| {
+            if answer.await == Ok(0) {
+                this.update(cx, |this, cx| {
+                    change(cx, Settings::reset);
+                    this.message = Some(done);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn export(&mut self, cx: &mut Context<Self>) {
+        let text = cx.global::<Environment>().settings.to_json();
+        let folder = std::env::home_dir().unwrap_or_default();
+        let path = cx.prompt_for_new_path(&folder, Some("lettera-settings.json"));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = path.await else { return };
+            let written = lettera_disk::atomic_write(&path, text.as_bytes());
+            let key = if written.is_ok() { "settings.export.success" } else { "settings.export.error" };
+            this.update(cx, |this, cx| this.say(key, cx)).ok();
+        })
+        .detach();
+    }
+
+    fn import(&mut self, cx: &mut Context<Self>) {
+        let options = PathPromptOptions { files: true, directories: false, multiple: false, prompt: None };
+        let path = cx.prompt_for_paths(options);
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = path.await else { return };
+            let text = paths.first().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default();
+            this.update(cx, |this, cx| {
+                let object = match json::parse(&text) {
+                    Ok(Json::Object(object)) => Some(object),
+                    _ => None,
+                };
+                // Any other file of JSON would only reset everything.
+                let known = ["themeMode", "fontFamily", "language", "fontSize"];
+                let object = object.filter(|object| known.iter().any(|key| object.get(key).is_some()));
+                let Some(object) = object else { return this.say("settings.import.error", cx) };
+                let mut ids = 0;
+                change(cx, |settings| {
+                    settings.import(&object, &mut || {
+                        ids += 1;
+                        format!("mix-{ids}")
+                    });
+                });
+                this.say("settings.import.success", cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn say(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.message = Some(cx.global::<Environment>().texts.get(key));
+        cx.notify();
+    }
+
+    fn head(&self, title: SharedString, close: SharedString, colors: &Palette, cx: &Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_2()
+            .border_b_1()
+            .border_color(color(colors.border))
+            .child(
+                div().id("settings-title").role(Role::Heading).aria_level(2).aria_label(title.clone()).flex_1().font_weight(FontWeight::MEDIUM).child(title),
+            )
+            .child(
+                div()
+                    .id("settings-search")
+                    .role(Role::Search)
+                    .w(px(240.))
+                    .h(px(28.))
+                    .px_2()
+                    .py(px(5.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .child(self.query.clone()),
+            )
+            .child(button("settings-close", close, colors).child("×").on_click(cx.listener(|_, _, _, cx| cx.emit(Done))))
+    }
+
+    fn sections(&self, visible: &[Section], colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
+        let texts = &cx.global::<Environment>().texts;
+        let count = visible.len();
+        let tabs = visible.iter().enumerate().map(|(ix, &section)| {
+            let (name, selected) = (texts.get(section.key()), section == self.section);
+            let ring = color(colors.primary);
+            div()
+                .id(section.key())
+                .debug_selector(|| section.key().to_owned())
+                .role(Role::Tab)
+                .aria_label(name.clone())
+                .aria_selected(selected)
+                .aria_position_in_set(ix + 1)
+                .aria_size_of_set(count)
+                .track_focus(&self.tabs[section as usize])
+                .tab_index(0)
+                .tab_stop(selected)
+                .px_3()
+                .py_1p5()
+                .rounded_md()
+                .cursor_pointer()
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .focus_visible(move |s| s.border_color(ring))
+                .text_color(color(if selected { colors.primary } else { colors.muted_foreground }))
+                .when(selected, |tab| tab.bg(color(colors.primary.with_alpha(0.1))))
+                .child(name)
+                .on_key_down(cx.listener(|this, event, window, cx| this.tab_key(event, window, cx)))
+                .on_click(cx.listener(move |this, _, window, cx| this.show(section, window, cx)))
+        });
+        div()
+            .id("settings-sections")
+            .role(Role::TabList)
+            .aria_label(texts.get("settings.title"))
+            .aria_orientation(Orientation::Vertical)
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap_0p5()
+            .w(px(170.))
+            .p_2()
+            .border_r_1()
+            .border_color(color(colors.border))
+            .children(tabs)
+    }
+
+    fn foot(&self, colors: &Palette, cx: &Context<Self>) -> Div {
+        let texts = &cx.global::<Environment>().texts;
+        let action = |id: &'static str, key: &str| {
+            let name = texts.get(key);
+            button(id, name.clone(), colors).debug_selector(|| id.to_owned()).border_1().border_color(color(colors.border)).child(name)
+        };
+        let message = self.message.clone().unwrap_or_default();
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap_2()
+            .px_4()
+            .py_2()
+            .border_t_1()
+            .border_color(color(colors.border))
+            .child(action("settings-reset", "settings.reset.action").on_click(cx.listener(|this, _, window, cx| this.reset(window, cx))))
+            .child(
+                div().id("settings-message").role(Role::Status).aria_label(message.clone()).flex_1().truncate().text_color(color(colors.muted_foreground)).child(message),
+            )
+            .child(action("settings-import", "settings.import.action").on_click(cx.listener(|this, _, _, cx| this.import(cx))))
+            .child(action("settings-export", "settings.export.action").on_click(cx.listener(|this, _, _, cx| this.export(cx))))
+    }
+
+    #[cfg(test)]
+    pub fn labels(&self, cx: &App) -> Vec<String> {
+        let rows = Rows::of(self.section, &self.wanted, cx.global::<Environment>());
+        rows.iter().map(|row| row.label.to_string()).collect()
+    }
+
+    #[cfg(test)]
+    pub fn row_with_keys(&self, window: &Window, cx: &App) -> Option<String> {
+        let at = self.rows.iter().position(|row| row.contains_focused(window, cx))?;
+        self.labels(cx).get(at).cloned()
+    }
+
+    #[cfg(test)]
+    pub fn query_focus(&self, cx: &App) -> FocusHandle {
+        self.query.focus_handle(cx)
+    }
+}
+
+impl Render for SettingsPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = look::palette(window, cx);
+        let visible = self.visible(cx);
+        let environment = cx.global::<Environment>();
+        let texts = &environment.texts;
+        let (title, close, none) =
+            (texts.get("settings.title"), texts.get("settings.close"), texts.get("settings.search.noResults"));
+        let name = texts.get(self.section.key());
+        let rows = Rows::of(self.section, &self.wanted, environment);
+        self.rows.resize_with(rows.len(), || cx.focus_handle());
+        let around = self.rows.clone().into_iter();
+        let rows: Vec<_> =
+            rows.into_iter().zip(around).map(|(row, focus)| div().track_focus(&focus).child(self.row(row, &colors, cx))).collect();
+        let empty = rows.is_empty().then(|| {
+            div().id("settings-none").role(Role::Status).aria_label(none.clone()).text_color(color(colors.muted_foreground)).child(none)
+        });
+        let body = div()
+            .id("settings-body")
+            .role(Role::TabPanel)
+            .aria_label(name)
+            .flex_1()
+            .min_w_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .p_5()
+            .flex()
+            .flex_col()
+            .gap_5()
+            .children(rows)
+            .children(empty);
+        div()
+            .key_context("Overlay Lettera")
+            .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Done)))
+            .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step(true, window, cx)))
+            .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step(false, window, cx)))
+            .absolute()
+            .inset_0()
+            .occlude()
+            .bg(rgba(0x00000033))
+            .flex()
+            .items_center()
+            .justify_center()
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(Done)))
+            .child(
+                div()
+                    .id("settings")
+                    .track_focus(&self.focus)
+                    .role(Role::Dialog)
+                    .aria_label(title.clone())
+                    .occlude()
+                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .flex()
+                    .flex_col()
+                    .w(px(760.))
+                    .max_w(gpui::relative(0.96))
+                    .h(px(560.))
+                    .max_h(gpui::relative(0.92))
+                    .overflow_hidden()
+                    .rounded_xl()
+                    .shadow_xl()
+                    .bg(color(colors.background))
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .child(self.head(title, close, &colors, cx))
+                    .child(div().flex().flex_1().min_h_0().child(self.sections(&visible, &colors, cx)).child(body))
+                    .child(self.foot(&colors, cx)),
+            )
+    }
+}

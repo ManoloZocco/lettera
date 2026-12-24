@@ -130,6 +130,7 @@ pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Win
         add("command.exportWord", "export", &["docx"], Box::new(menus::ExportWord));
         add("command.exportODT", "export", &["odt"], Box::new(menus::ExportOdt));
     }
+    add("command.openSettings", "app", &["preferences", "preferenze", "impostazioni"], Box::new(menus::OpenSettings));
     if text {
         add("command.find", "edit", &[], Box::new(menus::Find));
         add("command.findReplace", "edit", &[], Box::new(menus::Replace));

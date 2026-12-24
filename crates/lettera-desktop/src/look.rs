@@ -15,7 +15,9 @@ pub fn color(color: Color) -> Hsla {
 pub fn palette(window: &Window, cx: &App) -> Palette {
     let dark = matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
     let settings = &cx.global::<Environment>().settings;
-    Theme::resolve(settings.theme_mode, dark).palette(settings.accent_color)
+    let now = jiff::Zoned::now();
+    let minutes = now.hour().unsigned_abs() as u32 * 60 + now.minute().unsigned_abs() as u32;
+    Theme::at(settings, dark, minutes).palette(settings.accent_color)
 }
 
 /// The first font of the list that this computer has.
@@ -65,6 +67,9 @@ fn editor_style(palette: &Palette, cx: &App) -> Style {
         measure,
         line_height: lettera_theme::line_height(settings.line_height),
         paragraph_gap: default.paragraph_gap * lettera_theme::spacing(settings.paragraph_spacing),
+        heading_gap: lettera_theme::spacing(settings.heading_spacing),
+        list_gap: lettera_theme::spacing(settings.list_spacing),
+        item_gap: lettera_theme::spacing(settings.list_item_spacing),
         first_indent: if settings.paragraph_indent == ParagraphIndent::None { 0. } else { default.first_indent.max(1.5) },
         colors: Colors {
             background: color(palette.background),

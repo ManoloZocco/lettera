@@ -19,6 +19,12 @@ pub struct Style {
     pub measure: Pixels,
     /// The space after a paragraph.
     pub paragraph_gap: f32,
+    /// How much the space after a heading grows.
+    pub heading_gap: f32,
+    /// How much the space around a list grows.
+    pub list_gap: f32,
+    /// How much the space between the items of a list grows.
+    pub item_gap: f32,
     /// How much the first line of a paragraph after another one is moved in.
     pub first_indent: f32,
     /// The space at the sides of the document.
@@ -68,6 +74,9 @@ impl Default for Style {
             line_height: 1.8,
             measure: px(680.),
             paragraph_gap: 1.25,
+            heading_gap: 1.,
+            list_gap: 1.,
+            item_gap: 1.,
             first_indent: 0.,
             top: px(48.),
             bottom: px(240.),

@@ -11,6 +11,7 @@ use gpui::{
     AsyncWindowContext, Context, Entity, FocusHandle, Focusable, PathPromptOptions, PromptButton,
     PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*, px,
 };
+use lettera_config::settings::Settings;
 use lettera_disk::{FileEntry, READ_ONLY_FILE, read_folder};
 use lettera_doc::{Node, Typing};
 use lettera_editor::{EditorEvent, EditorView};
@@ -18,6 +19,7 @@ use lettera_formats::import::Warning;
 use lettera_lang::count::{self, Counts};
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
+use lettera_theme::Palette;
 use lettera_workspace::files::{OpenKind, is_image, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
@@ -30,6 +32,7 @@ use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
+use crate::settings_panel::{Done, SettingsPanel};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::texts::Texts;
 use crate::{Environment, Start};
@@ -90,6 +93,9 @@ pub struct LetteraWindow {
     start_screen: Option<(Entity<StartScreen>, Subscription)>,
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
+    pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
+    /// The colors on the screen: at the hours of the user they change by themselves.
+    palette_now: Palette,
     /// Where the keys go when there is no document.
     pub(crate) focus: FocusHandle,
     _watching: [Subscription; 3],
@@ -129,6 +135,20 @@ impl LetteraWindow {
         });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(30)).await;
+                let looked = this.update_in(cx, |this, window, cx| {
+                    if look::palette(window, cx) != this.palette_now {
+                        this.settings_changed(window, cx);
+                    }
+                });
+                if looked.is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
         Self {
             panes: Panes::default(),
             shown: HashMap::new(),
@@ -152,6 +172,8 @@ impl LetteraWindow {
             start_screen: None,
             find: None,
             palette: None,
+            settings: None,
+            palette_now: look::palette(window, cx),
             focus,
             _watching: [active, light, quit],
         }
@@ -172,8 +194,7 @@ impl LetteraWindow {
         let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
         let style = look::style(plain, &look::palette(window, cx), cx);
-        let settings = &cx.global::<Environment>().settings;
-        let typing = Typing { typography: settings.smart_typography, close_brackets: settings.auto_close_brackets };
+        let typing = typing(&cx.global::<Environment>().settings);
         let view = cx.new(|cx| {
             if plain {
                 return EditorView::plain(doc, "  ", style, window, cx);
@@ -225,6 +246,36 @@ impl LetteraWindow {
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx));
         }
+        self.palette_now = colors;
+        cx.notify();
+    }
+
+    /// Someone changed the settings, here or in another window.
+    pub(crate) fn settings_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let typing = typing(&cx.global::<Environment>().settings);
+        for shown in self.shown.values() {
+            shown.view.update(cx, |view, _| view.set_typing(typing));
+        }
+        self.restyle(window, cx);
+        if let Some((panel, _)) = &self.settings {
+            panel.update(cx, |panel, cx| panel.restyle(window, cx));
+        }
+    }
+
+    /// Opens the settings, or closes them.
+    pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette = None;
+        if self.settings.take().is_none()
+            && let Some(panel) = SettingsPanel::new(window, cx)
+        {
+            let events = cx.subscribe_in(&panel, window, |this, _, _: &Done, window, cx| {
+                this.settings = None;
+                this.give_keys(window, cx);
+                cx.notify();
+            });
+            self.settings = Some((panel, events));
+        }
+        self.give_keys(window, cx);
         cx.notify();
     }
 
@@ -264,10 +315,11 @@ impl LetteraWindow {
     /// The keys go to what is in front.
     fn give_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
-        let focus = match (&self.palette, shown) {
-            (Some((palette, _)), _) => palette.focus_handle(cx),
-            (None, Some(shown)) => shown.view.focus_handle(cx),
-            (None, None) => self.focus.clone(),
+        let focus = match (&self.palette, &self.settings, shown) {
+            (Some((palette, _)), ..) => palette.focus_handle(cx),
+            (None, Some((settings, _)), _) => settings.focus_handle(cx),
+            (None, None, Some(shown)) => shown.view.focus_handle(cx),
+            (None, None, None) => self.focus.clone(),
         };
         window.focus(&focus, cx);
     }
@@ -523,7 +575,12 @@ impl LetteraWindow {
 
     pub fn start(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
         match start {
-            Start::Session => self.restore(window, cx),
+            Start::Session => {
+                self.restore(window, cx);
+                if !self.restoring && self.panes.active().is_none() {
+                    self.blank_sheet(window, cx);
+                }
+            }
             Start::Empty => {}
             Start::New => self.new_document(window, cx),
             Start::Ask => self.ask_file(window, cx),
@@ -537,6 +594,13 @@ impl LetteraWindow {
                     }
                 })
                 .detach(),
+        }
+    }
+
+    /// With nothing to show, some want to write at once.
+    fn blank_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if cx.global::<Environment>().settings.skip_start_screen {
+            self.new_document(window, cx);
         }
     }
 
@@ -1161,6 +1225,9 @@ impl LetteraWindow {
                 }
                 this.panes.focus(if split { last.active_pane } else { 0 });
                 this.tabs_changed(window, cx);
+                if this.panes.active().is_none() {
+                    this.blank_sheet(window, cx);
+                }
             })
             .ok();
         })
@@ -1334,6 +1401,10 @@ fn lost(warning: &Warning, texts: &Texts) -> SharedString {
         _ => ("other", 0),
     };
     texts.with(&format!("import.lost.{kind}"), "count", &count.to_string())
+}
+
+fn typing(settings: &Settings) -> Typing {
+    Typing { typography: settings.smart_typography, close_brackets: settings.auto_close_brackets }
 }
 
 /// The folder of the file of a tab, or of the one that the document comes from.

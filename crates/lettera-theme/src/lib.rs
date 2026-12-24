@@ -6,7 +6,7 @@
 mod color;
 mod palettes_generated;
 
-use lettera_config::settings::{AccentColor, EditorWidth, FontFamily, Spacing, ThemeMode};
+use lettera_config::settings::{AccentColor, EditorWidth, FontFamily, Settings, Spacing, ThemeMode};
 
 pub use color::Color;
 pub use palettes_generated::Palette;
@@ -54,6 +54,22 @@ impl Theme {
         }
     }
 
+    /// The theme of the settings at a time of the day, in minutes from midnight. In the dark hours it is the
+    /// dark one nearest to that of the user, who has it back for the rest of the day.
+    pub fn at(settings: &Settings, system_is_dark: bool, minutes: u32) -> Theme {
+        let own = Theme::resolve(settings.theme_mode, system_is_dark);
+        let schedule = &settings.theme_schedule;
+        let from = time(&schedule.dark_from).unwrap_or(20 * 60);
+        let to = time(&schedule.dark_to).unwrap_or(7 * 60);
+        // The hours can go past midnight.
+        let dark = if from <= to { (from..to).contains(&minutes) } else { minutes >= from || minutes < to };
+        match own {
+            own if !schedule.enabled || !dark || own.is_dark() => own,
+            Theme::HighContrastLight => Theme::HighContrastDark,
+            _ => Theme::Dark,
+        }
+    }
+
     /// If the page is dark.
     pub fn is_dark(self) -> bool {
         matches!(
@@ -78,6 +94,17 @@ impl Theme {
         }
         palette
     }
+}
+
+/// `HH:MM`, in minutes from midnight.
+pub fn time(text: &str) -> Option<u32> {
+    let (hours, minutes) = text.trim().split_once(':')?;
+    let number = |text: &str, max: u32| {
+        let digits = text.bytes().all(|b| b.is_ascii_digit());
+        text.parse::<u32>().ok().filter(|n| digits && *n <= max)
+    };
+    (minutes.len() == 2 && hours.len() <= 2).then_some(())?;
+    Some(number(hours, 23)? * 60 + number(minutes, 59)?)
 }
 
 /// An accent, and the color of what is written on it. No single shade reads well on both kinds of

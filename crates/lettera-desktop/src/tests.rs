@@ -6,12 +6,12 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use lettera_config::settings::Settings;
+use lettera_config::settings::{FontFamily, Settings};
 use lettera_workspace::panes::{Kind, Split, TabId};
 use tempfile::TempDir;
 
 use crate::export::Format;
-use crate::{Environment, LetteraWindow, prepare};
+use crate::{Environment, LetteraWindow, Start, prepare};
 
 struct Test<'a> {
     window: Entity<LetteraWindow>,
@@ -1119,4 +1119,212 @@ fn the_status_bar_counts_the_active_document(cx: &mut TestAppContext) {
         assert_eq!(this.status.counts.unwrap().words, 5);
         assert_eq!((this.status.line, this.status.column), (2, 3));
     });
+}
+
+// The settings.
+
+impl Test<'_> {
+    fn settings_now(&mut self) -> Settings {
+        self.cx.update(|_, cx| cx.global::<Environment>().settings.clone())
+    }
+
+    fn click(&mut self, name: &'static str) -> &mut Self {
+        self.cx.run_until_parked();
+        let place = self.cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is not there")).center();
+        self.cx.simulate_click(place, Default::default());
+        self.cx.run_until_parked();
+        self
+    }
+
+    /// The names of the rows of the settings.
+    fn rows(&mut self) -> Vec<String> {
+        self.window.read_with(self.cx, |this, cx| this.settings.as_ref().unwrap().0.read(cx).labels(cx))
+    }
+
+    fn has_settings(&mut self) -> bool {
+        self.window.read_with(self.cx, |this, _| this.settings.is_some())
+    }
+}
+
+#[gpui::test]
+fn the_settings_open_change_and_close(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-,");
+    assert!(test.has_settings());
+    assert_eq!(test.rows()[0], "Modalità di avvio");
+    // The arrows go round the sections.
+    test.keys("down");
+    assert_eq!(test.rows()[0], "Tema");
+    test.keys("up up");
+    assert_eq!(test.rows()[0], "Margini");
+    test.keys("home down down").click("settings.editor.fontSize+");
+    // The last but one: the tab key brings it on the screen.
+    for _ in 0..60 {
+        if test.settings_now().smart_typography {
+            break;
+        }
+        test.keys("tab");
+        let there = test.window.update_in(test.cx, |this, window, cx| {
+            this.settings.as_ref().unwrap().0.read(cx).row_with_keys(window, cx)
+        });
+        if there.as_deref() == Some("Tipografia intelligente") {
+            test.click("settings.editor.smartTypography");
+        }
+    }
+    let now = test.settings_now();
+    assert_eq!((now.font_size, now.smart_typography), (settings().font_size + 1., true));
+    // What is typed is not for the text below, that has the new settings as soon as the panel closes.
+    test.write("x").keys("escape");
+    assert!(!test.has_settings());
+    test.write("\"");
+    assert_eq!(test.shown(0), "“uno");
+    // They are on the disk.
+    let kept = std::fs::read_to_string(folder.path().join("config/lettera-settings.json")).unwrap();
+    assert!(kept.contains("\"smartTypography\": true") || kept.contains("\"smartTypography\":true"), "{kept}");
+}
+
+#[gpui::test]
+fn the_keys_stay_in_the_settings(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-,");
+    for keys in ["tab", "shift-tab"] {
+        for _ in 0..40 {
+            test.keys(keys);
+            test.write("x");
+        }
+    }
+    assert!(test.has_settings());
+    assert_eq!(test.tabs(0), ["uno"], "nothing went to the text");
+}
+
+#[gpui::test]
+fn a_word_finds_its_settings(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
+        window.focus(&focus, cx);
+    });
+    test.cx.run_until_parked();
+    test.write("interlinea");
+    // In the editor and in the PDF: the first section that has it.
+    assert_eq!(test.rows(), ["Interlinea"]);
+    test.keys("mod-a").write("nulla di simile");
+    assert!(test.rows().is_empty());
+    assert!(test.spoken().contains("Nessun risultato") || test.spoken().contains("Nessuna impostazione"));
+}
+
+#[gpui::test]
+fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,");
+    // Every section, as a screen reader has it: role, name and the rest.
+    let mut sections = Vec::new();
+    for _ in 0..6 {
+        let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
+        let nodes = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone());
+        sections.push(nodes.collect::<Vec<_>>());
+        test.keys("down");
+    }
+    let find = |section: usize, role: &str, label: &str| {
+        let found = sections[section].iter().find(|node| node["role"] == role && node["label"] == label);
+        found.unwrap_or_else(|| panic!("no {role} «{label}»: {:?}", sections[section])).clone()
+    };
+    find(0, "Dialog", "Impostazioni");
+    assert_eq!(find(0, "TabList", "Impostazioni")["orientation"], "Vertical");
+    for (ix, name) in ["Generali", "Aspetto", "Editor", "Vault e dati", "Lingua", "Esporta"].into_iter().enumerate() {
+        let tab = find(ix, "Tab", name);
+        assert_eq!((&tab["selected"], &tab["position_in_set"]), (&true.into(), &(ix + 1).into()), "{name}");
+        find(ix, "TabPanel", name);
+        // Whatever can be used has a name.
+        for node in &sections[ix] {
+            let used = ["Button", "Switch", "Slider", "Tab", "TextInput", "ListBox", "ListBoxOption", "Group"];
+            if used.iter().any(|role| node["role"] == *role) {
+                assert!(node["label"].as_str().is_some_and(|label| !label.is_empty()), "{node}");
+            }
+        }
+    }
+    let switch = find(0, "Switch", "Riprendi da dove avevi lasciato");
+    assert_eq!((switch["toggled"].as_str(), switch["description"].is_string()), (Some("True"), true));
+    find(0, "Group", "Modalità di avvio");
+    assert_eq!(find(0, "Button", "Schermata principale")["toggled"], "True");
+    assert_eq!(find(0, "Button", "Foglio bianco (Avvio rapido)")["toggled"], "False");
+    let steps = find(0, "Slider", "File recenti da conservare");
+    assert_eq!((steps["value"].as_str(), steps["max_numeric_value"].as_f64()), (Some("5"), Some(20.)));
+    let actions = steps["on_action"].to_string();
+    assert!(actions.contains("Increment") && actions.contains("Decrement"), "{actions}");
+    assert_eq!(find(2, "ListBox", "Famiglia carattere")["value"], "Literata");
+    assert_eq!(find(2, "ListBoxOption", "Literata")["selected"], true);
+}
+
+#[gpui::test]
+fn the_arrows_go_through_the_fonts(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-, down down tab end");
+    let last = test.settings_now().font_family;
+    test.keys("home");
+    assert_eq!(test.settings_now().font_family, FontFamily::Literata);
+    test.keys("down");
+    assert_eq!(test.settings_now().font_family, FontFamily::Inter);
+    assert_ne!(last, FontFamily::Literata);
+}
+
+#[gpui::test]
+fn the_language_changes_at_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,").click("settings.tabs.language").click("settings.language.title-1");
+    assert_eq!(test.settings_now().language, "en");
+    test.click("settings.tabs.general");
+    assert_eq!(test.rows()[1], "Resume where you left off");
+}
+
+#[gpui::test]
+fn the_settings_go_out_and_come_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { font_size: 21., ..settings() }, cx);
+    test.keys("mod-,").click("settings-export").save_panel("mie.json");
+    test.click("settings-reset").answer("Ripristina predefiniti");
+    assert_eq!(test.settings_now().font_size, Settings::default().font_size);
+    let give = |test: &mut Test, name: &str| {
+        let path = PathBuf::from(test.path(name));
+        test.click("settings-import");
+        test.cx.simulate_path_prompt_response(|_| Some(vec![path]));
+        test.cx.run_until_parked();
+    };
+    // Something else that is JSON changes nothing.
+    test.put("altro.json", r#"{"name": "pacchetto"}"#);
+    give(&mut test, "altro.json");
+    assert_eq!(test.settings_now().font_size, Settings::default().font_size);
+    give(&mut test, "mie.json");
+    assert_eq!(test.settings_now().font_size, 21.);
+}
+
+#[gpui::test]
+fn the_text_gets_bigger_and_smaller(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-= mod-+ mod--");
+    assert!((test.settings_now().editor_zoom - 1.05).abs() < 1e-9);
+    test.keys("mod-0");
+    assert_eq!(test.settings_now().editor_zoom, 1.);
+    assert_eq!(test.shown(0), "uno");
+}
+
+#[gpui::test]
+fn who_wants_to_write_at_once_has_a_blank_sheet(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let wants = Settings { skip_start_screen: true, ..settings() };
+    let mut test = start(&folder, wants.clone(), cx);
+    test.window.update_in(test.cx, |this, window, cx| this.start(Start::Session, window, cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.tabs(0), ["Senza titolo"]);
 }

@@ -16,6 +16,7 @@ base64 = "0.22"
 futures = "0.3"
 gpui = "=0.3.0"
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+jiff = "0.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "png", "webp", "tiff"] }
 lettera-config = { path = "../lettera-config" }
 lettera-disk = { path = "../lettera-disk" }
@@ -33,6 +34,7 @@ wuff = "0.2.10"
 
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
+serde_json = "1"
 tempfile = "3.10"
 
 [lints.rust]

@@ -204,7 +204,10 @@ impl Builder<'_> {
                 let (scale, above, below) = heading(number(node, "level").unwrap_or(1.) as u32);
                 match around.tight {
                     Some(gap) => same(gap),
-                    None => Margins(em * scale * above, em * scale * below),
+                    None => Margins(
+                        em * scale * above,
+                        em * scale * below * self.style.heading_gap,
+                    ),
                 }
             }
             NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList
@@ -212,7 +215,9 @@ impl Builder<'_> {
             {
                 Margins(em * 0.25, Pixels::ZERO)
             }
-            NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList => same(em * 0.667),
+            NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList => {
+                same(em * 0.667 * self.style.list_gap)
+            }
             NodeType::HorizontalRule => same(em * 1.8),
             NodeType::Blockquote => same(em * 1.5),
             NodeType::FootnoteContent => same(em * 0.25),
@@ -560,7 +565,7 @@ impl Builder<'_> {
         let mut y = at.y;
         for (ix, item) in list.content().iter().enumerate() {
             if ix > 0 {
-                y += em * 0.25;
+                y += em * 0.25 * self.style.item_gap;
             }
             let line = em * around.line_height;
             if task {
