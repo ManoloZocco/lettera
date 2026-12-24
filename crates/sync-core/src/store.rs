@@ -82,8 +82,9 @@ fn broadcast_local(doc_id: &str, snapshot: Vec<u8>) {
     crate::network::broadcast_document(doc_id.to_string(), snapshot);
 }
 
-/// Merge a snapshot received from a peer. Returns `None` if it was a no-op.
-pub fn merge_remote_document(bytes: &[u8]) -> Result<Option<DocumentMeta>, String> {
+/// Merge a snapshot received from a peer. Returns `None` if it was a no-op,
+/// and the key the document had here if the peer gave it another one.
+pub fn merge_remote_document(bytes: &[u8]) -> Result<Option<(DocumentMeta, Option<String>)>, String> {
     with_store(|store| store.merge_remote(bytes))
 }
 

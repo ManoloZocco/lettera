@@ -157,8 +157,14 @@ export async function copyImageFile(srcPath: string, destDir: string, fileName: 
  * from the sidebar, the tab bar or the titlebar all reach the network the
  * same way. A name that another file has already is refused, with an error
  * that says so to the user.
+ *
+ * `propagate: false` is for a rename that came *from* another device.
  */
-export async function renamePath(oldPath: string, newPath: string): Promise<void> {
+export async function renamePath(
+  oldPath: string,
+  newPath: string,
+  options?: { propagate?: boolean },
+): Promise<void> {
   await savesDone(oldPath);
   try {
     await invoke<void>("rename_path", { oldPath, newPath });
@@ -167,6 +173,7 @@ export async function renamePath(oldPath: string, newPath: string): Promise<void
     const { default: i18n } = await import("@/i18n");
     throw new Error(i18n.t("fileMenu.nameTaken"));
   }
+  if (options?.propagate === false) return;
   const { pushRenamedFile } = await import("@/lib/vault-sync-bridge");
   void pushRenamedFile(oldPath, newPath);
 }

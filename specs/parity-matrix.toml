@@ -6044,6 +6044,33 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not touch what this device would never send"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not write over a file that has the new name already"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > moves a file that was renamed there, and says nothing back"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = ""
+stato = "aperta"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/lib/accent-contrast.test.ts#accent colors keep their contrast on every theme > blue on dark"
 gruppo = "A"
 origine = "src/lib/accent-contrast.test.ts"

@@ -13,6 +13,7 @@ import {
   listVaultFiles,
   readFile,
   registerTrustedScope,
+  renamePath,
 } from "@/lib/tauri";
 import { getFileName, getFolderPath } from "@/lib/path-utils";
 import {
@@ -151,6 +152,9 @@ export function useVaultSync() {
       );
       const dirty = openTabs.some((tab) => tab.isUnsaved);
 
+      // A renamed file, or what this device sent itself: there is nothing to
+      // write, and nothing to ask who is typing.
+      if ((await fileExists(target)) && (await readFile(target)) === data.content) return;
       if (!(await write(key, data.content))) return;
 
       if (openTabs.length === 0) return;
@@ -182,8 +186,26 @@ export function useVaultSync() {
       });
     };
 
-    const applyDeletion = async (meta: SyncDocumentMeta) => {
-      const key = meta.path;
+    // The file follows the document, with the tabs that have it open. Left at
+    // the old place it would go back to every device as a new document.
+    const applyMove = async ({ from, to }: { from: string; to: string }) => {
+      const [old, target] = [from, to].map((key) => vaultPathForKey(vaultFolder, key));
+      if (!old || !target) return;
+      if (!vaultSyncKey(vaultFolder, old, caseInsensitive)) return;
+      if (!vaultSyncKey(vaultFolder, target, caseInsensitive)) return;
+      if (!(await fileExists(old))) return;
+
+      await createDirectory(getFolderPath(target));
+      const sameFile = caseInsensitive && old.toLowerCase() === target.toLowerCase();
+      if (!sameFile && (await fileExists(target))) {
+        await applyDeletion(from);
+        return;
+      }
+      await renamePath(old, target, { propagate: false });
+      useAppStore.getState().renameTabPath(old, target);
+    };
+
+    const applyDeletion = async (key: string | null) => {
       if (!key) return;
       const target = vaultPathForKey(vaultFolder, key);
       if (!target || !vaultSyncKey(vaultFolder, target, caseInsensitive)) return;
@@ -207,19 +229,29 @@ export function useVaultSync() {
       }
     };
 
+    // One after the other: an update must find the file where a move put it.
+    let last: Promise<void> = Promise.resolve();
+    const inTurn = (run: () => Promise<void>) => {
+      last = last.then(run).catch((err) => console.warn("[Sync] Could not apply a remote change:", err));
+    };
+
     const wire = async () => {
       const updated = await listen<SyncDocumentMeta>("sync://document-updated", (event) => {
-        void applyUpdate(event.payload);
+        inTurn(() => applyUpdate(event.payload));
       });
       const deleted = await listen<SyncDocumentMeta>("sync://document-deleted", (event) => {
-        void applyDeletion(event.payload);
+        inTurn(() => applyDeletion(event.payload.path));
+      });
+      const moved = await listen<{ from: string; to: string }>("sync://document-moved", (event) => {
+        inTurn(() => applyMove(event.payload));
       });
       if (disposed) {
         updated();
         deleted();
+        moved();
         return;
       }
-      unlisteners.push(updated, deleted);
+      unlisteners.push(updated, deleted, moved);
     };
 
     void wire();

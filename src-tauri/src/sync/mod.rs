@@ -24,6 +24,9 @@ impl SyncObserver for WindowObserver {
             SyncEvent::PeersChanged(count) => self.app.emit("sync://peers-changed", count),
             SyncEvent::StateChanged(status) => self.app.emit("sync://state-changed", status),
             SyncEvent::DocumentUpdated(meta) => self.app.emit("sync://document-updated", meta),
+            SyncEvent::DocumentMoved { from, to } => {
+                self.app.emit("sync://document-moved", serde_json::json!({ "from": from, "to": to }))
+            }
             SyncEvent::DocumentDeleted(meta) => self.app.emit("sync://document-deleted", meta),
         };
     }

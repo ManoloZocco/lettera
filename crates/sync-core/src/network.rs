@@ -123,6 +123,9 @@ pub enum SyncEvent {
     StateChanged(SyncStatus),
     /// A peer's changes were merged into a document.
     DocumentUpdated(DocumentMeta),
+    /// A peer renamed or moved a file: it was `from`, and is `to` now. The
+    /// update of the same document follows.
+    DocumentMoved { from: String, to: String },
     /// A peer deleted a document. Carries the metadata it had locally, so the
     /// host knows which vault file to move to the trash.
     DocumentDeleted(DocumentMeta),
@@ -878,8 +881,11 @@ async fn handle_message(
             };
 
             match store::merge_remote_document(&snapshot) {
-                Ok(Some(meta)) => {
+                Ok(Some((meta, moved_from))) => {
                     log::info!("[P2P] Merged remote document {}", meta.id);
+                    if let (Some(from), Some(to)) = (moved_from, meta.path.clone()) {
+                        observer.on_event(SyncEvent::DocumentMoved { from, to });
+                    }
                     observer.on_event(SyncEvent::DocumentUpdated(meta));
                 }
                 Ok(None) => {

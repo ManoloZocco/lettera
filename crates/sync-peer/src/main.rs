@@ -76,6 +76,9 @@ impl SyncObserver for LoggingObserver {
             SyncEvent::DocumentUpdated(meta) => {
                 println!("[event] document updated from a peer: {} ({})", meta.title, meta.id);
             }
+            SyncEvent::DocumentMoved { from, to } => {
+                println!("[event] document moved by a peer: {} -> {}", from, to);
+            }
             SyncEvent::DocumentDeleted(meta) => {
                 println!(
                     "[event] document deleted by a peer: {} ({})",

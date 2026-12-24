@@ -65,9 +65,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
-        title: "Le cartelle eliminate o rinominate non tornano più con la sincronizzazione",
+        title: "File e cartelle rinominati non tornano più con la sincronizzazione",
         description:
-          "Con la sincronizzazione attiva, eliminare o rinominare una cartella non arrivava agli altri dispositivi, e al riavvio i vecchi file ricomparivano anche qui. Ora la cartella segue la stessa sorte dappertutto, come già i singoli file.",
+          "Un file rinominato su un dispositivo restava anche col vecchio nome sugli altri, e poi tornava dappertutto come doppione. Eliminare o rinominare una cartella non arrivava affatto. Ora gli altri dispositivi li seguono, anche nelle schede aperte.",
       },
       {
         tag: "fixed",

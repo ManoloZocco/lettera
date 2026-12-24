@@ -390,15 +390,21 @@ impl DocumentStore {
     /// Returns the updated metadata when the merge actually changed something,
     /// or `None` when we already had every change in the snapshot. Callers use
     /// that to avoid notifying the UI (and re-broadcasting) on no-op merges.
-    pub fn merge_remote(&self, bytes: &[u8]) -> Result<Option<DocumentMeta>, String> {
+    ///
+    /// With it comes the key the document had here, when the peer gave it
+    /// another one: the host moves the file, or the old one would stay and go
+    /// back to everybody as a new document. Not if another document has taken
+    /// that key: then the file there is of that one.
+    pub fn merge_remote(&self, bytes: &[u8]) -> Result<Option<(DocumentMeta, Option<String>)>, String> {
         let mut incoming = CrdtDocument::load(bytes)?;
         let doc_id = incoming.id().to_string();
 
         let mut docs = self.documents.write()
             .map_err(|e| format!("Lock poisoned: {}", e))?;
 
-        let meta = match docs.get_mut(&doc_id) {
+        let (meta, old_path) = match docs.get_mut(&doc_id) {
             Some(local) => {
+                let old_path = local.path();
                 // `merge` returns the resulting heads, not the applied changes,
                 // so compare heads before and after to detect a no-op. They are
                 // sorted, which makes the comparison stable.
@@ -412,21 +418,24 @@ impl DocumentStore {
 
                 let meta = local.meta();
                 self.save_document_internal(local)?;
-                meta
+                (meta, old_path)
             }
             None => {
                 // First time we see this document.
                 let meta = incoming.meta();
                 self.save_document_internal(&mut incoming)?;
                 docs.insert(doc_id, incoming);
-                meta
+                (meta, None)
             }
         };
+        let moved_from = old_path.filter(|old| {
+            meta.path.is_some() && !docs.values().any(|doc| doc.path().as_ref() == Some(old))
+        });
 
         drop(docs);
         self.update_index()?;
 
-        Ok(Some(meta))
+        Ok(Some((meta, moved_from)))
     }
 
     // ── Private helpers ─────────────────────────────────────
@@ -558,7 +567,7 @@ mod tests {
         let merged = target_store.merge_remote(&bytes).unwrap();
 
         assert!(merged.is_some(), "a fresh document must merge");
-        assert_eq!(merged.unwrap().id, meta.id);
+        assert_eq!(merged.unwrap().0.id, meta.id);
         assert!(target
             .path()
             .join("sync")
@@ -658,7 +667,7 @@ mod tests {
         let meta = store_a.create_document("Remote", "From A").unwrap().0;
         let snapshot = store_a.export_document(&meta.id).unwrap().unwrap();
 
-        let merged = store_b.merge_remote(&snapshot).unwrap().unwrap();
+        let merged = store_b.merge_remote(&snapshot).unwrap().unwrap().0;
         assert_eq!(merged.id, meta.id);
 
         let data = store_b.get_document(&meta.id).unwrap().unwrap();
@@ -755,5 +764,25 @@ mod tests {
         }
         assert_eq!(store.keys_in("a").unwrap(), ["a/b/due.md", "a/uno.md"]);
         assert_eq!(store.keys_in("a.md").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_rename_on_another_device_says_where_the_file_was() {
+        let (dir_a, dir_b) = (tempdir().unwrap(), tempdir().unwrap());
+        let (a, b) = (DocumentStore::new(dir_a.path()).unwrap(), DocumentStore::new(dir_b.path()).unwrap());
+        let send = |id: &str| b.merge_remote(&a.export_document(id).unwrap().unwrap()).unwrap().unwrap();
+
+        let id = a.upsert_by_path("uno.md", "testo").unwrap().unwrap().0.id;
+        assert_eq!(send(&id).1, None, "it was not here");
+        a.upsert_by_path("uno.md", "testo nuovo").unwrap();
+        assert_eq!(send(&id).1, None, "it is where it was");
+        a.rename_path("uno.md", "due.md").unwrap();
+        let (meta, from) = send(&id);
+        assert_eq!((meta.path.as_deref(), from.as_deref()), (Some("due.md"), Some("uno.md")));
+
+        a.rename_path("due.md", "tre.md").unwrap();
+        b.upsert_by_path("tre.md", "altro").unwrap();
+        b.rename_path("tre.md", "quattro.md").unwrap();
+        assert_eq!(send(&id).1.as_deref(), Some("due.md"));
     }
 }
