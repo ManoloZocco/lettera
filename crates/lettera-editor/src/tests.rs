@@ -521,6 +521,12 @@ fn text_with_a_format(cx: &mut TestAppContext) {
     });
     let copied = t.input(|v, _, _| v.selected_rich()).unwrap();
     assert_eq!(copied.text, "l gatto ne");
+    let html = copied.html.as_deref();
+    assert_eq!(html, Some("l <strong>gatto</strong> ne"));
+    // One format is enough to come back.
+    paste(&mut t, rich(copied.rtf.as_deref(), None));
+    assert_eq!(t.markdown(), "## Il **gatto** nero\n\nfine");
+    t.keys("cmd-z");
     paste(&mut t, copied);
     assert_eq!(t.markdown(), "## Il **gatto** nero\n\nfine");
     t.keys("cmd-a");
@@ -545,7 +551,13 @@ fn text_with_a_format(cx: &mut TestAppContext) {
         colored
     });
     assert!(!colored);
-    paste(&mut t, rich(None, Some("<ul><li>a</li><li>b</li></ul>")));
+    paste(
+        &mut t,
+        rich(
+            None,
+            Some("<meta charset=\"utf-8\"><ul><li>a</li><li>b</li></ul>"),
+        ),
+    );
     assert!(
         t.markdown().contains("-   a\n    \n-   b"),
         "{}",

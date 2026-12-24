@@ -26,6 +26,18 @@ pub(crate) fn to_rtf(slice: &Slice) -> Option<String> {
     Some(rtf::write(&doc.to_model(), slice.open_end > 0))
 }
 
+/// The words alone if they are from inside a paragraph, so that they do not bring one with them.
+pub(crate) fn to_html(slice: &Slice) -> Option<String> {
+    let content = match slice.content.nodes() {
+        [node] if node.is_textblock() && slice.open_start > 0 && slice.open_end > 0 => {
+            node.content().clone()
+        }
+        _ => slice.content.clone(),
+    };
+    let doc = Node::new(node_def(&NodeType::Doc).ok()?, None, content, Vec::new());
+    Some(html::write(&doc.to_model()))
+}
+
 /// The content of a slice as blocks: a text alone goes in a paragraph.
 fn blocks(slice: &Slice) -> Option<Fragment> {
     let inline = slice.content.first().is_some_and(|node| !node.is_block());

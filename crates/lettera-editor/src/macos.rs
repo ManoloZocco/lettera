@@ -93,22 +93,30 @@ extern "C-unwind" fn read_selection(_: &AnyObject, _: Sel, board: &AnyObject) ->
 }
 
 fn write(board: &AnyObject, rich: &Rich, clear: bool) {
-    let types: Vec<_> = [PLAIN, RTF].map(NSString::from_str).into();
-    let types = NSArray::from_retained_slice(&types[usize::from(!clear)..]);
+    let mut texts = Vec::new();
+    if clear {
+        texts.push((PLAIN, rich.text.clone()));
+    }
+    // The RTF that we write is ASCII. The HTML is not, and who reads it has to be told.
+    texts.extend(rich.rtf.clone().map(|rtf| (RTF, rtf)));
+    let html = rich.html.as_deref();
+    texts.extend(html.map(|html| (HTML, format!("<meta charset=\"utf-8\">{html}"))));
+    let types: Vec<_> = texts
+        .iter()
+        .map(|(kind, _)| NSString::from_str(kind))
+        .collect();
+    let types = NSArray::from_retained_slice(&types);
     // SAFETY: methods of NSPasteboard, with the types that they declare.
     unsafe {
         let nobody = std::ptr::null::<AnyObject>();
-        if clear {
-            let _: isize = msg_send![board, declareTypes: &*types, owner: nobody];
-            let text = NSString::from_str(&rich.text);
-            let _: Bool = msg_send![board, setString: &*text, forType: &*NSString::from_str(PLAIN)];
+        let _: isize = if clear {
+            msg_send![board, declareTypes: &*types, owner: nobody]
         } else {
-            let _: isize = msg_send![board, addTypes: &*types, owner: nobody];
-        }
-        if let Some(rtf) = &rich.rtf {
-            // The RTF that we write is ASCII.
-            let rtf = NSString::from_str(rtf);
-            let _: Bool = msg_send![board, setString: &*rtf, forType: &*NSString::from_str(RTF)];
+            msg_send![board, addTypes: &*types, owner: nobody]
+        };
+        for (kind, text) in &texts {
+            let (kind, text) = (NSString::from_str(kind), NSString::from_str(text));
+            let _: Bool = msg_send![board, setString: &*text, forType: &*kind];
         }
     }
 }
@@ -205,4 +213,32 @@ pub fn install() -> bool {
     }
     INSTALLED.set(true);
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The tests open no window, so nothing else loads it.
+    #[link(name = "AppKit", kind = "framework")]
+    unsafe extern "C" {}
+
+    /// On a clipboard of its own, not on that of who runs the tests.
+    #[test]
+    fn a_text_goes_out_with_its_formats() {
+        // SAFETY: a class method that takes nothing and always answers.
+        let board: Retained<AnyObject> =
+            unsafe { msg_send![class!(NSPasteboard), pasteboardWithUniqueName] };
+        let rich = Rich {
+            text: "è".into(),
+            rtf: Some("{\\rtf1 a}".into()),
+            html: Some("<b>è 😀</b>".into()),
+        };
+        write(&board, &rich, true);
+        let back = read(&board).map(|back| (back.text, back.rtf, back.html));
+        let html = "<meta charset=\"utf-8\"><b>è 😀</b>".to_owned();
+        assert_eq!(back, Some((rich.text, rich.rtf, Some(html))));
+        // SAFETY: a method of NSPasteboard that takes nothing.
+        let _: () = unsafe { msg_send![&board, releaseGlobally] };
+    }
 }

@@ -136,7 +136,13 @@ impl EditorView {
 
     /// An editor for a plain text, as [`lettera_doc::plain::document`] makes it. `tab` is what Tab
     /// writes.
-    pub fn plain(doc: Node, tab: &str, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn plain(
+        doc: Node,
+        tab: &str,
+        style: Style,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self::with(Editor::plain(doc, tab), style, window, cx)
     }
 
@@ -151,7 +157,10 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut view = Self::with(Editor::plain(doc, ""), style, window, cx);
-        view.field = Some(Field { label: label.into(), placeholder: placeholder.into() });
+        view.field = Some(Field {
+            label: label.into(),
+            placeholder: placeholder.into(),
+        });
         // Among the buttons around it: Tab arrives here, and goes on.
         view.focus = view.focus.clone().tab_index(0).tab_stop(true);
         view.select_text(window, cx);
@@ -539,14 +548,23 @@ impl EditorView {
 
     /// Changes the selection.
     /// Shows where a search found something: the places, in order, and which one it is at.
-    pub fn set_found(&mut self, found: Vec<(usize, usize)>, current: usize, cx: &mut Context<Self>) {
+    pub fn set_found(
+        &mut self,
+        found: Vec<(usize, usize)>,
+        current: usize,
+        cx: &mut Context<Self>,
+    ) {
         (self.found, self.current) = (found, current);
         cx.notify();
     }
 
     /// Puts the cursor at the start of a line, counting from 1, and shows it.
     pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.select(Selection::cursor(self.doc().position_of_line(line)), window, cx);
+        self.select(
+            Selection::cursor(self.doc().position_of_line(line)),
+            window,
+            cx,
+        );
     }
 
     /// Selects.
@@ -959,10 +977,13 @@ impl EditorView {
     /// What is selected, for another program.
     pub(crate) fn selected_rich(&self) -> Option<Rich> {
         let (slice, text) = self.selected_slice()?;
+        let plain = self.editor.is_plain();
         Some(Rich {
             text,
-            rtf: (!self.editor.is_plain()).then(|| crate::clipboard::to_rtf(&slice)).flatten(),
-            html: None,
+            rtf: (!plain).then(|| crate::clipboard::to_rtf(&slice)).flatten(),
+            html: (!plain)
+                .then(|| crate::clipboard::to_html(&slice))
+                .flatten(),
         })
     }
 
@@ -1428,13 +1449,25 @@ impl EditorView {
                     inline.byte(from.max(start) - start)..inline.byte(to.min(end) - start)
                 };
                 let first = self.found.partition_point(|(_, to)| *to <= start);
-                for (ix, (from, to)) in self.found.iter().enumerate().skip(first).take_while(|(_, f)| f.0 < end) {
+                for (ix, (from, to)) in self
+                    .found
+                    .iter()
+                    .enumerate()
+                    .skip(first)
+                    .take_while(|(_, f)| f.0 < end)
+                {
                     let here = ix == self.current;
                     for rect in paragraph.rects(&bytes(*from, *to), text.width, false) {
-                        window.paint_quad(fill(rect + at, if here { colors.current } else { colors.found }));
+                        window.paint_quad(fill(
+                            rect + at,
+                            if here { colors.current } else { colors.found },
+                        ));
                         if here {
                             // Not only another colour.
-                            let line = Bounds::new(rect.bottom_left() - point(px(0.), px(2.)), size(rect.size.width, px(2.)));
+                            let line = Bounds::new(
+                                rect.bottom_left() - point(px(0.), px(2.)),
+                                size(rect.size.width, px(2.)),
+                            );
                             window.paint_quad(fill(line + at, colors.text));
                         }
                     }
@@ -1703,7 +1736,8 @@ impl Render for EditorView {
                 None => accesskit::Role::MultilineTextInput,
             })
             .when_some(self.field.clone(), |root, field| {
-                root.aria_label(field.label).aria_placeholder(field.placeholder)
+                root.aria_label(field.label)
+                    .aria_placeholder(field.placeholder)
             })
             .when_some(spoken, |root, spoken| {
                 root.a11y_synthetic_children(move |builder| spoken.push(builder))
@@ -1873,7 +1907,13 @@ impl Render for EditorView {
             let digits = count.to_string().len().max(2);
             let height = style.size * style.line_height;
             let width = style.size * 0.62 * digits as f32 + px(16.);
-            (style.font.clone(), style.size, height, style.colors.muted, width)
+            (
+                style.font.clone(),
+                style.size,
+                height,
+                style.colors.muted,
+                width,
+            )
         });
         let blocks = list(self.list.clone(), move |ix, _, _| {
             let block = BlockElement {
