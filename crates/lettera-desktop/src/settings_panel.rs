@@ -58,6 +58,8 @@ enum Control {
     Mixer,
     /// The snippets, and what is in each one of them for the search.
     Snippets(Vec<SharedString>),
+    /// Something to read, and a page of the web about it.
+    Page(Option<&'static str>),
 }
 
 /// Something to choose, with its name.
@@ -80,12 +82,13 @@ pub enum Section {
     Export,
     Shortcuts,
     Snippets,
+    About,
 }
 
 impl Section {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::General, Self::Appearance, Self::Editor, Self::Writing, Self::Sounds, Self::Data, Self::Language, Self::Export, Self::Shortcuts,
-        Self::Snippets,
+        Self::Snippets, Self::About,
     ];
 
     fn key(self) -> &'static str {
@@ -97,11 +100,34 @@ impl Section {
             Self::Sounds => "settings.tabs.sounds",
             Self::Shortcuts => "settings.tabs.shortcuts",
             Self::Snippets => "settings.tabs.snippets",
+            Self::About => "settings.tabs.about",
             Self::Data => "settings.tabs.vaultData",
             Self::Language => "settings.tabs.language",
             Self::Export => "settings.tabs.export",
         }
     }
+}
+
+/// The version of the app: the releases write it there.
+pub(crate) fn version() -> &'static str {
+    let manifest = include_str!("../../../src-tauri/Cargo.toml");
+    manifest.lines().find_map(|line| line.strip_prefix("version = \"")?.strip_suffix('"')).unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// The system, for who tells about a defect.
+fn system() -> String {
+    let name = match std::env::consts::OS {
+        "macos" => {
+            let about = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").unwrap_or_default();
+            let version = about.split_once("<key>ProductVersion</key>").and_then(|(_, rest)| rest.split_once("<string>"));
+            let version = version.and_then(|(_, rest)| rest.split_once("</string>")).map_or("", |(version, _)| version);
+            format!("macOS {version}")
+        }
+        "windows" => "Windows".into(),
+        "linux" => "Linux".into(),
+        other => other.into(),
+    };
+    format!("{} ({})", name.trim(), std::env::consts::ARCH)
 }
 
 /// Makes the rows from the settings of now.
@@ -324,6 +350,23 @@ impl Rows<'_> {
         self.add("ambient.title", Some("settings.experience.ambientSoundDesc"), Control::Mixer);
     }
 
+    fn about(&mut self) {
+        let version = format!("{} {} · {}", self.texts.get("about.version"), version(), system());
+        self.rows.push(Row { id: "about", label: "Lettera".into(), about: Some(version.into()), control: Control::Page(None) });
+        for (key, page) in [
+            ("about.links.releases", "https://github.com/ManoloZocco/Lettera/releases"),
+            ("about.links.installGuide", "https://github.com/ManoloZocco/Lettera#readme"),
+            ("about.links.source", "https://github.com/ManoloZocco/Lettera"),
+        ] {
+            self.add(key, None, Control::Page(Some(page)));
+        }
+        let credits = ["about.soundCredit", "about.thesaurusCredit"].map(|key| self.texts.get(key));
+        self.add("about.license", None, Control::Page(None));
+        if let Some(license) = self.rows.last_mut() {
+            license.about = Some(credits.join("\n").into());
+        }
+    }
+
     fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
         let (none, clear) = (self.texts.get(none), self.texts.get(clear));
         self.add(id, Some(about), Control::Folder { path, none, clear, set });
@@ -409,6 +452,7 @@ impl Rows<'_> {
                 }
             }
             Section::Export => rows.export(),
+            Section::About => rows.about(),
         }
         let has = |text: &str| text.to_lowercase().contains(wanted);
         let mut rows = rows.rows;
@@ -703,6 +747,17 @@ impl SettingsPanel {
                     .child(div().flex().gap_1().children(clear).child(browse))
                     .into_any_element()
             }
+            Control::Page(Some(page)) => {
+                let (page, shown) = (*page, "↗");
+                button(row.id, row.label.clone(), colors)
+                    .debug_selector(|| row.id.to_owned())
+                    .role(Role::Link)
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .child(shown)
+                    .on_click(move |_, _, cx| cx.open_url(page))
+                    .into_any_element()
+            }
             Control::Open(open) => {
                 let (open, name) = (*open, cx.global::<Environment>().texts.get("settings.saving.open"));
                 button(row.id, row.label.clone(), colors)
@@ -728,7 +783,7 @@ impl SettingsPanel {
                     .into_any_element()
             }
             // They need a place of their own.
-            Control::Choices(_) | Control::Fonts | Control::Mixer | Control::Snippets(_) => div().into_any_element(),
+            Control::Choices(_) | Control::Fonts | Control::Mixer | Control::Snippets(_) | Control::Page(None) => div().into_any_element(),
         }
     }
 
@@ -1029,6 +1084,7 @@ impl SettingsPanel {
             .child(
                 div()
                     .id("settings-search")
+                    .debug_selector(|| "settings-search".into())
                     .role(Role::Search)
                     .w(px(240.))
                     .h(px(28.))

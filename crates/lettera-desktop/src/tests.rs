@@ -1186,6 +1186,8 @@ fn the_settings_open_change_and_close(cx: &mut TestAppContext) {
     test.keys("down");
     assert_eq!(test.rows()[0], "Tema");
     test.keys("up up");
+    assert_eq!(test.rows()[0], "Lettera");
+    test.keys("up");
     assert_eq!(test.rows()[0], "Snippet");
     test.keys("up");
     assert_eq!(test.rows()[0], "Nuovo documento");
@@ -3212,4 +3214,19 @@ fn a_translation_of_the_community_is_a_language_as_the_others(cx: &mut TestAppCo
     let dialogs = test.names("Dialog");
     assert!(dialogs.contains(&"Einstellungen".to_owned()), "{dialogs:?}");
     assert!(test.names("Tab").contains(&"General".to_owned()));
+}
+
+#[gpui::test]
+fn the_app_says_what_it_is_and_whom_it_owes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,").click("settings.tabs.about");
+    let version = crate::settings_panel::version();
+    assert!(version.starts_with("0.") && version != env!("CARGO_PKG_VERSION"), "{version}");
+    assert_eq!(test.names("Link"), ["Download e versioni", "Guida all'installazione", "Codice sorgente"]);
+    test.click("about.links.source");
+    assert_eq!(test.cx.opened_url().as_deref(), Some("https://github.com/ManoloZocco/Lettera"));
+    // The search finds them.
+    test.click("settings-search").write("wikizionario");
+    assert_eq!(test.rows().len(), 1);
 }
