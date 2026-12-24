@@ -7,10 +7,10 @@ pub(crate) fn is_ignored_space(c: char) -> bool {
     matches!(c, '\u{0}'..='\u{20}' | '\u{a0}' | '\u{1680}' | '\u{180e}' | '\u{2000}'..='\u{2029}' | '\u{205f}' | '\u{3000}')
 }
 
-/// `isAllowedUri`: an empty address, or one that matches
+/// If an address can be that of a link: `javascript:` cannot. It is `isAllowedUri` of TipTap: an empty address, or one that matches
 /// `/^(?:(?:http|https|ftp|ftps|mailto|tel|callto|sms|cid|xmpp):|[^a-z]|[a-z0-9+.\-]+(?:[^a-z+.\-:]|$))/i`.
 /// DOMPurify has a test of its own (`html/purify.rs`), with other protocols and no digits.
-pub(crate) fn is_allowed_uri(uri: &str) -> bool {
+pub fn is_allowed_uri(uri: &str) -> bool {
     const PROTOCOLS: [&str; 10] = ["http", "https", "ftp", "ftps", "mailto", "tel", "callto", "sms", "cid", "xmpp"];
     if uri.is_empty() {
         return true;

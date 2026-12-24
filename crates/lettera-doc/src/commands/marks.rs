@@ -1,6 +1,6 @@
 //! Commands on marks: bold, links, colours.
 
-use lettera_model::{schema, Attrs, MarkType};
+use lettera_model::{schema, Attrs, MarkType, Value};
 
 use super::{includes, with_attrs, Done};
 use crate::mark::Mark;
@@ -134,6 +134,69 @@ pub fn unset_all_marks(tr: &mut Transaction) -> Done {
         }
     }
     Ok(true)
+}
+
+/// Removes the marks from the selected text, or from the next one if there is only a cursor. The links
+/// stay: where they go is not how they look.
+pub fn clear_formatting(tr: &mut Transaction) -> Done {
+    if tr.selection().is_empty(tr.doc()) {
+        let mut marks = tr.active_marks()?;
+        marks.retain(|mark| mark.kind() == &MarkType::Link);
+        tr.ensure_marks(marks)?;
+        return Ok(true);
+    }
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        for def in schema().marks().iter().filter(|def| def.kind != MarkType::Link) {
+            tr.remove_mark(from, to, MarkFilter::Kind(&def.kind))?;
+        }
+    }
+    Ok(true)
+}
+
+/// Where the link goes that the cursor is in, or that all the selected text is of.
+pub fn link(tr: &Transaction) -> Result<Option<String>, Error> {
+    if !is_mark_active(tr, &MarkType::Link, &Attrs::new())? {
+        return Ok(None);
+    }
+    let is_link = |mark: &&Mark| mark.kind() == &MarkType::Link;
+    let (from, to) = tr.selection().range(tr.doc());
+    let mut mark = tr.active_marks()?.iter().find(is_link).cloned();
+    tr.doc().nodes_between(from, to, |node, _, _, _| {
+        if mark.is_none() {
+            mark = node.marks().iter().find(is_link).cloned();
+        }
+        mark.is_none()
+    });
+    Ok(match mark.as_ref().and_then(|mark| mark.attrs().get("href")) {
+        Some(Value::String(href)) => Some(href.clone()),
+        _ => None,
+    })
+}
+
+/// Gives the selected text a link, and if it is in one, changes the whole of it. An empty address takes
+/// the link away. With nothing selected the text is the address.
+pub fn set_link(tr: &mut Transaction, href: &str) -> Done {
+    let selection = tr.selection();
+    extend_mark_range(tr, &MarkType::Link)?;
+    let done = if href.is_empty() {
+        unset_mark(tr, &MarkType::Link)?
+    } else {
+        let mut attrs = Attrs::new();
+        attrs.insert("href", Value::String(href.to_owned()));
+        if tr.selection().is_empty(tr.doc()) {
+            if !can_set_mark(tr, &MarkType::Link)? {
+                return Ok(false);
+            }
+            let marks = Mark::new(&MarkType::Link, &attrs)?.add_to(&tr.active_marks()?);
+            if let Some(text) = Node::new_text(href, marks) {
+                tr.replace_selection_with(text, false)?;
+            }
+            return Ok(true);
+        }
+        set_mark(tr, &MarkType::Link, &attrs)?
+    };
+    tr.set_selection(selection)?;
+    Ok(done)
 }
 
 /// The text around a position that has the same mark: a whole link, for example.

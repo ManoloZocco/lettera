@@ -867,6 +867,35 @@ impl EditorView {
         self.edit(window, cx, |editor| change(editor, now))
     }
 
+    /// Where the link goes that the cursor is in, or that all the selected text is of.
+    pub fn link(&self) -> Option<String> {
+        commands::link(&self.editor.state().transaction()).ok()?
+    }
+
+    /// If the user is selecting with the mouse now.
+    pub fn is_selecting(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Where the selected text starts and ends in the window, each one only if it is on the screen.
+    pub fn selected_ends(&mut self, window: &Window) -> [Option<Bounds<Pixels>>; 2] {
+        let ranges = self.editor.state().selection().ranges(self.doc());
+        let from = ranges.iter().map(|range| range.0).min();
+        let to = ranges.iter().map(|range| range.1).max();
+        let shown = self.list.viewport_bounds();
+        [(from, Bias::After), (to, Bias::Before)].map(|(pos, side)| {
+            // The ends of a cell, or of the whole document, are not in the text.
+            let near = Selection::near(&self.doc().resolve(pos?).ok()?, side);
+            let (first, last) = near.range(self.doc());
+            let (pos, upstream) = match side {
+                Bias::After => (first, false),
+                Bias::Before => (last, from < to),
+            };
+            self.position_bounds(pos, upstream, window)
+                .filter(|end| end.bottom() > shown.top() && end.top() < shown.bottom())
+        })
+    }
+
     /// If the user can change the document.
     pub fn can_write(&self) -> bool {
         self.read_only.is_none()
@@ -1129,6 +1158,9 @@ impl EditorView {
 
     fn vertical(&mut self, down: bool, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
         let selection = self.editor.state().selection();
+        if selection == Selection::All && !extend {
+            return self.go_to_document_edge(down, false, window, cx);
+        }
         let (_, head) = selection.anchor_head(self.doc());
         if let Selection::Cells { head, .. } = selection {
             let side = if down { Bias::After } else { Bias::Before };
@@ -1224,7 +1256,9 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some((pos, upstream)) = self.line_edge(end, window) {
+        if self.editor.state().selection() == Selection::All && !extend {
+            self.go_to_document_edge(end, false, window, cx);
+        } else if let Some((pos, upstream)) = self.line_edge(end, window) {
             self.go(pos, extend, window, cx);
             self.upstream = upstream;
         }
@@ -2296,20 +2330,21 @@ impl Render for EditorView {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
-                    let clicked = this.drag.take().is_some();
-                    if clicked
-                        && this
+                    if this.drag.take().is_some() {
+                        this.reveal |= this
                             .typewriter
-                            .is_some_and(|typewriter| typewriter.on_click)
-                    {
-                        this.reveal = true;
+                            .is_some_and(|typewriter| typewriter.on_click);
                         cx.notify();
                     }
                 }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.drag.take().is_some() {
+                        cx.notify();
+                    }
+                }),
             );
         let root = listen!(root, cx,
             Backspace => |this, w, cx| this.delete_step(false, Step::Character, w, cx);
@@ -2333,6 +2368,8 @@ impl Render for EditorView {
             };
             LeaveBlock => |this, w, cx| if this.field.is_some() {
                 cx.emit(EditorEvent::Submitted);
+            } else if let Some(href) = this.link() {
+                cx.emit(EditorEvent::OpenLink(href));
             } else {
                 this.press(Key::ModEnter, w, cx);
             };
@@ -2381,6 +2418,7 @@ impl Render for EditorView {
             Highlight => |this, w, cx| this.mark(MarkType::Highlight, w, cx);
             Superscript => |this, w, cx| this.mark(MarkType::Superscript, w, cx);
             Subscript => |this, w, cx| this.mark(MarkType::Subscript, w, cx);
+            ClearFormatting => |this, w, cx| this.format(w, cx, commands::clear_formatting);
             Paragraph => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Paragraph));
             Heading1 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(1)));
             Heading2 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(2)));

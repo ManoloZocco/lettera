@@ -52,6 +52,7 @@ actions!(
         Highlight,
         Superscript,
         Subscript,
+        ClearFormatting,
         Paragraph,
         Heading1,
         Heading2,

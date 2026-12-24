@@ -34,8 +34,8 @@ pub use format::{
 };
 pub use lists::{lift_list_item, sink_list_item, split_list_item, toggle_list, wrap_in_list};
 pub use marks::{
-    extend_mark_range, is_mark_active, mark_range, set_mark, toggle_mark, unset_all_marks,
-    unset_mark,
+    clear_formatting, extend_mark_range, is_mark_active, link, mark_range, set_link, set_mark,
+    toggle_mark, unset_all_marks, unset_mark,
 };
 pub use notes::add_footnote;
 pub use tables::{

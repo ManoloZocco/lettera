@@ -13,6 +13,7 @@ pub mod html;
 pub mod import;
 mod js;
 mod link;
+pub use link::is_allowed_uri;
 pub mod markdown;
 pub mod odt;
 pub mod rtf;

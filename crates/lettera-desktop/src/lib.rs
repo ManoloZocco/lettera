@@ -14,6 +14,8 @@ mod export;
 mod files;
 mod find;
 mod fonts;
+mod format_bar;
+mod icons;
 mod languages;
 mod look;
 mod manuscript;

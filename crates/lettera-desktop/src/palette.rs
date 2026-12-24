@@ -104,6 +104,10 @@ pub fn commands(rich: bool, text: bool, split: bool,
         add("toolbar.strikethrough", "format", &[], Box::new(editor::Strike));
         add("toolbar.code", "format", &[], Box::new(editor::Code));
         add("toolbar.highlight", "format", &[], Box::new(editor::Highlight));
+        add("toolbar.superscript", "format", &[], Box::new(editor::Superscript));
+        add("toolbar.subscript", "format", &[], Box::new(editor::Subscript));
+        add("toolbar.link", "format", &["link", "url"], Box::new(menus::EditLink));
+        add("toolbar.clearFormatting", "format", &[], Box::new(editor::ClearFormatting));
         add("toolbar.h1", "heading", turn, Box::new(editor::Heading1));
         add("toolbar.h2", "heading", turn, Box::new(editor::Heading2));
         add("toolbar.h3", "heading", turn, Box::new(editor::Heading3));

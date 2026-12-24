@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -37,6 +37,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("f"), Find, None),
         KeyBinding::new(key!("shift-f"), ShowSearch, None),
         KeyBinding::new(key!("shift-t"), Synonyms, None),
+        KeyBinding::new(key!("shift-k"), EditLink, None),
+        KeyBinding::new("alt-f10", FocusFormatBar, None),
         KeyBinding::new(key!("n"), New, None),
         KeyBinding::new(key!("alt-n"), NewWindow, None),
         KeyBinding::new(key!("o"), Open, None),
@@ -200,6 +202,10 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("toolbar.strikethrough"), editor::Strike),
             MenuItem::action(t("toolbar.code"), editor::Code),
             MenuItem::action(t("toolbar.highlight"), editor::Highlight),
+            MenuItem::action(t("toolbar.superscript"), editor::Superscript),
+            MenuItem::action(t("toolbar.subscript"), editor::Subscript),
+            MenuItem::action(t("toolbar.link"), EditLink),
+            MenuItem::action(t("toolbar.clearFormatting"), editor::ClearFormatting),
             separator(),
             MenuItem::action(t("toolbar.paragraph"), editor::Paragraph),
             MenuItem::action(t("toolbar.h1"), editor::Heading1),

@@ -16,7 +16,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, EditLink, FocusFormatBar, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -35,7 +35,7 @@ pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors
 }
 
 /// What a click is for, that never has the keys.
-fn pressable(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+pub(crate) fn pressable(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     let hover = color(colors.muted);
     div()
         .id(id)
@@ -571,6 +571,8 @@ impl LetteraWindow {
 
 impl Render for LetteraWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let view = self.panes.active().map(|tab| tab.id()).and_then(|id| self.view(id, window, cx));
+        self.format.update(cx, |bar, cx| bar.look_at(view, cx));
         let colors = palette(window, cx);
         let main = match MainView::new(self.panes.active().is_some(), self.restoring, true) {
             MainView::Editor => {
@@ -636,6 +638,8 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ShowPomodoro, window, cx| this.toggle_pomodoro(window, cx)))
             .on_action(|_: &ToggleSounds, _, cx| settings_panel::change(cx, |s| s.ambient_playing = !s.ambient_playing))
             .on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx)))
+            .on_action(cx.listener(|this, _: &EditLink, window, cx| this.format.update(cx, |bar, cx| bar.edit_link(window, cx))))
+            .on_action(cx.listener(|this, _: &FocusFormatBar, window, cx| this.format.update(cx, |bar, cx| bar.enter(window, cx))))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx)))
@@ -714,6 +718,7 @@ impl Render for LetteraWindow {
             .children(status)
             .child(self.notices(&colors, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).aria_label(self.said.clone()).absolute().size_0()))
+            .child(self.format.clone())
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))

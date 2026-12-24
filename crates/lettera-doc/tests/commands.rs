@@ -4,7 +4,7 @@
 
 use lettera_doc::commands::{self, keys};
 use lettera_doc::{History, Node, Recording, Selection, State, Transaction};
-use lettera_model::{from_json, NodeType, Value};
+use lettera_model::{from_json, MarkType, NodeType, Value};
 
 fn paragraph(text: &str) -> String {
     format!(r#"{{"type":"paragraph","content":[{{"type":"text","text":"{text}"}}]}}"#)
@@ -616,4 +616,32 @@ fn blocks_put_in_a_line_join_it_with_their_paragraphs() {
         insert(&[heading], ""),
         r#"doc(paragraph("ciao ") heading("T^") paragraph(" dopo"))"#
     );
+}
+
+#[test]
+fn clearing_the_format_of_the_next_text_leaves_only_the_link() {
+    let marks = r#"[{"type":"link","attrs":{"href":"https://x.it"}},{"type":"bold"}]"#;
+    let text =
+        format!(r#"{{"type":"paragraph","content":[{{"type":"text","text":"uno","marks":{marks}}}]}}"#);
+    let state = state(&[text], "no");
+    let kinds = |state: &State| {
+        let marks = state.transaction().active_marks().unwrap();
+        marks.iter().map(|mark| mark.kind().clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(kinds(&state).len(), 2);
+    assert_eq!(kinds(&press(&state, commands::clear_formatting)), [MarkType::Link]);
+}
+
+#[test]
+fn a_link_without_a_text_is_its_address() {
+    let state = state(&[paragraph("uno due")], "due");
+    let after = press(&state, |tr| commands::set_link(tr, "https://x.it"));
+    assert_eq!(shape(after.doc()), r#"doc(paragraph("uno " "https://x.it" "due"))"#);
+    assert_eq!(commands::link(&state.transaction()), Ok(None));
+    let inside = after.with_selection(Selection::cursor(8)).unwrap();
+    assert_eq!(commands::link(&inside.transaction()), Ok(Some("https://x.it".into())));
+    // It is all changed from inside, and the cursor does not move.
+    let away = press(&inside, |tr| commands::set_link(tr, ""));
+    assert_eq!(shape(away.doc()), r#"doc(paragraph("uno https://x.itdue"))"#);
+    assert_eq!(away.selection(), Selection::cursor(8));
 }

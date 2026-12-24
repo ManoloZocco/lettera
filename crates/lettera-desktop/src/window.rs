@@ -46,6 +46,7 @@ use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::mixer::Mixer;
 use crate::pomodoro::PomodoroPanel;
+use crate::format_bar::FormatBar;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
 use crate::{Environment, Start, print, snippets, sound, writing};
@@ -132,6 +133,7 @@ pub struct LetteraWindow {
     start_screen: Option<(Entity<StartScreen>, Subscription)>,
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
+    pub(crate) format: Entity<FormatBar>,
     pub(crate) synonyms: Option<(Entity<SynonymsPanel>, Subscription)>,
     pub(crate) mixer: Option<(Entity<Mixer>, Subscription)>,
     pub(crate) pomodoro: Option<(Entity<PomodoroPanel>, Subscription)>,
@@ -245,6 +247,7 @@ impl LetteraWindow {
             start_screen: None,
             find: None,
             palette: None,
+            format: cx.new(FormatBar::new),
             synonyms: None,
             mixer: None,
             pomodoro: None,

@@ -14,7 +14,7 @@ use lettera_workspace::paths::{extension, file_name, folder};
 use crate::document::Document;
 use crate::look::color;
 use crate::window::LetteraWindow;
-use crate::{export, recent};
+use crate::{export, icons, recent};
 
 /// The folder of the pictures, beside the document.
 const FOLDER: &str = "assets";
@@ -24,6 +24,9 @@ pub struct Addresses;
 
 impl AssetSource for Addresses {
     fn load(&self, address: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(icon) = icons::find(address) {
+            return Ok(Some(Cow::Borrowed(icon)));
+        }
         Ok(export::from_address(address).filter(|_| export::is_data(address)).map(Cow::Owned))
     }
 

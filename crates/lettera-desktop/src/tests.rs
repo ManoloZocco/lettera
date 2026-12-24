@@ -3230,3 +3230,154 @@ fn the_app_says_what_it_is_and_whom_it_owes(cx: &mut TestAppContext) {
     test.click("settings-search").write("wikizionario");
     assert_eq!(test.rows().len(), 1);
 }
+
+impl Test<'_> {
+    /// Where the bar for the selected text is, if it is there.
+    fn bar(&mut self) -> Option<gpui::Bounds<gpui::Pixels>> {
+        self.cx.run_until_parked();
+        // What was drawn in the frames before is not there any more.
+        self.names("Toolbar").contains(&"Formattazione del testo selezionato".to_owned()).then(|| self.cx.debug_bounds("format-bar").unwrap())
+    }
+
+    /// The buttons of the bar that are on.
+    fn on(&mut self) -> Vec<String> {
+        let tree: serde_json::Value = serde_json::from_str(&self.spoken()).unwrap();
+        let nodes = tree["nodes"].as_object().unwrap().values().map(|node| &node["aria"]);
+        let mut on: Vec<_> =
+            nodes.filter(|node| node["role"] == "Button" && node["toggled"] == "True").map(|node| node["label"].as_str().unwrap().to_owned()).collect();
+        on.sort();
+        on
+    }
+}
+
+#[gpui::test]
+fn the_selected_text_has_a_bar(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "Ciao [mondo](https://x.it)");
+    test.put("codice.rs", "fn main() {}");
+    test.open("uno.md");
+    assert_eq!(test.bar(), None);
+    test.keys("mod-a");
+    assert!(test.bar().is_some());
+    assert_eq!(test.on(), ["Allinea a sinistra"]);
+    // It follows the text at once, also when the keys change it, and the keys stay there.
+    test.click("format-bold");
+    assert_eq!(test.on(), ["Allinea a sinistra", "Grassetto"]);
+    test.keys("mod-i").click("format-align-center").click("format-highlighter").wait(2.1);
+    assert_eq!(test.on(), ["Allinea al centro", "Corsivo", "Evidenzia", "Grassetto"]);
+    // Without how it looks, the link is still a link.
+    test.click("format-eraser").click("format-align-left").wait(2.1);
+    assert_eq!(test.on(), ["Allinea a sinistra"]);
+    assert_eq!(test.on_disk("uno.md"), "Ciao [mondo](https://x.it)");
+    test.click("format-pilcrow").click("menu-1").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "# Ciao [mondo](https://x.it)");
+    assert!(test.bar().is_some());
+    test.keys("up shift-end").write("Via").wait(2.1);
+    assert_eq!((test.bar(), test.on_disk("uno.md")), (None, "# Via".into()));
+    // Not in a file of code, nor when the user is elsewhere.
+    test.open("codice.rs").keys("mod-a");
+    assert_eq!(test.bar(), None);
+    test.open("uno.md").keys("mod-a mod-k");
+    assert_eq!(test.bar(), None);
+    test.keys("escape");
+    assert!(test.bar().is_some());
+}
+
+#[gpui::test]
+fn the_keys_reach_the_bar_and_come_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "casa");
+    test.open("uno.md").keys("alt-f10").write("x").keys("backspace mod-a alt-f10");
+    assert!(test.spoken().contains("format-bar"), "{}", test.spoken());
+    // Round from the first to the last, and back.
+    test.keys("left right right").press("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "*casa*");
+    test.keys("home shift-end alt-f10 end escape").write("y").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "*y*");
+    // The last is for the synonyms.
+    test.keys("mod-a").write("casa").keys("shift-home alt-f10 end").press("enter");
+    assert!(test.synonyms().is_some());
+    assert_eq!(test.bar(), None);
+}
+
+#[gpui::test]
+fn a_link_is_made_changed_followed_and_removed(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno due");
+    test.open("uno.md").keys("mod-a mod-shift-k").write("https://a.it ").keys("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "[uno due](https://a.it)");
+    // With only the cursor in it, the whole link changes, and the cursor stays there.
+    test.keys("home right right mod-enter");
+    assert_eq!(test.cx.opened_url().as_deref(), Some("https://a.it"));
+    assert_eq!(test.on(), ["Allinea a sinistra", "Collegamento"]);
+    test.click("format-link").keys("mod-a").write("https://b.it").click("format-link-set").write("X").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "[unXo due](https://b.it)");
+    // What runs is not an address, and who changes their mind keeps the one of before.
+    test.keys("mod-shift-k").write("javascript:alert(1)").keys("enter");
+    assert!(test.names("TextInput").contains(&"Indirizzo del collegamento".to_owned()), "{:?}", test.names("TextInput"));
+    test.keys("escape").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "[unXo due](https://b.it)");
+    test.keys("mod-shift-k backspace enter").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), test.bar()), ("unXo due".into(), None));
+    // Without a text, it is the address.
+    test.keys("end").write(" ").keys("mod-shift-k").write("https://c.it").keys("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "unXo due [https://c.it](https://c.it)");
+}
+
+#[gpui::test]
+fn the_bar_stays_by_the_text_and_in_the_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", &"Una riga.\n\n".repeat(200));
+    test.open("uno.md").keys("shift-right");
+    let first = test.bar().unwrap();
+    assert!(first.left() >= gpui::px(8.), "{first:?}");
+    test.keys("down down down shift-end");
+    assert!(test.bar().unwrap().top() > first.bottom());
+    // At the bottom there is no room under the text.
+    test.keys("mod-down shift-home");
+    let height = test.cx.update(|window, _| window.viewport_size().height);
+    let last = test.bar().unwrap();
+    assert!(last.bottom() < height - crate::modes::STATUS_HEIGHT && last.top() > gpui::px(0.), "{last:?}");
+    // It goes away with the text, and comes back with it.
+    let middle = gpui::point(gpui::px(500.), height / 2.);
+    let turn = |test: &mut Test, by: f32| {
+        test.cx.simulate_event(gpui::ScrollEvent { position: middle, delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(by))), ..Default::default() });
+        test.wait(0.1);
+    };
+    turn(&mut test, 3000.);
+    assert_eq!(test.bar(), None);
+    turn(&mut test, -3000.);
+    let now = test.cx.debug_bounds("format-bar");
+    assert!(now.is_some());
+    // Where the text is now, not where it was in the frame before.
+    assert_eq!(test.bar(), now);
+}
+
+#[gpui::test]
+fn from_the_whole_text_the_keys_go_to_its_ends(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno\n\ndue");
+    test.open("uno.md");
+    for (key, mark) in [("home", "a"), ("end", "b"), ("up", "c"), ("down", "d")] {
+        test.keys("mod-a").keys(key).write(mark);
+    }
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "cauno\n\nduebd");
+}
+
+#[gpui::test]
+fn the_bar_is_there_for_the_cells_of_a_table(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "| a | b |\n| --- | --- |\n| c | d |");
+    test.open("uno.md").keys("shift-right shift-right shift-right");
+    let bar = test.bar();
+    assert!(bar.is_some());
+    test.click("format-italic").wait(2.1);
+    assert!(test.on_disk("uno.md").contains("*a*"), "{}", test.on_disk("uno.md"));
+}
