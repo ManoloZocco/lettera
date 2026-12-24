@@ -89,6 +89,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Il progetto in un solo file Markdown tiene insieme note e immagini",
+        description:
+          "Compilando in Markdown, le note con lo stesso numero di capitoli diversi si confondevano, le immagini dei capitoli in una sottocartella non si trovavano più e l'intestazione di ogni file finiva in mezzo al testo. Ora le note si rinumerano, le immagini puntano al posto giusto e le intestazioni restano fuori.",
+      },
+      {
+        tag: "fixed",
         title: "Il Pomodoro non si azzera più cambiando scheda",
         description:
           "Passando a un file di codice o alla schermata iniziale il conto si perdeva. Ora va avanti, e la notifica arriva lo stesso. Dal pannello, poi, una sessione di più di 90 minuti non torna a 90.",

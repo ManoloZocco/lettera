@@ -207,6 +207,95 @@ export async function preparePdfDocuments(
   };
 }
 
+/** What a line of Markdown can hold that depends on the chapter; first, what is not to be read: escapes and code. */
+const CHAPTER_PARTS =
+  /\\.|(`+)(?!`).*?[^`]\1(?!`)|\[\^([^\]\s]+)\]|(!\[(?:[^\]\\]|\\.)*\]\()(<[^>]*>|[^\s)]+)|(<img\b[^>]*?\bsrc=")([^"]*)/g;
+
+/** Applies `change` to each line of a text that is not in a fenced block of code. */
+function mapProse(markdown: string, change: (line: string) => string): string {
+  let fence = "";
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const marker = /^[\s>]*(`{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        if (marker?.[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
+        return line;
+      }
+      if (marker && !(marker[1]!.startsWith("`") && marker[2]!.includes("`"))) {
+        fence = marker[1]!;
+        return line;
+      }
+      return change(line);
+    })
+    .join("\n");
+}
+
+/** A picture's address as seen from the project's folder, for a chapter in `folder` (also relative to it). */
+function addressFromProject(src: string, folder: string): string {
+  if (!src || /^([a-z][a-z\d+.-]*:|[/\\#])/i.test(src)) return src;
+  const parts: string[] = [];
+  for (const part of [...folder.split(/[/\\]/), ...src.split("/")]) {
+    if (part === ".." && parts.length > 0 && parts[parts.length - 1] !== "..") parts.pop();
+    else if (part && part !== ".") parts.push(part);
+  }
+  return parts.join("/");
+}
+
+/**
+ * The chapters ready to be one Markdown file: without their front matter,
+ * which in the middle of a text is a line and a heading; with the pictures
+ * looked for from the project's folder and not from the chapter's; and with
+ * the notes of a chapter that have the same name as those of another one
+ * renamed, or they would all be the first.
+ */
+export function chaptersForOneFile(docs: CompileDocument[]): CompileDocument[] {
+  const taken = new Set<string>();
+  let last = 0;
+  return docs.map((doc) => {
+    if (doc.missing) return doc;
+    const folder = /[/\\]/.test(doc.path) ? getFolderPath(doc.path) : "";
+    const encoded = folder.replace(/[ %()<>"?#]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    const { body } = extractFrontmatter(doc.markdown);
+
+    const own = new Set<string>();
+    mapProse(body, (line) => {
+      for (const match of line.matchAll(CHAPTER_PARTS)) if (match[2]) own.add(match[2].toLowerCase());
+      return line;
+    });
+    const names = new Map<string, string>();
+    const isFree = (name: string) => !taken.has(name) && !own.has(name);
+    for (const name of own) {
+      if (!taken.has(name)) continue;
+      let next = "";
+      if (/^\d+$/.test(name)) {
+        do next = `${++last}`;
+        while (!isFree(next));
+      } else {
+        let n = 2;
+        while (!isFree((next = `${name}-${n}`))) n++;
+      }
+      names.set(name, next);
+      taken.add(next);
+    }
+    for (const name of own) {
+      taken.add(name);
+      if (/^\d+$/.test(name)) last = Math.max(last, Number(name));
+    }
+
+    const markdown = mapProse(body, (line) =>
+      line.replace(CHAPTER_PARTS, (whole: string, _code, note?: string, before?: string, src?: string, tag?: string, htmlSrc?: string) => {
+        if (note) return `[^${names.get(note.toLowerCase()) ?? note}]`;
+        if (before && src?.startsWith("<")) return `${before}<${addressFromProject(src.slice(1, -1), folder)}>`;
+        if (before && src) return before + addressFromProject(src, encoded);
+        if (tag) return tag + addressFromProject(htmlSrc ?? "", folder);
+        return whole;
+      }),
+    );
+    return { ...doc, markdown };
+  });
+}
+
 /**
  * Build the compiled markdown from selected documents and config.
  */

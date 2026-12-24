@@ -11,6 +11,7 @@ import {
   buildCompiledHtmlPage,
   compilePrintLayout,
   buildCompiledMarkdown,
+  chaptersForOneFile,
   compileSelection,
   preparePdfDocuments,
 } from "@/lib/compile";
@@ -254,7 +255,7 @@ export function CompileDialog() {
           }
 
           case "markdown": {
-            const md = buildCompiledMarkdown(previewDocs, config);
+            const md = buildCompiledMarkdown(chaptersForOneFile(previewDocs), config);
             const path = await pickSavePath({
               filters: [{ name: "Markdown", extensions: ["md"] }],
               defaultPath: `${title}.md`,

@@ -9365,6 +9365,33 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/compile.test.ts#i capitoli in un solo file Markdown > il codice e ciò che è scritto con la barra restano come sono, l'intestazione no"
+gruppo = "A"
+origine = "src/lib/compile.test.ts"
+destinazione = "crates/lettera-desktop/src/manuscript.rs::the_markdown_has_the_chapters_without_their_heads"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/compile.test.ts#i capitoli in un solo file Markdown > le immagini si cercano dalla cartella del progetto"
+gruppo = "A"
+origine = "src/lib/compile.test.ts"
+destinazione = "crates/lettera-desktop/src/manuscript.rs::the_markdown_has_the_chapters_without_their_heads"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/compile.test.ts#i capitoli in un solo file Markdown > le note con lo stesso numero restano ognuna del suo capitolo"
+gruppo = "A"
+origine = "src/lib/compile.test.ts"
+destinazione = "crates/lettera-desktop/src/manuscript.rs::the_markdown_has_the_chapters_without_their_heads"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/compile.test.ts#la scelta dei capitoli > lascia fuori i capitoli che non ci sono più"
 gruppo = "A"
 origine = "src/lib/compile.test.ts"

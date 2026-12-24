@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildCompiledHtml, buildCompiledHtmlPage, chapterHtml, compileSelection, preparePdfDocuments, type CompileDocument } from "./compile";
+import { buildCompiledHtml, buildCompiledHtmlPage, chapterHtml, chaptersForOneFile, compileSelection, preparePdfDocuments, type CompileDocument } from "./compile";
 import { DEFAULT_COMPILE_CONFIG } from "./binder";
 import { printedContentCss } from "./print";
 
@@ -108,5 +108,49 @@ describe("la scelta dei capitoli", () => {
   it("lascia fuori i capitoli che non ci sono più", () => {
     const { order } = compileSelection(docs, { docOrder: ["x.md", "b.md", "a.md", "c.md"] });
     expect(order).toEqual(["b.md", "a.md", "c.md"]);
+  });
+});
+
+describe("i capitoli in un solo file Markdown", () => {
+  const chapter = (path: string, markdown: string): CompileDocument => ({
+    id: path, title: path, path, markdown, html: "", wordCount: 0, missing: false,
+  });
+  const join = (...docs: CompileDocument[]) => chaptersForOneFile(docs).map((doc) => doc.markdown);
+
+  it("le note con lo stesso numero restano ognuna del suo capitolo", () => {
+    expect(
+      join(
+        chapter("a.md", "Uno[^1] due[^2].\n\n[^1]: Prima.\n[^2]: Seconda."),
+        chapter("b.md", "Tre[^1] quattro[^3] e[^fonte].\n\n[^1]: Terza.\n[^3]: Quarta.\n[^fonte]: Qui."),
+        chapter("c.md", "Cinque[^1] e[^Fonte].\n\n[^1]: Quinta.\n[^Fonte]: Là."),
+      ),
+    ).toEqual([
+      "Uno[^1] due[^2].\n\n[^1]: Prima.\n[^2]: Seconda.",
+      "Tre[^4] quattro[^3] e[^fonte].\n\n[^4]: Terza.\n[^3]: Quarta.\n[^fonte]: Qui.",
+      "Cinque[^5] e[^fonte-2].\n\n[^5]: Quinta.\n[^fonte-2]: Là.",
+    ]);
+  });
+
+  it("le immagini si cercano dalla cartella del progetto", () => {
+    const [text] = join(
+      chapter(
+        "Parte (1)/cap 1/a.md",
+        '![x](img/a.png "Titolo") ![](../b.png) ![](<img/c d.png>) <img src="d.png" width="10">\n' +
+          "![](https://x.it/a.png) ![](/tmp/a.png) ![](data:image/png;base64,AA) [link](b.md)",
+      ),
+    );
+    expect(text).toBe(
+      '![x](Parte%20%281%29/cap%201/img/a.png "Titolo") ![](Parte%20%281%29/b.png) ![](<Parte (1)/cap 1/img/c d.png>) <img src="Parte (1)/cap 1/d.png" width="10">\n' +
+        "![](https://x.it/a.png) ![](/tmp/a.png) ![](data:image/png;base64,AA) [link](b.md)",
+    );
+    expect(join(chapter("a.md", "![](img/a.png)"))).toEqual(["![](img/a.png)"]);
+  });
+
+  it("il codice e ciò che è scritto con la barra restano come sono, l'intestazione no", () => {
+    const code = "`[^1]` ``![](a.png) ` `` \\[^1]\n\n```md\n[^1] ![](a.png)\n~~~\n```\n\n~~~\n[^1]\n~~~";
+    expect(join(chapter("a.md", "x[^1]"), chapter("p/b.md", `---\ntitle: B\n---\n${code}\n\ny[^1]`))).toEqual([
+      "x[^1]",
+      `${code}\n\ny[^2]`,
+    ]);
   });
 });

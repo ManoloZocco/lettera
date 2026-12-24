@@ -40,6 +40,7 @@ vi.mock("../../lib/compile", async () => ({
   buildCompiledHtml: vi.fn().mockReturnValue("<p>Test</p>"),
   buildCompiledHtmlPage: vi.fn().mockReturnValue("<html><p>Test</p></html>"),
   buildCompiledMarkdown: vi.fn().mockReturnValue("Test"),
+  chaptersForOneFile: vi.fn((docs) => docs),
   compileSelection: (await vi.importActual<typeof import("../../lib/compile")>("../../lib/compile")).compileSelection,
   preparePdfDocuments: vi.fn(async (documents: unknown[]) => ({ documents, stylesheet: ".katex {}" })),
 }));
