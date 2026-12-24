@@ -1,0 +1,119 @@
+//! The edges that the user drags: that of the sidebar, and the one between the two panes.
+
+use gpui::{
+    AnyElement, ClickEvent, Context, DragMoveEvent, Empty, KeyDownEvent, Orientation, Role, Window, div, prelude::*, px,
+    relative,
+};
+use lettera_theme::Palette;
+use lettera_workspace::panes::Split;
+
+use crate::look::color;
+use crate::window::LetteraWindow;
+use crate::{Environment, settings_panel};
+
+const WIDTH: f32 = 260.;
+const LEAST: f32 = 160.;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Sidebar,
+    Panes(Split),
+}
+
+impl LetteraWindow {
+    /// How wide the sidebar is: what the user chose, if the window has the room.
+    pub(crate) fn sidebar_width(&self, window: &Window, cx: &gpui::App) -> f32 {
+        let most = (f32::from(window.viewport_size().width) * 0.4).max(LEAST);
+        (cx.global::<Environment>().settings.sidebar_width as f32).min(most)
+    }
+
+    fn set_sidebar_width(&mut self, width: f32, window: &Window, cx: &mut Context<Self>) {
+        let most = (f32::from(window.viewport_size().width) * 0.3).max(LEAST);
+        settings_panel::change(cx, |settings| settings.set_sidebar_width(width.clamp(LEAST, most).into()));
+    }
+
+    pub(crate) fn set_ratio(&mut self, ratio: f32, cx: &mut Context<Self>) {
+        self.panes.set_ratio(ratio);
+        self.remember_later(cx);
+        cx.notify();
+    }
+
+    /// The user is dragging an edge: `event` has the place of what the two parts are in.
+    pub(crate) fn drag_edge(&mut self, event: &DragMoveEvent<Edge>, window: &mut Window, cx: &mut Context<Self>) {
+        let at = event.event.position - event.bounds.origin;
+        let size = event.bounds.size;
+        match *event.drag(cx) {
+            Edge::Sidebar => self.set_sidebar_width(at.x.into(), window, cx),
+            Edge::Panes(Split::Horizontal) => self.set_ratio(at.x / size.width, cx),
+            Edge::Panes(Split::Vertical) => self.set_ratio(at.y / size.height, cx),
+        }
+    }
+
+    fn edge_key(&mut self, edge: Edge, event: &KeyDownEvent, window: &Window, cx: &mut Context<Self>) {
+        let (less, more) = if edge == Edge::Panes(Split::Vertical) { ("up", "down") } else { ("left", "right") };
+        let way = match event.keystroke.key.as_str() {
+            "home" => 0.,
+            key if key == less => -1.,
+            key if key == more => 1.,
+            _ => return,
+        };
+        let far = event.keystroke.modifiers.shift;
+        cx.stop_propagation();
+        match edge {
+            _ if way == 0. => self.reset_edge(edge, window, cx),
+            Edge::Sidebar => {
+                let step = if far { 48. } else { 16. };
+                self.set_sidebar_width(self.sidebar_width(window, cx) + way * step, window, cx);
+            }
+            Edge::Panes(_) => self.set_ratio(self.panes.ratio() + way * if far { 0.1 } else { 0.02 }, cx),
+        }
+    }
+
+    fn reset_edge(&mut self, edge: Edge, window: &Window, cx: &mut Context<Self>) {
+        match edge {
+            Edge::Sidebar => self.set_sidebar_width(WIDTH, window, cx),
+            Edge::Panes(_) => self.set_ratio(0.5, cx),
+        }
+    }
+
+    pub(crate) fn edge(&self, edge: Edge, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let texts = &cx.global::<Environment>().texts;
+        let most = (f32::from(window.viewport_size().width) * 0.3).max(LEAST);
+        let (id, label, now, range) = match edge {
+            Edge::Sidebar => ("sidebar-edge", texts.get("sidebar.resize"), self.sidebar_width(window, cx), (LEAST, most)),
+            Edge::Panes(_) => ("panes-edge", texts.get("split.resize"), (self.panes.ratio() * 100.).round(), (20., 80.)),
+        };
+        let bar = div()
+            .id(id)
+            .debug_selector(|| id.to_owned())
+            .role(Role::Splitter)
+            .aria_label(label)
+            .aria_numeric_value(now.into())
+            .aria_min_numeric_value(range.0.into())
+            .aria_max_numeric_value(range.1.into())
+            .tab_index(0)
+            .absolute()
+            .occlude()
+            .hover(|s| s.bg(color(colors.primary).opacity(0.2)))
+            .focus(|s| s.bg(color(colors.primary)))
+            .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if event.click_count() == 2 {
+                    this.reset_edge(edge, window, cx);
+                }
+            }))
+            .on_key_down(cx.listener(move |this, event, window, cx| this.edge_key(edge, event, window, cx)));
+        // The line that divides goes down between two things that are side by side.
+        let bar = match edge {
+            Edge::Panes(Split::Vertical) => {
+                let bar = bar.aria_orientation(Orientation::Horizontal).cursor_row_resize();
+                bar.left_0().w_full().h(px(4.)).top(relative(self.panes.ratio())).mt(px(-2.))
+            }
+            _ => {
+                let bar = bar.aria_orientation(Orientation::Vertical).cursor_col_resize().top_0().h_full().w(px(4.));
+                if edge == Edge::Sidebar { bar.right_0() } else { bar.left(relative(self.panes.ratio())).ml(px(-2.)) }
+            }
+        };
+        bar.into_any_element()
+    }
+}

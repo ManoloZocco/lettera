@@ -1569,7 +1569,7 @@ impl LetteraWindow {
         session::build(window, panes).to_json()
     }
 
-    fn remember_later(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn remember_later(&mut self, cx: &mut Context<Self>) {
         self.remembering = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
             this.update(cx, |this, cx| {

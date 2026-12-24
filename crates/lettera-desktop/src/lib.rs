@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
 
 mod backup;
+mod divider;
 mod document;
 mod environment;
 mod export;

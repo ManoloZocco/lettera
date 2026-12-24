@@ -1,7 +1,7 @@
 //! How a window looks.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
+    AnyElement, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
     FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
 };
 use lettera_theme::Palette;
@@ -9,6 +9,7 @@ use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
 use lettera_workspace::panes::{Split, TabId};
 
+use crate::divider::Edge;
 use crate::look::{color, palette};
 use crate::menus::{
     CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
@@ -402,7 +403,13 @@ impl Render for LetteraWindow {
                 }
                 let main = div().relative().flex().flex_1().min_w_0().min_h_0().children(panes);
                 let main = if split == Some(Split::Vertical) { main.flex_col() } else { main };
-                main.children(self.find.as_ref().map(|(find, _)| find.clone())).into_any_element()
+                main.children(split.map(|split| self.edge(Edge::Panes(split), &colors, window, cx)))
+                    .on_drag_move(cx.listener(|this, event: &DragMoveEvent<Edge>, window, cx| {
+                        if *event.drag(cx) != Edge::Sidebar {
+                            this.drag_edge(event, window, cx);
+                        }
+                    }))
+                    .children(self.find.as_ref().map(|(find, _)| find.clone())).into_any_element()
             }
             MainView::Start => div().flex_1().min_w_0().children(self.start_screen(window, cx)).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
@@ -471,6 +478,11 @@ impl Render for LetteraWindow {
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .on_drag_move(cx.listener(|this, event: &DragMoveEvent<Edge>, window, cx| {
+                        if *event.drag(cx) == Edge::Sidebar {
+                            this.drag_edge(event, window, cx);
+                        }
+                    }))
                     .children(sidebar)
                     .child(main),
             )

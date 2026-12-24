@@ -1583,6 +1583,60 @@ fn the_headings_lead_to_their_place(cx: &mut TestAppContext) {
     assert!(!test.names("Button").iter().any(|name| name.starts_with("Il Due")));
 }
 
+impl Test<'_> {
+    /// Drags from the middle of something, that far.
+    fn drag(&mut self, from: &'static str, (x, y): (f32, f32)) -> &mut Self {
+        self.cx.run_until_parked();
+        let start = self.cx.debug_bounds(from).unwrap().center();
+        let end = start + gpui::point(gpui::px(x), gpui::px(y));
+        let left = gpui::MouseButton::Left;
+        self.cx.simulate_mouse_down(start, left, Default::default());
+        self.cx.simulate_mouse_move(start + (end - start) * 0.5, left, Default::default());
+        self.cx.simulate_mouse_move(end, left, Default::default());
+        self.cx.simulate_mouse_up(end, left, Default::default());
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn width(&mut self, of: &'static str) -> f32 {
+        self.cx.run_until_parked();
+        self.cx.debug_bounds(of).unwrap().size.width.into()
+    }
+}
+
+#[gpui::test]
+fn the_edges_are_dragged_and_have_keys(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_split(window, cx));
+    let whole = test.width("pane-0") + test.width("pane-1");
+    test.drag("panes-edge", (whole / 4., 0.));
+    assert!((test.width("pane-0") / whole - 0.75).abs() < 0.01, "{}", test.width("pane-0") / whole);
+    test.click("panes-edge").keys("home shift-right");
+    assert!((test.width("pane-0") / whole - 0.6).abs() < 0.01);
+
+    let wide = |test: &mut Test| test.settings_now().sidebar_width;
+    test.window.update(test.cx, |this, cx| this.open_panel(crate::side::Panel::Files, cx));
+    test.click("sidebar-edge").keys("left");
+    assert_eq!(wide(&mut test), 244.);
+    test.keys("shift-left shift-left shift-left");
+    assert_eq!(wide(&mut test), 160.);
+    test.drag("sidebar-edge", (40., 0.));
+    // The edge is where the pointer is, that took it three points before its end.
+    assert_eq!(wide(&mut test), 197.);
+    test.keys("home");
+    assert_eq!(wide(&mut test), 260.);
+
+    // A closed sidebar has nothing for the keys nor for a screen reader.
+    for there in [false, true] {
+        test.window.update(test.cx, |this, cx| this.toggle_sidebar(cx));
+        test.cx.run_until_parked();
+        assert_eq!((test.names("Complementary").len() == 1, test.names("Splitter").len()), (there, 1 + usize::from(there)));
+    }
+}
+
 /// Opens a folder `libro` with some files, and gives the keys to the tree.
 fn tree<'a>(folder: &'a TempDir, files: &[(&str, &str)], cx: &'a mut TestAppContext) -> Test<'a> {
     let test = start(folder, settings(), cx);

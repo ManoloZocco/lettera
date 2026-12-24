@@ -11,6 +11,7 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
+use crate::divider::Edge;
 use crate::look::color;
 use crate::ui::button;
 use crate::window::LetteraWindow;
@@ -217,7 +218,8 @@ impl LetteraWindow {
 
     pub(crate) fn sidebar(&mut self, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let label = self.texts(cx).get("sidebar.landmark");
-        let width = cx.global::<Environment>().settings.sidebar_width as f32;
+        let width = self.sidebar_width(window, cx);
+        let edge = self.edge(Edge::Sidebar, colors, window, cx);
         let tabs = self.tabs(("sidebar.tabsLabel", PANELS), self.panel, &self.panel_focus, Self::show_panel, colors, cx);
         let panel = match self.panel {
             Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
@@ -229,6 +231,7 @@ impl LetteraWindow {
             .id("side")
             .role(Role::Complementary)
             .aria_label(label)
+            .relative()
             .flex()
             .flex_col()
             .flex_none()
@@ -242,6 +245,7 @@ impl LetteraWindow {
             .border_color(color(colors.border))
             .child(tabs)
             .child(panel)
+            .child(edge)
     }
 
     /// Goes to a heading of the active document.
