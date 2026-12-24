@@ -3,7 +3,7 @@
 //! command, the document, the selection, the marks for the next text and what can be undone.
 
 use lettera_doc::commands::{self as c, keys, Done};
-use lettera_doc::{Error, History, Recording, Selection, State, Transaction};
+use lettera_doc::{Bias, Error, History, Node, Recording, Selection, State, Transaction};
 use serde_json::{json, Value};
 
 use crate::doc_oracle::{
@@ -18,6 +18,10 @@ fn selection(v: &Value) -> Result<Selection, Failure> {
             head: number(v, "head")?,
         },
         Some("node") => Selection::Node(number(v, "anchor")?),
+        Some("cell") => Selection::Cells {
+            anchor: number(v, "anchor")?,
+            head: number(v, "head")?,
+        },
         Some("all") => Selection::All,
         _ => return Err(format!("unknown selection {v}")),
     })
@@ -29,6 +33,9 @@ fn selection_json(selection: Selection) -> Value {
             json!({ "type": "text", "anchor": anchor, "head": head })
         }
         Selection::Node(pos) => json!({ "type": "node", "anchor": pos }),
+        Selection::Cells { anchor, head } => {
+            json!({ "type": "cell", "anchor": anchor, "head": head })
+        }
         Selection::All => json!({ "type": "all" }),
     }
 }
@@ -102,9 +109,44 @@ fn operate(tr: &mut Transaction, op: &Value) -> Result<Done, Failure> {
         "splitListItem" => c::split_list_item(tr, definition(&op["item"])?),
         "liftListItem" => c::lift_list_item(tr, &definition(&op["item"])?.kind),
         "sinkListItem" => c::sink_list_item(tr, &definition(&op["item"])?.kind),
+        "insertTable" => {
+            let header = op["withHeaderRow"] == json!(true);
+            c::insert_table(tr, number(op, "rows")?, number(op, "cols")?, header)
+        }
+        "addColumnBefore" => c::add_column(tr, Bias::Before),
+        "addColumnAfter" => c::add_column(tr, Bias::After),
+        "deleteColumn" => c::delete_column(tr),
+        "addRowBefore" => c::add_row(tr, Bias::Before),
+        "addRowAfter" => c::add_row(tr, Bias::After),
+        "deleteRow" => c::delete_row(tr),
+        "deleteTable" => c::delete_table(tr),
+        "mergeCells" => c::merge_cells(tr),
+        "splitCell" => c::split_cell(tr),
+        "mergeOrSplit" => c::merge_or_split(tr),
+        "toggleHeaderRow" => c::toggle_header(tr, c::Header::Row),
+        "toggleHeaderColumn" => c::toggle_header(tr, c::Header::Column),
+        "toggleHeaderCell" => c::toggle_header(tr, c::Header::Cells),
+        "goToNextCell" => c::go_to_cell(tr, Bias::After),
+        "goToPreviousCell" => c::go_to_cell(tr, Bias::Before),
+        "setCellAttribute" => {
+            let name = op["name"].as_str().unwrap_or_default();
+            let value = match op["value"].as_str() {
+                Some(text) => lettera_model::Value::String(text.to_owned()),
+                None => lettera_model::Value::Null,
+            };
+            c::set_cell_attribute(tr, name, &value)
+        }
+        "pasteCells" => c::paste_cells(tr, &slice(&op["slice"])?),
         "elsewhere" => yes(tr.delete(number(op, "from")?, number(op, "to")?)),
         other => return Err(format!("unknown operation {other}")),
     })
+}
+
+/// The state after the editor corrected what it does by itself, and how.
+fn settled(state: &State, before: &Node) -> Result<(State, Transaction), Error> {
+    let mut tr = state.transaction();
+    tr.settle(before)?;
+    Ok((state.apply(&tr), tr))
 }
 
 /// Replays one case. The error says at which operation the two sides differ.
@@ -117,6 +159,7 @@ pub fn check(case: &Value) -> Result<usize, Failure> {
         if op["select"].is_object() {
             let selection = selection(&op["select"])?;
             state = state.with_selection(selection).map_err(failure)?;
+            state = settled(&state, state.doc()).map_err(failure)?.0;
         }
         check_one(&mut state, &mut history, op, out).map_err(|e| {
             let doc = node_json(state.doc()).unwrap_or_default();
@@ -162,7 +205,19 @@ fn check_one(
             Ok(done)
         }),
     };
-    let after = state.apply(&tr);
+    let mut after = state.apply(&tr);
+    // Only if the command did something: otherwise nothing changes.
+    if let Ok(true) = answer {
+        let (state, fixes) = settled(&after, state.doc()).map_err(failure)?;
+        // What corrects a change made elsewhere is not undone either.
+        let how = match name {
+            "elsewhere" => Recording::Skip,
+            _ => Recording::Continue,
+        };
+        let recorded = after_history.record(&after, &fixes, how, time, None);
+        recorded.map_err(failure)?;
+        after = state;
+    }
     // The editor of today failed, or left an invalid document: ours has to be valid all the same.
     let broken = out["broken"] == json!(true);
     let answer = match answer {

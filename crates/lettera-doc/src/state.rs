@@ -11,6 +11,7 @@ use crate::resolve::ResolvedPos;
 use crate::selection::{side_after, Selection};
 use crate::slice::Slice;
 use crate::step::Step;
+use crate::table::{fix_tables, normalized};
 use crate::transform::Transform;
 use crate::Error;
 
@@ -35,7 +36,7 @@ impl State {
 
     /// The same document with another selection.
     pub fn with_selection(mut self, selection: Selection) -> Result<Self, Error> {
-        selection.ends(&self.doc)?;
+        selection.check(&self.doc)?;
         self.selection = selection;
         self.stored_marks = None;
         Ok(self)
@@ -115,7 +116,8 @@ impl Transaction {
         if steps.is_empty() {
             self.selection
         } else {
-            self.selection.map(self.doc(), steps)
+            let before = &self.docs()[self.selection_at];
+            self.selection.map(before, self.doc(), steps)
         }
     }
 
@@ -132,7 +134,7 @@ impl Transaction {
 
     /// Changes the selection.
     pub fn set_selection(&mut self, selection: Selection) -> Result<(), Error> {
-        selection.ends(self.doc())?;
+        selection.check(self.doc())?;
         self.selection = selection;
         self.selection_at = self.steps().len();
         self.stored_marks = None;
@@ -190,6 +192,9 @@ impl Transaction {
     /// Replaces the selection, and puts the cursor after what was inserted.
     pub fn replace_selection(&mut self, slice: &Slice) -> Result<(), Error> {
         let selection = self.selection();
+        if matches!(selection, Selection::Cells { .. }) {
+            return self.replace_cells(slice);
+        }
         let nothing = slice.content.is_empty();
         if selection == Selection::All && nothing {
             let size = self.doc().content().size();
@@ -221,6 +226,9 @@ impl Transaction {
         } else {
             node
         };
+        if matches!(self.selection(), Selection::Cells { .. }) {
+            return self.replace_cells(&Slice::closed(node));
+        }
         let side = if node.is_inline() {
             Bias::Before
         } else {
@@ -229,6 +237,24 @@ impl Transaction {
         let since = self.steps().len();
         self.replace_range_with(from.pos(), to.pos(), node)?;
         self.select_insertion_end(since, side)
+    }
+
+    /// Puts a slice in the head cell and empties the others.
+    fn replace_cells(&mut self, slice: &Slice) -> Result<(), Error> {
+        let since = self.steps().len();
+        let ranges = self.selection().ranges(self.doc());
+        let mut content = Some(slice);
+        for &(from, to) in &ranges {
+            let (from, to) = (self.mapped(since, from), self.mapped(since, to));
+            self.replace(from, to, content.take().unwrap_or(&Slice::empty()))?;
+        }
+        if let Some(&(_, end)) = ranges.first() {
+            let end = self.doc().resolve(self.mapped(since, end))?;
+            if let Some(selection) = Selection::find_from(&end, Bias::Before, false) {
+                self.set_selection(selection)?;
+            }
+        }
+        Ok(())
     }
 
     /// Deletes what is selected.
@@ -279,6 +305,24 @@ impl Transaction {
         if let Some(end) = end {
             let near = Selection::near(&self.doc().resolve(end)?, side);
             self.set_selection(near)?;
+        }
+        Ok(())
+    }
+
+    /// What the editor corrects by itself after each change: the tables that lost their shape, and
+    /// the selections that cut a table badly. `before` is the document before the change.
+    ///
+    /// Done in a transaction of its own, it goes in the history with [`Recording::Continue`], or
+    /// with [`Recording::Skip`] if the change did.
+    ///
+    /// [`Recording::Continue`]: crate::Recording::Continue
+    /// [`Recording::Skip`]: crate::Recording::Skip
+    pub fn settle(&mut self, before: &Node) -> Result<(), Error> {
+        fix_tables(self, Some(before))?;
+        let current = self.selection();
+        let selection = normalized(current, self.doc())?;
+        if selection != current {
+            self.set_selection(selection)?;
         }
         Ok(())
     }

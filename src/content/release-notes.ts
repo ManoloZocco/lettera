@@ -101,6 +101,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Copia e incolla nelle tabelle con celle unite",
+        description:
+          "Se una cella ne univa due in verticale, i valori incollati finivano in quella accanto e la riga sotto poteva non selezionarsi. Incollando una colonna da un foglio di calcolo, una casella vuota non fa più salire quelle sotto.",
+      },
+      {
+        tag: "fixed",
         title: "Le parole scritte dopo mezzanotte contano per il giorno giusto",
         description:
           "Le statistiche seguivano l'ora di Greenwich: in Italia ciò che scrivevi nella prima ora o due del giorno finiva in quello prima. Ora vale il tuo calendario, anche per i giorni di fila.",

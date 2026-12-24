@@ -1,9 +1,13 @@
 //! What is selected.
 
+use std::collections::HashSet;
+
+use crate::fragment::Fragment;
 use crate::map::{Bias, Mapping};
 use crate::node::Node;
 use crate::resolve::ResolvedPos;
 use crate::slice::Slice;
+use crate::table::{empty_cell, remove_columns, with_number, Table};
 use crate::Error;
 
 /// A selection, as positions in a document. The positions make sense only with that document.
@@ -18,6 +22,13 @@ pub enum Selection {
     },
     /// The node that starts at the position.
     Node(usize),
+    /// The cells of a table in the rectangle between two of them.
+    Cells {
+        /// The position before the cell that stays still when the selection is extended.
+        anchor: usize,
+        /// The position before the one that moves.
+        head: usize,
+    },
     /// The whole document.
     All,
 }
@@ -36,13 +47,57 @@ impl Selection {
         !node.is_text() && node.def().selectable
     }
 
-    /// Where the selection starts and ends.
+    /// Where the selection starts and ends. For some cells, it is the content of the head one: all
+    /// of them are in [`Selection::ranges`].
     pub fn range(&self, doc: &Node) -> (usize, usize) {
         match *self {
+            Selection::Cells { head, .. } => cell_content(doc, head),
             Selection::Text { anchor, head } => (anchor.min(head), anchor.max(head)),
             Selection::Node(pos) => (pos, pos + doc.node_at(pos).map_or(0, Node::size)),
             Selection::All => (0, doc.content().size()),
         }
+    }
+
+    /// The selected parts: one, or the content of each cell, starting from the head one.
+    pub fn ranges(&self, doc: &Node) -> Vec<(usize, usize)> {
+        let Selection::Cells { head, .. } = *self else {
+            return vec![self.range(doc)];
+        };
+        let (start, cells) = self.cells_of_table(doc).unwrap_or_default();
+        let mut ranges = vec![cell_content(doc, head)];
+        for (pos, cell) in cells.iter().filter(|(pos, _)| start + pos != head) {
+            let from = start + pos + 1;
+            ranges.push((from, from + cell.content().size()));
+        }
+        ranges
+    }
+
+    /// The positions of the selected cells, row by row. Empty for the other selections.
+    pub fn cells(&self, doc: &Node) -> Vec<usize> {
+        let (start, cells) = self.cells_of_table(doc).unwrap_or_default();
+        cells.iter().map(|(pos, _)| start + pos).collect()
+    }
+
+    /// Where the table of the selected cells starts, and the cells with their positions from
+    /// there.
+    pub(crate) fn cells_of_table(&self, doc: &Node) -> Option<(usize, Vec<(usize, Node)>)> {
+        let Selection::Cells { anchor, head } = *self else {
+            return None;
+        };
+        let table = Table::of_cell(doc, head)?;
+        let cells = table.map.cells_in(table.rect(anchor, head)?).into_iter();
+        let cells = cells.filter_map(|pos| Some((pos, table.node.node_at(pos)?.clone())));
+        Some((table.start, cells.collect()))
+    }
+
+    /// An error if the selection does not make sense in the document.
+    pub(crate) fn check(&self, doc: &Node) -> Result<(), Error> {
+        if let Selection::Cells { anchor, head } = *self {
+            if !in_same_table(doc, anchor, head) {
+                return Err(Error::NoNode(anchor));
+            }
+        }
+        self.ends(doc).map(|_| ())
     }
 
     /// The side that stays still and the side that moves.
@@ -61,6 +116,7 @@ impl Selection {
 
     /// True if nothing is selected.
     pub fn is_empty(&self, doc: &Node) -> bool {
+        // A cell always has a block.
         let (from, to) = self.range(doc);
         from == to
     }
@@ -79,12 +135,15 @@ impl Selection {
             let node = doc.node_at(pos).ok_or(Error::NoNode(pos))?;
             return Ok(Slice::closed(node.clone()));
         }
+        if let Selection::Cells { anchor, head } = *self {
+            return cells_content(doc, anchor, head);
+        }
         let (from, to) = self.range(doc);
         doc.slice_from(from, to, true)
     }
 
-    /// The selection after a change; `doc` is the document after it.
-    pub fn map<M: Mapping + ?Sized>(&self, doc: &Node, mapping: &M) -> Selection {
+    /// The selection after a change that turned the document `before` into `doc`.
+    pub fn map<M: Mapping + ?Sized>(&self, before: &Node, doc: &Node, mapping: &M) -> Selection {
         let resolve = |pos| doc.resolve(pos).ok();
         let near = |pos| resolve(pos).map_or(Selection::All, |p| Self::near(&p, Bias::After));
         match *self {
@@ -108,6 +167,10 @@ impl Selection {
                 } else {
                     Selection::Node(mapped.pos)
                 }
+            }
+            Selection::Cells { anchor, head } => {
+                let to = |pos| mapping.map(pos, Bias::After);
+                map_cells(before, doc, (anchor, head), (to(anchor), to(head)))
             }
             Selection::All => Selection::All,
         }
@@ -226,6 +289,101 @@ fn find_in(
     })
 }
 
+/// The content of the cell at a position.
+fn cell_content(doc: &Node, cell: usize) -> (usize, usize) {
+    let size = doc.node_at(cell).map_or(0, |n| n.content().size());
+    (cell + 1, cell + 1 + size)
+}
+
+/// Are these the positions of two cells of one table?
+fn in_same_table(doc: &Node, a: usize, b: usize) -> bool {
+    Table::of_cell(doc, a).is_some_and(|table| table.rect(a, b).is_some())
+}
+
+/// Whole rows stay whole, and whole columns too, when the table around them changes.
+fn map_cells(
+    before: &Node,
+    doc: &Node,
+    (old_anchor, old_head): (usize, usize),
+    (anchor, head): (usize, usize),
+) -> Selection {
+    let new = Table::of_cell(doc, head).filter(|table| table.rect(anchor, head).is_some());
+    let Some(new) = new else {
+        return match (doc.resolve(anchor), doc.resolve(head)) {
+            (Ok(anchor), Ok(head)) => Selection::between(&anchor, &head),
+            _ => Selection::All,
+        };
+    };
+    let same = Selection::Cells { anchor, head };
+    let Some(old) = Table::of_cell(before, old_head) else {
+        return same;
+    };
+    if old.node.is_same(&new.node) {
+        return same;
+    }
+    let Some(rect) = old.rect(old_anchor, old_head) else {
+        return same;
+    };
+    let whole = if rect.left == 0 && rect.right == old.map.width {
+        new.whole(anchor, head, true)
+    } else if rect.top == 0 && rect.bottom == old.map.height {
+        new.whole(anchor, head, false)
+    } else {
+        None
+    };
+    whole.map_or(same, |(anchor, head)| Selection::Cells { anchor, head })
+}
+
+/// The selected cells as rows to copy; those that stick out of the rectangle are cut.
+fn cells_content(doc: &Node, anchor: usize, head: usize) -> Result<Slice, Error> {
+    let table = Table::of_cell(doc, head).ok_or(Error::NoNode(head))?;
+    let rect = table.rect(anchor, head).ok_or(Error::NoNode(anchor))?;
+    let map = &table.map;
+    if rect.left == 0 && rect.top == 0 && rect.right == map.width && rect.bottom == map.height {
+        return Ok(Slice {
+            content: table.node.into(),
+            open_start: 1,
+            open_end: 1,
+        });
+    }
+    let mut seen = HashSet::new();
+    let mut rows = Vec::new();
+    for (row, node) in (rect.top..rect.bottom).zip(table.node.content().iter().skip(rect.top)) {
+        let mut cells = Vec::new();
+        for pos in (rect.left..rect.right).filter_map(|col| map.at(row, col)) {
+            let Some(own) = map.find(pos).filter(|_| seen.insert(pos)) else {
+                continue;
+            };
+            let cell = table.cell(pos)?;
+            let mut attrs = cell.attrs().clone();
+            let before = rect.left.saturating_sub(own.left);
+            let after = own.right.saturating_sub(rect.right);
+            if before > 0 {
+                attrs = remove_columns(&attrs, 0, before);
+            }
+            if after > 0 {
+                attrs = remove_columns(&attrs, own.right - own.left - before - after, after);
+            }
+            if own.top < rect.top || own.bottom > rect.bottom {
+                let rows = own.bottom.min(rect.bottom) - own.top.max(rect.top);
+                attrs = with_number(&attrs, "rowspan", rows);
+            }
+            // The content goes with the corner of the cell.
+            cells.push(if own.left < rect.left || own.top < rect.top {
+                empty_cell(cell.def(), Some(&attrs))?
+            } else {
+                cell.with_attrs(&attrs)
+            });
+        }
+        rows.push(node.copy(Fragment::from_nodes(cells)));
+    }
+    Ok(Slice {
+        content: Fragment::from_nodes(rows),
+        open_start: 1,
+        open_end: 1,
+    })
+}
+
 /// A selection kept while the document changes, without looking at the document until it is
 /// needed again: the history keeps those of before each change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -250,6 +408,10 @@ impl Bookmark {
                     Selection::Node(mapped.pos)
                 }
             }
+            Selection::Cells { anchor, head } => Selection::Cells {
+                anchor: mapping.map(anchor, Bias::After),
+                head: mapping.map(head, Bias::After),
+            },
             Selection::All => Selection::All,
         })
     }
@@ -264,6 +426,13 @@ impl Bookmark {
                 match resolved.node_after() {
                     Some(node) if Selection::is_selectable(&node) => self.0,
                     _ => Selection::near(&resolved, Bias::After),
+                }
+            }
+            Selection::Cells { anchor, head } => {
+                if in_same_table(doc, anchor, head) {
+                    self.0
+                } else {
+                    Selection::near(&doc.resolve(head)?, Bias::After)
                 }
             }
             Selection::All => Selection::All,

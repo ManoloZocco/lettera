@@ -33,9 +33,14 @@ pub fn delete_selection(tr: &mut Transaction) -> Done {
         _ => None,
     };
     let inline = |pos: &ResolvedPos| pos.parent().is_inline() && pos.parent().def().inline_content;
-    let start = usize::from(inline(&from) && from.pos() == from.start(from.depth()));
-    let end = usize::from(inline(&to) && to.pos() == to.end(to.depth()));
-    tr.delete_range(from.pos() - start, to.pos() + end)?;
+    let since = tr.steps().len();
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        let from = tr.doc().resolve(tr.mapped(since, from))?;
+        let to = tr.doc().resolve(tr.mapped(since, to))?;
+        let start = usize::from(inline(&from) && from.pos() == from.start(from.depth()));
+        let end = usize::from(inline(&to) && to.pos() == to.end(to.depth()));
+        tr.delete_range(from.pos() - start, to.pos() + end)?;
+    }
     let (from, to) = tr.selection_ends()?;
     if from.pos() != to.pos() {
         tr.set_selection(Selection::near(&from, Bias::After))?;
@@ -632,22 +637,28 @@ pub fn toggle_wrap(tr: &mut Transaction, markup: &Markup) -> Done {
 
 /// Changes the type of the selected blocks of text, where possible.
 pub fn set_block_type(tr: &mut Transaction, def: &'static NodeDef, attrs: &Attrs) -> Done {
-    let (from, to) = tr.selection().range(tr.doc());
+    let ranges = tr.selection().ranges(tr.doc());
     let doc = tr.doc().clone();
     let wanted = Node::new(def, Some(attrs), Fragment::empty(), Vec::new());
     let mut possible = false;
-    doc.nodes_between(from, to, |node, _, parent, index| {
-        if possible {
-            return false;
-        }
-        if node.is_textblock() && !node.same_markup(&wanted) {
-            possible =
-                node.kind() == &def.kind || parent.can_replace_with(index, index + 1, &def.kind);
-        }
-        true
-    });
+    for &(from, to) in &ranges {
+        doc.nodes_between(from, to, |node, _, parent, index| {
+            if possible {
+                return false;
+            }
+            if node.is_textblock() && !node.same_markup(&wanted) {
+                possible = node.kind() == &def.kind
+                    || parent.can_replace_with(index, index + 1, &def.kind);
+            }
+            true
+        });
+    }
     if possible {
-        tr.set_block_type(from, to, def, Some(attrs))?;
+        let since = tr.steps().len();
+        for (from, to) in ranges {
+            let (from, to) = (tr.mapped(since, from), tr.mapped(since, to));
+            tr.set_block_type(from, to, def, Some(attrs))?;
+        }
     }
     Ok(possible)
 }
@@ -684,11 +695,19 @@ pub fn toggle_node(tr: &mut Transaction, def: &'static NodeDef, attrs: &Attrs) -
 
 /// Turns the selected blocks into plain paragraphs, outside of lists and quotes.
 pub fn clear_nodes(tr: &mut Transaction) -> Done {
-    let (from, to) = tr.selection().range(tr.doc());
     let since = tr.steps().len();
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        clear_range(tr, since, from, to)?;
+    }
+    Ok(true)
+}
+
+/// Does [`clear_nodes`] between two positions of when there were `since` steps.
+fn clear_range(tr: &mut Transaction, since: usize, from: usize, to: usize) -> Result<(), Error> {
     let mut sweeps = 1;
     let doc = tr.doc().clone();
-    doc.nodes_between(from, to, |_, pos, _, _| {
+    let (start, end) = (tr.mapped(since, from), tr.mapped(since, to));
+    doc.nodes_between(start, end, |_, pos, _, _| {
         // The depth of the parent, plus one.
         sweeps = sweeps.max(doc.resolve(pos).map_or(0, |p| p.depth()) + 1);
         true
@@ -732,7 +751,7 @@ pub fn clear_nodes(tr: &mut Transaction) -> Done {
             break;
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 /// Delete in an empty block: deletes it.
@@ -753,23 +772,28 @@ pub fn delete_current_node(tr: &mut Transaction) -> Done {
 /// Sets attributes of the selected nodes of a type; with only a cursor, of the innermost one
 /// around it.
 pub fn update_attributes(tr: &mut Transaction, def: &'static NodeDef, attrs: &Attrs) -> Done {
-    let (from, to) = tr.selection().range(tr.doc());
-    let (mut around, mut inside) = (None, Vec::new());
-    tr.doc().nodes_between(from, to, |node, pos, _, _| {
-        if node.kind() == &def.kind {
-            let change = (pos, with_attrs(node.attrs(), attrs), node.attrs().clone());
-            if from == to || pos < from {
-                around = Some(change);
-            } else {
-                inside.push(change);
+    let mut changes = Vec::new();
+    let empty = tr.selection().is_empty(tr.doc());
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        let mut around = None;
+        tr.doc().nodes_between(from, to, |node, pos, _, _| {
+            if node.kind() == &def.kind {
+                let change = (pos, with_attrs(node.attrs(), attrs), node.attrs().clone());
+                if empty || pos < from {
+                    around = Some(change);
+                } else {
+                    changes.push(change);
+                }
             }
-        }
-        true
-    });
-    inside.extend(around);
-    let found = !inside.is_empty();
-    for (pos, new, old) in inside {
-        if !includes(&old, &new) {
+            true
+        });
+        changes.extend(around);
+    }
+    let found = !changes.is_empty();
+    // What is around several of the selected cells counts once.
+    let mut seen = std::collections::HashSet::new();
+    for (pos, new, old) in changes {
+        if seen.insert(pos) && !includes(&old, &new) {
             tr.set_node_markup(pos, None, Some(&new))?;
         }
     }

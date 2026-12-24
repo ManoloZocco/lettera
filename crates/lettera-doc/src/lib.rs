@@ -35,6 +35,7 @@ mod slice;
 mod state;
 mod step;
 mod structure;
+mod table;
 mod transform;
 
 pub use content::ContentMatch;
@@ -52,4 +53,5 @@ pub use step::Step;
 pub use structure::{
     can_join, can_split, drop_point, find_wrapping, insert_point, join_point, lift_target, Markup,
 };
+pub use table::{Axis, Rect, TableMap};
 pub use transform::{MarkFilter, Transform};

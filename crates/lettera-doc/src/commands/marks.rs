@@ -15,30 +15,31 @@ use crate::Error;
 /// would the next text have it?
 pub fn is_mark_active(tr: &Transaction, kind: &MarkType, wanted: &Attrs) -> Result<bool, Error> {
     let matches = |m: &Mark| m.kind() == kind && includes(m.attrs(), wanted);
-    let (from, to) = tr.selection().range(tr.doc());
-    if from == to {
+    if tr.selection().is_empty(tr.doc()) {
         return Ok(tr.active_marks()?.iter().any(matches));
     }
     // The text that cannot have the mark does not count: code in a selection that is all bold.
     let (mut total, mut matched, mut excluded) = (0, 0, 0);
-    tr.doc().nodes_between(from, to, |node, pos, _, _| {
-        if node.def().inline_content && !node.def().allows_mark(kind) {
-            return false;
-        }
-        if node.is_text() || !node.marks().is_empty() {
-            let size = (pos + node.size()).min(to) - pos.max(from);
-            total += size;
-            for mark in node.marks() {
-                if matches(mark) {
-                    matched += size;
-                }
-                if mark.kind() != kind && mark.def().excludes.contains(kind) {
-                    excluded += size;
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        tr.doc().nodes_between(from, to, |node, pos, _, _| {
+            if node.def().inline_content && !node.def().allows_mark(kind) {
+                return false;
+            }
+            if node.is_text() || !node.marks().is_empty() {
+                let size = (pos + node.size()).min(to) - pos.max(from);
+                total += size;
+                for mark in node.marks() {
+                    if matches(mark) {
+                        matched += size;
+                    }
+                    if mark.kind() != kind && mark.def().excludes.contains(kind) {
+                        excluded += size;
+                    }
                 }
             }
-        }
-        true
-    });
+            true
+        });
+    }
     Ok(total > 0 && matched > 0 && matched + excluded >= total)
 }
 
@@ -52,14 +53,15 @@ fn can_set_mark(tr: &Transaction, kind: &MarkType) -> Result<bool, Error> {
         let marks = tr.active_marks()?;
         return Ok(cursor.parent().def().allows_mark(kind) && allowed(&marks));
     }
-    let (from, to) = tr.selection().range(tr.doc());
     let mut found = false;
-    tr.doc().nodes_between(from, to, |node, _, parent, _| {
-        if !found && node.is_inline() {
-            found = parent.def().allows_mark(kind) && allowed(node.marks());
-        }
-        !found
-    });
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        tr.doc().nodes_between(from, to, |node, _, parent, _| {
+            if !found && node.is_inline() {
+                found = parent.def().allows_mark(kind) && allowed(node.marks());
+            }
+            !found
+        });
+    }
     Ok(found)
 }
 
@@ -69,31 +71,34 @@ pub fn set_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done {
     if !can_set_mark(tr, kind)? {
         return Ok(false);
     }
-    let (from, to) = tr.selection().range(tr.doc());
+    let selected = tr.selection().ranges(tr.doc());
     let merged = |old: Option<&Mark>| match old {
         Some(old) => Mark::new(kind, &with_attrs(old.attrs(), attrs)),
         None => Mark::new(kind, attrs),
     };
-    if from == to {
+    if tr.selection().is_empty(tr.doc()) {
         let mut marks = tr.stored_marks().unwrap_or(&[]).to_vec();
-        marks.extend(tr.doc().resolve(from)?.marks());
+        marks.extend(tr.selection_ends()?.0.marks());
         let mark = merged(marks.iter().find(|m| m.kind() == kind))?;
         tr.add_stored_mark(&mark)?;
         return Ok(true);
     }
     // One range for all the text in a row that gets the same mark.
     let mut ranges: Vec<(usize, usize, Result<Mark, Error>)> = Vec::new();
-    tr.doc().nodes_between(from, to, |node, pos, _, _| {
-        if node.is_inline() {
-            let mark = merged(node.marks().iter().find(|m| m.kind() == kind));
-            let end = (pos + node.size()).min(to);
-            match ranges.last_mut() {
-                Some((_, last, same)) if *same == mark => *last = end.max(*last),
-                _ => ranges.push((pos.max(from), end, mark)),
+    for (from, to) in selected {
+        let first = ranges.len();
+        tr.doc().nodes_between(from, to, |node, pos, _, _| {
+            if node.is_inline() {
+                let mark = merged(node.marks().iter().find(|m| m.kind() == kind));
+                let end = (pos + node.size()).min(to);
+                match ranges[first..].last_mut() {
+                    Some((_, last, same)) if *same == mark => *last = end.max(*last),
+                    _ => ranges.push((pos.max(from), end, mark)),
+                }
             }
-        }
-        true
-    });
+            true
+        });
+    }
     for (from, to, mark) in ranges {
         tr.add_mark(from, to, &mark?)?;
     }
@@ -102,8 +107,9 @@ pub fn set_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done {
 
 /// Removes the marks of a type from the selected text, or from the next one.
 pub fn unset_mark(tr: &mut Transaction, kind: &MarkType) -> Done {
-    let (from, to) = tr.selection().range(tr.doc());
-    tr.remove_mark(from, to, MarkFilter::Kind(kind))?;
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        tr.remove_mark(from, to, MarkFilter::Kind(kind))?;
+    }
     tr.remove_stored_mark(kind)?;
     Ok(true)
 }
@@ -119,12 +125,13 @@ pub fn toggle_mark(tr: &mut Transaction, kind: &MarkType, attrs: &Attrs) -> Done
 
 /// Removes all the marks from the selected text.
 pub fn unset_all_marks(tr: &mut Transaction) -> Done {
-    let (from, to) = tr.selection().range(tr.doc());
-    if from == to {
+    if tr.selection().is_empty(tr.doc()) {
         return Ok(true);
     }
-    for def in schema().marks() {
-        tr.remove_mark(from, to, MarkFilter::Kind(&def.kind))?;
+    for (from, to) in tr.selection().ranges(tr.doc()) {
+        for def in schema().marks() {
+            tr.remove_mark(from, to, MarkFilter::Kind(&def.kind))?;
+        }
     }
     Ok(true)
 }

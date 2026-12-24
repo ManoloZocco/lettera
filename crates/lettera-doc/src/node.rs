@@ -289,6 +289,12 @@ impl Node {
         )
     }
 
+    /// The same node with other attributes.
+    pub(crate) fn with_attrs(&self, attrs: &Attrs) -> Node {
+        let marks = self.marks().to_vec();
+        Node::new(self.def(), Some(attrs), self.content().clone(), marks)
+    }
+
     pub(crate) fn with_text(&self, text: String) -> Node {
         Self::build(
             self.0.def,

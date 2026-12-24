@@ -2,7 +2,7 @@
 /**
  * Entrata vitest dell'oracolo di stato, comandi e cronologia di `lettera-doc`: come `doc.run.ts`, ma
  * le operazioni le fa l'editor vero dell'app (TipTap con le sue estensioni). Restano fuori i plugin
- * che correggono il documento da soli (paragrafo finale, numeri delle note) e le
+ * che correggono il documento da soli (paragrafo finale, numeri delle note), tranne quello delle tabelle, e le
  * regole di digitazione (virgolette, scorciatoie Markdown, snippet): non sono comandi.
  *
  * Si lancia con `scripts/oracolo/doc.sh <seme> <documenti> stato`.
@@ -13,6 +13,7 @@ import type { Mark, Node, NodeType } from "@tiptap/pm/model";
 import { closeHistory, redoDepth, undoDepth } from "@tiptap/pm/history";
 import * as pm from "@tiptap/pm/commands";
 import { AllSelection, EditorState, NodeSelection, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { CellSelection, fixTables, handlePaste } from "@tiptap/pm/tables";
 import { it } from "vitest";
 import { createDocumentExtensions } from "@/components/editor/document-extensions";
 import * as C from "./doc.casuali";
@@ -29,10 +30,44 @@ const SEMPLICI = [
   "clearNodes", "deleteCurrentNode", "unsetAllMarks", "exitBlock",
 ];
 
+/** I comandi delle tabelle senza argomenti. */
+const TABELLE = [
+  "addColumnBefore", "addColumnAfter", "deleteColumn", "addRowBefore", "addRowAfter", "deleteRow",
+  "deleteTable", "mergeCells", "mergeCells", "splitCell", "splitCell", "mergeOrSplit", "toggleHeaderRow",
+  "toggleHeaderColumn", "toggleHeaderCell", "goToNextCell", "goToPreviousCell",
+];
+
+/** Le posizioni delle celle, tabella per tabella. */
+function celle(doc: Node): number[][] {
+  const tabelle: number[][] = [];
+  doc.descendants((node, pos) => {
+    if (node.type.name !== "table") return;
+    const sue: number[] = [];
+    node.forEach((riga, dove) => riga.forEach((_, qui) => { sue.push(pos + 1 + dove + 1 + qui); }));
+    if (sue.length) tabelle.push(sue);
+  });
+  return tabelle;
+}
+
+function selezioneCelle(r: C.Caso, doc: Node): CellSelection | null {
+  const tabelle = celle(doc);
+  if (!tabelle.length) return null;
+  const sue = C.uno(r, tabelle);
+  const caso = r();
+  const cella = () => (caso < 0.1 ? sue[0] : C.uno(r, sue));
+  return CellSelection.create(doc, cella(), caso < 0.1 ? sue[sue.length - 1] : caso < 0.3 ? sue[0] : cella());
+}
+
 /** Una selezione: di solito il cursore, spesso al bordo del suo blocco, dove i comandi fanno di più. */
 function selezione(r: C.Caso, doc: Node): Selection {
   const caso = r();
   if (caso < 0.03) return new AllSelection(doc);
+  const tabelle = r() < 0.5 ? celle(doc) : [];
+  if (tabelle.length) {
+    if (caso < 0.6) return selezioneCelle(r, doc)!;
+    const cella = C.uno(r, C.uno(r, tabelle));
+    return caso < 0.65 ? NodeSelection.create(doc, cella) : Selection.near(doc.resolve(cella + 1), r() < 0.5 ? 1 : -1);
+  }
   if (caso < 0.12) {
     const $p = doc.resolve(C.posizione(r, doc));
     if ($p.nodeAfter && NodeSelection.isSelectable($p.nodeAfter)) return NodeSelection.create(doc, $p.pos);
@@ -48,6 +83,18 @@ function selezione(r: C.Caso, doc: Node): Selection {
 }
 
 const selezioneJson = (s: Selection): Oggetto => s.toJSON();
+const chiave = (p: unknown) => (p as { key: string }).key;
+/** Incollando fra celle unite in verticale ProseMirror sbaglia posto e misure: lì non si confronta. */
+const unite = (n: Node) => { let si = false; n.descendants((f) => { si ||= f.attrs.rowspan > 1; }); return si; };
+function cellaDi($p: Selection["$from"]) {
+  for (let d = $p.depth; d > 0; d--) if (/^table(Cell|Header)$/.test($p.node(d).type.name)) return { node: $p.node(d), pos: $p.before(d) };
+  return null;
+}
+/** Due celle copiate sono lo stesso oggetto, e ProseMirror crede che la selezione da una all'altra stia in una sola. */
+function stessaCella({ $from, $to }: Selection): boolean {
+  const a = cellaDi($from), b = cellaDi($to);
+  return !!a && !!b && a.node === b.node && a.pos !== b.pos;
+}
 const segniJson = (m: readonly Mark[] | null) => m?.map((x) => x.toJSON()) ?? null;
 
 function premi(editor: Editor, tasto: string): boolean {
@@ -61,18 +108,45 @@ function premi(editor: Editor, tasto: string): boolean {
   return !!editor.view.someProp("handleKeyDown", (f) => f(editor.view, event) || undefined);
 }
 
+function operazioneTabella(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknown } {
+  const comandi = editor.commands as unknown as Record<string, (...a: unknown[]) => boolean>;
+  const { schema, doc } = editor.state;
+  const caso = r();
+  if (caso < 0.05) {
+    const rows = 1 + C.intero(r, 3), cols = 1 + C.intero(r, 3), withHeaderRow = r() < 0.5;
+    return { op: { op: "insertTable", rows, cols, withHeaderRow }, fai: () => comandi.insertTable({ rows, cols, withHeaderRow }) };
+  }
+  if (caso < 0.12) {
+    const value = C.uno(r, [null, "#ff0", "red"]);
+    return { op: { op: "setCellAttribute", name: "backgroundColor", value }, fai: () => comandi.setCellAttribute("backgroundColor", value) };
+  }
+  if (caso < 0.35) {
+    const altro = r() < 0.5 ? doc : C.conTabella(r, doc);
+    const s = (r() < 0.75 && selezioneCelle(r, altro)?.content()) || C.fetta(r, doc);
+    const slice = { content: s.content.toJSON() ?? [], openStart: s.openStart, openEnd: s.openEnd };
+    return { op: { op: "pasteCells", slice }, fai: () => handlePaste(editor.view, null as never, s) };
+  }
+  if (caso < 0.42) {
+    const node = C.tabella(r, schema);
+    return { op: { op: "replaceSelectionWith", node: node.toJSON(), inherit: true }, fai: () => (editor.view.dispatch(editor.state.tr.replaceSelectionWith(node)), true) };
+  }
+  const name = C.uno(r, TABELLE);
+  return { op: { op: name }, fai: () => comandi[name]() };
+}
+
 function operazione(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknown } {
   const { schema, doc } = editor.state;
   const comandi = editor.commands as unknown as Record<string, (...a: unknown[]) => boolean>;
   const tipi = Object.values(schema.nodes).filter((t) => !t.isText && t !== schema.topNodeType);
   const attributi = (t: NodeType) => C.attributi(r, t) ?? {};
   const manda = (tr: typeof editor.state.tr) => (editor.view.dispatch(tr), true);
+  const { $from: $inizio, $to: $fine } = editor.state.selection;
+  // Tab nelle tabelle passa da una cella all'altra.
+  const inTabella = [$inizio, $fine].some(($p) => Array.from({ length: $p.depth + 1 }, (_, d) => $p.node(d).type.name).includes("tableRow"));
+  if (r() < (inTabella ? 0.4 : 0.02)) return operazioneTabella(r, editor);
   const caso = C.intero(r, 34);
   if (caso < 8) {
-    const { $from, $to } = editor.state.selection;
-    // Tab nelle tabelle passa da una cella all'altra: è dei comandi delle tabelle.
-    const inTabella = [$from, $to].some(($p) => Array.from({ length: $p.depth + 1 }, (_, d) => $p.node(d).type.name).includes("tableRow"));
-    const name = C.uno(r, inTabella ? TASTI.filter((t) => !t.endsWith("Tab")) : TASTI);
+    const name = C.uno(r, TASTI);
     return { op: { op: "key", name }, fai: () => premi(editor, name) };
   }
   if (caso < 15) {
@@ -150,8 +224,8 @@ function operazione(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknow
 it("scrive i casi", () => {
   const editor = new Editor({ element: document.createElement("div"), extensions: createDocumentExtensions({ placeholder: "" }) });
   const plugins = editor.state.plugins.filter((p) =>
-    !p.spec.appendTransaction && !p.spec.filterTransaction && !p.spec.isInputRules
-    && !/^(autoCloseBrackets|snippetExpander)\$/.test((p as unknown as { key: string }).key));
+    (!p.spec.appendTransaction || chiave(p).startsWith("selectingCells$")) && !p.spec.filterTransaction && !p.spec.isInputRules
+    && !/^(autoCloseBrackets|snippetExpander)\$/.test(chiave(p)));
   const cambi: Transaction[] = [];
   editor.on("transaction", ({ transaction }) => transaction.docChanged && cambi.push(transaction));
   const { schema } = editor;
@@ -161,14 +235,23 @@ it("scrive i casi", () => {
   Date.now = () => ora;
   for (let i = 0; i < Number(process.env.ORACOLO_DOC_NUMERO ?? 200); i++) {
     const r = C.generatore(seme * 7_000_003 + i);
-    const doc = C.nodo(r, schema.topNodeType);
+    const semplice = C.nodo(r, schema.topNodeType);
+    const misto = i % 2 ? C.conTabella(r, semplice) : semplice;
+    // Le tabelle del generatore possono avere righe vuote o storte: si parte da un documento in ordine.
+    const doc = fixTables(EditorState.create({ doc: misto }))?.doc ?? misto;
     editor.view.updateState(EditorState.create({ doc, plugins }));
     const caso = { doc: doc.toJSON(), ops: [] as unknown[] };
     for (let j = 0; j < 16; j++) {
       ora += r() < 0.6 ? 100 : 1000;
       const prima = editor.state;
-      const scelta = r() < 0.6 ? selezione(r, prima.doc) : null;
-      if (scelta) editor.view.dispatch(prima.tr.setSelection(scelta));
+      let scelta = r() < 0.6 ? selezione(r, prima.doc) : null;
+      if (scelta && stessaCella(scelta)) scelta = null;
+      try {
+        if (scelta) editor.view.dispatch(prima.tr.setSelection(scelta));
+      } catch {
+        // Una riga di sole celle unite dall'alto non si può selezionare: ProseMirror dà errore.
+        scelta = null;
+      }
       const inizio = editor.state;
       const { op, fai } = operazione(r, editor);
       if (scelta) op.select = selezioneJson(scelta);
@@ -184,9 +267,45 @@ it("scrive i casi", () => {
           && (cambi.length > 1 || cambi.some((tr) => tr.doc.eq(tr.docs[0]) || tr.docs.some((d, n) => d.eq(tr.docs[n + 1] ?? tr.doc))));
         const s = editor.state;
         s.doc.check();
+        if (op.op === "pasteCells" && /"type":"table(Cell|Header)","attrs":\{[^}]*\}\}/.test(JSON.stringify(op.slice))) throw new Error("celle senza contenuto");
+        if (op.op === "pasteCells" && answer && (unite(inizio.doc)
+          || /"rowspan":(?!1\b)|"colspan":(?!1\b)\d+,"rowspan":\d+,"colwidth":\[/.test(JSON.stringify(op.slice)))) throw new Error("celle unite");
+        const conCelle = inizio.selection instanceof CellSelection;
+        if (["setNode", "toggleNode"].includes(op.op as string)) {
+          // Con più celle selezionate ProseMirror cambia tipo ai blocchi senza tener conto di ciò che ha appena tolto, e
+          // confronta gli attributi dei blocchi con quelli della cella.
+          if (cambi.length && s.doc.eq(inizio.doc)) throw new Error("niente di fatto");
+          if (conCelle && (sciolto || s.doc.content.size !== inizio.doc.content.size)) throw new Error("posizioni spostate");
+          // Rifà uguali anche i blocchi che sono già del tipo giusto, e intanto converte gli a capo rimasti nel testo.
+          let aCapo = false;
+          inizio.doc.descendants((n, _, p) => { aCapo ||= !!n.text?.includes("\n") && !p?.type.spec.code; });
+          if (sciolto && aCapo) throw new Error("a capo nel testo");
+        }
+        // Una voce annidata vuota seguita da altro nella stessa voce: ProseMirror confonde due indici e lascia un elenco vuoto in più.
+        const { $from: qui } = inizio.selection;
+        if (["splitListItem", "Enter"].includes((op.name ?? op.op) as string) && qui.depth >= 4 && !qui.parent.content.size
+          && /Item$/.test(qui.node(-3).type.name) && qui.indexAfter(-3) < qui.node(-3).childCount) throw new Error("elenco in più");
+        // Invio su una formula selezionata: un comando la cancella, dice di no, e il seguente lavora su ciò che resta.
+        if (op.name === "Enter" && cambi.length > 1) throw new Error("comandi a metà");
+        // Le celle selezionate in una tabella che la modifica ha lasciato storta, prima che venga corretta.
+        if (conCelle && cambi.length && cambi[cambi.length - 1].doc !== s.doc) throw new Error("celle in una tabella storta");
+        // Con un testo selezionato da una cella all'altra, o da fuori, questi guardano una volta un capo e una volta l'altro.
+        const { selection } = inizio;
+        if (["splitCell", "mergeOrSplit", "deleteRow", "deleteColumn"].includes(op.op as string)
+          && selection instanceof TextSelection && cellaDi(selection.$from)?.pos !== cellaDi(selection.$to)?.pos) throw new Error("fra due celle");
+        // Dopo una cella unita nei due versi, aggiungendo una riga o togliendola, ProseMirror perde il conto delle colonne.
+        if (["addRowBefore", "addRowAfter", "deleteRow"].includes(op.op as string) || op.name === "Tab") {
+          let due = false;
+          inizio.doc.descendants((n) => { due ||= n.attrs.colspan > 1 && n.attrs.rowspan > 1; });
+          if (due) throw new Error("colonne perse");
+        }
+        // ProseMirror guarda ogni tabella una volta sola, e a volte non basta: Rust insiste finché è in ordine.
+        if (fixTables(s, inizio)) throw new Error("tabella ancora storta");
+        // Con una riga intera selezionata, Tab dopo l'ultima cella aggiunge la riga ma non ci entra.
+        if (op.name === "Tab" && s.doc.content.size > inizio.doc.content.size && conCelle) throw new Error("Tab a metà");
         if (!s.doc.textBetween(0, s.doc.content.size, " ", " ").isWellFormed()) throw new Error("mezzo carattere");
         // Un comando che risponde di no può aver lasciato qualcosa a metà: qui conta la risposta.
-        torna = !answer || sciolto || s.doc.content.size > 400;
+        torna = !answer || sciolto || s.doc.content.size > 600;
         out = {
           answer, doc: s.doc.toJSON(), selection: selezioneJson(s.selection), marks: segniJson(s.storedMarks),
           depths: [undoDepth(s), redoDepth(s)],

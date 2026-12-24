@@ -114,3 +114,43 @@ export function fetta(r: Caso, doc: Node): Slice {
   const [da, a] = intervallo(r, altro);
   return altro.slice(da, a);
 }
+
+/** Una tabella in ordine, con celle unite, intestazioni e larghezze di colonna a caso. */
+export function tabella(r: Caso, schema: Schema): Node {
+  const { table, tableRow, tableCell, tableHeader, paragraph } = schema.nodes;
+  const larghezza = 1 + intero(r, 4), altezza = 1 + intero(r, 4);
+  const misure = Array.from({ length: larghezza }, () => (r() < 0.2 ? 100 + 10 * intero(r, 5) : 0));
+  const conMisure = r() < 0.3;
+  const prese = new Set<string>();
+  const righe: Node[] = [];
+  const intestazione = r() < 0.5, colonna = r() < 0.2;
+  for (let y = 0; y < altezza; y++) {
+    const celle: Node[] = [];
+    for (let x = 0; x < larghezza; x++) {
+      if (prese.has(`${x},${y}`)) continue;
+      let colspan = 1;
+      while (r() < 0.2 && x + colspan < larghezza && !prese.has(`${x + colspan},${y}`)) colspan++;
+      const rowspan = r() < 0.2 ? 1 + intero(r, altezza - y) : 1;
+      for (let i = 0; i < colspan; i++) for (let j = 0; j < rowspan; j++) prese.add(`${x + i},${y + j}`);
+      const sue = misure.slice(x, x + colspan);
+      const attrs = {
+        colspan, rowspan, colwidth: conMisure && sue.some(Boolean) ? sue : null,
+        backgroundColor: r() < 0.15 ? "#ff0" : null,
+      };
+      const testo = r() < 0.3 ? null : schema.text(uno(r, PAROLE), segni(r, schema, paragraph));
+      const contenuto = r() < 0.12 ? figli(r, tableCell, 1) : Fragment.from(paragraph.create(null, testo));
+      const tipo = (intestazione && y === 0) || (colonna && x === 0) || r() < 0.05 ? tableHeader : tableCell;
+      celle.push(tipo.createChecked(attrs, tipo.validContent(contenuto) ? contenuto : paragraph.create()));
+    }
+    righe.push(tableRow.create(null, celle));
+  }
+  return table.create(null, righe);
+}
+
+/** Lo stesso documento con una tabella in più, fra due blocchi. */
+export function conTabella(r: Caso, doc: Node): Node {
+  const nodi = [...doc.children];
+  nodi.splice(intero(r, nodi.length + 1), 0, tabella(r, doc.type.schema));
+  const nuovo = doc.copy(Fragment.from(nodi));
+  return doc.type.validContent(nuovo.content) ? nuovo : doc;
+}

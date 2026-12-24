@@ -38,10 +38,22 @@ function parseHtmlTable(html: string): Matrix | null {
 }
 
 function parseTsv(text: string): Matrix {
+  if (!text.trim()) return [];
+  // Only the line breaks at the end go: an empty row in the middle keeps the
+  // ones below it in their place.
   return text
+    .replace(/[\r\n]+$/, "")
     .split(/\r?\n/)
-    .map((line) => line.split("\t").map((v) => v.trim()))
-    .filter((row) => row.some((v) => v.length > 0));
+    .map((line) => line.split("\t").map((v) => v.trim()));
+}
+
+/**
+ * The cell that covers a place of the table. `TableMap.positionAt` is not the
+ * same: under a cell merged downwards it gives the cell after it, or the end
+ * of the row.
+ */
+function cellAt(map: TableMap, row: number, col: number): number {
+  return map.map[row * map.width + col]!;
 }
 
 function getTableContext(editor: Editor) {
@@ -71,7 +83,7 @@ function setCellsText(
   const { schema } = editor.state;
   const textByPos = new Map<number, string>();
   for (const { row, col, text } of cells) {
-    const pos = table.tableStart + table.map.positionAt(row, col, table.table);
+    const pos = table.tableStart + cellAt(table.map, row, col);
     if (!textByPos.has(pos)) textByPos.set(pos, text);
   }
 
@@ -105,12 +117,14 @@ export function useTableSelectionController(editor: Editor | null, viewReady = t
     if (!editor || !(editor.state.selection instanceof CellSelection)) return null;
     const rect = selectedRect(editor.state);
     const matrix: Matrix = [];
+    // A merged cell is written once, in its first place, as spreadsheets do.
+    const seen = new Set<number>();
     for (let row = rect.top; row < rect.bottom; row++) {
       const rowValues: string[] = [];
       for (let col = rect.left; col < rect.right; col++) {
-        const pos = rect.tableStart + rect.map.positionAt(row, col, rect.table);
-        const cell = editor.state.doc.nodeAt(pos);
-        rowValues.push(cell?.textContent ?? "");
+        const pos = cellAt(rect.map, row, col);
+        rowValues.push(seen.has(pos) ? "" : (rect.table.nodeAt(pos)?.textContent ?? ""));
+        seen.add(pos);
       }
       matrix.push(rowValues);
     }
@@ -135,7 +149,7 @@ export function useTableSelectionController(editor: Editor | null, viewReady = t
       if (!(editor.state.selection instanceof CellSelection)) return;
       const rect = selectedRect(editor.state);
       const h = matrix.length;
-      const w = matrix[0]?.length ?? 0;
+      const w = Math.max(...matrix.map((r) => r.length));
       const cells: CellText[] = [];
       for (let row = rect.top; row < rect.bottom; row++) {
         for (let col = rect.left; col < rect.right; col++) {
@@ -201,8 +215,8 @@ export function useTableSelectionController(editor: Editor | null, viewReady = t
       const { found, map } = ctx;
       const width = map.width;
       if (rowIndex < 0 || rowIndex >= map.height) return;
-      const anchor = found.start + map.positionAt(rowIndex, 0, found.node);
-      const head = found.start + map.positionAt(rowIndex, Math.max(0, width - 1), found.node);
+      const anchor = found.start + cellAt(map, rowIndex, 0);
+      const head = found.start + cellAt(map, rowIndex, width - 1);
       editor.commands.setCellSelection({ anchorCell: anchor, headCell: head });
       setSelection({ type: "row", rowIndex });
       refreshOverlayFromDom();
@@ -218,8 +232,8 @@ export function useTableSelectionController(editor: Editor | null, viewReady = t
       const { found, map } = ctx;
       const height = map.height;
       if (columnIndex < 0 || columnIndex >= map.width) return;
-      const anchor = found.start + map.positionAt(0, columnIndex, found.node);
-      const head = found.start + map.positionAt(Math.max(0, height - 1), columnIndex, found.node);
+      const anchor = found.start + cellAt(map, 0, columnIndex);
+      const head = found.start + cellAt(map, height - 1, columnIndex);
       editor.commands.setCellSelection({ anchorCell: anchor, headCell: head });
       setSelection({ type: "column", columnIndex });
       refreshOverlayFromDom();

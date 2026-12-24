@@ -8,6 +8,7 @@ mod blocks;
 pub mod keys;
 mod lists;
 mod marks;
+mod tables;
 
 use lettera_model::{Attrs, NodeDef, Value};
 
@@ -28,6 +29,13 @@ pub use lists::{lift_list_item, sink_list_item, split_list_item, toggle_list, wr
 pub use marks::{
     extend_mark_range, is_mark_active, mark_range, set_mark, toggle_mark, unset_all_marks,
     unset_mark,
+};
+
+pub use tables::{
+    add_column, add_row, delete_cell_selection, delete_column, delete_row, delete_selected_table,
+    delete_table, extend_cells, go_to_cell, go_to_next_cell_or_row, insert_table, merge_cells,
+    merge_or_split, paste_cells, selected_texts, set_cell_attribute, set_selected_texts,
+    split_cell, toggle_header, Header,
 };
 
 /// What a command answers: whether it did something.

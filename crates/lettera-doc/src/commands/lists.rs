@@ -125,6 +125,8 @@ pub fn split_list_item(tr: &mut Transaction, item: &'static NodeDef) -> Done {
         for d in (depth - 3..=depth - depth_before).rev() {
             wrap = from.node(d).copy(wrap).into();
         }
+        // ProseMirror mixes two indexes here, and leaves an extra empty list when something follows
+        // the nested one.
         let depth_after = if from.index_after(depth - 2) < from.node(depth - 2).child_count() {
             1
         } else if from.index_after(depth - 3) < from.node(depth - 3).child_count() {

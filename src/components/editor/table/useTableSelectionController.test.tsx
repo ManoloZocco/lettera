@@ -1,6 +1,6 @@
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { TableRow } from "@tiptap/extension-table-row";
@@ -224,5 +224,66 @@ describe("table area actions", () => {
       ["alfa lunga", "beta", "gamma"],
       ["x", "y", "z"],
     ]);
+  });
+
+  /** Prima colonna: "unita" su due righe. */
+  const MERGED_DOWN =
+    "<table><tbody>" +
+    '<tr><td rowspan="2"><p>unita</p></td><td><p>b</p></td><td><p>c</p></td></tr>' +
+    "<tr><td><p>e</p></td><td><p>f</p></td></tr>" +
+    "</tbody></table>";
+
+  function selectAll(ed: Editor) {
+    const { node, start } = findTable(ed.state.doc);
+    const { map } = TableMap.get(node);
+    ed.commands.setCellSelection({ anchorCell: start + map[0]!, headCell: start + map[map.length - 1]! });
+  }
+
+  it("con una cella unita in verticale ogni valore incollato va nella sua cella", async () => {
+    const { editor: ed, controller } = await mount(MERGED_DOWN);
+    await act(async () => selectAll(ed));
+    await act(async () => {
+      controller().pasteMatrixInCurrentArea([
+        ["A", "B", "C"],
+        ["D", "E", "F"],
+      ]);
+    });
+    expect(cellTexts(ed)).toEqual([["A", "B", "C"], ["E", "F"]]);
+  });
+
+  it("copiando, il testo di una cella unita compare una volta sola", async () => {
+    const { editor: ed, controller } = await mount(MERGED_DOWN);
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await act(async () => selectAll(ed));
+    await act(async () => {
+      await controller().copySelection();
+    });
+    vi.unstubAllGlobals();
+    expect(writeText).toHaveBeenCalledWith("unita\tb\tc\n\te\tf");
+  });
+
+  it("si seleziona anche una riga che finisce in una cella unita dall'alto", async () => {
+    const { editor: ed, controller } = await mount(
+      "<table><tbody>" +
+        '<tr><td><p>a</p></td><td rowspan="2"><p>unita</p></td></tr>' +
+        "<tr><td><p>c</p></td></tr>" +
+        "</tbody></table>",
+    );
+    await act(async () => controller().setRowSelection(1));
+    expect(ed.state.selection.toJSON().type).toBe("cell");
+  });
+
+  it("incollando testo, una riga vuota in mezzo resta al suo posto", async () => {
+    const { editor: ed, controller } = await mount(THREE_BY_THREE);
+    await act(async () => controller().setColumnSelection(0));
+    const event = {
+      clipboardData: { getData: (type: string) => (type === "text/plain" ? "1\n\n3\n" : "") },
+      preventDefault: () => {},
+    } as unknown as ClipboardEvent;
+    await act(async () => {
+      controller().handlePasteEvent(event);
+    });
+    expect(cellTexts(ed).map((row) => row[0])).toEqual(["1", "", "3"]);
   });
 });
