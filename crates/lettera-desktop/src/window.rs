@@ -152,10 +152,14 @@ impl LetteraWindow {
         }
         let tab = self.panes.tab(id)?;
         let (doc, path) = (tab.content.doc.clone(), tab.path.clone());
-        let style = look::editor_style(&look::palette(window, cx), cx);
+        let plain = tab.content.is_plain();
+        let style = look::style(plain, &look::palette(window, cx), cx);
         let settings = &cx.global::<Environment>().settings;
         let typing = Typing { typography: settings.smart_typography, close_brackets: settings.auto_close_brackets };
         let view = cx.new(|cx| {
+            if plain {
+                return EditorView::plain(doc, "  ", style, window, cx);
+            }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
             show_pictures(&mut view, path.as_deref(), cx);
@@ -198,9 +202,10 @@ impl LetteraWindow {
     }
 
     fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let style = look::editor_style(&look::palette(window, cx), cx);
+        let colors = look::palette(window, cx);
+        let styles = [false, true].map(|plain| look::style(plain, &colors, cx));
         for shown in self.shown.values() {
-            shown.view.update(cx, |view, cx| view.set_style(style.clone(), cx));
+            shown.view.update(cx, |view, cx| view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx));
         }
         cx.notify();
     }
@@ -246,7 +251,7 @@ impl LetteraWindow {
 
     /// Counts the words, out of the way of who is typing.
     fn count(&mut self, cx: &mut Context<Self>) {
-        let Some(tab) = self.panes.active() else { return };
+        let Some(tab) = self.panes.active().filter(|tab| !tab.content.is_plain()) else { return };
         let (id, doc) = (tab.id(), tab.content.doc.clone());
         self.counting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
@@ -308,7 +313,9 @@ impl LetteraWindow {
             "UNMAPPABLE_CHARACTER" => "code.unmappableCharacter",
             _ => "save.failed",
         };
-        let text = self.texts(cx).with(key, "name", file_name(path));
+        let encoding = self.panes.tabs().find(|tab| tab.path.as_deref() == Some(path));
+        let encoding = encoding.and_then(|tab| tab.content.old_encoding()).unwrap_or("UTF-8");
+        let text = self.texts(cx).with(key, "name", file_name(path)).replace("{{encoding}}", encoding).into();
         self.notify(&format!("save:{path}"), text, None, None, cx);
     }
 
@@ -350,8 +357,8 @@ impl LetteraWindow {
             return Task::ready(());
         }
         let path = path.to_owned();
-        if is_image(&path) || open_kind(&path) != OpenKind::Rich {
-            self.cannot_open(&path, cx);
+        if is_image(&path) || open_kind(&path) == OpenKind::Import {
+            self.cannot_open(&path, "", cx);
             return Task::ready(());
         }
         cx.spawn_in(window, async move |this, cx| {
@@ -362,18 +369,22 @@ impl LetteraWindow {
             let read = read.await;
             this.update_in(cx, |this, window, cx| match read {
                 Ok(document) => {
-                    this.panes.open(pane, &path, Kind::Rich, document);
+                    this.panes.open(pane, &path, document.kind(), document);
                     this.panes.focus(pane);
                     this.tabs_changed(window, cx);
                 }
-                Err(_) => this.cannot_open(&path, cx),
+                Err(error) => this.cannot_open(&path, &error, cx),
             })
             .ok();
         })
     }
 
-    fn cannot_open(&mut self, path: &str, cx: &mut Context<Self>) {
-        let text = self.texts(cx).get("code.openFailed");
+    fn cannot_open(&mut self, path: &str, error: &str, cx: &mut Context<Self>) {
+        let text = self.texts(cx).get(match error {
+            "BINARY_FILE" => "code.binaryFile",
+            "FILE_TOO_LARGE" => "import.fileTooLarge",
+            _ => "code.openFailed",
+        });
         self.notify(&format!("open:{path}"), text, Some(file_name(path).to_owned().into()), None, cx);
     }
 
@@ -652,19 +663,24 @@ impl LetteraWindow {
         let Some(tab) = self.panes.tab(id) else { return Task::ready(false) };
         let directory = tab.path.as_deref().map(folder).or(self.folder.as_deref()).map(PathBuf::from);
         let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
-        let name = format!("{}.md", tab.title);
+        let name = match tab.path.as_deref().filter(|_| tab.content.is_plain()) {
+            Some(path) => file_name(path).to_owned(),
+            None => format!("{}.md", tab.title),
+        };
+        let wanted = tab.path.as_deref().filter(|_| tab.content.is_plain()).map_or("md".to_owned(), extension);
         let (path, turn) = (cx.prompt_for_new_path(&directory, Some(&name)), self.turn.clone());
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(path))) = path.await else { return false };
             let mut path = path.to_string_lossy().into_owned();
             // With no extension it would not open as a document. The system asked about the name that
             // was typed, though: a file that has the longer one is not written over.
-            if extension(&path).is_empty() && !Path::new(&format!("{path}.md")).exists() {
-                path.push_str(".md");
+            let longer = format!("{path}.{wanted}");
+            if extension(&path).is_empty() && !wanted.is_empty() && !Path::new(&longer).exists() {
+                path = longer;
             }
             let _turn = turn.lock().await;
             // As it is now, and not as it was when the panel opened.
-            let Ok(Some(document)) = this.read_with(cx, |this, _| this.panes.tab(id).map(|tab| tab.content.to_utf8())) else {
+            let Ok(Some(document)) = this.read_with(cx, |this, _| this.panes.tab(id).map(|tab| tab.content.for_a_new_file())) else {
                 return false;
             };
             let written = cx.background_spawn({
@@ -776,9 +792,10 @@ impl LetteraWindow {
     /// Opens again what was open the last time.
     pub fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for Kept { path, title, document } in recovery::kept(cx) {
+            let kind = document.kind();
             let id = self.panes.open_new(Some(&title), document);
             self.recovered.push(path);
-            self.panes.update(id, false, |tab| tab.unsaved = true);
+            self.panes.update(id, false, |tab| (tab.unsaved, tab.kind) = (true, kind));
         }
         if self.panes.active().is_some() {
             self.tabs_changed(window, cx);
@@ -820,7 +837,7 @@ impl LetteraWindow {
                     let wanted = last.panes[ix].active_path.as_deref();
                     let mut front = None;
                     for (path, document) in documents {
-                        let id = this.panes.open(pane, &path, Kind::Rich, document);
+                        let id = this.panes.open(pane, &path, document.kind(), document);
                         if front.is_none() || Some(path.as_str()) == wanted {
                             front = Some(id);
                         }

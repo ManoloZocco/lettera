@@ -315,7 +315,8 @@ fn a_character_that_the_file_cannot_have_goes_in_a_new_one(cx: &mut TestAppConte
     let mut test = start(&folder, settings(), cx);
     std::fs::write(test.path("vecchio.md"), b"perch\xe9").unwrap();
     test.open("vecchio.md").write("😀 ").wait(2.1);
-    assert_eq!((test.tabs(0), test.notices().len()), (vec!["vecchio*".to_owned()], 1));
+    assert_eq!(test.tabs(0), ["vecchio*"]);
+    assert!(test.notices()[0].contains("«vecchio.md»") && test.notices()[0].contains("(Windows-1252)"));
     test.keys("mod-shift-s");
     test.save_panel("nuovo.md");
     assert_eq!((test.on_disk("nuovo.md"), test.tabs(0)), ("😀 perché".into(), vec!["nuovo".to_owned()]));
@@ -328,6 +329,48 @@ fn a_deck_of_cards_does_not_open_as_a_text(cx: &mut TestAppContext) {
     test.put("carte.md", "---\ncardMode: true\n---\n\n<!-- card: {} -->\n\nuna");
     test.open("carte.md");
     assert_eq!((test.tabs(0).len(), test.notices().len()), (0, 1));
+}
+
+// Files of code.
+
+#[gpui::test]
+fn a_file_of_code_is_edited_as_it_is(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { smart_typography: true, ..settings() }, cx);
+    std::fs::write(test.path("a.ini"), b"; perch\xe9\r\n[uno]\r\nk = *v*\r\n").unwrap();
+    test.open("a.ini").write("# \"x\"").keys("enter").write("- [ ] y").wait(2.1);
+    let expected = b"# \"x\"\r\n- [ ] y; perch\xe9\r\n[uno]\r\nk = *v*\r\n";
+    assert_eq!(std::fs::read(test.path("a.ini")).unwrap(), expected);
+    test.window.read_with(test.cx, |this, _| {
+        let tab = this.panes.active().unwrap();
+        assert_eq!((tab.kind, tab.content.old_encoding()), (Kind::Code, Some("Windows-1252")));
+        assert_eq!((this.status.line, this.status.column, this.status.counts), (2, 8, None));
+    });
+    // A format does nothing here.
+    test.keys("mod-a mod-b mod-c mod-v").wait(2.1);
+    assert_eq!(std::fs::read(test.path("a.ini")).unwrap(), expected);
+}
+
+#[gpui::test]
+fn a_file_of_code_keeps_its_extension_with_another_name(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("run.bat", "@echo off");
+    test.open("run.bat").keys("mod-shift-s");
+    test.save_panel("run2");
+    assert_eq!(test.on_disk("run2.bat"), "@echo off");
+    test.write("rem ").wait(2.1);
+    assert_eq!((test.on_disk("run2.bat"), test.on_disk("run.bat")), ("rem @echo off".into(), "@echo off".into()));
+}
+
+#[gpui::test]
+fn a_file_that_is_not_a_text_does_not_open(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::write(test.path("a.bin"), [0, 1, 2, 0, 200]).unwrap();
+    test.open("a.bin");
+    assert_eq!(test.tabs(0).len(), 0);
+    assert_eq!(test.notices(), ["Questo file non è testo (sembra binario), quindi Lettera non può aprirlo."]);
 }
 
 // Two panes.

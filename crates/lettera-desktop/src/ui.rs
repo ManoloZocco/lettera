@@ -6,6 +6,7 @@ use gpui::{
 };
 use lettera_disk::FileEntry;
 use lettera_theme::Palette;
+use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
 use lettera_workspace::panes::{Split, TabId};
 use lettera_workspace::paths::file_name;
@@ -322,6 +323,11 @@ impl LetteraWindow {
             "{} {} · {} {}",
             texts.get("statusBar.ln"), self.status.line, texts.get("statusBar.col"), self.status.column
         );
+        let code = tab.content.is_plain().then(|| {
+            let language = tab.path.as_deref().and_then(Language::of).map(Language::label);
+            let language = language.map_or_else(|| texts.get("code.language.plain"), SharedString::from);
+            div().flex().gap_4().child(language).children(tab.content.old_encoding())
+        });
         Some(
             div()
                 .id("status")
@@ -338,6 +344,7 @@ impl LetteraWindow {
                 .text_color(color(colors.muted_foreground))
                 .border_t_1()
                 .border_color(color(colors.border))
+                .children(code)
                 .children(counts.into_iter().flatten())
                 .child(div().flex_1())
                 .child(place)

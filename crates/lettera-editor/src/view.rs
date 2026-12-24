@@ -1826,11 +1826,31 @@ impl Render for EditorView {
                 .child(field.placeholder.clone())
         });
         let count = self.blocks.len();
+        let numbers = (self.editor.is_plain() && self.field.is_none()).then(|| {
+            let digits = count.to_string().len().max(2);
+            let height = style.size * style.line_height;
+            let width = style.size * 0.62 * digits as f32 + px(16.);
+            (style.font.clone(), style.size, height, style.colors.muted, width)
+        });
         let blocks = list(self.list.clone(), move |ix, _, _| {
             let block = BlockElement {
                 view: view.clone(),
                 ix,
             };
+            // The number of a line.
+            let number = numbers.as_ref().map(|(font, size, height, color, width)| {
+                div()
+                    .flex_none()
+                    .w(*width)
+                    .pr(px(16.))
+                    .flex()
+                    .justify_end()
+                    .font_family(font.clone())
+                    .text_size(*size)
+                    .line_height(*height)
+                    .text_color(*color)
+                    .child((ix + 1).to_string())
+            });
             div()
                 .w_full()
                 .flex()
@@ -1838,7 +1858,8 @@ impl Render for EditorView {
                 .px(style.side)
                 .when(ix == 0, |d| d.pt(style.top))
                 .when(ix + 1 == count, |d| d.pb(style.bottom))
-                .child(div().w_full().max_w(style.measure).child(block))
+                .children(number)
+                .child(div().flex_1().min_w_0().max_w(style.measure).child(block))
                 .into_any_element()
         });
         root.child(before.absolute().size_full())

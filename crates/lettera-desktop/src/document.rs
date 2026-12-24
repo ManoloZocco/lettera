@@ -5,16 +5,48 @@ use std::time::SystemTime;
 
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
 use lettera_disk::{atomic_write, read_capped};
-use lettera_doc::Node;
+use lettera_doc::{Node, plain};
 use lettera_formats::markdown;
 use lettera_model::NodeType;
-use lettera_workspace::panes::Content;
+use lettera_workspace::files::{OpenKind, open_kind};
+use lettera_workspace::panes::{Content, Kind};
+
+/// What is between two lines of a file. A file that has more than one kind keeps them all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineEnd {
+    Lf,
+    CrLf,
+    Cr,
+}
+
+impl LineEnd {
+    fn of(text: &str) -> Self {
+        let (all, windows) = (text.matches('\n').count(), text.matches("\r\n").count());
+        if all == 0 && text.contains('\r') {
+            Self::Cr
+        } else if windows > 0 && windows == all && text.matches('\r').count() == windows {
+            Self::CrLf
+        } else {
+            Self::Lf
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Lf => "\n",
+            Self::CrLf => "\r\n",
+            Self::Cr => "\r",
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct Document {
     pub doc: Node,
     /// The head of the file, which is not text to write.
     pub frontmatter: Option<String>,
+    /// How the lines of the file end, if it is a plain text and not Markdown.
+    line_end: Option<LineEnd>,
     /// When the file was written, as far as this document knows.
     pub modified: Option<SystemTime>,
     encoding: TextEncoding,
@@ -50,10 +82,44 @@ impl Document {
         Ok(Self {
             doc: Node::from_model(&doc).map_err(|e| e.to_string())?,
             frontmatter: frontmatter.map(str::to_owned),
+            line_end: None,
             modified: None,
             encoding: TextEncoding::Utf8,
             bom: false,
         })
+    }
+
+    /// The document of a file of code, or of any other plain text.
+    pub fn plain(text: &str) -> Result<Self, String> {
+        let end = LineEnd::of(text);
+        let doc = if end == LineEnd::Lf { plain::document(text) } else { plain::document(&text.replace(end.as_str(), "\n")) };
+        Ok(Self {
+            doc: doc.map_err(|e| e.to_string())?,
+            frontmatter: None,
+            line_end: Some(end),
+            modified: None,
+            encoding: TextEncoding::Utf8,
+            bom: false,
+        })
+    }
+
+    /// What a tab with this document is.
+    pub fn kind(&self) -> Kind {
+        if self.is_plain() { Kind::Code } else { Kind::Rich }
+    }
+
+    pub fn is_plain(&self) -> bool {
+        self.line_end.is_some()
+    }
+
+    /// The name of the encoding, when it is not the one that every file has today.
+    pub fn old_encoding(&self) -> Option<&'static str> {
+        match self.encoding {
+            TextEncoding::Utf8 => None,
+            TextEncoding::Utf16le => Some("UTF-16 LE"),
+            TextEncoding::Utf16be => Some("UTF-16 BE"),
+            TextEncoding::Windows1252 => Some("Windows-1252"),
+        }
     }
 
     /// If the file is a deck of cards: read as a text, the notes about its cards would be lost.
@@ -66,14 +132,18 @@ impl Document {
         // Before the text: a change in between is noticed later, and not lost.
         let modified = modified(path);
         let file = decode_text(&read_capped(Path::new(path))?)?;
-        let document = Self::parse(&file.text)?;
+        let document = if open_kind(path) == OpenKind::Rich { Self::parse(&file.text)? } else { Self::plain(&file.text)? };
         if document.is_cards() {
             return Err("CARDS".to_owned());
         }
         Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..document })
     }
 
-    /// The same for a new file, which can have any character.
+    /// The same for a new file, that can have a better encoding if this one has not every character.
+    pub fn for_a_new_file(&self) -> Self {
+        if self.bytes().is_ok() { self.clone() } else { self.to_utf8() }
+    }
+
     pub fn to_utf8(&self) -> Self {
         Self { encoding: TextEncoding::Utf8, bom: false, ..self.clone() }
     }
@@ -83,13 +153,22 @@ impl Document {
         Self { doc, ..self.clone() }
     }
 
-    pub fn to_markdown(&self) -> Result<String, String> {
+    /// The text of the file.
+    pub fn to_text(&self) -> Result<String, String> {
+        if let Some(end) = self.line_end {
+            let text = plain::text(self.doc.content());
+            return Ok(if end == LineEnd::Lf { text } else { text.replace('\n', end.as_str()) });
+        }
         markdown::write(&self.doc.to_model(), self.frontmatter.as_deref()).map_err(|e| e.to_string())
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        encode_text(&self.to_text()?, self.encoding, self.bom)
     }
 
     /// Writes the file, and says when.
     pub fn write(&self, path: &str) -> Result<Option<SystemTime>, String> {
-        let bytes = encode_text(&self.to_markdown()?, self.encoding, self.bom)?;
+        let bytes = self.bytes()?;
         // A link stays a link: what is written is the file that it points to.
         let target = Path::new(path).canonicalize().unwrap_or_else(|_| path.into());
         atomic_write(&target, &bytes)?;
@@ -129,7 +208,31 @@ mod tests {
     #[test]
     fn the_lines_of_a_file_from_windows_all_end_in_the_same_way() {
         let document = Document::parse("---\r\na: 1\r\nb: 2\r\n---\r\n\r\nuno\r\n\r\ndue\r\n").unwrap();
-        assert_eq!(document.to_markdown().unwrap(), "---\na: 1\nb: 2\n---\n\nuno\n\ndue");
+        assert_eq!(document.to_text().unwrap(), "---\na: 1\nb: 2\n---\n\nuno\n\ndue");
+    }
+
+    #[test]
+    fn a_file_of_code_comes_back_byte_for_byte() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("prova.ini");
+        let path = path.to_str().unwrap();
+        let files: [&[u8]; 8] = [
+            b"",
+            b"# non un titolo\n\n\n  *k* = \"v\"  \n",
+            b"a\r\nb\r\n",
+            b"a\r\nb\nc\rd",
+            b"a\rb",
+            b"perch\xe9 \\ no",
+            b"\xef\xbb\xbfa\n",
+            b"\xff\xfea\0\n\0",
+        ];
+        for bytes in files {
+            std::fs::write(path, bytes).unwrap();
+            let document = Document::read(path).unwrap();
+            assert!(document.is_plain());
+            document.write(path).unwrap();
+            assert_eq!(std::fs::read(path).unwrap(), bytes);
+        }
     }
 
     #[cfg(unix)]

@@ -25,8 +25,9 @@ pub fn keep(documents: &[(String, Document)], cx: &App) -> Option<Vec<PathBuf>> 
     let mut files = Vec::new();
     for (title, document) in documents {
         let title: String = title.chars().filter(|c| !"/\\:*?\"<>|".contains(*c)).take(80).collect();
+        let kind = if document.is_plain() { "txt" } else { "md" };
         // Other windows put theirs here too.
-        let free = (0..).map(|n| folder.join(format!("{n:03} {title}.md"))).find(|path| !path.exists());
+        let free = (0..).map(|n| folder.join(format!("{n:03} {title}.{kind}"))).find(|path| !path.exists());
         let path = free?;
         match document.to_utf8().write(&path.to_string_lossy()) {
             Ok(_) => files.push(path),

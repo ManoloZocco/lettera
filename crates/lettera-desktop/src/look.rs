@@ -29,7 +29,27 @@ fn family(settings: &Settings, cx: &App) -> SharedString {
     found.unwrap_or_else(|| "Literata".into()).into()
 }
 
-pub fn editor_style(palette: &Palette, cx: &App) -> Style {
+/// The look of a document, or of a file of code.
+pub fn style(plain: bool, palette: &Palette, cx: &App) -> Style {
+    let style = editor_style(palette, cx);
+    if !plain {
+        return style;
+    }
+    let zoom = cx.global::<Environment>().settings.editor_zoom as f32;
+    Style {
+        font: style.code_font.clone(),
+        size: px(13. * zoom),
+        line_height: 1.55,
+        measure: Pixels::MAX,
+        paragraph_gap: 0.,
+        first_indent: 0.,
+        top: px(12.),
+        side: px(12.),
+        ..style
+    }
+}
+
+fn editor_style(palette: &Palette, cx: &App) -> Style {
     let settings = &cx.global::<Environment>().settings;
     let text = family(settings, cx);
     let size = px((settings.font_size * settings.editor_zoom) as f32);
