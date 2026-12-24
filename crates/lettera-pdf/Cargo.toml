@@ -1,0 +1,28 @@
+[package]
+name = "lettera-pdf"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "MIT OR Apache-2.0"
+description = "Lettera documents as PDF pages, laid out by Typst"
+publish = false
+
+[dependencies]
+lettera-model = { path = "../lettera-model" }
+tylax = { version = "0.3.8", default-features = false }
+typst = "0.15.1"
+typst-layout = "0.15.1"
+typst-pdf = "0.15.1"
+
+[dev-dependencies]
+typst-assets = { version = "0.15.1", features = ["fonts"] }
+lettera-formats = { path = "../lettera-formats" }
+
+[lints.clippy]
+unwrap_used = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Its own workspace: Typst wants a newer Rust than the app, and has many dependencies.
+[workspace]

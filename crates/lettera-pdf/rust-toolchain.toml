@@ -1,0 +1,4 @@
+# The same as lettera-editor: Typst asks for 1.92 or newer.
+[toolchain]
+channel = "1.100.0"
+components = ["clippy", "rustfmt"]

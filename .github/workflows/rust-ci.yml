@@ -41,26 +41,31 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # L'editor nativo, fuori dal workspace: per ora solo macOS, come il cancello della Fase 2.
-  editor:
+  # L'editor nativo e il PDF, fuori dal workspace: per ora solo macOS, come il cancello della Fase 2.
+  fuori-dal-workspace:
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [lettera-editor, lettera-pdf]
+
     runs-on: macos-latest
 
     defaults:
       run:
-        working-directory: crates/lettera-editor
+        working-directory: crates/${{ matrix.crate }}
 
     steps:
       - uses: actions/checkout@v4
 
-      # Il toolchain è quello di crates/lettera-editor/rust-toolchain.toml.
+      # Il toolchain è quello del rust-toolchain.toml del crate.
       - name: Install Rust
         run: rustup toolchain install
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: "crates/lettera-editor -> target"
-          key: editor
+          workspaces: "crates/${{ matrix.crate }} -> target"
+          key: ${{ matrix.crate }}
 
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings

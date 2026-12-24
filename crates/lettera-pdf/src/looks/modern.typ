@@ -1,0 +1,13 @@
+#let (muted, accent, surface, rule) = (rgb("#6b7280"), rgb("#0068c4"), rgb("#f4f5f7"), rgb("#d5d8dd"))
+#include-common
+#set text(font: "Inter", size: doc-size * 0.92, fill: rgb("#1f2328"), hyphenate: false)
+#set par(justify: false, spacing: (doc-line-height - 1) * 1em + 0.75em)
+#show heading: set par(leading: 0.15em)
+#show heading.where(level: 1): it => block(above: 2.2em, below: 1.1em, text(size: 1.45em, weight: "bold", fill: accent, tracking: -0.015em, it.body))
+#show heading.where(level: 2): it => block(above: 1.9em, below: 0.9em, text(size: 1.2em, weight: "semibold", fill: accent, tracking: -0.01em, it.body))
+#show heading.where(level: 3): it => block(above: 1.6em, below: 0.8em, text(size: 1.08em, weight: "semibold", it.body))
+#show heading.where(level: 4): it => block(above: 1.5em, below: 0.7em, text(size: 1em, weight: "semibold", it.body))
+#show heading.where(level: 5): it => block(above: 1.4em, below: 0.7em, text(size: 1em, weight: "semibold", fill: muted, it.body))
+#show heading.where(level: 6): it => block(above: 1.4em, below: 0.7em, text(size: 0.85em, weight: "semibold", fill: muted, tracking: 0.04em, upper(it.body)))
+#let quotation(body) = block(inset: (left: 1.1em, y: 0.15em), stroke: (left: 2.5pt + rule), text(fill: muted, body))
+#let divider = block(above: 1.8em, below: 1.8em, line(length: 100%, stroke: 0.6pt + rule))

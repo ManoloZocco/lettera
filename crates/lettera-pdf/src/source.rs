@@ -1,0 +1,492 @@
+//! From the document to the source for Typst.
+
+use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
+
+use lettera_model::{Mark, MarkType, Node, NodeType, Value};
+
+use crate::{Look, Options, math};
+
+const COMMON: &str = include_str!("looks/common.typ");
+const CLASSIC: &str = include_str!("looks/classic.typ");
+const MODERN: &str = include_str!("looks/modern.typ");
+
+/// The source for Typst of a document. `has_picture` says if there is the file of a picture, and
+/// `refused` are the formulas to leave as they are written and the pictures to leave out, by name.
+pub(crate) fn source(
+    doc: &Node,
+    options: &Options,
+    has_picture: &dyn Fn(&str) -> bool,
+    refused: &HashSet<String>,
+) -> String {
+    let look = match options.look {
+        Look::Classic => CLASSIC,
+        Look::Modern => MODERN,
+    };
+    let mut out = format!(
+        "#let doc-title = {}\n#let doc-lang = {}\n#let doc-size = {}pt\n#let doc-line-height = {}\n\
+         #let doc-margin = {}pt\n#let doc-numbers = {}\n",
+        quoted(&options.title),
+        quoted(&options.language),
+        options.size,
+        options.line_height,
+        options.margin,
+        options.page_numbers,
+    );
+    out += &look.replace("#include-common\n", COMMON);
+    let mut notes = HashMap::new();
+    find_notes(doc, &mut notes);
+    let mut writer = Writer {
+        out,
+        options,
+        has_picture,
+        notes,
+        refused,
+        cited: HashSet::new(),
+    };
+    writer.blocks(&doc.content);
+    writer.out
+}
+
+/// The name that the file of a picture has for Typst, which knows the kind of the file from what
+/// is in it.
+pub(crate) fn picture_name(src: &str) -> String {
+    let mut name = String::from("/picture-");
+    for byte in src.bytes() {
+        let _ = write!(name, "{byte:02x}");
+    }
+    name
+}
+
+pub(crate) fn quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out += "\\\"",
+            '\\' => out += "\\\\",
+            // They would end the string, or are not in any font.
+            c if c.is_control() && c != '\t' && c != '\n' => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn string<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
+    match node.attrs.get(name)? {
+        Value::String(value) if !value.is_empty() => Some(value),
+        _ => None,
+    }
+}
+
+fn number(node: &Node, name: &str) -> Option<f64> {
+    match node.attrs.get(name)? {
+        Value::Number(value) if value.is_finite() => Some(*value),
+        Value::String(value) => value.trim_end_matches(['%', 'p', 'x']).parse().ok(),
+        _ => None,
+    }
+}
+
+/// A color of the web, for Typst. Only the forms that Lettera writes.
+fn color(text: &str) -> Option<String> {
+    if let Some(hex) = text.strip_prefix('#') {
+        let good = matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit());
+        return good.then(|| format!("rgb(\"#{hex}\")"));
+    }
+    let numbers = text.strip_prefix("rgb(")?.strip_suffix(')')?;
+    let numbers: Vec<u8> = numbers
+        .split(',')
+        .map(|n| n.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    match numbers[..] {
+        [r, g, b] => Some(format!("rgb({r}, {g}, {b})")),
+        _ => None,
+    }
+}
+
+fn align(name: &str) -> Option<&'static str> {
+    match name {
+        "left" => Some("left"),
+        "center" => Some("center"),
+        "right" => Some("right"),
+        "top" => Some("top"),
+        "middle" => Some("horizon"),
+        "bottom" => Some("bottom"),
+        _ => None,
+    }
+}
+
+fn span(cell: &Node, name: &str) -> usize {
+    number(cell, name).unwrap_or(1.).clamp(1., 1000.) as usize
+}
+
+/// The widths of the columns of a table as wide as the page: the more text, the wider.
+fn column_shares(rows: &[Node]) -> String {
+    let mut shares: Vec<usize> = Vec::new();
+    // The rows that the cells above still take, by column.
+    let mut taken: Vec<usize> = Vec::new();
+    for row in rows {
+        let mut column = 0;
+        for cell in &row.content {
+            while taken.get(column).is_some_and(|rows| *rows > 0) {
+                column += 1;
+            }
+            let end = column + span(cell, "colspan");
+            if taken.len() < end {
+                taken.resize(end, 0);
+                shares.resize(end, SHORT);
+            }
+            let share = text_of(cell).chars().count() / (end - column);
+            for i in column..end {
+                taken[i] = span(cell, "rowspan");
+                shares[i] = shares[i].max(share.min(LONG));
+            }
+            column = end;
+        }
+        taken
+            .iter_mut()
+            .for_each(|rows| *rows = rows.saturating_sub(1));
+    }
+    shares.iter().map(|share| format!("{share}fr, ")).collect()
+}
+
+/// Between these numbers of characters, a column with more text is wider.
+const SHORT: usize = 8;
+const LONG: usize = 40;
+
+fn find_notes<'a>(node: &'a Node, notes: &mut HashMap<&'a str, &'a Node>) {
+    if node.kind == NodeType::FootnoteContent
+        && let Some(id) = string(node, "id")
+    {
+        notes.entry(id).or_insert(node);
+    }
+    for child in &node.content {
+        find_notes(child, notes);
+    }
+}
+
+/// What Typst could refuse, by name: the formulas (their LaTeX) and the pictures (their `src`).
+pub(crate) fn find_doubtful<'a>(node: &'a Node, found: &mut HashMap<String, &'a Node>) {
+    match node.kind {
+        NodeType::MathInline | NodeType::MathBlock => {
+            found.insert(text_of(node), node);
+        }
+        NodeType::Image => {
+            found.insert(string(node, "src").unwrap_or("").into(), node);
+        }
+        _ => {}
+    }
+    for child in &node.content {
+        find_doubtful(child, found);
+    }
+}
+
+struct Writer<'a> {
+    out: String,
+    options: &'a Options,
+    has_picture: &'a dyn Fn(&str) -> bool,
+    /// The text of the notes, by their name.
+    notes: HashMap<&'a str, &'a Node>,
+    /// The formulas and the pictures that Typst does not take.
+    refused: &'a HashSet<String>,
+    /// The notes that already have a number.
+    cited: HashSet<&'a str>,
+}
+
+impl<'a> Writer<'a> {
+    fn blocks(&mut self, nodes: &'a [Node]) {
+        for node in nodes {
+            self.block(node);
+            self.out.push('\n');
+        }
+    }
+
+    /// `#name(arguments)[blocks]`
+    fn wrap(&mut self, start: &str, nodes: &'a [Node]) {
+        self.out += start;
+        self.out.push('[');
+        self.blocks(nodes);
+        self.out.push(']');
+    }
+
+    fn block(&mut self, node: &'a Node) {
+        match &node.kind {
+            NodeType::Paragraph => self.paragraph(node),
+            NodeType::Heading => {
+                let level = number(node, "level").unwrap_or(1.).clamp(1., 6.);
+                let start = format!("#heading(level: {level})");
+                self.aligned(node, &start);
+            }
+            NodeType::Blockquote => self.wrap("#quotation", &node.content),
+            NodeType::BulletList => self.list("#list", node),
+            NodeType::OrderedList => {
+                let start = number(node, "start").unwrap_or(1.).clamp(0., 1e9);
+                self.list(&format!("#enum(start: {start})"), node);
+            }
+            NodeType::TaskList => {
+                for item in &node.content {
+                    let done = item.attrs.get("checked") == Some(&Value::Bool(true));
+                    self.wrap(&format!("#task({done})"), &item.content);
+                }
+            }
+            NodeType::Table => self.table(node),
+            NodeType::CodeBlock => {
+                let language = string(node, "language").map_or("none".into(), quoted);
+                let text = quoted(&text_of(node));
+                let _ = write!(self.out, "#raw(block: true, lang: {language}, {text})");
+            }
+            NodeType::MathBlock => {
+                let formula = self.math(node, true);
+                let _ = write!(self.out, "#formula({formula})");
+            }
+            NodeType::MermaidDiagram => {
+                let _ = write!(self.out, "#formula(raw({}))", quoted(&text_of(node)));
+            }
+            NodeType::Callout => {
+                let color = match string(node, "type").unwrap_or("info") {
+                    "tip" | "success" => "#22c55e",
+                    "warning" | "caution" => "#f59e0b",
+                    "error" | "danger" => "#ef4444",
+                    "important" => "#8b5cf6",
+                    _ => "#3b82f6",
+                };
+                self.wrap(&format!("#callout(rgb(\"{color}\"))"), &node.content);
+            }
+            NodeType::Image => self.image(node),
+            NodeType::HorizontalRule => self.out += "#divider",
+            NodeType::LayoutRow => {
+                let columns = node.content.iter().map(|column| {
+                    let share = number(column, "width").unwrap_or(50.).clamp(1., 100.);
+                    format!("{share}fr, ")
+                });
+                let columns: String = columns.collect();
+                let _ = write!(self.out, "#columns-row(({columns}))");
+                for column in &node.content {
+                    self.wrap("", &column.content);
+                }
+            }
+            // They are at the bottom of the page where they are cited.
+            NodeType::FootnoteContent => {}
+            _ => self.blocks(&node.content),
+        }
+    }
+
+    fn paragraph(&mut self, node: &'a Node) {
+        if node.content.is_empty() {
+            // An empty line that someone left stays.
+            self.out += "#par[#sym.zws]";
+        } else {
+            self.aligned(node, "#par");
+        }
+    }
+
+    /// A block of text, with its alignment.
+    fn aligned(&mut self, node: &'a Node, start: &str) {
+        let align = match string(node, "textAlign") {
+            Some("justify") => {
+                self.out += "#[#set par(justify: true)\n";
+                Some("")
+            }
+            Some(name) => align(name).inspect(|align| {
+                let _ = writeln!(
+                    self.out,
+                    "#align({align})[#set par(first-line-indent: 0pt, justify: false)"
+                );
+            }),
+            None => None,
+        };
+        self.out += start;
+        self.out.push('[');
+        self.inline(&node.content);
+        self.out.push(']');
+        if align.is_some() {
+            self.out.push(']');
+        }
+    }
+
+    fn list(&mut self, start: &str, node: &'a Node) {
+        self.out += "#plain[";
+        self.out += start;
+        for item in &node.content {
+            self.wrap("", &item.content);
+        }
+        self.out.push(']');
+    }
+
+    fn table(&mut self, node: &'a Node) {
+        let rows = &node.content;
+        let columns = column_shares(rows);
+        let line = string(node, "borderColor").and_then(color);
+        let borders = match string(node, "borderStyle") {
+            Some("none") => "none",
+            Some("horizontal") => "horizontal",
+            _ => "all",
+        };
+        let _ = writeln!(
+            self.out,
+            "#cells({}, {}pt, \"{borders}\", {}pt, ({columns}), align: {} + {},",
+            line.as_deref().unwrap_or("rule"),
+            number(node, "borderWidth").unwrap_or(1.).clamp(0., 20.) * 0.6,
+            number(node, "padding").unwrap_or(8.).clamp(0., 60.) * 0.75,
+            string(node, "align").and_then(align).unwrap_or("left"),
+            string(node, "valign").and_then(align).unwrap_or("top"),
+        );
+        let is_header = |row: &Node| {
+            let mut cells = row.content.iter();
+            cells.all(|cell| cell.kind == NodeType::TableHeader && span(cell, "rowspan") == 1)
+        };
+        for (i, row) in rows.iter().enumerate() {
+            // The first row comes back at the top of every page.
+            let repeated = i == 0 && rows.len() > 1 && is_header(row);
+            if repeated {
+                self.out += "table.header(";
+            }
+            for cell in &row.content {
+                let _ = write!(
+                    self.out,
+                    "table.cell(colspan: {}, rowspan: {}",
+                    span(cell, "colspan"),
+                    span(cell, "rowspan")
+                );
+                let header = cell.kind == NodeType::TableHeader;
+                let fill = string(cell, "backgroundColor").and_then(color);
+                if let Some(fill) = fill.or(header.then(|| "surface".into())) {
+                    let _ = write!(self.out, ", fill: {fill}");
+                }
+                if let Some(align) = string(cell, "align").and_then(align) {
+                    let _ = write!(self.out, ", align: {align}");
+                }
+                self.wrap(")", &[]);
+                self.out.pop();
+                if header {
+                    self.out += "#set text(weight: \"semibold\")\n";
+                }
+                self.blocks(&cell.content);
+                self.out += "],\n";
+            }
+            if repeated {
+                self.out += "),\n";
+            }
+        }
+        self.out.push(')');
+    }
+
+    fn image(&mut self, node: &Node) {
+        let src = string(node, "src")
+            .filter(|src| (self.has_picture)(src) && !self.refused.contains(*src));
+        let name = src.map_or("none".into(), |src| quoted(&picture_name(src)));
+        let width = match (string(node, "widthPreset"), number(node, "width")) {
+            (Some("full" | "wide"), _) => "100%".into(),
+            (_, Some(share)) => format!("{}%", share.clamp(1., 100.)),
+            _ => "auto".into(),
+        };
+        let alt = string(node, "alt").filter(|_| src.is_none());
+        let caption = string(node, "caption").or(alt);
+        let caption = caption.map_or("none".into(), quoted);
+        let _ = write!(self.out, "#picture({name}, {width}, {caption})");
+    }
+
+    fn inline(&mut self, nodes: &'a [Node]) {
+        for node in nodes {
+            match &node.kind {
+                NodeType::Text => self.text(node.text.as_deref().unwrap_or(""), &node.marks),
+                NodeType::HardBreak => self.out += "#linebreak()",
+                NodeType::Variable => {
+                    let key = string(node, "key").unwrap_or("");
+                    let value = self.options.variables.get(key);
+                    let value = value.cloned().unwrap_or_else(|| format!("{{{{{key}}}}}"));
+                    self.text(&value, &node.marks);
+                }
+                NodeType::FootnoteRef => self.note(node),
+                NodeType::MathInline => {
+                    let formula = self.math(node, false);
+                    let _ = write!(self.out, "#{formula};");
+                }
+                _ => self.inline(&node.content),
+            }
+        }
+    }
+
+    fn math(&self, node: &Node, block: bool) -> String {
+        let latex = text_of(node);
+        if self.refused.contains(&latex) || latex.trim().is_empty() {
+            format!("raw({})", quoted(&latex))
+        } else {
+            math::expression(&latex, block)
+        }
+    }
+
+    fn note(&mut self, node: &'a Node) {
+        let id = string(node, "id").unwrap_or("");
+        let Some(content) = self.notes.get(id).copied() else {
+            return;
+        };
+        let label = quoted(&picture_name(id));
+        if self.cited.insert(id) {
+            self.out += "#[#footnote[";
+            if content.content.iter().any(|n| n.kind == NodeType::Text) {
+                self.inline(&content.content);
+            } else {
+                self.blocks(&content.content);
+            }
+            let _ = write!(self.out, "]#label({label})]");
+        } else {
+            let _ = write!(self.out, "#footnote(label({label}))");
+        }
+    }
+
+    fn text(&mut self, text: &str, marks: &[Mark]) {
+        let mut open = 0;
+        let mut code = false;
+        for mark in marks {
+            let attr = |name: &str| match mark.attrs.get(name) {
+                Some(Value::String(value)) => Some(value.as_str()),
+                _ => None,
+            };
+            let start = match mark.kind {
+                MarkType::Bold => "#strong".into(),
+                MarkType::Italic => "#emph".into(),
+                MarkType::Underline => "#underline".into(),
+                MarkType::Strike => "#strike".into(),
+                MarkType::Superscript => "#super".into(),
+                MarkType::Subscript => "#sub".into(),
+                MarkType::Highlight => match attr("color").and_then(color) {
+                    Some(color) => format!("#highlight(fill: {color})"),
+                    None => "#highlight".into(),
+                },
+                MarkType::TextStyle => match attr("color").and_then(color) {
+                    Some(color) => format!("#text(fill: {color})"),
+                    None => continue,
+                },
+                MarkType::Link => match attr("href").filter(|href| !href.is_empty()) {
+                    Some(href) => format!("#link({})", quoted(href)),
+                    None => continue,
+                },
+                MarkType::Code => {
+                    code = true;
+                    continue;
+                }
+                _ => continue,
+            };
+            self.out += &start;
+            self.out.push('[');
+            open += 1;
+        }
+        if code {
+            let _ = write!(self.out, "#raw({})", quoted(text));
+        } else {
+            self.out.push('#');
+            self.out += &quoted(text);
+        }
+        // Without the semicolon, a bracket after it would be its argument.
+        self.out.push(';');
+        self.out.extend(std::iter::repeat_n(']', open));
+    }
+}
+
+pub(crate) fn text_of(node: &Node) -> String {
+    let own = node.text.clone().unwrap_or_default();
+    node.content.iter().fold(own, |all, n| all + &text_of(n))
+}

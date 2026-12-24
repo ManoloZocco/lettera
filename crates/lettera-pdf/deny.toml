@@ -1,0 +1,42 @@
+# Checked from this folder: cargo deny check
+[advisories]
+ignore = [
+    # No longer maintained.
+    { id = "RUSTSEC-2024-0320", reason = "yaml-rust is no longer maintained; it comes from syntect, for its own grammars" },
+    { id = "RUSTSEC-2025-0141", reason = "bincode is no longer maintained; it comes from syntect, for its own grammars" },
+    { id = "RUSTSEC-2024-0436", reason = "paste is no longer maintained; it comes from hayagriva, and only runs in the compiler" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is no longer maintained; Typst uses it for YAML files, and there are none here" },
+    { id = "RUSTSEC-2025-0057", reason = "fxhash is no longer maintained; it comes from mitex, for the formulas" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is no longer maintained; Typst reads the fonts with it, and they are ours" },
+    { id = "RUSTSEC-2026-0206", reason = "rustybuzz is no longer maintained; Typst shapes the text with it" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is no longer maintained; it comes from tylax, for the dates of whole LaTeX documents" },
+    # Vulnerabilities in code that never sees a file of the user.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml only reads the bibliography styles of Typst, and there are no bibliographies here" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml only reads the bibliography styles of Typst, and there are no bibliographies here" },
+    { id = "RUSTSEC-2026-0235", reason = "rkyv only reads the list of commands that is inside mitex" },
+]
+
+# Nothing under the GPL or the LGPL: the engine is MIT OR Apache-2.0.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unicode-3.0",
+    "Unlicense",
+    "CC0-1.0",
+    "BSL-1.0",
+    "MPL-2.0",
+]
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
