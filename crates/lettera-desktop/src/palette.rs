@@ -172,7 +172,12 @@ impl CommandPalette {
         let (title, placeholder) = (texts.get("command.title"), texts.get("command.placeholder"));
         let style = field_style(&look::palette(window, cx), px(14.), cx);
         let doc = lettera_doc::plain::document(query).ok()?;
-        let view = cx.new(|cx| EditorView::field(doc, title, placeholder, style, window, cx));
+        let view = cx.new(|cx| {
+            let mut view = EditorView::field(doc, title, placeholder, style, window, cx);
+            // The colon of "Go to line" stays.
+            view.go_to_end(window, cx);
+            view
+        });
         Some(cx.new(|cx| {
             cx.subscribe_in(&view, window, |this: &mut Self, view, event, _, cx| match event {
                 EditorEvent::Changed => {

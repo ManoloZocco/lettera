@@ -26,12 +26,6 @@ fn extension_for_mime(mime: &str) -> Option<&'static str> {
     }
 }
 
-/// Only characters that the address of a Markdown image holds as they are: with a space the image would be read
-/// back as text, and an accent would not find its file.
-pub(super) fn address_safe(name: &str) -> String {
-    name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect()
-}
-
 /// Derives a filesystem-safe basename from a URL's last path segment,
 /// stripping any query string/fragment and existing extension (the
 /// content-type response header decides the real extension).
@@ -73,7 +67,7 @@ fn sanitize_basename(url: &str) -> String {
         _ => last_segment,
     };
 
-    let sanitized = address_safe(without_ext);
+    let sanitized = lettera_disk::pictures::address_safe(without_ext);
 
     if sanitized.is_empty() {
         "image".to_string()

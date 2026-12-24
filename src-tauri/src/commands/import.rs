@@ -2,18 +2,12 @@
 //! pictures next to it and hands the document to the editor. The file itself is never written.
 
 use super::files::validate_path;
-use lettera_disk::read_capped;
-use super::images::address_safe;
+use lettera_disk::{pictures, read_capped};
 use super::off_thread;
-use lettera_formats::import::{Error, Image, Warning};
+use lettera_formats::import::{Error, Warning};
 use lettera_formats::{docx, odt, rtf};
 use serde_json::{json, Value};
-use std::fs;
-use std::io::{ErrorKind, Write};
 use std::path::Path;
-
-/// How many names for the pictures' folder are tried before giving up.
-const MAX_FOLDERS: usize = 1000;
 
 /// Reads the file at `path` and returns `{"assetsFolder": …, "warnings": […], "document": …}` as the bytes of its
 /// JSON: the document keeps the order of its attributes, which a `serde_json::Value` would not.
@@ -43,8 +37,11 @@ fn import(path: &Path) -> Result<String, String> {
         Error::Encrypted => "ENCRYPTED".to_string(),
         other => other.to_string(),
     })?;
+    let images: Vec<_> = imported.images.iter().map(|image| (image.name.as_str(), image.data.as_slice())).collect();
+    // A link with the name of the folder may lead outside the folders that the user opened.
+    let allowed = |folder: &Path| validate_path(&folder.to_string_lossy()).ok();
     let assets_folder =
-        if imported.images.is_empty() { String::new() } else { save_images(path, &imported.images)? };
+        if images.is_empty() { String::new() } else { pictures::save(path, &images, allowed)? };
     let warnings: Vec<Value> = imported.warnings.iter().map(warning).collect();
     Ok(format!(
         r#"{{"assetsFolder":{},"warnings":{},"document":{}}}"#,
@@ -52,50 +49,6 @@ fn import(path: &Path) -> Result<String, String> {
         Value::Array(warnings),
         lettera_model::to_json(&imported.document),
     ))
-}
-
-/// Writes the pictures next to the file, in `<name>_assets`, or in `…-2`, `…-3` if that folder already holds other
-/// pictures with the same names (from another import): what is there is never overwritten. Returns the folder's name.
-fn save_images(source: &Path, images: &[Image]) -> Result<String, String> {
-    let parent = source.parent().ok_or("The file has no folder")?;
-    let first_choice = format!("{}_assets", address_safe(&source.file_stem().unwrap_or_default().to_string_lossy()));
-    for n in 1..=MAX_FOLDERS {
-        let folder = if n == 1 { first_choice.clone() } else { format!("{first_choice}-{n}") };
-        // A link with that name may lead outside the folders that the user opened.
-        let Ok(target) = validate_path(&parent.join(&folder).to_string_lossy()) else { continue };
-        if let Err(e) = fs::create_dir(&target) {
-            if e.kind() != ErrorKind::AlreadyExists {
-                return Err(format!("Failed to create directory: {e}"));
-            }
-        }
-        if !target.is_dir() || images.iter().any(|image| holds_another(&target.join(&image.name), &image.data)) {
-            continue;
-        }
-        for image in images {
-            write_new(&target.join(&image.name), &image.data).map_err(|e| format!("Failed to write file: {e}"))?;
-        }
-        return Ok(folder);
-    }
-    Err("No free folder for the pictures".to_string())
-}
-
-fn holds_another(path: &Path, data: &[u8]) -> bool {
-    match fs::symlink_metadata(path) {
-        Ok(found) => !found.is_file() || found.len() != data.len() as u64 || !fs::read(path).is_ok_and(|b| b == data),
-        Err(_) => false,
-    }
-}
-
-/// Writes a file that is not there; one that is there already holds the same bytes.
-fn write_new(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    match fs::File::create_new(path) {
-        Ok(mut file) => file.write_all(data).inspect_err(|_| {
-            // Half a picture would pass for another one at the next import.
-            let _ = fs::remove_file(path);
-        }),
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
-        Err(e) => Err(e),
-    }
 }
 
 /// The kind is the key of a message in the frontend (`import.lost.<kind>`).
@@ -116,6 +69,7 @@ mod tests {
     use super::super::files::add_trusted_scope;
     use lettera_disk::MAX_FILE_BYTES;
     use super::*;
+    use std::fs;
 
     const PNG: &str = "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489\
                        0000000d49444154789c6360000002000001e221bc330000000049454e44ae426082";

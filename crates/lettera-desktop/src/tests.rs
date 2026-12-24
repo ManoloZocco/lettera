@@ -431,9 +431,9 @@ fn a_number_after_a_colon_is_a_line(cx: &mut TestAppContext) {
     for name in ["righe.md", "righe.ini"] {
         test.put(name, "uno\n\ndue\n\ntre");
         let line = if name.ends_with("md") { "3" } else { "5" };
-        test.open(name).keys("mod-g end").write("abc").keys("enter");
+        test.open(name).keys("mod-g").write("abc").keys("enter");
         assert_eq!(test.found(), Some(vec![]), "it is not a line");
-        test.keys("mod-a").write(&format!(":{line}")).keys("enter").write("> ").wait(2.1);
+        test.keys("mod-g mod-g").write(line).keys("enter").write("> ").wait(2.1);
         assert_eq!(test.found(), None);
         assert!(test.on_disk(name).ends_with("tre") && test.on_disk(name).contains("> tre"), "{}", test.on_disk(name));
     }
@@ -518,6 +518,63 @@ fn a_file_read_again_is_searched_again(cx: &mut TestAppContext) {
     });
     test.wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "prima di tutto uno, e");
+}
+
+// Files of other formats.
+
+const PICTURE: &str = "89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489\
+                       0000000d49444154789c6360000002000001e221bc330000000049454e44ae426082";
+
+#[gpui::test]
+fn files_of_other_formats_open_as_new_documents(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden");
+    for kind in ["rtf", "odt", "docx"] {
+        std::fs::copy(golden.join(format!("da-{kind}/sorgente.{kind}")), folder.path().join(format!("da {kind}.{kind}"))).unwrap();
+        test.open(&format!("da {kind}.{kind}"));
+        assert_eq!(test.notices().last().unwrap(), "File importato con successo", "{kind}");
+        assert!(!test.shown(0).is_empty(), "{kind}");
+    }
+    assert_eq!(test.tabs(0), ["da rtf", "da odt", "da docx"]);
+    assert!(test.window.read_with(test.cx, |this, _| this.panes.tabs().all(|tab| tab.path.is_none())));
+}
+
+#[gpui::test]
+fn what_an_import_loses_is_said(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("tesi.rtf", r"{\rtf1\ansi Prima\par {\pict\wmetafile8\picw1\pich1 0100}\par}");
+    test.open("tesi.rtf");
+    assert_eq!(test.notices(), ["Alcuni elementi non importati: immagini in formati che Lettera non mostra (1)"]);
+
+    let mut protected = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".to_vec();
+    protected.resize(512, 0);
+    protected.extend("EncryptedPackage".encode_utf16().flat_map(u16::to_le_bytes));
+    std::fs::write(folder.path().join("segreto.docx"), protected).unwrap();
+    std::fs::File::create(folder.path().join("grande.odt")).unwrap().set_len(51 << 20).unwrap();
+    test.put("altro.rtf", "testo");
+    test.open("segreto.docx").open("grande.odt").open("altro.rtf");
+    let notices = test.notices();
+    assert!(notices.iter().any(|text| text.starts_with("Il file è protetto da una password")), "{notices:?}");
+    assert!(notices.iter().any(|text| text.contains("50 MB")), "{notices:?}");
+    assert!(notices.iter().any(|text| text == "Impossibile importare il file"), "{notices:?}");
+    assert_eq!(test.tabs(0), ["tesi"]);
+}
+
+#[gpui::test]
+fn the_pictures_of_an_import_are_next_to_its_file(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("la tesi.rtf", &format!(r"{{\rtf1\ansi Prima\par {{\pict\pngblip\picw1\pich1 {PICTURE}}}\par}}"));
+    test.open("la tesi.rtf");
+    assert!(folder.path().join("la_tesi_assets/img001.png").is_file());
+    let (home, text) = test.window.read_with(test.cx, |this, _| {
+        let document = &this.panes.active().unwrap().content;
+        (document.home.clone(), document.to_text().unwrap())
+    });
+    assert_eq!(home.as_deref(), folder.path().to_str());
+    assert!(text.contains("](la_tesi_assets/img001.png)"), "{text}");
 }
 
 // Tabs with the keyboard.
@@ -656,7 +713,7 @@ fn the_files_of_the_last_times_are_there_the_next_time(cx: &mut TestAppContext) 
     test.keys("tab");
     assert!(!in_the_field(&mut test), "after {stops} stops");
     test.keys("shift-tab");
-    test.write("un");
+    test.write("uno");
     assert_eq!(found(&mut test), ["uno.md"]);
     assert!(test.spoken().contains("1 file trovati"));
     test.keys("enter");

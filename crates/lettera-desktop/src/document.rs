@@ -4,12 +4,14 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
-use lettera_disk::{atomic_write, read_capped};
+use lettera_disk::{atomic_write, pictures, read_capped};
 use lettera_doc::{Node, plain};
-use lettera_formats::markdown;
-use lettera_model::NodeType;
+use lettera_formats::import::{Error, Warning};
+use lettera_formats::{docx, markdown, odt, rtf};
+use lettera_model::{Node as Model, NodeType, Value};
 use lettera_workspace::files::{OpenKind, open_kind};
 use lettera_workspace::panes::{Content, Kind};
+use lettera_workspace::paths::{extension, folder};
 
 /// What is between two lines of a file. A file that has more than one kind keeps them all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +53,8 @@ pub struct Document {
     pub modified: Option<SystemTime>,
     encoding: TextEncoding,
     bom: bool,
+    /// The folder of its pictures, for a document that comes from a file of another format.
+    pub home: Option<String>,
 }
 
 impl Content for Document {
@@ -66,6 +70,19 @@ impl Content for Document {
 
     fn to_rich(&self, _: Option<&str>) -> Self {
         self.clone()
+    }
+}
+
+/// Gives the pictures of a document their folder.
+fn place_pictures(node: &mut Model, folder: &str) {
+    if node.kind == NodeType::Image
+        && let Some(Value::String(src)) = node.attrs.get("src")
+    {
+        let src = format!("{folder}/{src}");
+        node.attrs.insert("src", Value::String(src));
+    }
+    for child in &mut node.content {
+        place_pictures(child, folder);
     }
 }
 
@@ -86,6 +103,7 @@ impl Document {
             modified: None,
             encoding: TextEncoding::Utf8,
             bom: false,
+            home: None,
         })
     }
 
@@ -100,6 +118,7 @@ impl Document {
             modified: None,
             encoding: TextEncoding::Utf8,
             bom: false,
+            home: None,
         })
     }
 
@@ -137,6 +156,31 @@ impl Document {
             return Err("CARDS".to_owned());
         }
         Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..document })
+    }
+
+    /// A new document with what is in a file of another format, which stays as it is. The pictures
+    /// go in a folder next to it.
+    pub fn import(path: &str) -> Result<(Self, Vec<Warning>), String> {
+        let read = match extension(path).as_str() {
+            "docx" => docx::read,
+            "odt" => odt::read,
+            "rtf" => rtf::read,
+            _ => return Err("UNSUPPORTED_FORMAT".to_owned()),
+        };
+        let mut imported = read(&read_capped(Path::new(path))?, "").map_err(|error| match error {
+            Error::Encrypted => "ENCRYPTED".to_owned(),
+            other => other.to_string(),
+        })?;
+        if !imported.images.is_empty() {
+            let images: Vec<_> = imported.images.iter().map(|image| (image.name.as_str(), image.data.as_slice())).collect();
+            // A link with the name of the folder could lead anywhere.
+            let allowed = |folder: &Path| (!folder.is_symlink()).then(|| folder.to_owned());
+            let folder = pictures::save(Path::new(path), &images, allowed)?;
+            place_pictures(&mut imported.document, &folder);
+        }
+        let doc = Node::from_model(&imported.document).map_err(|e| e.to_string())?;
+        let document = Self { doc, home: Some(folder(path).to_owned()), ..Self::parse("")? };
+        Ok((document, imported.warnings))
     }
 
     /// The same for a new file, that can have a better encoding if this one has not every character.

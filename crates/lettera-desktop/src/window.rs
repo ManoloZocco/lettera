@@ -14,6 +14,7 @@ use gpui::{
 use lettera_disk::{FileEntry, READ_ONLY_FILE, read_folder};
 use lettera_doc::{Node, Typing};
 use lettera_editor::{EditorEvent, EditorView};
+use lettera_formats::import::Warning;
 use lettera_lang::count::{self, Counts};
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
@@ -167,7 +168,7 @@ impl LetteraWindow {
             return Some(shown.view.clone());
         }
         let tab = self.panes.tab(id)?;
-        let (doc, path) = (tab.content.doc.clone(), tab.path.clone());
+        let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
         let style = look::style(plain, &look::palette(window, cx), cx);
         let settings = &cx.global::<Environment>().settings;
@@ -178,7 +179,7 @@ impl LetteraWindow {
             }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
-            show_pictures(&mut view, path.as_deref(), cx);
+            show_pictures(&mut view, folder, cx);
             view
         });
         let events = cx.subscribe_in(&view, window, move |this, view, event, window, cx| match event {
@@ -555,9 +556,12 @@ impl LetteraWindow {
             return Task::ready(());
         }
         let path = path.to_owned();
-        if is_image(&path) || open_kind(&path) == OpenKind::Import {
+        if is_image(&path) {
             self.cannot_open(&path, "", cx);
             return Task::ready(());
+        }
+        if open_kind(&path) == OpenKind::Import {
+            return self.import(path, pane, window, cx);
         }
         cx.spawn_in(window, async move |this, cx| {
             let read = cx.background_spawn({
@@ -578,10 +582,40 @@ impl LetteraWindow {
         })
     }
 
+    /// Opens a new document with what is in a file of another format.
+    fn import(&mut self, path: String, pane: usize, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        cx.spawn_in(window, async move |this, cx| {
+            let read = cx.background_spawn({
+                let path = path.clone();
+                async move { Document::import(&path) }
+            });
+            let read = read.await;
+            this.update_in(cx, |this, window, cx| match read {
+                Ok((document, warnings)) => {
+                    this.panes.focus(pane);
+                    this.panes.open_new(Some(paths::title_of(&path)), document);
+                    let texts = this.texts(cx);
+                    let lost: Vec<_> = warnings.iter().map(|warning| lost(warning, texts).to_string()).collect();
+                    let text = match lost.is_empty() {
+                        true => texts.get("import.success"),
+                        false => texts.with("import.warnings", "list", &lost.join(", ")),
+                    };
+                    this.notify(&format!("open:{path}"), text, Some(file_name(&path).to_owned().into()), None, cx);
+                    this.tabs_changed(window, cx);
+                    this.read_files(cx);
+                }
+                Err(error) => this.cannot_open(&path, &error, cx),
+            })
+            .ok();
+        })
+    }
+
     fn cannot_open(&mut self, path: &str, error: &str, cx: &mut Context<Self>) {
         let text = self.texts(cx).get(match error {
             "BINARY_FILE" => "code.binaryFile",
             "FILE_TOO_LARGE" => "import.fileTooLarge",
+            "ENCRYPTED" => "import.encrypted",
+            _ if open_kind(path) == OpenKind::Import => "import.error",
             _ => "code.openFailed",
         });
         self.notify(&format!("open:{path}"), text, Some(file_name(path).to_owned().into()), None, cx);
@@ -890,7 +924,7 @@ impl LetteraWindow {
     /// Asks where to save a tab, and writes it there: it is of that file from then on.
     pub fn save_as(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let Some(tab) = self.panes.tab(id) else { return Task::ready(false) };
-        let directory = tab.path.as_deref().map(folder).or(self.folder.as_deref()).map(PathBuf::from);
+        let directory = home(tab).or(self.folder.as_deref()).map(PathBuf::from);
         let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
         let name = whole_name(tab).unwrap_or_else(|| format!("{}.md", tab.title));
         let wanted = extension(&name);
@@ -927,8 +961,8 @@ impl LetteraWindow {
                     tab.unsaved = !tab.content.doc.is_same(&document.doc);
                 });
                 for (id, shown) in &this.shown {
-                    let path = this.panes.tab(*id).and_then(|tab| tab.path.as_deref());
-                    shown.view.update(cx, |view, cx| show_pictures(view, path, cx));
+                    let folder = this.panes.tab(*id).and_then(home).map(str::to_owned);
+                    shown.view.update(cx, |view, cx| show_pictures(view, folder, cx));
                 }
                 let whole = this.saved(id, &path, &document, modified(&path), window, cx);
                 this.tabs_changed(window, cx);
@@ -1235,9 +1269,28 @@ fn whole_name(tab: &Tab<Document>) -> Option<String> {
     tab.content.is_plain().then(|| name.to_owned())
 }
 
-/// Shows the pictures of a document that is beside its file.
-fn show_pictures(view: &mut EditorView, path: Option<&str>, cx: &mut Context<EditorView>) {
-    let beside = path.map(|path| PathBuf::from(folder(path)));
+/// What an import has lost, in words.
+fn lost(warning: &Warning, texts: &Texts) -> SharedString {
+    let (kind, count) = match warning {
+        Warning::Damaged => ("damaged", 0),
+        Warning::PicturesLeftOut(n) => ("pictures", *n),
+        Warning::NotePicturesLeftOut => ("notePictures", 0),
+        Warning::EquationsAsText => ("equations", 0),
+        Warning::SymbolsLeftOut(n) => ("symbols", *n),
+        Warning::LinksRemoved(n) => ("links", *n),
+        _ => ("other", 0),
+    };
+    texts.with(&format!("import.lost.{kind}"), "count", &count.to_string())
+}
+
+/// The folder of the file of a tab, or of the one that the document comes from.
+fn home(tab: &Tab<Document>) -> Option<&str> {
+    tab.path.as_deref().map(folder).or(tab.content.home.as_deref())
+}
+
+/// Shows the pictures of a document, whose addresses start from a folder.
+fn show_pictures(view: &mut EditorView, folder: Option<String>, cx: &mut Context<EditorView>) {
+    let beside = folder.map(PathBuf::from);
     let find = move |node: &Node| match node.attrs().get("src") {
         Some(Value::String(src)) if src.starts_with("https://") || src.starts_with("http://") => {
             Some(Resource::Uri(src.clone().into()))
@@ -1301,4 +1354,29 @@ async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext)
         left.len()
     });
     left.unwrap_or(0) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_loss_of_an_import_has_its_words() {
+        for language in ["it", "en"] {
+            let texts = Texts::new(language);
+            for warning in [
+                Warning::Damaged,
+                Warning::PicturesLeftOut(12),
+                Warning::NotePicturesLeftOut,
+                Warning::EquationsAsText,
+                Warning::SymbolsLeftOut(12),
+                Warning::LinksRemoved(12),
+            ] {
+                let words = lost(&warning, &texts);
+                let counted = matches!(warning, Warning::PicturesLeftOut(_) | Warning::SymbolsLeftOut(_) | Warning::LinksRemoved(_));
+                assert!(!words.contains("import.lost") && !words.contains("{{"), "{words}");
+                assert_eq!(words.contains("12"), counted, "{words}");
+            }
+        }
+    }
 }

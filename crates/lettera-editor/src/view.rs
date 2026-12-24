@@ -165,6 +165,12 @@ impl EditorView {
         }
     }
 
+    /// Puts the cursor after the text: who writes goes on with it.
+    pub fn go_to_end(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let end = Selection::at_end(self.doc());
+        self.select(end, window, cx);
+    }
+
     /// The text of a plain editor.
     pub fn text(&self) -> String {
         lettera_doc::plain::text(self.doc().content())
