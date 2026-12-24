@@ -11,8 +11,8 @@ use gpui::{
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment,
     ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    SharedString, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list, point,
-    prelude::*, px, quad, size,
+    SharedString, Task, TextAlign, TextRun, UTF16Selection, Window, accesskit, canvas, div, fill,
+    list, point, prelude::*, px, quad, size,
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
@@ -24,6 +24,7 @@ use crate::clipboard::Rich;
 use crate::flow::{Flow, Formulas, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
 use crate::focus::{self, Fade, Lit, Typewriter};
 use crate::formula::Drawer;
+use crate::inline::Look;
 use crate::layout::Caret;
 use crate::motion::{self, Step};
 use crate::pictures::{self, Extent, FindPicture, Name, Picture, Sizes};
@@ -153,6 +154,7 @@ pub struct EditorView {
     /// The pictures that this editor holds, by their `src`.
     loaded: HashMap<Name, pictures::Origin>,
     snippets: Rc<[Snippet]>,
+    exit_hints: (SharedString, SharedString),
     sizes: Sizes,
     formulas: Formulas,
     last_block: u64,
@@ -283,6 +285,7 @@ impl EditorView {
             last_place: 0,
             loaded: HashMap::new(),
             snippets: Rc::new([]),
+            exit_hints: Default::default(),
             sizes: Sizes::new(),
             formulas: Formulas {
                 drawn: cx.has_global::<Drawer>(),
@@ -1647,6 +1650,10 @@ impl EditorView {
         if self.editor.is_plain() {
             return !rich.text.is_empty() && self.paste_plain(&rich.text, window, cx);
         }
+        // A table of another program has its own way.
+        if rich.html.is_none() && self.fill_cells(&rich.text, window, cx) {
+            return true;
+        }
         // In the code there is no format.
         let code = |(from, _): (lettera_doc::ResolvedPos, _)| from.parent().def().code;
         let ends = self.editor.state().selection().ends(self.doc());
@@ -1660,6 +1667,18 @@ impl EditorView {
         }
         let text = rich.text.replace("\r\n", "\n").replace('\r', "\n");
         !text.is_empty() && self.paste_text(&text, origin, window, cx)
+    }
+
+    /// Puts in the selected cells a text that has a line for each row, and a tab between two cells.
+    fn fill_cells(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.editor.state().selection(), Selection::Cells { .. }) {
+            return false;
+        }
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let text = text.strip_suffix('\n').unwrap_or(&text);
+        let row = |line: &str| line.split('\t').map(str::to_owned).collect();
+        let rows: Vec<Vec<String>> = text.split('\n').map(row).collect();
+        !text.is_empty() && self.run(window, cx, |tr| commands::set_selected_texts(tr, &rows))
     }
 
     fn paste_item(
@@ -1677,7 +1696,9 @@ impl EditorView {
             return;
         }
         if plain {
-            if let Some(text) = item.text() {
+            if let Some(text) = item.text()
+                && !self.fill_cells(&text, window, cx)
+            {
                 self.run(window, cx, |tr| commands::insert_plain_text(tr, &text));
             }
             return;
@@ -1896,6 +1917,26 @@ impl EditorView {
     }
 
     /// The rectangle of a position in the window, if it is drawn.
+    /// What to say on the empty last line of a callout or of a quote, where Enter goes out of it.
+    pub fn set_exit_hints(
+        &mut self,
+        callout: impl Into<SharedString>,
+        quote: impl Into<SharedString>,
+    ) {
+        self.exit_hints = (callout.into(), quote.into());
+    }
+
+    pub(crate) fn exit_hint(&self) -> Option<&SharedString> {
+        if self.read_only.is_some() {
+            return None;
+        }
+        let hint = match commands::block_to_leave(self.editor.state())? {
+            NodeType::Callout => &self.exit_hints.0,
+            _ => &self.exit_hints.1,
+        };
+        Some(hint).filter(|hint| !hint.is_empty())
+    }
+
     fn position_bounds(
         &mut self,
         pos: usize,
@@ -2192,6 +2233,28 @@ impl EditorView {
                 (parts.collect(), opacity)
             });
             paragraph.paint(inline, at, fade.as_ref(), window);
+        }
+        if let Some(cursor) = selection.cursor_pos()
+            && let Some(hint) = self.exit_hint()
+            && self.block_of(cursor) == ix
+            && let Some(text) = Self::text_at(&flow, cursor - base)
+        {
+            let mut look = Look::text(&self.style);
+            look.font.style = gpui::FontStyle::Italic;
+            let run = TextRun {
+                len: hint.len(),
+                font: look.font,
+                color: colors.muted,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            let hint = hint.replace('\n', " ");
+            let shape = window
+                .text_system()
+                .shape_line(hint.into(), look.size, &[run], None);
+            let height = text.text.paragraph.height;
+            let _ = shape.paint(origin + text.at, height, TextAlign::Left, None, window, cx);
         }
         if let Some(cursor) = selection.cursor_pos()
             && self.cursor_on
@@ -2549,30 +2612,6 @@ impl Render for EditorView {
             SelectDocumentStart => |this, w, cx| this.go_to_document_edge(false, true, w, cx);
             SelectDocumentEnd => |this, w, cx| this.go_to_document_edge(true, true, w, cx);
             SelectAll => |this, w, cx| this.select(Selection::All, w, cx);
-            Bold => |this, w, cx| this.mark(MarkType::Bold, w, cx);
-            Italic => |this, w, cx| this.mark(MarkType::Italic, w, cx);
-            Underline => |this, w, cx| this.mark(MarkType::Underline, w, cx);
-            Strike => |this, w, cx| this.mark(MarkType::Strike, w, cx);
-            Code => |this, w, cx| this.mark(MarkType::Code, w, cx);
-            Highlight => |this, w, cx| this.mark(MarkType::Highlight, w, cx);
-            Superscript => |this, w, cx| this.mark(MarkType::Superscript, w, cx);
-            Subscript => |this, w, cx| this.mark(MarkType::Subscript, w, cx);
-            ClearFormatting => |this, w, cx| this.format(w, cx, commands::clear_formatting);
-            Paragraph => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Paragraph));
-            Heading1 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(1)));
-            Heading2 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(2)));
-            Heading3 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(3)));
-            BulletList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::BulletList));
-            OrderedList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::OrderedList));
-            TaskList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::TaskList));
-            Quote => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Blockquote));
-            CodeBlock => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::CodeBlock));
-            Callout => |this, w, cx| this.format(w, cx, |tr| commands::toggle_callout(tr, "info"));
-            AlignLeft => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "left"));
-            AlignCenter => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "center"));
-            AlignRight => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "right"));
-            Justify => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "justify"));
-            Duplicate => |this, w, cx| this.format(w, cx, commands::duplicate_selection);
             Undo => |this, w, cx| {
                 let now = this.now();
                 this.edit(w, cx, |editor| editor.undo(now))
@@ -2598,6 +2637,37 @@ impl Render for EditorView {
                 }
             };
         );
+        // A plain text has no format: its menus are off.
+        let root = if self.editor.is_plain() {
+            root
+        } else {
+            listen!(root, cx,
+                Bold => |this, w, cx| this.mark(MarkType::Bold, w, cx);
+                Italic => |this, w, cx| this.mark(MarkType::Italic, w, cx);
+                Underline => |this, w, cx| this.mark(MarkType::Underline, w, cx);
+                Strike => |this, w, cx| this.mark(MarkType::Strike, w, cx);
+                Code => |this, w, cx| this.mark(MarkType::Code, w, cx);
+                Highlight => |this, w, cx| this.mark(MarkType::Highlight, w, cx);
+                Superscript => |this, w, cx| this.mark(MarkType::Superscript, w, cx);
+                Subscript => |this, w, cx| this.mark(MarkType::Subscript, w, cx);
+                ClearFormatting => |this, w, cx| this.format(w, cx, commands::clear_formatting);
+                Paragraph => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Paragraph));
+                Heading1 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(1)));
+                Heading2 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(2)));
+                Heading3 => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(3)));
+                BulletList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::BulletList));
+                OrderedList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::OrderedList));
+                TaskList => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::TaskList));
+                Quote => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Blockquote));
+                CodeBlock => |this, w, cx| this.format(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::CodeBlock));
+                Callout => |this, w, cx| this.format(w, cx, |tr| commands::toggle_callout(tr, "info"));
+                AlignLeft => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "left"));
+                AlignCenter => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "center"));
+                AlignRight => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "right"));
+                Justify => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "justify"));
+                Duplicate => |this, w, cx| this.format(w, cx, commands::duplicate_selection);
+            )
+        };
         // The first is drawn before the blocks, and the last after them.
         let before = canvas(
             |_, _, _| (),

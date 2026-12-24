@@ -198,7 +198,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             separator(),
             MenuItem::action(t("menu.edit.thesaurus"), Synonyms),
         ]),
-        Menu::new(t("shortcuts.formatting")).items([
+        Menu::new(t("keybindings.group.format")).items([
             MenuItem::action(t("toolbar.bold"), editor::Bold),
             MenuItem::action(t("toolbar.italic"), editor::Italic),
             MenuItem::action(t("toolbar.underline"), editor::Underline),

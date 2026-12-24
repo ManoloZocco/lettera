@@ -282,6 +282,7 @@ impl LetteraWindow {
         let style = self.page_style(plain, window, cx);
         let typing = typing(&cx.global::<Environment>().settings);
         let snippets = if plain || is_preview { Vec::new() } else { snippets::for_the_editor(cx) };
+        let hints = exit_hints(cx);
         let view = cx.new(|cx| {
             if plain {
                 let mut view = EditorView::plain(doc, "  ", style, window, cx);
@@ -291,6 +292,7 @@ impl LetteraWindow {
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
             view.set_snippets(snippets);
+            view.set_exit_hints(hints.0, hints.1);
             show_pictures(&mut view, folder, cx);
             if let Some(label) = preview {
                 view.set_read_only(label);
@@ -404,12 +406,13 @@ impl LetteraWindow {
         self.waiting.clear();
         self.save_forgotten(window, cx);
         let typing = typing(&cx.global::<Environment>().settings);
-        let snippets = snippets::for_the_editor(cx);
+        let (snippets, hints) = (snippets::for_the_editor(cx), exit_hints(cx));
         for shown in self.shown.values() {
             shown.view.update(cx, |view, _| {
                 view.set_typing(typing);
                 if !view.editor().is_plain() {
                     view.set_snippets(snippets.clone());
+                    view.set_exit_hints(hints.0.clone(), hints.1.clone());
                 }
             });
         }
@@ -588,6 +591,12 @@ impl LetteraWindow {
 
     /// After the tabs changed: forgets those that are gone, gives the keys to the active one.
     pub(crate) fn tabs_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.texts_changed(window, cx);
+        self.give_keys(window, cx);
+    }
+
+    /// As [`Self::tabs_changed`], when it was not the user: the keys stay where they are.
+    fn texts_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A document that became its source has another editor.
         self.shown.retain(|id, shown| {
             let plain = shown.view.read(cx).editor().is_plain();
@@ -601,7 +610,6 @@ impl LetteraWindow {
         self.renaming.take_if(|(id, ..)| self.panes.tab(*id).is_none());
         let active = self.panes.active().map(Tab::id);
         let view = active.and_then(|id| self.view(id, window, cx));
-        self.give_keys(window, cx);
         if self.panes.active().is_some() {
             self.start_screen = None;
         }
@@ -1353,17 +1361,19 @@ impl LetteraWindow {
         let turn = self.turn.clone();
         cx.spawn_in(window, async move |this, cx| {
             let _turn = turn.lock().await;
-            let current = this.read_with(cx, |this, _| {
+            let now = |this: &Self, _: &gpui::App| {
                 let tab = this.panes.tab(id).filter(|_| !this.leaving)?;
                 Some((tab.path.clone()?, tab.content.clone(), tab.unsaved))
-            });
-            let Ok(Some((path, document, unsaved))) = current else { return false };
+            };
+            let Ok(Some((path, document, unsaved))) = this.read_with(cx, now) else { return false };
             if !unsaved {
                 return true;
             }
             if is_newer(&path, &document, cx).await && !overwrite(&this, &path, cx).await {
                 return false;
             }
+            // Meanwhile the user can have closed it, or written more.
+            let Ok(Some((_, document, _))) = this.read_with(cx, now).map(|tab| tab.filter(|tab| tab.0 == path)) else { return false };
             this.update(cx, |this, cx| {
                 this.saving += 1;
                 cx.notify();
@@ -1631,7 +1641,7 @@ impl LetteraWindow {
                 }
                 let text = this.texts(cx).get("conflict.reloaded");
                 this.notify(&key, text, Some(file_name(&path).to_owned().into()), None, cx);
-                this.tabs_changed(window, cx);
+                this.texts_changed(window, cx);
             })
             .ok();
         })
@@ -1753,8 +1763,12 @@ impl LetteraWindow {
         }
         let folder = &cx.global::<Environment>().config_dir;
         let path = folder.join(session::FILE_NAME);
+        let session = self.session();
+        if std::fs::read(&path).is_ok_and(|old| old == session.as_bytes()) {
+            return;
+        }
         let written = std::fs::create_dir_all(folder).map_err(|e| e.to_string());
-        if let Err(error) = written.and_then(|()| lettera_disk::atomic_write(&path, self.session().as_bytes())) {
+        if let Err(error) = written.and_then(|()| lettera_disk::atomic_write(&path, session.as_bytes())) {
             eprintln!("the session was not saved: {error}");
         }
     }
@@ -1962,6 +1976,12 @@ async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext)
         left.len()
     });
     left.unwrap_or(0) == 0
+}
+
+/// What is said on the empty last line of a callout, and of a quote.
+fn exit_hints(cx: &gpui::App) -> (SharedString, SharedString) {
+    let texts = &cx.global::<Environment>().texts;
+    (texts.get("editor.calloutExitHint"), texts.get("editor.blockquoteExitHint"))
 }
 
 #[cfg(test)]

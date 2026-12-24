@@ -11,7 +11,7 @@ use lettera_model::NodeType;
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
-use lettera_workspace::panes::{Kind, Split, TabId};
+use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
 use crate::divider::Edge;
 use crate::look::{self, color, palette};
@@ -633,6 +633,11 @@ impl Render for LetteraWindow {
             MainView::Start => div().flex_1().min_w_0().children(self.start_screen(window, cx)).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
         };
+        // The menus of what cannot be done now are off.
+        let active = self.panes.active();
+        let (text, rich) = (active.is_some(), active.is_some_and(|tab| tab.kind == Kind::Rich));
+        let can_save = active.is_some_and(|tab| tab.path.is_some() || tab.unsaved);
+        let has_preview = self.panes.preview_status() != PreviewStatus::Unavailable;
         let sidebar = self.sidebar_open.then(|| self.sidebar(&colors, window, cx).into_any_element());
         let page = self.modes.is_page();
         let title = if page && !self.modes.top {
@@ -663,7 +668,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
             .on_action(cx.listener(|this, _: &CompileProject, window, cx| this.compile_project(false, window, cx)))
             .on_action(cx.listener(|this, _: &CreateProject, window, cx| this.compile_project(true, window, cx)))
-            .on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx)))
+            .when(text, |page| page.on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx))))
             .on_action(cx.listener(|this, _: &ShowFiles, _, cx| this.open_panel(Panel::Files, cx)))
             .on_action(cx.listener(|this, _: &ShowSearch, window, cx| this.search_folder(window, cx)))
             .on_action(cx.listener(|this, _: &ShowOutline, _, cx| this.open_panel(Panel::Outline, cx)))
@@ -671,33 +676,33 @@ impl Render for LetteraWindow {
             .on_action(|_: &ZoomIn, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom + 0.05)))
             .on_action(|_: &ZoomOut, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom - 0.05)))
             .on_action(|_: &ZoomReset, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(1.)))
-            .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
-            .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
+            .when(text, |page| page.on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx))))
+            .when(text, |page| page.on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx))))
             .on_action(cx.listener(|this, _: &ShowMixer, window, cx| this.toggle_mixer(window, cx)))
             .on_action(cx.listener(|this, _: &ShowPomodoro, window, cx| this.toggle_pomodoro(window, cx)))
             .on_action(|_: &ToggleSounds, _, cx| settings_panel::change(cx, |s| s.ambient_playing = !s.ambient_playing))
-            .on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx)))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx))))
             .on_action(cx.listener(|this, _: &EditLink, window, cx| {
                 if !this.is_covered() {
                     this.format.update(cx, |bar, cx| bar.edit_link(window, cx));
                 }
             }))
-            .on_action(cx.listener(|this, edit: &EditTable, window, cx| this.edit_table(edit.0, window, cx)))
-            .on_action(cx.listener(|this, size: &InsertTable, window, cx| this.insert_table(size, window, cx)))
+            .when(rich, |page| page.on_action(cx.listener(|this, edit: &EditTable, window, cx| this.edit_table(edit.0, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, size: &InsertTable, window, cx| this.insert_table(size, window, cx))))
             .on_action(cx.listener(|this, _: &ContextMenu, window, cx| this.open_context(None, window, cx)))
             .on_action(cx.listener(|this, _: &FocusFormatBar, window, cx| this.format.update(cx, |bar, cx| bar.enter(window, cx))))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
-            .on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx)))
-            .on_action(cx.listener(|this, _: &ExportHtml, window, cx| this.export(Format::Html, window, cx)))
-            .on_action(cx.listener(|this, _: &CopyAsHtml, _, cx| this.copy_as_html(cx)))
-            .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx)))
-            .on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx)))
-            .on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx)))
-            .on_action(cx.listener(|this, _: &InsertFormula, window, cx| this.insert_formula(window, cx)))
-            .on_action(cx.listener(|this, _: &FormulaBlock, window, cx| this.turn_into_source(NodeType::MathBlock, window, cx)))
-            .on_action(cx.listener(|this, _: &Diagram, window, cx| this.turn_into_source(NodeType::MermaidDiagram, window, cx)))
-            .on_action(cx.listener(|this, _: &InsertPictures, window, cx| this.ask_pictures(window, cx)))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportHtml, window, cx| this.export(Format::Html, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &CopyAsHtml, _, cx| this.copy_as_html(cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertFormula, window, cx| this.insert_formula(window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &FormulaBlock, window, cx| this.turn_into_source(NodeType::MathBlock, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &Diagram, window, cx| this.turn_into_source(NodeType::MermaidDiagram, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertPictures, window, cx| this.ask_pictures(window, cx))))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| this.dragged = Some(event.drag(cx).clone())))
             // GPUI does not see a drop when the last thing that the user did here was to write.
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| {
@@ -706,17 +711,19 @@ impl Render for LetteraWindow {
                 }
             }))
             .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| this.dropped(files, window.mouse_position(), window, cx)))
-            .on_action(cx.listener(|this, _: &Print, window, cx| this.print(window, cx)))
-            .on_action(cx.listener(|this, _: &RenameTab, window, cx| this.start_rename(window, cx)))
-            .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx)))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &Print, window, cx| this.print(window, cx))))
+            .when(text, |page| page.on_action(cx.listener(|this, _: &RenameTab, window, cx| this.start_rename(window, cx))))
+            .when(text, |page| page.on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx))))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_file(window, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.ask_folder(window, cx)))
-            .on_action(cx.listener(|this, _: &Save, window, cx| this.save_active(window, cx)))
-            .on_action(cx.listener(|this, _: &SaveAs, window, cx| {
-                if let Some(id) = this.panes.active().map(|tab| tab.id()) {
-                    this.save_as(id, window, cx).detach();
-                }
-            }))
+            .when(can_save, |page| page.on_action(cx.listener(|this, _: &Save, window, cx| this.save_active(window, cx))))
+            .when(text, |page| {
+                page.on_action(cx.listener(|this, _: &SaveAs, window, cx| {
+                    if let Some(id) = this.panes.active().map(|tab| tab.id()) {
+                        this.save_as(id, window, cx).detach();
+                    }
+                }))
+            })
             .on_action(cx.listener(|this, _: &CloseTab, window, cx| match this.panes.active().map(|tab| tab.id()) {
                 Some(id) => this.close(id, window, cx),
                 None => window.remove_window(),
@@ -727,7 +734,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ToggleSplit, window, cx| this.toggle_split(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleOrientation, _, cx| this.toggle_orientation(cx)))
             .on_action(cx.listener(|this, _: &SwapPanes, window, cx| this.swap_panes(window, cx)))
-            .on_action(cx.listener(|this, _: &TogglePreview, window, cx| this.toggle_preview(window, cx)))
+            .when(has_preview, |page| page.on_action(cx.listener(|this, _: &TogglePreview, window, cx| this.toggle_preview(window, cx))))
             .on_action(cx.listener(|this, _: &FollowSource, window, cx| this.toggle_following(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleTypewriter, window, cx| this.toggle_typewriter(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleFocus, window, cx| this.toggle_mode(Mode::Focus, window, cx)))

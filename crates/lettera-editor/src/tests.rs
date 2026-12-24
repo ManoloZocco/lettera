@@ -1131,3 +1131,48 @@ fn a_block_with_a_formula_shows_its_source_to_who_is_in_it(cx: &mut TestAppConte
     t.settle();
     assert_eq!(t.place(after + 1).top(), open);
 }
+
+#[gpui::test]
+fn a_text_fills_the_selected_cells(cx: &mut TestAppContext) {
+    let table = "| a | b |\n| --- | --- |\n| c | d |\n| e | f |";
+    let mut fill = |text: &str| {
+        let mut t = open(table, cx);
+        let from = t.position("a") - 2;
+        let to = t.position("f") - 2;
+        t.select(Selection::Cells {
+            anchor: from,
+            head: to,
+        });
+        let rich = crate::clipboard::Rich {
+            text: text.into(),
+            ..Default::default()
+        };
+        t.input(|v, w, cx| v.paste_rich(&rich, crate::view::Origin::Elsewhere, w, cx));
+        let markdown = t.markdown();
+        markdown
+            .replace(' ', "")
+            .replace("|-----|-----|\n", "")
+            .replace("|---|---|\n", "")
+    };
+    assert_eq!(fill("1\t2\r\n3\t4\r\n5\t6\r\n"), "|1|2|\n|3|4|\n|5|6|");
+    // An empty line is an empty row, and a short text is repeated.
+    assert_eq!(fill("1\n\n3\n"), "|1|1|\n|||\n|3|3|");
+}
+
+#[gpui::test]
+fn who_can_go_out_of_a_block_is_told(cx: &mut TestAppContext) {
+    let mut t = open("> uno\n\n> [!info]\n> due\n\ntre", cx);
+    t.input(|v, _, _| v.set_exit_hints("fuori dal riquadro", "fuori dalla citazione"));
+    let hint = |t: &mut Test| t.input(|v, _, _| v.exit_hint().map(|hint| hint.to_string()));
+    assert_eq!(hint(&mut t), None);
+    let end = t.position("uno") + 3;
+    t.select(Selection::cursor(end)).keys("enter");
+    assert_eq!(hint(&mut t).as_deref(), Some("fuori dalla citazione"));
+    t.write("x");
+    assert_eq!(hint(&mut t), None);
+    let end = t.position("due") + 3;
+    t.select(Selection::cursor(end)).keys("enter");
+    assert_eq!(hint(&mut t).as_deref(), Some("fuori dal riquadro"));
+    t.keys("enter");
+    assert_eq!(hint(&mut t), None);
+}

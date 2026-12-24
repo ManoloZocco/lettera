@@ -835,15 +835,24 @@ fn the_files_of_the_last_times_are_there_the_next_time(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn settings_that_cannot_be_read_are_not_written_over(cx: &mut TestAppContext) {
+fn settings_that_cannot_be_read_are_put_aside(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir(folder.path().join("config")).unwrap();
     let mut test = start(&folder, settings(), cx);
-    test.put("config/lettera-settings.json", "{ rovinato");
+    std::fs::write(folder.path().join("config/lettera-settings.json"), b"{ rovinato \xff").unwrap();
     test.put("uno.md", "uno");
     test.open("uno.md").wait(1.);
-    assert_eq!(test.on_disk("config/lettera-settings.json"), "{ rovinato");
-    assert!(test.on_disk("config/settings.json").contains("uno.md"));
+    let aside = std::fs::read(folder.path().join("config/lettera-settings.broken.json")).unwrap();
+    assert_eq!(aside, b"{ rovinato \xff");
+    for name in ["config/lettera-settings.json", "config/settings.json"] {
+        assert!(test.on_disk(name).contains("uno.md"), "{name}");
+    }
+    // One of a newer version is not for this one to write.
+    let newer = r#"{"version": 99, "nuovo": true}"#;
+    test.put("config/lettera-settings.json", newer);
+    test.put("due.md", "due");
+    test.open("due.md").wait(1.);
+    assert_eq!(test.on_disk("config/lettera-settings.json"), newer);
 }
 
 // Two panes.
@@ -3602,4 +3611,259 @@ fn a_block_becomes_a_formula_or_a_diagram(cx: &mut TestAppContext) {
     assert_eq!(test.on_disk("uno.md"), "E = mc^2");
     test.keys("mod-a").write("graph TD").keys("mod-k").write("diagramma").keys("enter").wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "```mermaid\ngraph TD\n```");
+}
+
+// What today's app promises, and had no proof here.
+
+#[gpui::test]
+fn a_file_read_again_leaves_the_keys_where_they_are(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-f").write("al");
+    test.cx.deactivate_window();
+    test.put_from_outside("uno.md", "altro");
+    test.cx.update(|window, _| window.activate_window());
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), ["Aggiornato dal disco"]);
+    test.write("t").wait(2.1);
+    assert_eq!((test.shown(0), test.on_disk("uno.md")), ("altro".into(), "altro".into()));
+}
+
+/// Lets a task go on for some steps, and not to its end.
+fn steps(test: &mut Test, count: usize) {
+    for _ in 0..count {
+        test.cx.executor().tick();
+    }
+}
+
+#[gpui::test]
+fn at_any_point_of_a_save_nothing_is_lost(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("libro")).unwrap();
+    for count in 0..10 {
+        // A tab that is thrown away before the write is not written.
+        let name = format!("chiuso {count}.md");
+        test.put(&name, "prima");
+        test.open(&name).write("x");
+        let id = test.active();
+        test.window.update_in(test.cx, |this, window, cx| this.save(id, window, cx).detach());
+        steps(&mut test, count);
+        let is_writing = test.window.update_in(test.cx, |this, window, cx| {
+            let is_writing = this.saving > 0 || !this.panes.tab(id).unwrap().unsaved;
+            this.panes.close(id);
+            this.tabs_changed(window, cx);
+            is_writing
+        });
+        test.cx.run_until_parked();
+        let written = test.on_disk(&name);
+        assert!(written == "prima" || is_writing, "{count}: {written}");
+
+        // One that gets another name is saved, and the old name does not come back.
+        let (name, other) = (format!("vecchio {count}.md"), format!("nuovo {count}.md"));
+        test.put(&name, "prima");
+        test.open(&name).write("x");
+        let (id, old, new) = (test.active(), test.path(&name), test.path(&other));
+        test.window.update_in(test.cx, |this, window, cx| this.save(id, window, cx).detach());
+        steps(&mut test, count);
+        let failed = ("fileMenu.renameFailed", String::new());
+        test.window.update_in(test.cx, |this, window, cx| this.relocate(old, new, failed, false, window, cx));
+        test.cx.run_until_parked();
+        test.wait(2.1);
+        assert!(!folder.path().join(&name).exists(), "{count}");
+        assert_eq!(test.on_disk(&other), "xprima", "{count}");
+        assert!(test.tabs(0).contains(&format!("nuovo {count}")), "{count}: {:?}", test.tabs(0));
+
+        // What is typed while the file is read again stays, and the user is asked.
+        let name = format!("riletto {count}.md");
+        test.put(&name, "prima");
+        test.open(&name);
+        test.cx.deactivate_window();
+        test.put_from_outside(&name, "altro");
+        test.cx.update(|window, _| window.activate_window());
+        steps(&mut test, count);
+        test.window.update_in(test.cx, |this, window, cx| {
+            let view = this.active_view(window, cx).unwrap();
+            view.update(cx, |view, cx| view.run(window, cx, |tr| tr.insert_text("mio ").map(|()| true)));
+        });
+        test.cx.run_until_parked();
+        assert!(test.shown(0).contains("mio "), "{count}: {}", test.shown(0));
+        // Or it would ask what to do, and the next round would wait for the answer.
+        let id = test.active();
+        test.window.update_in(test.cx, |this, window, cx| {
+            this.panes.close(id);
+            this.tabs_changed(window, cx);
+        });
+    }
+}
+
+#[gpui::test]
+fn the_session_is_written_when_it_changes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").wait(1.);
+    assert!(test.on_disk("config/session.json").contains("uno.md"));
+    let file = folder.path().join("config/session.json");
+    let before = SystemTime::now() - Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(before).unwrap();
+    let date = std::fs::metadata(&file).unwrap().modified().unwrap();
+    test.window.update_in(test.cx, |this, _, cx| this.remember(cx));
+    assert_eq!(std::fs::metadata(&file).unwrap().modified().unwrap(), date);
+    test.put("due.md", "due");
+    test.open("due.md").wait(1.);
+    assert!(test.on_disk("config/session.json").contains("due.md"));
+}
+
+impl Test<'_> {
+    /// If a command of the menus can be chosen now.
+    fn can(&mut self, action: &dyn gpui::Action) -> bool {
+        self.cx.run_until_parked();
+        self.cx.update(|window, cx| window.is_action_available(action, cx))
+    }
+}
+
+#[gpui::test]
+fn the_menus_have_only_what_can_be_done(cx: &mut TestAppContext) {
+    use lettera_editor::actions as editor;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    assert!(!test.can(&crate::menus::Save) && !test.can(&crate::menus::SaveAs) && !test.can(&crate::menus::Find));
+    test.put("uno.md", "uno");
+    test.put("due.rs", "fn due() {}");
+    test.open("uno.md");
+    let of_a_document: [&dyn gpui::Action; 4] = [&editor::Bold, &crate::menus::ExportPdf, &crate::menus::InsertFormula, &crate::menus::TogglePreview];
+    let of_a_text: [&dyn gpui::Action; 5] = [&editor::Undo, &editor::Paste, &crate::menus::Find, &crate::menus::Save, &crate::menus::SaveAs];
+    for action in of_a_document.iter().chain(&of_a_text) {
+        assert!(test.can(*action), "{}", action.name());
+    }
+    test.open("due.rs").write("x");
+    assert!(of_a_document.iter().all(|action| !test.can(*action)));
+    assert!(of_a_text.iter().all(|action| test.can(*action)));
+    // A blank sheet has nothing to save.
+    test.keys("mod-n");
+    assert!(!test.can(&crate::menus::Save) && test.can(&crate::menus::SaveAs));
+    test.write("x");
+    assert!(test.can(&crate::menus::Save));
+}
+
+#[gpui::test]
+fn each_pane_has_its_keys_and_its_counts(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "una sola riga");
+    test.put("due.rs", "fn due() {}");
+    test.open("uno.md").write("e ").keys("mod-shift-\\");
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(1, window, cx));
+    test.open("due.rs").write("x").wait(1.);
+    test.keys("mod-z");
+    assert_eq!((test.shown(0), test.shown(1)), ("e una sola riga".into(), "fn due() {}".into()));
+    test.keys("mod-shift-z");
+    assert_eq!(test.shown(1), "xfn due() {}");
+    // The status bar follows the pane.
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(0, window, cx));
+    test.wait(1.);
+    test.window.read_with(test.cx, |this, _| assert_eq!(this.status.counts.unwrap().words, 4));
+    test.wait(2.1);
+    assert!(test.close_window());
+    // A file of code that opens in the other pane does not take the keys.
+    let mut again = start(&folder, settings(), cx);
+    again.write("ed ").wait(2.1);
+    assert_eq!((again.on_disk("uno.md"), again.on_disk("due.rs")), ("ed e una sola riga".into(), "xfn due() {}".into()));
+    // Without the other pane the editor is the same, with what can be undone.
+    again.keys("mod-shift-\\ mod-z");
+    assert_eq!(again.shown(0), "e una sola riga");
+}
+
+#[gpui::test]
+fn a_line_of_code_is_found_from_the_folder(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("libro")).unwrap();
+    test.put("libro/note.txt", "prima\nseconda\nil lago\nultima");
+    let inside = test.path("libro");
+    test.window.update_in(test.cx, |this, _, cx| this.open_folder(inside, cx));
+    test.keys("mod-shift-f").write("lago").wait(1.);
+    test.click("hit-0").write("mare").wait(2.1);
+    assert_eq!(test.on_disk("libro/note.txt"), "prima\nseconda\nil mare\nultima");
+}
+
+#[gpui::test]
+fn files_from_the_system_are_the_only_ones(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { skip_start_screen: true, ..settings() }, cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").wait(1.);
+    assert!(test.close_window());
+    let due = test.path("due.md");
+    let config = folder.path().join("config");
+    cx.update(|cx| prepare(Environment::new(config, settings()), cx));
+    let (window, cx) = cx.add_window_view(LetteraWindow::new);
+    window.update_in(cx, |this, window, cx| this.start(crate::Start::Files(vec![due]), window, cx));
+    cx.run_until_parked();
+    let mut test = Test { window, cx, folder: &folder };
+    assert_eq!(test.tabs(0), ["due"]);
+}
+
+#[gpui::test]
+fn saving_and_closing_keeps_what_is_before_the_text(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "---\ntitolo: Uno\n---\n\ndopo");
+    test.open("uno.md").write("prima e ");
+    assert!(!test.close_window());
+    test.answer("Salva e chiudi");
+    assert_eq!(test.on_disk("uno.md"), "---\ntitolo: Uno\n---\n\nprima e dopo");
+    assert!(!test.is_open());
+}
+
+#[gpui::test]
+fn a_menu_is_chosen_from_the_keyboard_or_left(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "casa");
+    assert!(test.names("Heading").contains(&"Lettera".to_owned()));
+    test.open("uno.md").keys("shift-f10");
+    assert!(!test.names("MenuItem").is_empty());
+    test.keys("escape");
+    assert!(test.names("MenuItem").is_empty());
+    let button = |test: &mut Test| test.names("Button").into_iter().find(|name| name.contains("Inglese") || name.contains("Francese"));
+    assert!(button(&mut test).is_some_and(|name| name.ends_with(": Inglese")), "{:?}", test.names("Button"));
+    test.click("language");
+    assert_eq!(test.names("MenuItemRadio").len(), 7, "{:?}", test.names("MenuItemRadio"));
+    test.keys("down").press("enter");
+    assert_eq!(test.names("MenuItemRadio").len(), 0);
+    assert_eq!(test.language(), "it");
+}
+
+#[test]
+fn every_word_of_the_app_is_in_the_two_languages() {
+    let words = |source: &str| -> std::collections::BTreeSet<String> {
+        let words: serde_json::Value = serde_json::from_str(source).unwrap();
+        words.as_object().unwrap().keys().cloned().collect()
+    };
+    let italian = words(include_str!("../../../src/locales/it.json"));
+    assert_eq!(italian, words(include_str!("../../../src/locales/en.json")));
+    // The names in the sources that begin as one of them, and are none.
+    let first = |key: &str| key.split('.').next().unwrap().to_owned();
+    let sections: std::collections::BTreeSet<String> = italian.iter().map(|key| first(key)).collect();
+    let mut wrong = Vec::new();
+    for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap().flatten() {
+        let name = file.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".rs") || name == "tests.rs" {
+            continue;
+        }
+        let source = std::fs::read_to_string(file.path()).unwrap();
+        for call in ["get(\"", "with(\"", "t(\"", "add(\""] {
+            for (at, _) in source.match_indices(call) {
+                let key = source[at + call.len()..].split('"').next().unwrap();
+                if key.contains('.') && !key.ends_with('.') && sections.contains(&first(key)) && !italian.contains(key) {
+                    wrong.push(format!("{name}: {key}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }

@@ -14,7 +14,7 @@ use crate::node::{node_def, Node};
 use crate::resolve::ResolvedPos;
 use crate::selection::Selection;
 use crate::slice::Slice;
-use crate::state::Transaction;
+use crate::state::{State, Transaction};
 use crate::step::Step;
 use crate::structure::{can_join, can_split, find_wrapping, lift_target, Markup};
 use crate::Error;
@@ -814,22 +814,29 @@ pub fn exit_block(tr: &mut Transaction) -> Done {
     }
 }
 
+/// The quote or the callout that Enter leaves, if the cursor is on its empty last line and this is
+/// not the only one.
+fn left_by_enter(cursor: &ResolvedPos) -> Option<&Node> {
+    let depth = cursor.depth().checked_sub(1).filter(|depth| *depth > 0)?;
+    let (line, block) = (cursor.parent(), cursor.node(depth));
+    let is_last = block.child_count() > 1 && cursor.index(depth) + 1 == block.child_count();
+    let is_empty = line.kind() == &NodeType::Paragraph && line.content().is_empty();
+    (is_last && is_empty && can_exit(block)).then_some(block)
+}
+
+/// What Enter would leave now: a quote or a callout, or nothing.
+pub fn block_to_leave(state: &State) -> Option<NodeType> {
+    let cursor = state.doc().resolve(state.selection().cursor_pos()?).ok()?;
+    left_by_enter(&cursor).map(|block| block.kind().clone())
+}
+
 /// Enter on the empty last line of a quote or a callout: drops the line and continues below. If
 /// the line is the only one, there is nothing to do here.
 pub fn exit_empty_line(tr: &mut Transaction) -> Done {
-    let Some(cursor) = tr.cursor()?.filter(|c| c.depth() >= 2) else {
+    let Some(cursor) = tr.cursor()?.filter(|c| left_by_enter(c).is_some()) else {
         return Ok(false);
     };
-    let (line, depth) = (cursor.parent(), cursor.depth() - 1);
-    let block = cursor.node(depth);
-    if line.kind() != &NodeType::Paragraph
-        || !line.content().is_empty()
-        || !can_exit(block)
-        || block.child_count() < 2
-        || cursor.index(depth) + 1 != block.child_count()
-    {
-        return Ok(false);
-    }
+    let depth = cursor.depth() - 1;
     let line = (cursor.before(depth + 1), cursor.after(depth + 1));
     exit_below(tr, &cursor, depth, Some(line))
 }

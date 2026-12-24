@@ -52,15 +52,15 @@ fn names_in(folder: &Path) -> Names {
 
 fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
     let path = folder.join(name);
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => Some(text),
+    let text = match std::fs::read(&path) {
+        Ok(text) => Some(String::from_utf8_lossy(&text).into_owned()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error.to_string()),
     };
     let mut names = names_in(folder);
     match file::open(name, text.as_deref(), &mut names) {
-        Opened::Unreadable { .. } | Opened::Newer { .. } => return Err("the file there cannot be read whole".into()),
-        Opened::Read { backup: Some(copy), .. } => {
+        Opened::Newer { .. } => return Err("the file there is of a newer version".into()),
+        Opened::Read { backup: Some(copy), .. } | Opened::Unreadable { aside: copy } => {
             std::fs::copy(&path, folder.join(copy)).map_err(|error| error.to_string())?;
         }
         Opened::Read { .. } | Opened::Missing => {}
@@ -94,8 +94,8 @@ impl Environment {
         self.changed |= self.settings != before;
     }
 
-    /// Writes the settings, if they changed; false if it could not. A file that
-    /// this version cannot read whole stays as it is, and one of an older version is copied first. The settings of a vault are of today's app
+    /// Writes the settings, if they changed; false if it could not. The file of a
+    /// newer version stays as it is; one of an older version, or that cannot be read, is copied first. The settings of a vault are of today's app
     /// too: they are not written until this one takes its place.
     pub fn save(&mut self) -> bool {
         if !std::mem::take(&mut self.changed) {
