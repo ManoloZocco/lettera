@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -36,6 +36,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("0"), ZoomReset, None),
         KeyBinding::new(key!("f"), Find, None),
         KeyBinding::new(key!("shift-f"), ShowSearch, None),
+        KeyBinding::new(key!("shift-t"), Synonyms, None),
         KeyBinding::new(key!("n"), New, None),
         KeyBinding::new(key!("alt-n"), NewWindow, None),
         KeyBinding::new(key!("o"), Open, None),
@@ -189,6 +190,8 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("command.find"), Find),
             MenuItem::action(t("command.findReplace"), Replace),
             MenuItem::action(t("command.goToLine"), GoToLine),
+            separator(),
+            MenuItem::action(t("menu.edit.thesaurus"), Synonyms),
         ]),
         Menu::new(t("shortcuts.formatting")).items([
             MenuItem::action(t("toolbar.bold"), editor::Bold),

@@ -33,6 +33,7 @@ mod search;
 mod settings_panel;
 mod side;
 mod start_screen;
+mod synonyms;
 #[cfg(test)]
 mod tests;
 mod texts;

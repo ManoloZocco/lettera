@@ -2555,3 +2555,125 @@ fn a_folder_inside_a_project_is_not_another_one(cx: &mut TestAppContext) {
     assert!(!folder.path().join("libro/parte/lettera.json").exists());
     assert_eq!(test.window.read_with(test.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).project().title.clone()), "Tutto");
 }
+
+// The synonyms and the language.
+
+impl Test<'_> {
+    /// The synonyms on the screen, and which one the keys are at.
+    fn synonyms(&mut self) -> Option<(Vec<String>, usize)> {
+        self.cx.run_until_parked();
+        self.window.read_with(self.cx, |this, cx| {
+            let panel = this.synonyms.as_ref()?.0.read(cx);
+            Some((panel.words(), panel.selected()))
+        })
+    }
+
+    fn language(&mut self) -> &'static str {
+        self.cx.update(|_, cx| cx.global::<Environment>().settings.spellcheck_language.as_str())
+    }
+}
+
+fn italian() -> Settings {
+    Settings { spellcheck_language: lettera_config::settings::SpellcheckLanguage::It, ..settings() }
+}
+
+#[gpui::test]
+fn a_synonym_takes_the_place_of_the_word(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, italian(), cx);
+    test.put("uno.md", "**Cantavamo** forte");
+    test.open("uno.md").keys("mod-shift-t");
+    let (words, at) = test.synonyms().unwrap();
+    assert!(words.len() > 2 && at == 0, "{words:?}");
+    assert!(words.iter().all(|word| word.starts_with(char::is_uppercase)), "{words:?}");
+    assert!(words.contains(&"Canticchiavamo".to_owned()), "{words:?}");
+    assert!(test.names("Status").iter().any(|said| said.contains(&words.len().to_string())), "{:?}", test.names("Status"));
+    test.keys("down down up");
+    assert_eq!(test.synonyms().unwrap().1, 1);
+    test.keys("enter").wait(2.1);
+    assert_eq!(test.synonyms(), None);
+    assert_eq!(test.on_disk("uno.md"), format!("**{}** forte", words[1]));
+    assert!(test.names("Status").iter().any(|said| said.starts_with("«Cantavamo» sostituito")), "{:?}", test.names("Status"));
+    // It is undone alone, and the keys are in the text again.
+    test.write("!").keys("mod-z").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), format!("**{}** forte", words[1]));
+    test.keys("mod-z").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "**Cantavamo** forte");
+}
+
+#[gpui::test]
+fn the_keys_jump_between_the_meanings(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, italian(), cx);
+    test.put("uno.md", "calcio");
+    test.open("uno.md").keys("mod-shift-t").keys("pagedown");
+    let (words, second) = test.synonyms().unwrap();
+    assert!(second > 0, "{words:?}");
+    test.keys("pagedown pageup");
+    assert_eq!(test.synonyms().unwrap().1, second);
+    test.keys("pageup");
+    assert_eq!(test.synonyms().unwrap().1, 0);
+    test.keys("end");
+    assert_eq!(test.synonyms().unwrap().1, words.len() - 1);
+    test.keys("pagedown down");
+    assert_eq!(test.synonyms().unwrap().1, words.len() - 1);
+    test.keys("home escape").write("x").wait(2.1);
+    assert_eq!((test.synonyms(), test.on_disk("uno.md")), (None, "xcalcio".into()));
+}
+
+#[gpui::test]
+fn a_language_without_synonyms_is_said_and_another_is_chosen(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let french = lettera_config::settings::SpellcheckLanguage::Fr;
+    let mut test = start(&folder, Settings { spellcheck_language: french, ..settings() }, cx);
+    test.put("uno.md", "house");
+    test.put("due.md", "zzyzx");
+    test.open("uno.md").keys("mod-shift-t");
+    assert_eq!(test.synonyms(), Some((vec![], 0)));
+    assert!(test.names("Status").iter().any(|said| said.contains("sembra in francese")), "{:?}", test.names("Status"));
+    // The language of now, for a word that both could have.
+    test.click("synonyms-language-1");
+    assert!(test.synonyms().unwrap().0.contains(&"home".to_owned()), "{:?}", test.synonyms());
+    test.keys("escape").open("due.md").keys("mod-shift-t").click("synonyms-language-0");
+    assert!(test.names("Status").iter().any(|said| said.starts_with("Nessun sinonimo per «zzyzx»")), "{:?}", test.names("Status"));
+}
+
+#[gpui::test]
+fn the_synonyms_go_when_the_user_goes_elsewhere(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, italian(), cx);
+    test.put("uno.md", "calcio");
+    test.put("due.md", "");
+    test.put("codice.rs", "calcio");
+    test.open("uno.md").keys("mod-shift-t").click("tab-0-0");
+    assert_eq!(test.synonyms(), None);
+    test.keys("mod-shift-t mod-k");
+    assert!(test.synonyms().is_none() && test.found().is_some());
+    test.keys("escape mod-shift-t").open("due.md");
+    assert_eq!(test.synonyms(), None);
+    // Nothing to look up, and nothing at all in a file of code.
+    test.keys("mod-shift-t");
+    assert_eq!((test.synonyms(), test.notices().len()), (None, 1));
+    test.wait(10.).open("codice.rs").keys("mod-shift-t");
+    assert_eq!((test.synonyms(), test.notices().len()), (None, 0));
+}
+
+#[gpui::test]
+fn the_language_follows_the_text(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", &"Era una notte buia e tempestosa, e la pioggia cadeva a torrenti sulla città. ".repeat(3));
+    test.put("due.md", &"It was a dark and stormy night, and the rain fell in torrents on the city. ".repeat(3));
+    assert_eq!(test.language(), "en");
+    assert_eq!(test.open("uno.md").wait(1.).language(), "it");
+    assert_eq!(test.open("due.md").wait(1.).language(), "en");
+    // Who chooses one keeps it for a while, and who wants none has none.
+    test.click("language").click("menu-3");
+    assert_eq!(test.language(), "fr");
+    assert_eq!(test.open("uno.md").wait(1.).language(), "fr");
+    test.cx.update(|_, cx| cx.global_mut::<Environment>().language_chosen = None);
+    assert_eq!(test.open("due.md").wait(1.).language(), "en");
+    test.click("language").click("menu-0");
+    test.cx.update(|_, cx| cx.global_mut::<Environment>().language_chosen = None);
+    assert_eq!(test.open("uno.md").wait(1.).language(), "disabled");
+}

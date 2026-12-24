@@ -49,6 +49,7 @@ pub const ALL: &[Shortcut] = shortcuts! {
     "edit.redo", "Mod+Shift+Z", editor::Redo;
     "edit.find", "Mod+F", menus::Find;
     "edit.findReplace", REPLACE, menus::Replace;
+    "edit.thesaurus", "Mod+Shift+T", menus::Synonyms;
     "edit.duplicateSelection", "Mod+Shift+D", editor::Duplicate;
     "edit.pastePlainText", "Mod+Shift+V", editor::PasteText;
     "format.bold", "Mod+B", editor::Bold;

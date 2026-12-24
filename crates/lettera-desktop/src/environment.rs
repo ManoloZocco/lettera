@@ -19,6 +19,8 @@ pub struct Environment {
     pub texts: Texts,
     /// The keys that the user chose: the command and them, as in [`SHORTCUTS`].
     pub shortcuts: Vec<(String, String)>,
+    /// When the user chose the language of the text by hand.
+    pub language_chosen: Option<i64>,
     /// The settings changed since they were written.
     changed: bool,
 }
@@ -64,7 +66,7 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, shortcuts: Vec::new(), changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), language_chosen: None, changed: false }
     }
 
     /// Changes the settings. [`Environment::save`] writes them.

@@ -18,6 +18,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::import::Warning;
 use lettera_lang::count::{self, Counts};
 use lettera_lang::frequency::{self, Frequency};
+use lettera_lang::language;
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
@@ -32,7 +33,7 @@ use crate::export::{self, Format};
 use crate::files::Tree;
 use crate::find::{Closed, FindPanel};
 use crate::look;
-use crate::modes::Modes;
+use crate::modes::{self, Modes};
 use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
@@ -43,6 +44,7 @@ use crate::search::{Chosen as Place, SearchPanel};
 use crate::settings_panel::{Done, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
+use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
 use crate::{Environment, Start, print, writing};
 
@@ -126,6 +128,9 @@ pub struct LetteraWindow {
     start_screen: Option<(Entity<StartScreen>, Subscription)>,
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
+    pub(crate) synonyms: Option<(Entity<SynonymsPanel>, Subscription)>,
+    /// What a screen reader hears of something that was done.
+    pub(crate) said: SharedString,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
     pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
@@ -232,6 +237,8 @@ impl LetteraWindow {
             start_screen: None,
             find: None,
             palette: None,
+            synonyms: None,
+            said: SharedString::default(),
             settings: None,
             versions: None,
             backups: None,
@@ -608,7 +615,7 @@ impl LetteraWindow {
     }
 
     /// If there is a panel over the documents: what is typed is not for them.
-    fn is_covered(&self) -> bool {
+    pub(crate) fn is_covered(&self) -> bool {
         self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.compile.is_some()
     }
 
@@ -764,12 +771,13 @@ impl LetteraWindow {
             }) else {
                 return;
             };
-            let (counts, headings, frequency, words) = cx
+            let (counts, headings, frequency, words, language) = cx
                 .background_spawn(async move {
                     let model = doc.to_model();
                     let frequency = frequent.then(|| frequency::analyze(&frequency::plain_text(&model), 2));
                     let words: Vec<_> = written.into_iter().map(|(id, pair)| (id, counted(&pair), pair.1)).collect();
-                    (count::document(&model), outline(&doc), frequency, words)
+                    let language = language::detect(&language::document_sample(&model));
+                    (count::document(&model), outline(&doc), frequency, words, language)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -786,6 +794,9 @@ impl LetteraWindow {
                 if this.panes.active().is_some_and(|tab| tab.id() == id) {
                     this.status.counts = Some(counts);
                     (this.outline, this.frequency) = (headings, frequency);
+                    if let Some(language) = language {
+                        modes::detected(language, cx);
+                    }
                     cx.notify();
                 }
             })

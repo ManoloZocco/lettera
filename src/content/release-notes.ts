@@ -77,6 +77,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Il controllo ortografico spento resta spento",
+        description:
+          "Scegliendo «Disattivato» nella barra di stato, dopo mezz'ora o alla riapertura Lettera riconosceva la lingua del testo e lo riaccendeva. Ora torna solo se lo scegli tu.",
+      },
+      {
+        tag: "fixed",
         title: "«Crea progetto» non riscrive più un progetto rovinato",
         description:
           "Se il file lettera.json non si leggeva, creare il progetto lo rifaceva da capo e si perdevano l'ordine e i titoli dei capitoli. Ora resta com'è e Lettera lo dice.",

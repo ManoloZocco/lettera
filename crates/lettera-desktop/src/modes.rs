@@ -7,15 +7,17 @@ use gpui::{
     App, Context, Div, Entity, Focusable, MouseMoveEvent, Pixels, SharedString, Subscription, Task, Window, WindowControlArea,
     div, prelude::*, px,
 };
-use lettera_config::settings::{Background, FocusScope, Settings};
+use lettera_config::settings::{Background, FocusScope, Settings, SpellcheckLanguage};
 use lettera_editor::{EditorView, Fade, Lit, Typewriter};
-use lettera_lang::{dialogue, focus, language::Language};
+use lettera_lang::language::{self, Language};
+use lettera_lang::{dialogue, focus};
 use lettera_theme::Palette;
 
 use crate::Environment;
 use crate::look::{self, color};
 use crate::popup::{Done, Item, Popup};
 use crate::settings_panel;
+use crate::time;
 use crate::ui::button;
 use crate::window::LetteraWindow;
 
@@ -41,11 +43,12 @@ impl Mode {
     ];
 }
 
-/// What the menu of the ways of writing does.
+/// What the menus of the status bar do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
     Mode(Mode),
     Typewriter,
+    Language(SpellcheckLanguage),
 }
 
 /// How the user is writing in a window. It starts from nothing each time.
@@ -100,6 +103,19 @@ impl Modes {
         };
         view.set_fade(fade, cx);
         view.set_typewriter((self.typewriter && !is_preview).then_some(typewriter), cx);
+    }
+}
+
+/// The text of a document is in some language: what depends on it follows, unless the user has just chosen another one or wants none.
+pub(crate) fn detected(language: Language, cx: &mut App) {
+    let environment = cx.global::<Environment>();
+    let now = environment.settings.spellcheck_language;
+    let chosen = now == SpellcheckLanguage::Disabled || language::manual_override_active(environment.language_chosen, time::now_ms());
+    if chosen || now.as_str() == language.code() {
+        return;
+    }
+    if let Some(language) = SpellcheckLanguage::ALL.iter().find(|other| other.as_str() == language.code()) {
+        settings_panel::change(cx, |s| s.spellcheck_language = *language);
     }
 }
 
@@ -214,6 +230,36 @@ impl LetteraWindow {
         let mut items: Vec<_> = Mode::ALL.into_iter().map(mode).collect();
         items.push(Item { label: texts.get("status.typewriter"), does: Choice::Typewriter, on: Some(self.modes.typewriter) });
         let label = texts.get("status.writingMode");
+        self.open_choices(label, items, at, window, cx);
+    }
+
+    /// The language of the text, in the status bar: it opens the menu of the others.
+    pub(crate) fn language_button(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+        let (texts, now) = (self.texts(cx), cx.global::<Environment>().settings.spellcheck_language);
+        let name = texts.get(&format!("statusBar.spellcheck.{}", now.as_str()));
+        let label: SharedString = format!("{}: {name}", texts.get("statusBar.spellcheck")).into();
+        let short = match now {
+            SpellcheckLanguage::Disabled => texts.get("statusBar.spellcheck.short.off"),
+            language => language.as_str().to_uppercase().into(),
+        };
+        button("language", label, colors)
+            .debug_selector(|| "language".into())
+            .child(short)
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| this.open_languages(event.position(), window, cx)))
+    }
+
+    fn open_languages(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let (texts, now) = (self.texts(cx), cx.global::<Environment>().settings.spellcheck_language);
+        let items = SpellcheckLanguage::ALL.iter().map(|language| Item {
+            label: texts.get(&format!("statusBar.spellcheck.{}", language.as_str())),
+            does: Choice::Language(*language),
+            on: Some(*language == now),
+        });
+        let (label, items) = (texts.get("statusBar.spellcheck"), items.collect());
+        self.open_choices(label, items, at, window, cx);
+    }
+
+    fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
         let events = cx.subscribe_in(&menu, window, |this, menu, Done(choice), window, cx| {
             // A menu that closes loses the keys, and says it again.
@@ -228,6 +274,10 @@ impl LetteraWindow {
             match choice {
                 Some(Choice::Mode(mode)) => this.set_mode(*mode, window, cx),
                 Some(Choice::Typewriter) => this.toggle_typewriter(window, cx),
+                Some(Choice::Language(language)) => {
+                    cx.global_mut::<Environment>().language_chosen = Some(time::now_ms());
+                    settings_panel::change(cx, |s| s.spellcheck_language = *language);
+                }
                 None => {}
             }
             cx.notify();

@@ -841,6 +841,22 @@ impl EditorView {
         self.edit(window, cx, |editor| editor.run(now, command))
     }
 
+    /// The same, for what needs the whole editor. It also gets the time of now, for the history.
+    pub fn change(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut Editor, u64) -> Done,
+    ) -> bool {
+        let now = self.now();
+        self.edit(window, cx, |editor| change(editor, now))
+    }
+
+    /// If the user can change the document.
+    pub fn can_write(&self) -> bool {
+        self.read_only.is_none()
+    }
+
     /// Puts `doc` in place of the whole document. It is one thing to undo, apart from what was typed
     /// just before.
     pub fn replace_document(

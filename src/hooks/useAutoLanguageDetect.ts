@@ -12,7 +12,8 @@ async function runDetection(editor: Editor) {
   if (!detected || editor.isDestroyed || isManualLanguageOverrideActive()) return;
 
   const current = useAppStore.getState().settings.spellcheckLanguage;
-  if (detected !== current) {
+  // Off is a choice too: a spell checker turned off does not come back by itself.
+  if (current !== "disabled" && detected !== current) {
     useAppStore.getState().setSpellcheckLanguage(detected);
   }
 }

@@ -15,7 +15,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -415,6 +415,7 @@ impl LetteraWindow {
     fn status_bar(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let tab = self.panes.active().filter(|tab| tab.kind != Kind::Image)?;
         let mode = self.mode_button(colors, cx).into_any_element();
+        let language = (tab.kind == Kind::Rich).then(|| self.language_button(colors, cx).into_any_element());
         let texts = self.texts(cx);
         let state = if self.saving > 0 {
             "statusBar.saving"
@@ -460,6 +461,7 @@ impl LetteraWindow {
                 .children(counts.into_iter().flatten())
                 .children(self.goal(colors, cx))
                 .child(div().flex_1())
+                .children(language)
                 .child(mode)
                 .child(place)
                 .when(tab.path.is_some() || tab.unsaved, |bar| bar.child(texts.get(state))),
@@ -566,6 +568,7 @@ impl Render for LetteraWindow {
             .on_action(|_: &ZoomReset, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(1.)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
+            .on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx)))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx)))
@@ -643,6 +646,8 @@ impl Render for LetteraWindow {
             )
             .children(status)
             .child(self.notices(&colors, cx))
+            .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).aria_label(self.said.clone()).absolute().size_0()))
+            .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.compile.as_ref().map(|(compile, _)| compile.clone()))

@@ -116,6 +116,10 @@ pub fn commands(rich: bool, text: bool, split: bool,
         add("toolbar.codeBlock", "block", turn, Box::new(editor::CodeBlock));
         add("command.insertImageFile", "block", &["picture", "photo", "foto", "figura"], Box::new(menus::InsertPictures));
     }
+    if rich {
+        let words = ["sinonimi", "synonyms", "thesaurus", "dizionario", "parola", "word"];
+        add("command.thesaurus", "edit", &words, Box::new(menus::Synonyms));
+    }
     add("command.toggleSidebar", "view", &[], Box::new(menus::ToggleSidebar));
     add("command.toggleTypewriter", "view", &[], Box::new(menus::ToggleTypewriter));
     add("command.toggleFocus", "view", &[], Box::new(menus::ToggleFocus));

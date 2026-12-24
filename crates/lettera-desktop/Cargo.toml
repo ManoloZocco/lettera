@@ -27,6 +27,7 @@ lettera-lang = { path = "../lettera-lang" }
 lettera-model = { path = "../lettera-model" }
 lettera-pdf = { path = "../lettera-pdf" }
 lettera-project = { path = "../lettera-project" }
+lettera-thesaurus = { path = "../lettera-thesaurus" }
 lettera-theme = { path = "../lettera-theme" }
 lettera-workspace = { path = "../lettera-workspace" }
 serde_json = "1"
