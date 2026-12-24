@@ -9,7 +9,7 @@ const radice = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..
 /**
  * L'ambiente dei test dell'app (jsdom, alias `@`, setup) per le entrate `*.run.ts`, che
  * riscrivono i file Rust generati. Si chiamano `.run.ts` e non `.test.ts` perché
- * `bun run test` non lo raccolga. Si lanciano con `bun run modello:schema` e `bun run modello:tld`.
+ * `bun run test` non lo raccolga. Si lanciano con `bun run modello:schema` , `modello:tld` e `modello:temi`.
  */
 export default defineConfig({
   root: radice,

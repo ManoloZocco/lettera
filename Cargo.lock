@@ -3648,6 +3648,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "lettera-theme"
+version = "0.1.0"
+dependencies = [
+ "lettera-config",
+]
+
+[[package]]
 name = "lewton"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

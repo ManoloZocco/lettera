@@ -14,6 +14,7 @@
     "golden:congela": "vitest run --config scripts/golden/vitest.config.ts",
     "modello:schema": "vitest run --config scripts/modello/vitest.config.ts scripts/modello/schema.run.ts",
     "modello:tld": "vitest run --config scripts/modello/vitest.config.ts scripts/modello/tld.run.ts",
+    "modello:temi": "vitest run --config scripts/modello/vitest.config.ts scripts/modello/temi.run.ts",
     "html:tables": "scripts/oracolo/html.sh --tables",
     "oracolo:ts": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/ts.run.ts",
     "oracolo:zip": "vitest run --config scripts/oracolo/vitest.config.ts scripts/oracolo/zip.run.ts",

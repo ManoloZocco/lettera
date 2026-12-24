@@ -1,0 +1,14 @@
+[package]
+name = "lettera-theme"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "How Lettera looks, without I/O: the colors of the themes, the accents, the measures of the text"
+publish = false
+
+[dependencies]
+lettera-config = { path = "../lettera-config" }
+
+[lints]
+workspace = true
