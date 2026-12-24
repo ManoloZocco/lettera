@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportPdf, ExportWord, ExportOdt, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -125,6 +125,7 @@ fn menus(cx: &App) -> Vec<Menu> {
         MenuItem::action(t("command.exportPDF"), ExportPdf),
         MenuItem::action(t("command.exportWord"), ExportWord),
         MenuItem::action(t("command.exportODT"), ExportOdt),
+        MenuItem::action(t("command.exportHTML"), ExportHtml),
         MenuItem::action(t("command.exportMarkdown"), ExportMarkdown),
         separator(),
         MenuItem::action(t("menu.file.close"), CloseTab),

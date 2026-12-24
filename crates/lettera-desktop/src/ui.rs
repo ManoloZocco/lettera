@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -465,6 +465,8 @@ impl Render for LetteraWindow {
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
             .on_action(cx.listener(|this, _: &ExportMarkdown, window, cx| this.export(Format::Markdown, window, cx)))
+            .on_action(cx.listener(|this, _: &ExportHtml, window, cx| this.export(Format::Html, window, cx)))
+            .on_action(cx.listener(|this, _: &CopyAsHtml, _, cx| this.copy_as_html(cx)))
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx)))
             .on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx)))
             .on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx)))

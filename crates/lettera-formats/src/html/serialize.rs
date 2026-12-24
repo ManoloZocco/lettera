@@ -15,7 +15,7 @@ fn is_void(dom: &Dom, id: Id) -> bool {
     dom.element(id).is_some_and(|e| e.ns == Ns::Html && VOID.contains(&e.name.as_str()))
 }
 
-fn escape_text(s: &str, out: &mut String) {
+pub(super) fn escape_text(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
             '&' => out.push_str("&amp;"),
@@ -27,7 +27,7 @@ fn escape_text(s: &str, out: &mut String) {
     }
 }
 
-fn escape_attribute(s: &str, out: &mut String) {
+pub(super) fn escape_attribute(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
             '&' => out.push_str("&amp;"),

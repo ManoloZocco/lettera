@@ -1002,6 +1002,13 @@ impl LetteraWindow {
         .detach();
     }
 
+    pub fn copy_as_html(&self, cx: &mut Context<Self>) {
+        if let Some(tab) = self.panes.active().filter(|tab| tab.kind == Kind::Rich) {
+            let html = lettera_formats::html::write(&tab.content.doc.to_model());
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(html));
+        }
+    }
+
     /// ⌘S: a document that has no file yet asks for one.
     pub fn save_or_ask(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let has_file = self.panes.tab(id).is_some_and(|tab| tab.path.is_some());

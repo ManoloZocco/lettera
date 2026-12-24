@@ -3,11 +3,14 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use lettera_config::settings::{DocxStyle, PdfLineSpacing, PdfMargins, Settings, SpellcheckLanguage};
 use lettera_formats::export::{ExportImage, ExportOptions, ImageType, Language, Style, image_sources, probe_image};
-use lettera_formats::{docx, odt};
-use lettera_model::Node;
+use lettera_formats::{docx, html, odt};
+use lettera_model::{Node, NodeType, Value};
 use lettera_pdf::{Look, Resources};
+use lettera_workspace::paths::extension;
 use resvg::{tiny_skia, usvg};
 
 use crate::document::Document;
@@ -19,6 +22,7 @@ const MAX_SIDE: f32 = 4096.;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Markdown,
+    Html,
     Pdf,
     Word,
     Odt,
@@ -28,6 +32,7 @@ impl Format {
     pub fn extension(self) -> &'static str {
         match self {
             Self::Markdown => "md",
+            Self::Html => "html",
             Self::Pdf => "pdf",
             Self::Word => "docx",
             Self::Odt => "odt",
@@ -40,10 +45,57 @@ pub fn bytes(document: &Document, title: &str, home: Option<&str>, format: Forma
     let doc = || document.doc.to_model();
     match format {
         Format::Markdown => document.to_text().map(String::into_bytes),
+        Format::Html => Ok(page(doc(), title, home, settings).into_bytes()),
         Format::Pdf => pdf(&doc(), title, home, settings),
         Format::Word => docx::write(&doc(), &options(&doc(), title, home, settings)).map_err(|e| e.to_string()),
         Format::Odt => odt::write(&doc(), &options(&doc(), title, home, settings)).map_err(|e| e.to_string()),
     }
+}
+
+/// A page that a browser opens with nothing else: the pictures are inside it.
+fn page(mut doc: Node, title: &str, home: Option<&str>, settings: &Settings) -> String {
+    let pictures: HashMap<String, String> = pictures(&doc, home)
+        .filter_map(|(src, data)| {
+            let kind = match extension(&src).as_str() {
+                "jpg" | "jpeg" => "jpeg",
+                "svg" => "svg+xml",
+                "png" => "png",
+                "gif" => "gif",
+                "webp" => "webp",
+                "bmp" => "bmp",
+                "avif" => "avif",
+                _ => return None,
+            };
+            let address = format!("data:image/{kind};base64,{}", STANDARD.encode(data));
+            Some((src, address))
+        })
+        .collect();
+    embed(&mut doc, &pictures);
+    let mut name = String::new();
+    title.chars().for_each(|c| match c {
+        '&' => name.push_str("&amp;"),
+        '<' => name.push_str("&lt;"),
+        c => name.push(c),
+    });
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"UTF-8\">\n\
+         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n\
+         <title>{name}</title>\n<style>\n{}</style>\n</head>\n<body>\n{}\n</body>\n</html>\n",
+        language(settings),
+        include_str!("page.css"),
+        html::write(&doc),
+    )
+}
+
+fn embed(node: &mut Node, pictures: &HashMap<String, String>) {
+    let picture = match node.attrs.get("src") {
+        Some(Value::String(src)) if node.kind == NodeType::Image => pictures.get(src),
+        _ => None,
+    };
+    if let Some(address) = picture {
+        node.attrs.insert("src", Value::String(address.clone()));
+    }
+    node.content.iter_mut().for_each(|child| embed(child, pictures));
 }
 
 /// The files of the pictures of a document, by their addresses. Those of the web are not asked for:
@@ -82,11 +134,10 @@ fn options(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> 
 }
 
 fn pdf(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> Result<Vec<u8>, String> {
-    let language = options_language(settings);
     let options = lettera_pdf::Options {
         look: Look::Classic,
         title: title.to_owned(),
-        language,
+        language: language(settings),
         size: settings.export_pdf_font_size_pt,
         line_height: match settings.export_pdf_line_spacing {
             PdfLineSpacing::Single => 1.,
@@ -110,8 +161,8 @@ fn pdf(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> Resu
     lettera_pdf::write(doc, &options, &resources).map_err(|e| e.to_string())
 }
 
-/// Where the words are divided at the end of a line: as in the language of the spelling.
-fn options_language(settings: &Settings) -> String {
+/// The language of what the user writes: that of the spelling, or of the app if the spelling is off.
+fn language(settings: &Settings) -> String {
     match settings.spellcheck_language {
         SpellcheckLanguage::Disabled => settings.language.clone(),
         ref language => language.as_str().to_owned(),

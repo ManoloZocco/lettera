@@ -612,6 +612,12 @@ fn a_document_goes_to_the_other_formats(cx: &mut TestAppContext) {
     }
     let pages = test.export(Format::Pdf);
     assert!(pages.starts_with(b"%PDF") && pages.len() > 5000);
+    let page = String::from_utf8(test.export(Format::Html)).unwrap();
+    assert!(page.contains("<html lang=\"en\">") && page.contains("<title>tesi</title>") && page.contains("<h1>Il numero Uno</h1>"));
+    assert!(page.contains("src=\"data:image/svg+xml;base64,PHN2Zy") && page.contains("src=\"non-c-e.png\""), "{page}");
+    test.window.update(test.cx, |this, cx| this.copy_as_html(cx));
+    let copied = test.cx.read_from_clipboard().and_then(|item| item.text()).unwrap();
+    assert!(copied.starts_with("<h1>Il numero Uno</h1><p>Un <strong>testo</strong>"), "{copied}");
     let text = String::from_utf8(test.export(Format::Markdown)).unwrap();
     assert!(text.starts_with("---\na: 1\n---\n\n# Il numero Uno"), "{text}");
     assert_eq!(test.notices(), [""; 0]);

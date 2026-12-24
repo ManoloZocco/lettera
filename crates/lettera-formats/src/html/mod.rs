@@ -1,4 +1,4 @@
-//! From HTML to the document: a small DOM, html5ever as the parser, DOMPurify with the app's
+//! From the document to HTML ([`write`]) and from HTML to the document: a small DOM, html5ever as the parser, DOMPurify with the app's
 //! configuration, and ProseMirror's `DOMParser` with the editor's rules.
 
 mod color;
@@ -16,6 +16,8 @@ mod purify;
 mod purify_tags;
 mod serialize;
 mod tabs;
+mod write;
+pub use write::write;
 
 use lettera_model::Node;
 

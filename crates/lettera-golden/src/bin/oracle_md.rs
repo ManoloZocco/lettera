@@ -14,6 +14,8 @@
 //!   TS oracle);
 //! - `--fixture FILE`: instead of comparing, writes to FILE the documents with the TS output
 //!   (the fast test of `lettera-formats` reads them, without bun);
+//! - `--compare-html`: compares the HTML of the editor with `lettera_formats::html::write` instead. The
+//!   styles are compared as the editor reads them back: a browser writes them again in its own way;
 //! - `--html`: in the differences, also prints the HTML turndown starts from.
 //!
 //! Exits with 0 if there are no differences, 1 if there are, 2 if something went wrong.
@@ -21,6 +23,7 @@
 use std::fs;
 use std::process::ExitCode;
 
+use lettera_formats::html::{steps, Source};
 use lettera_formats::markdown::write;
 use lettera_golden::generate_md::document;
 use lettera_golden::oracle::{ask, in_batches};
@@ -208,12 +211,68 @@ fn reduce(mut doc: Node, fm: Option<String>, label: &str) -> Result<Node, String
     Ok(doc)
 }
 
+/// The HTML without the styles.
+fn bare(html: &str) -> String {
+    let mut out = String::new();
+    let mut parts = html.split(" style=\"");
+    out.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        out.push_str(part.split_once('"').map_or(part, |(_, rest)| rest));
+    }
+    out
+}
+
+/// Every `rgb(255, 0, 0)` as `#ff0000`: a browser turns the second into the first.
+fn hex_colors(text: &str) -> String {
+    let mut parts = text.split("rgb(");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let color = part.split_once(')').and_then(|(numbers, rest)| {
+            let numbers: Vec<u8> = numbers.split(',').map(|n| n.trim().parse().ok()).collect::<Option<_>>()?;
+            Some((<[u8; 3]>::try_from(numbers).ok()?, rest))
+        });
+        match color {
+            Some(([r, g, b], rest)) => out.push_str(&format!("#{r:02x}{g:02x}{b:02x}{rest}")),
+            None => out.push_str(&format!("rgb({part}")),
+        }
+    }
+    out
+}
+
+/// Compares the HTML of the editor with the one of Rust, and the documents read back from them.
+fn same_html(cases: &[Case], ts: &[Output]) -> bool {
+    let read = |html: &str| steps(Source::Saved, html, None).map(|steps| hex_colors(&to_json(&steps.doc)));
+    let mut differences = 0;
+    for (i, ((doc, _), output)) in cases.iter().zip(ts).enumerate() {
+        let Output::Md { html: Some(theirs), .. } = output else { continue };
+        let ours = lettera_formats::html::write(doc);
+        let (mut ours, mut theirs) = (bare(&ours), bare(theirs));
+        if ours == theirs {
+            // Then the styles.
+            let html = lettera_formats::html::write(doc);
+            let Output::Md { html: Some(original), .. } = output else { continue };
+            (ours, theirs) = (format!("{:?}", read(&html)), format!("{:?}", read(original)));
+        }
+        if ours != theirs {
+            differences += 1;
+            if differences <= 5 {
+                let at = ours.bytes().zip(theirs.bytes()).take_while(|(a, b)| a == b).count().saturating_sub(60);
+                let from = |s: &str| s.char_indices().skip_while(|(ix, _)| *ix < at).map(|(_, c)| c).take(300).collect::<String>();
+                println!("--- document {i}\nTS:   {}\nRust: {}", from(&theirs), from(&ours));
+            }
+        }
+    }
+    println!("HTML: {} documents, {differences} differences", cases.len());
+    differences == 0
+}
+
 fn execute(args: &[String]) -> Result<bool, String> {
     let mut seeds: Vec<u64> = Vec::new();
     let mut documents = 10_000u64;
     let mut to_reduce = 0usize;
     let mut fixture: Option<String> = None;
     let mut with_html = false;
+    let mut compare_html = false;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         let mut value = |name: &str| it.next().ok_or_else(|| format!("{name} needs a value"));
@@ -231,6 +290,7 @@ fn execute(args: &[String]) -> Result<bool, String> {
             }
             "--fixture" => fixture = Some(value("--fixture")?.clone()),
             "--html" => with_html = true,
+            "--compare-html" => compare_html = true,
             other => return Err(format!("unknown argument: {other}")),
         }
     }
@@ -245,7 +305,7 @@ fn execute(args: &[String]) -> Result<bool, String> {
             validate(doc).map_err(|e| format!("seed {seed}, document {i}: the generator produced an invalid document: {e}"))?;
         }
         let start = std::time::Instant::now();
-        let ts = ts_side(&cases, with_html, &format!("s{seed}"))?;
+        let ts = ts_side(&cases, with_html || compare_html, &format!("s{seed}"))?;
         let ts_time = start.elapsed();
         if ts.len() != cases.len() {
             return Err(format!(
@@ -253,6 +313,11 @@ fn execute(args: &[String]) -> Result<bool, String> {
                 ts.len(),
                 cases.len()
             ));
+        }
+
+        if compare_html {
+            all_equal &= same_html(&cases, &ts);
+            continue;
         }
 
         if let Some(file) = &fixture {
