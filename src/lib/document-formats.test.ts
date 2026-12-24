@@ -6,6 +6,7 @@ import {
   classifyByExtension,
   isProjectProseCandidate,
   renamedEntryPath,
+  newEntryPath,
   MARKDOWN_EXTENSIONS,
   PROSE_TEXT_EXTENSIONS,
   IMPORT_EXTENSIONS,
@@ -128,5 +129,19 @@ describe("renamedEntryPath", () => {
   it("gives a folder just the name written", () => {
     expect(renamedEntryPath("/casa/v1.md", "Parte 2", true)).toBe("/casa/Parte 2");
     expect(renamedEntryPath("/casa/v1.md", "a/b", true)).toBe("/casa/a-b");
+  });
+});
+
+describe("newEntryPath", () => {
+  it("makes a Markdown file of a name without extension", () => {
+    expect(newEntryPath("/casa", "appunti", false)).toBe("/casa/appunti.md");
+    expect(newEntryPath("/casa", " Capitolo 1.2 ", false)).toBe("/casa/Capitolo 1.2.md");
+  });
+
+  it("leaves the names that say what they are, and the folders", () => {
+    expect(newEntryPath("/casa", "uno.md", false)).toBe("/casa/uno.md");
+    expect(newEntryPath("/casa", "main.rs", false)).toBe("/casa/main.rs");
+    expect(newEntryPath("/casa", ".gitignore", false)).toBe("/casa/.gitignore");
+    expect(newEntryPath("/casa", "Parte 1.2", true)).toBe("/casa/Parte 1.2");
   });
 });

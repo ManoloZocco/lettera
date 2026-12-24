@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FilePlus, FolderPlus, FolderInput, Pencil, Trash2, Pin, PinOff, Copy, ExternalLink } from "lucide-react";
-import { renamedEntryPath } from "@/lib/document-formats";
-import { getFileName, getFolderPath, joinPath, nameInFolder, stripExtension } from "@/lib/path-utils";
+import { renamedEntryPath, newEntryPath } from "@/lib/document-formats";
+import { getFileName, getFolderPath, joinPath, stripExtension } from "@/lib/path-utils";
 import { copyFile, fileExists, createDirectory, renamePath, deletePath, deletePathPermanently, NO_TRASH, readDirectory, registerTrustedScope } from "@/lib/tauri";
 import { moveIntoFolder } from "./move-into-folder";
 import { useAppStore } from "@/stores/app-store";
@@ -305,7 +305,7 @@ export function FileContextMenu({
       return;
     }
     try {
-      const newPath = joinPath(parentDir, nameInFolder(createName));
+      const newPath = newEntryPath(parentDir, createName, creating === "folder");
       if (creating === "folder") {
         await createDirectory(newPath);
       } else {

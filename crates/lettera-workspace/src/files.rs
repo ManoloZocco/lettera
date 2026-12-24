@@ -40,6 +40,17 @@ pub fn renamed_in_tree(path: &str, name: &str) -> String {
     format!("{folder}{}", name.replace(['/', '\\'], "-"))
 }
 
+/// The path of a new file with the name that the user wrote in the tree. «appunti» is Markdown, or it would open
+/// as plain text. A hidden file, as `.gitignore`, is what it says.
+pub fn new_in_tree(folder: &str, name: &str) -> String {
+    let name = name.trim();
+    let bar = if folder.ends_with(['/', '\\']) { "" } else { "/" };
+    if name.starts_with('.') {
+        return format!("{folder}{bar}{}", name.replace(['/', '\\'], "-"));
+    }
+    renamed_in_tree(&format!("{folder}{bar}x.md"), name)
+}
+
 /// How a file that is not a picture opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenKind {
@@ -222,6 +233,19 @@ mod tests {
             ("/casa/main.rs.md", "main.rs", "/casa/main.rs.md"),
         ] {
             assert_eq!(renamed_in_tree(path, name), new);
+        }
+    }
+
+    #[test]
+    fn a_new_file_is_markdown_if_it_does_not_say() {
+        for (name, new) in [
+            ("appunti", "/casa/appunti.md"),
+            (" Capitolo 1.2 ", "/casa/Capitolo 1.2.md"),
+            ("uno.md", "/casa/uno.md"),
+            ("main.rs", "/casa/main.rs"),
+            (".gitignore", "/casa/.gitignore"),
+        ] {
+            assert_eq!(new_in_tree("/casa", name), new);
         }
     }
 

@@ -9689,6 +9689,24 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/document-formats.test.ts#newEntryPath > leaves the names that say what they are, and the folders"
+gruppo = "A"
+origine = "src/lib/document-formats.test.ts"
+destinazione = "crates/lettera-workspace/src/files.rs::a_new_file_is_markdown_if_it_does_not_say"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/document-formats.test.ts#newEntryPath > makes a Markdown file of a name without extension"
+gruppo = "A"
+origine = "src/lib/document-formats.test.ts"
+destinazione = "crates/lettera-workspace/src/files.rs::a_new_file_is_markdown_if_it_does_not_say"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/document-formats.test.ts#renamedEntryPath > changes the extension if the new name has one"
 gruppo = "A"
 origine = "src/lib/document-formats.test.ts"

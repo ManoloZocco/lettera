@@ -57,6 +57,17 @@ export function renamedEntryPath(path: string, name: string, isDirectory: boolea
     : renamedPath(path, clean);
 }
 
+/**
+ * The path of a new file: «appunti» is Markdown, or it would open as plain
+ * text. «uno.txt» and a hidden file such as «.gitignore» are what they say.
+ */
+export function newEntryPath(folder: string, name: string, isDirectory: boolean): string {
+  const clean = nameInFolder(name);
+  return isDirectory || clean.startsWith(".")
+    ? joinPath(folder, clean)
+    : renamedEntryPath(joinPath(folder, "x.md"), clean, false);
+}
+
 export type OpenKind = "rich" | "import" | "code";
 
 /** Decides how a (non-image) file is opened, based on its extension alone. */

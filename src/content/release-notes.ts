@@ -71,6 +71,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Un file nuovo senza estensione è un documento",
+        description:
+          "Creando un file dall'elenco con un nome come «appunti» nasceva un file senza estensione, aperto come testo semplice. Ora diventa «appunti.md».",
+      },
+      {
+        tag: "fixed",
         title: "«Crea progetto» non riscrive più un progetto rovinato",
         description:
           "Se il file lettera.json non si leggeva, creare il progetto lo rifaceva da capo e si perdevano l'ordine e i titoli dei capitoli. Ora resta com'è e Lettera lo dice.",

@@ -12,7 +12,7 @@ use gpui::{
 use lettera_disk::{FileEntry, NO_TRASH, free_name, read_folder};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_theme::Palette;
-use lettera_workspace::files::renamed_in_tree;
+use lettera_workspace::files::{new_in_tree, renamed_in_tree};
 use lettera_workspace::paths::{self, file_name, folder};
 
 use crate::look::{self, color};
@@ -731,7 +731,7 @@ impl LetteraWindow {
             }
             Naming::New { inside, is_folder } => (inside, is_folder),
         };
-        let path = Path::new(&inside).join(name);
+        let path = if is_folder { Path::new(&inside).join(name) } else { new_in_tree(&inside, &name).into() };
         let made = if is_folder { std::fs::create_dir(&path) } else { std::fs::File::create_new(&path).map(drop) };
         let made = made.map_err(|error| match error.kind() {
             std::io::ErrorKind::AlreadyExists => lettera_disk::FILE_EXISTS.to_owned(),

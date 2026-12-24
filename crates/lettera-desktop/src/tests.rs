@@ -1755,7 +1755,7 @@ fn the_keys_go_around_the_tree(cx: &mut TestAppContext) {
 fn files_are_made_and_named_in_the_tree(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = tree(&folder, &[("parte/uno.md", "uno"), ("due.md", "due")], cx);
-    test.choose("file-parte", "Nuovo file").write("Cap. 1/2.md").keys("enter");
+    test.choose("file-parte", "Nuovo file").write("Cap. 1/2").keys("enter");
     assert_eq!(test.on_disk("libro/parte/Cap. 1-2.md"), "");
     assert_eq!((test.tabs(0), test.tree()), (vec!["Cap. 1-2".to_owned()], ["parte", "Cap. 1-2.md", "uno.md", "due.md"].map(String::from).to_vec()));
     test.write("testo").wait(2.1);
