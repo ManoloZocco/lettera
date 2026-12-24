@@ -150,6 +150,8 @@ const BORDER: &str = "#d0d0d0";
 pub(crate) struct PlacedPicture {
     pub bounds: Bounds<Pixels>,
     pub name: Name,
+    /// It is not there yet, and maybe never will be: the bounds only say when it is needed.
+    pub waits: bool,
     pub node: Node,
     /// The position of the node, from the start of the block.
     pub pos: usize,
@@ -352,7 +354,10 @@ impl Builder<'_> {
             old.text.node.is_same(node)
                 && old.text.shape == shape
                 && old.text.painted == painted
-                && old.text.inline.has_all_drawn()
+                && old.text.inline.formulas.iter().all(|(item, formula)| {
+                    let known = self.extent(formula, shape.width);
+                    old.text.inline.items[*item].drawn == known.and_then(Result::ok)
+                })
         });
         let text = match known {
             Some(ix) => {
@@ -469,6 +474,7 @@ impl Builder<'_> {
             self.flow.pictures.push(PlacedPicture {
                 bounds,
                 name: Name::Formula(formula.clone()),
+                waits: place.is_none(),
                 node: text.node.clone(),
                 pos: start + item_.units.start,
             });
@@ -537,6 +543,7 @@ impl Builder<'_> {
             indent: Pixels::ZERO,
             base: look,
         };
+        let formula = self.closed(node, pos, around);
         match node.kind() {
             NodeType::Paragraph => {
                 let mut shape = shape(around.look.clone());
@@ -580,12 +587,12 @@ impl Builder<'_> {
             }
             NodeType::MathBlock | NodeType::MermaidDiagram
                 if !self.is_split(node)
-                    && let Some(formula) = self.closed(node, pos, around)
-                    && let Some(Ok(extent)) = self.extent(&formula, width) =>
+                    && let Some(formula) = &formula
+                    && let Some(Ok(extent)) = self.extent(formula, width) =>
             {
                 let mut shape = shape(around.look.clone());
                 (shape.align, shape.line_height) = (Align::Center, 1.);
-                let inline = Inline::formula(node, &shape.base, formula, extent);
+                let inline = Inline::formula(node, &shape.base, formula.clone(), extent);
                 let text = Rc::new(self.make(node.clone(), inline, shape, Painted::Not));
                 self.place(text, pos + 1, at, false)
             }
@@ -605,7 +612,7 @@ impl Builder<'_> {
                 quad.border_width = Edges::all(px(1.));
                 quad.radius = px(8.);
                 let bounds = quad.bounds;
-                let Some(formula) = self.closed(node, pos, around) else {
+                let Some(formula) = formula else {
                     return bottom;
                 };
                 let known = self.extent(&formula, width);
@@ -615,22 +622,23 @@ impl Builder<'_> {
                     _ if self.is_split(node) => self.last_drawing(pos, width),
                     _ => None,
                 };
-                let mut draw = |formula, bounds| {
+                let mut draw = |formula, bounds, waits| {
                     self.flow.pictures.push(PlacedPicture {
                         bounds,
                         name: Name::Formula(formula),
+                        waits,
                         node: node.clone(),
                         pos,
                     });
                 };
                 if !matches!(known, Some(Ok(_))) {
                     // It will be drawn when it is on the screen.
-                    draw(formula.clone(), bounds);
+                    draw(formula.clone(), bounds, true);
                 }
                 if let Some((last, extent)) = last {
                     let left = at.x + (width - extent.size.width) / 2.;
                     let bounds = Bounds::new(point(left, bottom + y), extent.size);
-                    draw(last, bounds);
+                    draw(last, bounds, false);
                     return bounds.bottom() + y;
                 }
                 match known {
@@ -745,6 +753,7 @@ impl Builder<'_> {
         if let Some(src) = string(node, "src") {
             self.flow.pictures.push(PlacedPicture {
                 bounds,
+                waits: false,
                 name: Name::Picture(src.to_owned().into()),
                 node: node.clone(),
                 pos,

@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
 use lettera_disk::{atomic_write, pictures, read_capped};
-use lettera_doc::{Node, plain};
+use lettera_doc::{Node, State, plain};
 use lettera_formats::import::{Error, Warning};
 use lettera_formats::{docx, markdown, odt, rtf};
 use lettera_model::{Node as Model, NodeType, Value};
@@ -117,8 +117,12 @@ impl Document {
         let text = text.replace("\r\n", "\n");
         let (frontmatter, body) = markdown::split_frontmatter(&text);
         let doc = markdown::read(body, None).map_err(|e| e.to_string())?;
+        // As it is after the first change: there is always a paragraph to write in, at the end.
+        let state = State::new(Node::from_model(&doc).map_err(|e| e.to_string())?);
+        let mut settled = state.transaction();
+        settled.settle(&state).map_err(|e| e.to_string())?;
         Ok(Self {
-            doc: Node::from_model(&doc).map_err(|e| e.to_string())?,
+            doc: settled.doc().clone(),
             frontmatter: frontmatter.map(str::to_owned),
             line_end: None,
             modified: None,

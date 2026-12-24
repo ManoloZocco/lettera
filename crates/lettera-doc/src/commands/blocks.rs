@@ -21,6 +21,32 @@ use crate::Error;
 
 const ANY: &dyn Fn(&Node) -> bool = &|_| true;
 
+/// Moves the selected text to another place, or puts a copy of it there, and leaves it selected.
+/// False if the place is inside of it.
+pub fn move_text(tr: &mut Transaction, to: usize, copy: bool) -> Done {
+    let selection = tr.selection();
+    let (from, end) = selection.range(tr.doc());
+    if !matches!(selection, Selection::Text { .. }) || (from..=end).contains(&to) {
+        return Ok(false);
+    }
+    let slice = selection.content(tr.doc())?;
+    let since = tr.steps().len();
+    if !copy {
+        tr.delete_selection()?;
+    }
+    let to = tr.mapped(since, to);
+    let place = Selection::near(&tr.doc().resolve(to)?, Bias::After);
+    tr.set_selection(place)?;
+    let (start, _) = place.range(tr.doc());
+    tr.replace_selection(&slice)?;
+    let (_, end) = tr.selection().range(tr.doc());
+    tr.set_selection(Selection::Text {
+        anchor: start,
+        head: end,
+    })?;
+    Ok(true)
+}
+
 /// Deletes what is selected, if something is. An inline node whose text is selected up to its
 /// edge (a formula) goes away with it. The next text takes the marks of the one deleted.
 pub fn delete_selection(tr: &mut Transaction) -> Done {

@@ -262,12 +262,6 @@ impl Inline {
         }
     }
 
-    /// If no formula waits to be drawn.
-    pub fn has_all_drawn(&self) -> bool {
-        let is_drawn = |(item, _): &(usize, Formula)| self.items[*item].drawn.is_some();
-        self.formulas.iter().all(is_drawn)
-    }
-
     /// Gives the words of the code their colours.
     pub fn colored(mut self, tokens: &[(Range<usize>, Token)], style: &Style) -> Self {
         let mut items = Vec::with_capacity(self.items.len() + tokens.len() * 2);

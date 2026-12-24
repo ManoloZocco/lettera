@@ -15,7 +15,7 @@ use crate::world::Pages;
 const FONT: &str = "Inter";
 
 /// A diagram that takes more than this is not for a page.
-const PATIENCE: Duration = Duration::from_secs(5);
+const PATIENCE: Duration = Duration::from_secs(2);
 
 /// The diagram as SVG, for a light or a dark page. An error says what is wrong in its source.
 pub(crate) fn svg(source: &str, dark: bool, fonts: &Pages) -> Result<String, Error> {

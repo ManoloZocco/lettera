@@ -150,7 +150,13 @@ impl Asset for Picture {
             let Some((whole, scale)) = file else {
                 let nobody = || SharedString::from("nobody draws the formulas");
                 let (formula, draw) = formula.ok_or_else(nobody)?;
-                let drawing = draw.ok_or_else(nobody)?(&formula)?;
+                let draw = draw.ok_or_else(nobody)?;
+                // One at a time, and without holding a thread while it waits: what was written in the
+                // meantime takes away the ones that are not needed any more.
+                static TURN: futures::lock::Mutex<()> = futures::lock::Mutex::new(());
+                let turn = TURN.lock().await;
+                let drawing = draw(&formula)?;
+                drop(turn);
                 let picture = formula.picture(drawing);
                 return picture.ok_or_else(|| "the drawing has not its size".into());
             };

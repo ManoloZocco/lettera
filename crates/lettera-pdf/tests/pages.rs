@@ -107,3 +107,20 @@ fn a_diagram_is_drawn_on_the_page_or_leaves_its_source() {
     assert!(has_boxes(page("flowchart TD\n  A[Uno] --> B[Due]")));
     assert!(!has_boxes(page("flowchart TD\n  A[Uno --> B[Due]")));
 }
+
+#[test]
+fn a_formula_wider_than_the_page_is_made_smaller() {
+    let margin_is_white = |formula: &str| {
+        let doc = read(&format!("$$\n{formula}\n$$"), None).unwrap();
+        let pages = lay_out(&doc, &Options::default(), &resources()).unwrap();
+        let page = pages.picture(0, 600).unwrap();
+        let mut rows = page.pixels.chunks(600 * 4);
+        assert!(
+            page.pixels.chunks(4).any(|pixel| pixel[0] < 100),
+            "it is drawn"
+        );
+        rows.all(|row| row[560 * 4..].iter().all(|byte| *byte == 255))
+    };
+    assert!(margin_is_white("a + b"));
+    assert!(margin_is_white(&["x_1 + y^2"; 12].join(" + ")));
+}

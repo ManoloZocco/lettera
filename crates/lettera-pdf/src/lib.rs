@@ -163,15 +163,18 @@ pub fn write(doc: &Node, options: &Options, resources: &Resources) -> Result<Vec
 /// picture that it cannot read leaves its caption.
 pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<Pages, Error> {
     let mut world = world::Pages::new(resources)?;
-    let mut sources = HashSet::new();
-    source::find_diagrams(doc, &mut sources);
+    let mut doubtful = HashMap::new();
+    source::find_doubtful(doc, &mut doubtful);
     let mut diagrams = HashMap::new();
-    for (ix, source) in sources.into_iter().enumerate() {
+    let sources = doubtful
+        .iter()
+        .filter(|(_, node)| node.kind == NodeType::MermaidDiagram);
+    for (ix, (source, _)) in sources.enumerate() {
         // Paper is light.
-        if let Ok(svg) = diagram::svg(&source, false, &world) {
+        if let Ok(svg) = diagram::svg(source, false, &world) {
             let name = format!("/diagram-{ix}.svg");
             world.set_picture(&name, svg)?;
-            diagrams.insert(source, name);
+            diagrams.insert(source.clone(), name);
         }
     }
     let mut lay_out = |doc: &Node, refused: &HashSet<String>| {
@@ -189,8 +192,6 @@ pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<P
     };
     let pages = lay_out(doc, &HashSet::new()).or_else(|error| {
         // Which ones, each in a document of its own.
-        let mut doubtful = HashMap::new();
-        source::find_doubtful(doc, &mut doubtful);
         let mut refused = HashSet::new();
         for (name, node) in doubtful {
             let mut alone = Node::new(NodeType::Doc);

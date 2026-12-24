@@ -1108,7 +1108,11 @@ fn a_formula_in_a_line_takes_the_room_of_its_picture(cx: &mut TestAppContext) {
     });
     let middle = point(before.left() + px(15.), before.center().y);
     t.click(middle, Modifiers::default());
-    assert_eq!(asked.get(), Some(start));
+    assert_eq!(asked.take(), Some(start));
+    // What is wrong is a text like the others.
+    let end = t.place(wrong + 6).center();
+    t.click(end, Modifiers::default());
+    assert_eq!(asked.get(), None);
 }
 
 #[gpui::test]
@@ -1218,4 +1222,118 @@ fn who_can_go_out_of_a_block_is_told(cx: &mut TestAppContext) {
     assert_eq!(hint(&mut t).as_deref(), Some("fuori dal riquadro"));
     t.keys("enter");
     assert_eq!(hint(&mut t), None);
+}
+
+impl Test<'_> {
+    /// Takes what is at a position, and leaves it at another one.
+    fn carry(&mut self, from: usize, to: usize, modifiers: Modifiers) -> &mut Self {
+        let (from, to) = (self.place(from).center(), self.place(to).center());
+        self.cx
+            .simulate_mouse_down(from, MouseButton::Left, modifiers);
+        self.cx
+            .simulate_mouse_move(to, MouseButton::Left, modifiers);
+        self.cx.simulate_mouse_up(to, MouseButton::Left, modifiers);
+        self.cx.run_until_parked();
+        self
+    }
+}
+
+#[gpui::test]
+fn the_selected_text_goes_where_the_mouse_takes_it(cx: &mut TestAppContext) {
+    let mut t = open("uno **due** tre\n\nquattro", cx);
+    let (from, to) = (t.position("due"), t.position("tre"));
+    let end = t.position("quattro") + 7;
+    t.select(Selection::Text {
+        anchor: from,
+        head: to,
+    });
+    t.carry(from + 1, end, Modifiers::default());
+    assert_eq!(t.markdown(), "uno tre\n\nquattro**due**");
+    assert_eq!(t.selected(), "due ", "it is still selected");
+    t.keys("cmd-z");
+    assert_eq!(
+        t.markdown(),
+        "uno **due** tre\n\nquattro",
+        "one thing to undo"
+    );
+    // With Option, a copy.
+    t.select(Selection::Text {
+        anchor: from,
+        head: to,
+    });
+    t.carry(
+        from + 1,
+        end,
+        Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        },
+    );
+    assert_eq!(t.markdown(), "uno **due** tre\n\nquattro**due**");
+    // Inside of itself it stays, and a click only puts the cursor.
+    t.keys("cmd-z").select(Selection::Text {
+        anchor: from,
+        head: to,
+    });
+    t.carry(from + 1, from + 2, Modifiers::default());
+    assert_eq!(t.markdown(), "uno **due** tre\n\nquattro");
+    let middle = t.place(from + 1).center();
+    t.click(middle, Modifiers::default());
+    assert_eq!(t.selection(), Selection::cursor(from + 1));
+}
+
+#[gpui::test]
+fn the_selected_code_goes_where_the_mouse_takes_it(cx: &mut TestAppContext) {
+    let mut t = code("uno\ndue\ntre", "rs", cx);
+    let text = |t: &mut Test| {
+        t.view.read_with(t.cx, |v, _| {
+            lettera_doc::plain::text(v.editor().state().doc().content())
+        })
+    };
+    let (from, to, end) = (t.position("no"), t.position("ue"), t.position("tre") + 3);
+    t.select(Selection::Text {
+        anchor: from,
+        head: to,
+    });
+    t.carry(from + 1, end, Modifiers::default());
+    assert_eq!(text(&mut t), "uue\ntreno\nd");
+    t.keys("cmd-z");
+    assert_eq!(text(&mut t), "uno\ndue\ntre");
+}
+
+#[gpui::test]
+fn the_columns_are_side_by_side(cx: &mut TestAppContext) {
+    let row = "::: layout-row\n::: layout-column {width=\"30%\"}\nuno\n:::\n\n::: layout-column {width=\"70%\"}\ndue\n:::\n:::";
+    let mut t = open(row, cx);
+    let (one, two) = (t.position("uno"), t.position("due"));
+    let (one, two) = (t.place(one), t.place(two));
+    assert_eq!(one.top(), two.top());
+    assert!(two.left() > one.left() + px(50.));
+}
+
+#[gpui::test]
+fn the_colors_of_our_own_text_stay(cx: &mut TestAppContext) {
+    let mut t = open("prima dopo", cx);
+    let is_red = |t: &mut Test, at: usize| {
+        t.view.read_with(t.cx, |v, _| {
+            let node = v.editor().state().doc().node_at(at).unwrap();
+            let marks = node.marks().iter();
+            marks
+                .into_iter()
+                .any(|m| m.kind() == &lettera_model::MarkType::TextStyle)
+        })
+    };
+    let mut red = lettera_model::Attrs::new();
+    red.insert("color", lettera_model::Value::String("#ff0000".into()));
+    let kind = lettera_model::MarkType::TextStyle;
+    t.select(Selection::Text { anchor: 1, head: 6 });
+    t.input(|v, window, cx| {
+        v.run(window, cx, |tr| {
+            lettera_doc::commands::set_mark(tr, &kind, &red)
+        })
+    });
+    assert!(is_red(&mut t, 1));
+    t.keys("cmd-c right cmd-down cmd-v");
+    let end = t.position("dopo") + 5;
+    assert!(is_red(&mut t, end), "{}", t.markdown());
 }

@@ -195,16 +195,6 @@ pub(crate) fn find_doubtful<'a>(node: &'a Node, found: &mut HashMap<String, &'a 
     }
 }
 
-/// The sources of the diagrams of a document.
-pub(crate) fn find_diagrams(node: &Node, found: &mut HashSet<String>) {
-    if node.kind == NodeType::MermaidDiagram {
-        found.insert(text_of(node));
-    }
-    for child in &node.content {
-        find_diagrams(child, found);
-    }
-}
-
 struct Writer<'a> {
     out: String,
     options: &'a Options,
@@ -263,7 +253,12 @@ impl<'a> Writer<'a> {
             }
             NodeType::MathBlock => {
                 let formula = self.math(node, true);
-                let _ = write!(self.out, "#formula({formula})");
+                let fitted = if formula.starts_with("raw(") {
+                    "formula"
+                } else {
+                    "equation"
+                };
+                let _ = write!(self.out, "#{fitted}({formula})");
             }
             NodeType::MermaidDiagram => {
                 let source = text_of(node);

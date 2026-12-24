@@ -40,6 +40,11 @@
   grid(columns: shares, column-gutter: 1.5em, ..columns)
 })
 #let formula(body) = align(center, block(above: 1.4em, below: 1.4em, body))
+// One that is wider than the page is made smaller.
+#let equation(body) = formula(layout(room => {
+  let width = measure(body).width
+  if width > room.width { scale(room.width / width * 100%, reflow: true, body) } else { body }
+}))
 #let cells(stroke-color, stroke-width, borders, padding, columns, ..rest) = {
   set par(first-line-indent: 0pt, justify: false, leading: 0.35em)
   let line = stroke-width + stroke-color

@@ -103,6 +103,15 @@ struct Drag {
     clicks: usize,
 }
 
+/// The selected text, that the mouse is taking somewhere else.
+#[derive(Debug, Clone, Copy)]
+struct Carried {
+    /// Where the button went down, in the window and in the document.
+    from: (Point<Pixels>, usize),
+    /// Where it would go; none until the mouse moves.
+    to: Option<usize>,
+}
+
 /// A text that an input method is composing.
 #[derive(Debug, Clone)]
 struct Marked {
@@ -139,6 +148,7 @@ pub struct EditorView {
     /// The cursor is at the end of the line, not at the start of the next.
     upstream: bool,
     drag: Option<Drag>,
+    carried: Option<Carried>,
     /// The cursor has to be brought into view.
     reveal: bool,
     /// What a search found, in order, and which one it is at.
@@ -274,6 +284,7 @@ impl EditorView {
             goal: None,
             upstream: false,
             drag: None,
+            carried: None,
             reveal: false,
             found: Vec::new(),
             current: 0,
@@ -825,7 +836,6 @@ impl EditorView {
         self.starts.partition_point(|start| *start <= pos).max(1) - 1
     }
 
-    /// Where the lines of the texts that are not of the document are, and how wide they can be.
     /// The width of the lines at the top and at the left of each cell.
     #[cfg(test)]
     pub(crate) fn cell_lines(&self) -> Vec<(Pixels, Pixels)> {
@@ -836,6 +846,7 @@ impl EditorView {
             .collect()
     }
 
+    /// Where the lines of the texts that are not of the document are, and how wide they can be.
     #[cfg(test)]
     pub(crate) fn label_lines(&self) -> Vec<(Pixels, Pixels, Pixels)> {
         let flows = self.blocks.iter().filter_map(|block| block.flow.as_ref());
@@ -933,7 +944,7 @@ impl EditorView {
 
     /// If the user is selecting with the mouse now.
     pub fn is_selecting(&self) -> bool {
-        self.drag.is_some()
+        self.drag.is_some() || self.carried.is_some()
     }
 
     /// Where the selected text starts and ends in the window, each one only if it is on the screen.
@@ -1459,6 +1470,7 @@ impl EditorView {
         let (ix, origin, flow) = self.block_at(at.y)?;
         let formula = flow.pictures.iter().find(|picture| {
             matches!(&picture.name, Name::Formula(formula) if formula.kind == FormulaKind::Inline)
+                && !picture.waits
                 && picture.bounds.contains(&(at - origin))
         })?;
         Some(self.starts.get(ix)? + formula.pos)
@@ -1520,6 +1532,20 @@ impl EditorView {
             cx.emit(EditorEvent::OpenLink(href));
             return;
         }
+        if ev.click_count == 1
+            && !ev.modifiers.shift
+            && self.read_only.is_none()
+            && matches!(self.editor.state().selection(), Selection::Text { .. })
+        {
+            let (from, to) = self.editor.state().selection().range(self.doc());
+            if from < pos && pos < to {
+                self.carried = Some(Carried {
+                    from: (ev.position, pos),
+                    to: None,
+                });
+                return;
+            }
+        }
         let selection = match ev.click_count {
             _ if ev.modifiers.shift => {
                 let (anchor, _) = self.editor.state().selection().anchor_head(self.doc());
@@ -1553,7 +1579,47 @@ impl EditorView {
         self.reveal = false;
     }
 
+    fn mouse_up(&mut self, ev: &MouseUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let on_click = self
+            .typewriter
+            .is_some_and(|typewriter| typewriter.on_click);
+        if let Some(carried) = self.carried.take() {
+            let copy = ev.modifiers.alt;
+            match carried.to {
+                Some(to) => {
+                    self.run(window, cx, |tr| commands::move_text(tr, to, copy));
+                    self.reveal = false;
+                }
+                // It was only a click.
+                None => {
+                    self.select(Selection::cursor(carried.from.1), window, cx);
+                    self.reveal = on_click;
+                }
+            }
+            cx.notify();
+        }
+        if self.drag.take().is_some() {
+            self.reveal |= on_click;
+            cx.notify();
+        }
+    }
+
     fn mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if ev.pressed_button == Some(MouseButton::Left)
+            && let Some(carried) = self.carried
+        {
+            let gone = ev.position - carried.from.0;
+            if (carried.to.is_some() || gone.x.abs().max(gone.y.abs()) > px(4.))
+                && let Some((to, _)) = self.hit(ev.position)
+            {
+                self.carried = Some(Carried {
+                    to: Some(to),
+                    ..carried
+                });
+                cx.notify();
+            }
+            return;
+        }
         let Some(drag) = self
             .drag
             .filter(|_| ev.pressed_button == Some(MouseButton::Left))
@@ -1940,7 +2006,6 @@ impl EditorView {
         }
     }
 
-    /// The rectangle of a position in the window, if it is drawn.
     /// What to say on the empty last line of a callout or of a quote, where Enter goes out of it.
     pub fn set_exit_hints(
         &mut self,
@@ -1961,6 +2026,7 @@ impl EditorView {
         Some(hint).filter(|hint| !hint.is_empty())
     }
 
+    /// The rectangle of a position in the window, if it is drawn.
     fn position_bounds(
         &mut self,
         pos: usize,
@@ -2237,6 +2303,7 @@ impl EditorView {
                 let inside = text.start..text.start + text.size() + 1;
                 let formulas = flow.pictures.iter().filter(|picture| {
                     matches!(picture.name, Name::Formula(_))
+                        && !picture.waits
                         && !text.label
                         && inside.contains(&picture.pos.max(text.start))
                         && !lit.iter().any(|lit| lit.contains(&picture.pos))
@@ -2259,8 +2326,8 @@ impl EditorView {
             paragraph.paint(inline, at, fade.as_ref(), window);
         }
         if let Some(cursor) = selection.cursor_pos()
-            && let Some(hint) = self.exit_hint()
             && self.block_of(cursor) == ix
+            && let Some(hint) = self.exit_hint()
             && let Some(text) = Self::text_at(&flow, cursor - base)
         {
             let mut look = Look::text(&self.style);
@@ -2280,8 +2347,9 @@ impl EditorView {
             let height = text.text.paragraph.height;
             let _ = shape.paint(origin + text.at, height, TextAlign::Left, None, window, cx);
         }
-        if let Some(cursor) = selection.cursor_pos()
-            && self.cursor_on
+        let carried_to = self.carried.and_then(|carried| carried.to);
+        if let Some(cursor) = carried_to.or(selection.cursor_pos())
+            && (self.cursor_on || carried_to.is_some())
             && self.read_only.is_none()
             && self.focus.is_focused(window)
             && cursor >= base
@@ -2547,27 +2615,18 @@ impl Render for EditorView {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, _| {
                 match event.keystroke.key.as_str() {
-                    "escape" => this.escaped = true,
+                    "escape" => (this.escaped, this.carried) = (true, None),
                     "tab" => {}
                     _ => this.escaped = false,
                 }
             }))
             .on_mouse_move(cx.listener(Self::mouse_move))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, cx| {
-                    if this.drag.take().is_some() {
-                        this.reveal |= this
-                            .typewriter
-                            .is_some_and(|typewriter| typewriter.on_click);
-                        cx.notify();
-                    }
-                }),
-            )
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::mouse_up))
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
-                    if this.drag.take().is_some() {
+                    // Away from the document there is no place for it.
+                    if this.drag.take().is_some() | this.carried.take().is_some() {
                         cx.notify();
                     }
                 }),

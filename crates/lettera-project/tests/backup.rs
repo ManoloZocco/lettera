@@ -149,7 +149,13 @@ fn a_manifest_that_is_not_one() {
     assert_eq!(parse_manifest("5"), Ok(Some(Manifest::default())));
     assert_eq!(parse_manifest("{\"files\":5}"), Err(Error::NotAList("files")));
     assert_eq!(parse_manifest("{\"files\":[null]}"), Err(Error::NotAList("files")));
+    assert_eq!(parse_manifest("{\"files\":{}}"), Err(Error::NotAList("files")));
     assert!(parse_manifest("{\"files\":").is_err());
+    // Nothing is known of the files that have no size: they are copied again.
+    for text in ["{}", "{\"files\":[{\"key\":\"a.md\"}]}"] {
+        let manifest = parse_manifest(text).unwrap();
+        assert!(manifest.unwrap().files.iter().all(|file| file.size.is_none()), "{text}");
+    }
 }
 
 #[test]

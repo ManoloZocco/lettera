@@ -282,7 +282,9 @@ pub fn delete_table(tr: &mut Transaction) -> Done {
 
 /// If the cursor, or the selection, is in a table.
 pub fn in_table(tr: &Transaction) -> bool {
-    selected(tr).is_ok_and(|found| found.is_some())
+    let selection = tr.selection();
+    let (_, head) = selection.anchor_head(tr.doc());
+    matches!(selection, Selection::Cells { .. }) || tr.doc().resolve(head).is_ok_and(|head| cell_around(&head).is_some())
 }
 
 /// Selects the whole rows, or the whole columns, that the selection touches.

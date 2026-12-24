@@ -1269,7 +1269,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     test.keys("mod-,");
     // Every section, as a screen reader has it: role, name and the rest.
     let mut sections = Vec::new();
-    for _ in 0..8 {
+    for _ in 0..10 {
         let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
         let nodes = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone());
         sections.push(nodes.collect::<Vec<_>>());
@@ -1281,7 +1281,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     };
     find(0, "Dialog", "Impostazioni");
     assert_eq!(find(0, "TabList", "Impostazioni")["orientation"], "Vertical");
-    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Suoni", "Vault e dati", "Lingua", "Esporta"].into_iter().enumerate() {
+    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Suoni", "Vault e dati", "Lingua", "Esporta", "Scorciatoie", "Snippet"].into_iter().enumerate() {
         let tab = find(ix, "Tab", name);
         assert_eq!((&tab["selected"], &tab["position_in_set"]), (&true.into(), &(ix + 1).into()), "{name}");
         find(ix, "TabPanel", name);
@@ -3892,4 +3892,94 @@ fn every_word_of_the_app_is_in_the_two_languages() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[gpui::test]
+fn every_button_is_large_enough(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("uno.md", "uno")], cx);
+    let mut measured = 0;
+    for keys in ["", "mod-f", "escape mod-,", "down down", "escape"] {
+        test.open("libro/uno.md").keys(keys);
+        for name in test.names("Button") {
+            let place = test.cx.debug_bounds(String::leak(format!("button {name}")));
+            if let Some(size) = place.map(|place| place.size).filter(|size| size.width > gpui::px(0.)) {
+                assert!(size.width >= gpui::px(24.) && size.height >= gpui::px(24.), "{name}: {size:?}");
+                measured += 1;
+            }
+        }
+    }
+    assert!(measured > 10, "{measured}");
+}
+
+#[gpui::test]
+fn the_page_has_the_font_that_was_chosen(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    let font = |test: &mut Test| {
+        test.window.update_in(test.cx, |this, window, cx| {
+            let view = this.active_view(window, cx).unwrap();
+            view.read(cx).style().font.to_string()
+        })
+    };
+    test.open("uno.md");
+    assert!(font(&mut test).contains("Literata"));
+    test.keys("mod-, down down tab home down escape");
+    // The tests have only the fonts of the system.
+    assert_eq!(font(&mut test), ".SystemUIFont");
+}
+
+#[gpui::test]
+fn the_keys_with_option_are_those_that_were_pressed(_: &mut TestAppContext) {
+    // macOS writes another character.
+    let press = |keys: &'static str, written: &str| {
+        let mut keystroke = gpui::Keystroke::parse(keys).unwrap();
+        keystroke.key_char = Some(written.into());
+        crate::keys::pressed(&keystroke, gpui::Modifiers::default())
+    };
+    let [letter, digit] = if cfg!(target_os = "macos") { ["cmd-alt-t", "cmd-alt-1"] } else { ["ctrl-alt-t", "ctrl-alt-1"] };
+    assert_eq!(press(letter, "™").as_deref(), Some("Mod+Alt+T"));
+    assert_eq!(press(digit, "«").as_deref(), Some("Mod+Alt+1"));
+}
+
+#[gpui::test]
+fn a_file_that_cannot_be_written_is_told_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("chiusa")).unwrap();
+    test.put("chiusa/uno.md", "uno");
+    test.open("chiusa/uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_split(window, cx));
+    test.open("chiusa/uno.md").write("x");
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno*".to_owned()], vec!["uno*".to_owned()]));
+    std::fs::remove_dir_all(folder.path().join("chiusa")).unwrap();
+    std::fs::write(folder.path().join("chiusa"), "").unwrap();
+    test.wait(2.1).keys("mod-s").wait(2.1);
+    assert_eq!(test.notices().len(), 1, "{:?}", test.notices());
+}
+
+#[gpui::test]
+fn the_language_waits_for_who_writes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    let italian = "Era una notte buia e tempestosa, e la pioggia cadeva a torrenti sulla città. ".repeat(3);
+    test.open("uno.md").wait(1.);
+    test.write(&italian);
+    assert_eq!(test.language(), "en", "not at each key");
+    assert_eq!(test.wait(2.1).language(), "it");
+    // Half an hour after a choice, the text decides again.
+    test.click("language").click("menu-3").write(&italian).wait(2.1);
+    assert_eq!(test.language(), "fr");
+    let ago = |test: &mut Test, minutes: i64| {
+        test.cx.update(|_, cx| {
+            let chosen = &mut cx.global_mut::<Environment>().language_chosen;
+            *chosen = Some(chosen.unwrap() - minutes * 60_000);
+        });
+    };
+    ago(&mut test, 29);
+    assert_eq!(test.write(&italian).wait(2.1).language(), "fr");
+    ago(&mut test, 2);
+    assert_eq!(test.write(&italian).wait(2.1).language(), "it");
 }
