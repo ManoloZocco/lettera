@@ -17,6 +17,7 @@ use crate::look::{self, color};
 use crate::menus::{ContextMenu, EditLink, Synonyms};
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{Done, Item, Popup};
+use crate::picture_edit::{self, EditPicture};
 use crate::tables::{EDITS, Edit, EditTable};
 use crate::ui::pressable;
 use crate::spelling;
@@ -52,6 +53,7 @@ enum Choice {
     Block(BlockType),
     Act(Act),
     Table(Edit),
+    Picture(picture_edit::Edit),
 }
 
 struct Tool {
@@ -380,6 +382,11 @@ impl FormatBar {
         if let Some(item) = items.get_mut(first) {
             item.apart = first > 0;
         }
+        if let Some((_, node, _)) = view.selected_picture().filter(|_| writes) {
+            let from = items.len();
+            items.extend(picture_edit::items(&node, texts, Choice::Picture));
+            items[from].apart = from > 0;
+        }
         if writes && is_rich && commands::in_table(&state.transaction()) {
             let from = items.len();
             items.extend(Self::table_edits(texts));
@@ -411,6 +418,7 @@ impl FormatBar {
                 }
                 (Some(Choice::Teach(word, known)), _) => spelling::teach(word, *known, cx),
                 (Some(Choice::Act(act)), _) => window.dispatch_action(act(), cx),
+                (Some(Choice::Picture(edit)), _) => window.dispatch_action(Box::new(EditPicture(*edit)), cx),
                 (Some(Choice::Table(edit)), _) => window.dispatch_action(Box::new(EditTable(*edit)), cx),
                 _ => {}
             }

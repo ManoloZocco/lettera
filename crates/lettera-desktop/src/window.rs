@@ -52,7 +52,7 @@ use crate::pomodoro::PomodoroPanel;
 use crate::format_bar::FormatBar;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
-use crate::{Environment, Start, print, snippets, sound, spelling, writing};
+use crate::{Environment, Start, print, snippets, sound, spelling, web, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -149,6 +149,8 @@ pub struct LetteraWindow {
     pub(crate) news: Option<(Entity<NewsPanel>, Subscription)>,
     pub(crate) welcome: Option<(Entity<Welcome>, Subscription)>,
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
+    pub(crate) picture_dialog: Option<(Entity<crate::picture_dialog::PictureDialog>, Subscription)>,
+    pub(crate) picture_fields: Option<crate::picture_edit::Fields>,
     pub(crate) compile: Option<(Entity<CompilePanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
     palette_now: Palette,
@@ -265,6 +267,8 @@ impl LetteraWindow {
             backups: None,
             news: None,
             welcome: None,
+            picture_dialog: None,
+            picture_fields: None,
             compile: None,
             palette_now: look::palette(window, cx),
             focus,
@@ -434,6 +438,9 @@ impl LetteraWindow {
         }
         if let Some((compile, _)) = &self.compile {
             compile.update(cx, |compile, cx| compile.restyle(window, cx));
+        }
+        if let Some(fields) = &self.picture_fields {
+            fields.restyle(window, cx);
         }
         self.tree.restyle(window, cx);
         self.palette_now = colors;
@@ -733,6 +740,8 @@ impl LetteraWindow {
         let shown = self.panes.active().and_then(|tab| self.shown_view(tab.id(), cx));
         let focus = if let Some((palette, _)) = &self.palette {
             palette.focus_handle(cx)
+        } else if let Some((dialog, _)) = &self.picture_dialog {
+            dialog.focus_handle(cx)
         } else if let Some((settings, _)) = &self.settings {
             settings.focus_handle(cx)
         } else if let Some((versions, _)) = &self.versions {
@@ -755,7 +764,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     pub(crate) fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.news.is_some() || self.welcome.is_some() || self.compile.is_some()
+        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.news.is_some() || self.welcome.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.
@@ -2017,10 +2026,8 @@ pub(crate) fn home(tab: &Tab<Document>) -> Option<&str> {
 pub(crate) fn show_pictures(view: &mut EditorView, folder: Option<String>, cx: &mut Context<EditorView>) {
     let beside = folder.map(PathBuf::from);
     let find = move |node: &Node| match node.attrs().get("src") {
-        Some(Value::String(src)) if src.starts_with("https://") || src.starts_with("http://") => {
-            Some(Resource::Uri(src.clone().into()))
-        }
-        Some(Value::String(src)) if export::is_data(src) => Some(Resource::Embedded(src.clone().into())),
+        // By the source of the pictures of the app, that knows the web.
+        Some(Value::String(src)) if export::is_data(src) || web::is_address(src) => Some(Resource::Embedded(src.clone().into())),
         Some(Value::String(src)) => Some(Resource::Path(export::picture_path(beside.as_deref(), src)?.into())),
         _ => None,
     };

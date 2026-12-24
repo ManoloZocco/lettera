@@ -11,6 +11,7 @@ use lettera_workspace::panes::{PreviewStatus, TabId};
 
 use crate::look::{self, color};
 use crate::menus;
+use crate::picture_edit::{InsertFromWeb, InsertPlaceholder};
 use crate::tables::{EDITS, EditTable, InsertTable, size_in};
 use crate::{Environment, Texts};
 
@@ -131,6 +132,8 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
         let words = ["mermaid", "diagramma", "diagram", "flowchart", "schema"];
         add("command.mermaidDiagram", "block", &words, Box::new(menus::Diagram));
         add("command.insertImageFile", "block", &["picture", "photo", "foto", "figura"], Box::new(menus::InsertPictures));
+        add("command.insertImageUrl", "block", &["immagine", "image", "url", "link", "web"], Box::new(InsertFromWeb));
+        add("command.insertImagePlaceholder", "block", &["immagine", "image", "segnaposto", "placeholder"], Box::new(InsertPlaceholder));
     }
     if rich {
         add("toolbar.table", "block", &["tabella", "table", "columns", "rows", "grid"], Box::<InsertTable>::default());

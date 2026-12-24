@@ -115,6 +115,25 @@ struct Carried {
     to: Option<usize>,
 }
 
+/// An edge of the selected picture, that the mouse is taking to make it wider or narrower.
+#[derive(Debug, Clone, Copy)]
+struct Sizing {
+    /// The position of the picture.
+    pos: usize,
+    /// Where the button went down, and 1 for the right edge or -1 for the left one.
+    from: (Pixels, f32),
+    /// How wide it was, and what it is in.
+    width: (Pixels, Pixels),
+    /// The share that it would have; none until the mouse moves.
+    to: Option<f64>,
+}
+
+/// The least and the most that a picture can take of its column, in hundredths.
+pub const PICTURE_SHARES: (f64, f64) = (10., 150.);
+
+/// How near to an edge of a picture the mouse takes it.
+const EDGE: Pixels = px(6.);
+
 /// A text that an input method is composing.
 #[derive(Debug, Clone)]
 struct Marked {
@@ -152,6 +171,9 @@ pub struct EditorView {
     upstream: bool,
     drag: Option<Drag>,
     carried: Option<Carried>,
+    sizing: Option<Sizing>,
+    /// The mouse is over an edge of the selected picture.
+    on_edge: bool,
     /// The cursor has to be brought into view.
     reveal: bool,
     /// What a search found, in order, and which one it is at.
@@ -309,6 +331,8 @@ impl EditorView {
             upstream: false,
             drag: None,
             carried: None,
+            sizing: None,
+            on_edge: false,
             reveal: false,
             found: Vec::new(),
             current: 0,
@@ -703,6 +727,11 @@ impl EditorView {
         cx.notify();
     }
 
+    /// Where the picture of a node is read from.
+    pub fn picture_source(&self, node: &Node) -> Option<gpui::Resource> {
+        self.find_picture.as_ref().and_then(|find| find(node))
+    }
+
     /// Now the size of a picture is known, or what is wrong with it: the blocks that have it are laid out again.
     pub(crate) fn picture_loaded(
         &mut self,
@@ -1064,6 +1093,9 @@ impl EditorView {
     /// what it opens on.
     pub fn point_at(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
+        if let Some((pos, Part::Leaf)) = self.part_at(at) {
+            return self.select(Selection::Node(pos), window, cx);
+        }
         let Some((pos, _)) = self.hit(at) else { return };
         let ranges = self.editor.state().selection().ranges(self.doc());
         if !ranges
@@ -1135,12 +1167,83 @@ impl EditorView {
         Some(place)
     }
 
-    /// Puts some pictures, by their addresses, in the place that was kept for them. Without any, the
+    /// The picture that is selected: its position, itself, and how much of its column it takes, in hundredths, if it is on the screen.
+    pub fn selected_picture(&self) -> Option<(usize, Node, Option<f64>)> {
+        let Selection::Node(pos) = self.editor.state().selection() else {
+            return None;
+        };
+        let node = self.doc().node_at(pos)?;
+        let found = node.kind() == &NodeType::Image;
+        let share = self.placed_picture(pos).map(|(bounds, column)| {
+            (f64::from(bounds.size.width.as_f32()) / f64::from(column.as_f32()) * 100.).round()
+        });
+        found.then(|| (pos, node.clone(), share))
+    }
+
+    /// Where the picture at a position is in the window, and how wide is its column.
+    pub(crate) fn placed_picture(&self, pos: usize) -> Option<(Bounds<Pixels>, Pixels)> {
+        let ix = self
+            .starts
+            .partition_point(|start| *start <= pos)
+            .checked_sub(1)?;
+        let (origin, flow) = self.placed.get(&ix)?;
+        let inside = pos - self.starts[ix];
+        let picture = flow.pictures.iter().find(|p| p.pos == inside)?;
+        Some((picture.bounds + *origin, picture.column))
+    }
+
+    /// The edge of the selected picture that is at a point.
+    fn edge_at(&self, at: Point<Pixels>) -> Option<Sizing> {
+        if !self.can_write() {
+            return None;
+        }
+        let Selection::Node(pos) = self.editor.state().selection() else {
+            return None;
+        };
+        let _ = self
+            .doc()
+            .node_at(pos)
+            .filter(|node| node.kind() == &NodeType::Image)?;
+        let (bounds, column) = self.placed_picture(pos)?;
+        if at.y < bounds.top() || at.y > bounds.bottom() {
+            return None;
+        }
+        let side = if (at.x - bounds.right()).abs() <= EDGE {
+            1.
+        } else if (at.x - bounds.left()).abs() <= EDGE {
+            -1.
+        } else {
+            return None;
+        };
+        Some(Sizing {
+            pos,
+            from: (at.x, side),
+            width: (bounds.size.width, column),
+            to: None,
+        })
+    }
+
+    /// Changes some attributes of the picture that a place was kept for: another can be there by now, and then it does nothing.
+    pub fn change_picture(
+        &mut self,
+        place: Place,
+        attrs: &Attrs,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let kept = self.places.iter().position(|(kept, ..)| *kept == place);
+        let Some((_, from, to)) = kept.map(|ix| self.places.remove(ix)) else {
+            return false;
+        };
+        from < to && self.run(window, cx, |tr| commands::change_picture(tr, from, attrs))
+    }
+
+    /// Puts some pictures, by their attributes, in the place that was kept for them. Without any, the
     /// place is forgotten.
     pub fn insert_pictures(
         &mut self,
         place: Place,
-        sources: &[String],
+        pictures: &[Attrs],
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -1150,7 +1253,7 @@ impl EditorView {
         };
         self.finish_composition(window, cx);
         self.run(window, cx, |tr| {
-            commands::insert_pictures(tr, from, to, sources)
+            commands::insert_pictures(tr, from, to, pictures)
         })
     }
 
@@ -1574,6 +1677,10 @@ impl EditorView {
         self.escaped = false;
         window.focus(&self.focus, cx);
         self.finish_composition(window, cx);
+        if let Some(sizing) = self.edge_at(ev.position) {
+            self.sizing = Some(sizing);
+            return;
+        }
         match self.part_at(ev.position) {
             Some((pos, Part::Check(done))) => {
                 self.run(window, cx, |tr| {
@@ -1658,6 +1765,17 @@ impl EditorView {
         let on_click = self
             .typewriter
             .is_some_and(|typewriter| typewriter.on_click);
+        if let Some(Sizing {
+            pos, to: Some(to), ..
+        }) = self.sizing.take()
+        {
+            let mut attrs = Attrs::new();
+            attrs.insert("width", Value::Number(to));
+            attrs.insert("widthPreset", Value::Null);
+            self.run(window, cx, |tr| commands::change_picture(tr, pos, &attrs));
+            self.reveal = false;
+            cx.notify();
+        }
         if let Some(carried) = self.carried.take() {
             let copy = ev.modifiers.alt;
             match carried.to {
@@ -1680,6 +1798,20 @@ impl EditorView {
     }
 
     fn mouse_move(&mut self, ev: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let pressed = ev.pressed_button == Some(MouseButton::Left);
+        if let Some(sizing) = self.sizing.as_mut().filter(|_| pressed) {
+            // It stays in the middle: both edges go.
+            let wide = sizing.width.0 + (ev.position.x - sizing.from.0) * sizing.from.1 * 2.;
+            let share = f64::from(wide.as_f32()) / f64::from(sizing.width.1.as_f32()) * 100.;
+            sizing.to = Some(share.round().clamp(PICTURE_SHARES.0, PICTURE_SHARES.1));
+            cx.notify();
+            return;
+        }
+        let on_edge = !pressed && self.edge_at(ev.position).is_some();
+        if on_edge != self.on_edge {
+            self.on_edge = on_edge;
+            cx.notify();
+        }
         if ev.pressed_button == Some(MouseButton::Left)
             && let Some(carried) = self.carried
         {
@@ -2307,6 +2439,33 @@ impl EditorView {
                 window.paint_quad(fill(part.bounds + origin, colors.selection));
             }
         }
+        if let Selection::Node(pos) = selection
+            && self.can_write()
+            && let Some(picture) = flow
+                .pictures
+                .iter()
+                .find(|p| matches!(p.name, Name::Picture(_)) && base + p.pos == pos)
+        {
+            let mut bounds = picture.bounds + origin;
+            // While it is being taken it is only a frame: the text goes to its place at the end.
+            if let Some(to) = self.sizing.and_then(|sizing| sizing.to) {
+                let wide = picture.column * (to as f32 / 100.);
+                let high = bounds.size.height * (wide / bounds.size.width.max(px(1.)));
+                let left = bounds.center().x - wide / 2.;
+                bounds = Bounds::new(point(left, bounds.top()), size(wide, high));
+                window.paint_quad(gpui::outline(
+                    bounds,
+                    colors.accent,
+                    gpui::BorderStyle::Solid,
+                ));
+            }
+            for x in [bounds.left(), bounds.right()] {
+                let handle = size(px(4.), bounds.size.height.min(px(32.)));
+                let at = point(x, bounds.center().y);
+                let handle = Bounds::centered_at(at, handle);
+                window.paint_quad(fill(handle, colors.accent).corner_radii(px(2.)));
+            }
+        }
         let mut waits = false;
         for text in &flow.texts {
             let at = origin + text.at;
@@ -2718,11 +2877,15 @@ impl Render for EditorView {
                     }
                 },
             )
-            .cursor(CursorStyle::IBeam)
+            .cursor(if self.on_edge || self.sizing.is_some() {
+                CursorStyle::ResizeLeftRight
+            } else {
+                CursorStyle::IBeam
+            })
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, _| {
                 match event.keystroke.key.as_str() {
-                    "escape" => (this.escaped, this.carried) = (true, None),
+                    "escape" => (this.escaped, this.carried, this.sizing) = (true, None, None),
                     "tab" => {}
                     _ => this.escaped = false,
                 }
@@ -2733,7 +2896,10 @@ impl Render for EditorView {
                 MouseButton::Left,
                 cx.listener(|this, _: &MouseUpEvent, _, cx| {
                     // Away from the document there is no place for it.
-                    if this.drag.take().is_some() | this.carried.take().is_some() {
+                    if this.drag.take().is_some()
+                        | this.carried.take().is_some()
+                        | this.sizing.take().is_some()
+                    {
                         cx.notify();
                     }
                 }),

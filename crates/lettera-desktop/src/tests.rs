@@ -23,6 +23,7 @@ use crate::{Environment, LetteraWindow, Start, prepare};
 
 /// The sounds without a card, that nobody hears; and without a network.
 pub(crate) fn sounds(cx: &mut gpui::App) {
+    cx.set_global(crate::web::Web(Arc::new(|_, _, _| Err("no network".into()))));
     let folder = cx.global::<Environment>().config_dir.join("sounds");
     let source = Source { fetch: Arc::new(|_, _| Err("no network".into())), is: Recording::is, decode: Recording::decode };
     sound::install(false, folder, source, cx);
@@ -2495,10 +2496,10 @@ fn a_picture_that_is_late_goes_with_its_text(cx: &mut TestAppContext) {
         let other = crate::document::Document::parse("zero prima uno\n\ndue").unwrap();
         view.follow(&other.doc, window, cx);
         assert!(!view.insert_pictures(none, &[], window, cx));
-        assert!(view.insert_pictures(place, &["a.png".to_owned(), "b.png".to_owned()], window, cx));
+        assert!(view.insert_pictures(place, &["a.png", "b.png"].map(lettera_doc::commands::picture), window, cx));
         assert_eq!(markdown(view), "zero prima uno\n\n![](a.png)![](b.png)\n\ndue");
         // Only once.
-        assert!(!view.insert_pictures(place, &["c.png".to_owned()], window, cx));
+        assert!(!view.insert_pictures(place, &[lettera_doc::commands::picture("c.png")], window, cx));
         view.run(window, cx, |tr| tr.insert_text("!").map(|()| true));
         assert!(markdown(view).starts_with("zero prima !uno"), "the cursor stays where the user is");
     });
@@ -2635,6 +2636,33 @@ fn a_document_becomes_its_source_with_the_preview(cx: &mut TestAppContext) {
     assert_eq!((test.shown(0), test.tabs(0)), ("Titolounoduetre".into(), vec!["uno".to_owned()]));
     test.write("Il ").wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "---\na: 1\n---\n\n# Il Titolo\n\n-   **uno**\n    \n-   due\n    \n-   tre");
+}
+
+#[gpui::test]
+fn a_preview_finds_the_pictures_of_its_document(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(test.path("note")).unwrap();
+    test.put("note/uno.md", "![](foto/due%20gatti.png) ![](https://esempio.it/a.png)");
+    test.open("note/uno.md").keys("mod-alt-p");
+    let sources = test.window.update_in(test.cx, |this, window, cx| {
+        let id = this.panes.panes()[1].active().unwrap().id();
+        let view = this.view(id, window, cx).unwrap();
+        let view = view.read(cx);
+        let mut found = Vec::new();
+        view.editor().state().doc().descendants(|node, _| {
+            if node.kind() == &lettera_model::NodeType::Image {
+                found.push(view.picture_source(node));
+            }
+            true
+        });
+        found
+    });
+    let [Some(gpui::Resource::Path(file)), Some(gpui::Resource::Embedded(address))] = &sources[..] else {
+        panic!("{} pictures", sources.len())
+    };
+    assert_eq!(**file, *folder.path().join("note/foto/due gatti.png"));
+    assert_eq!(address, "https://esempio.it/a.png");
 }
 
 #[gpui::test]
@@ -4755,4 +4783,182 @@ fn every_document_that_cannot_be_saved_stops_the_restart_by_name(cx: &mut TestAp
     let notices = test.notices().join("\n");
     assert!(notices.contains("uno") && notices.contains("due"), "{notices}");
     assert_eq!(test.tabs(0), ["uno*", "due*"]);
+}
+
+impl Test<'_> {
+    /// Selects the first picture of the document.
+    fn select_picture(&mut self) -> &mut Self {
+        self.window.update_in(self.cx, |this, window, cx| {
+            let view = this.view(this.panes.active().unwrap().id(), window, cx).unwrap();
+            view.update(cx, |view, cx| {
+                let mut found = None;
+                view.editor().state().doc().descendants(|node, pos| {
+                    if node.kind() == &lettera_model::NodeType::Image {
+                        found.get_or_insert(pos);
+                    }
+                    true
+                });
+                view.select(lettera_doc::Selection::Node(found.unwrap()), window, cx);
+            });
+        });
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn edit_picture(&mut self, what: crate::picture_edit::Edit) -> &mut Self {
+        self.cx.dispatch_action(crate::picture_edit::EditPicture(what));
+        self.cx.run_until_parked();
+        self
+    }
+
+    /// A web where every address has these bytes.
+    fn serve_picture(&mut self, bytes: Result<Vec<u8>, String>) {
+        self.cx.update(|_, cx| cx.set_global(crate::web::Web(Arc::new(move |_, _, _| bytes.clone()))));
+    }
+}
+
+#[gpui::test]
+fn a_picture_has_its_texts_and_its_width(cx: &mut TestAppContext) {
+    use crate::picture_edit::Edit;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::write(test.path("foto.png"), a_picture().bytes).unwrap();
+    test.put("uno.md", "uno\n\n![](foto.png)\n\ndue");
+    test.open("uno.md").select_picture().press("shift-f10");
+    assert!(test.names("MenuItem").contains(&"Sostituisci da URL…".to_owned()), "{:?}", test.names("MenuItem"));
+    assert_eq!(test.names("MenuItemRadio"), ["Larghezza ampia", "Larghezza piena"]);
+    test.keys("escape");
+    // The panel, with the keys already in the field.
+    test.edit_picture(Edit::Caption).write("Il gatto").edit_picture(Edit::Alt).write("Un gatto");
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "uno\n\n![Un gatto](foto.png)<!-- img:{\"caption\":\"Il gatto\"} -->\n\ndue");
+    test.edit_picture(Edit::Wide).wait(2.1);
+    assert!(test.on_disk("uno.md").contains("\"widthPreset\":\"wide\""));
+    // A step from there, and back to its own.
+    test.click("picture-width−").wait(2.1);
+    assert!(test.on_disk("uno.md").contains("\"width\":115") && !test.on_disk("uno.md").contains("Preset"), "{}", test.on_disk("uno.md"));
+    test.click("picture-preset-2").wait(2.1);
+    assert!(!test.on_disk("uno.md").contains("width"));
+    // The texts go back too, in the panel as in the document.
+    test.edit_picture(Edit::Delete).wait(2.1);
+    assert!(!test.on_disk("uno.md").contains("foto"));
+    assert!(test.cx.debug_bounds("picture-width−").is_none());
+}
+
+#[gpui::test]
+fn a_picture_comes_from_the_web(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.serve_picture(Ok(a_picture().bytes));
+    let ask = |test: &mut Test| {
+        test.cx.dispatch_action(crate::picture_edit::InsertFromWeb);
+        test.cx.run_until_parked();
+    };
+    ask(&mut test);
+    // What is not an address is said, and nothing happens.
+    test.write("gatto").keys("enter");
+    assert_eq!(test.names("Alert"), ["Inserisci un URL http(s) valido"]);
+    test.keys("mod-a").write("https://esempio.it/un%20gatto.php?x=1").keys("enter").wait(2.1);
+    let text = test.on_disk("uno.md");
+    assert!(text.starts_with("![](assets/") && text.ends_with("-un_gatto.png)\n\nuno"), "{text}");
+    assert_eq!(std::fs::read_dir(test.path("assets")).unwrap().count(), 1);
+    assert!(test.names("Dialog").is_empty());
+
+    // Only its address.
+    ask(&mut test);
+    test.write("https://esempio.it/b.png").click("picture-keeps-1").click("picture-yes").wait(2.1);
+    assert!(test.on_disk("uno.md").contains("![](https://esempio.it/b.png)"), "{}", test.on_disk("uno.md"));
+
+    // A page is not a picture; who changes their mind leaves nothing.
+    let before = test.on_disk("uno.md");
+    test.serve_picture(Ok(b"<html><p>niente</p></html>".to_vec()));
+    ask(&mut test);
+    test.write("https://esempio.it/c.png").keys("enter");
+    assert_eq!(test.names("Alert"), ["this is not a picture"]);
+    test.keys("escape").wait(2.1);
+    assert!(test.names("Dialog").is_empty());
+    assert_eq!((test.on_disk("uno.md"), std::fs::read_dir(test.path("assets")).unwrap().count()), (before, 1));
+}
+
+#[gpui::test]
+fn a_picture_that_was_put_off_leaves_nothing(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.serve_picture(Ok(a_picture().bytes));
+    test.cx.dispatch_action(crate::picture_edit::InsertFromWeb);
+    test.cx.run_until_parked();
+    test.write("https://esempio.it/a.png");
+    // Asked, and closed before anything could come.
+    test.window.update_in(test.cx, |this, _, cx| {
+        let dialog = this.picture_dialog.as_ref().unwrap().0.clone();
+        dialog.update(cx, |dialog, cx| {
+            dialog.confirm(cx);
+            cx.emit(crate::picture_dialog::Answer(None));
+        });
+    });
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "uno");
+    assert!(!folder.path().join("assets").exists());
+}
+
+#[gpui::test]
+fn a_place_is_kept_for_a_picture_that_will_come(cx: &mut TestAppContext) {
+    use crate::picture_edit::Edit;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::write(test.path("foto.png"), a_picture().bytes).unwrap();
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.cx.dispatch_action(crate::picture_edit::InsertPlaceholder);
+    test.cx.run_until_parked();
+    test.click("picture-size-2").click("imageInsert.widthPx+").click("picture-yes").wait(2.1);
+    let text = test.on_disk("uno.md");
+    assert!(text.contains("\"placeholder\":true,\"phWidth\":1050,\"phHeight\":1000"), "{text}");
+    // Then the picture comes.
+    test.select_picture().edit_picture(Edit::FromFile);
+    let foto = PathBuf::from(test.path("foto.png"));
+    test.cx.simulate_path_prompt_response(|_| Some(vec![foto]));
+    test.wait(2.1);
+    let text = test.on_disk("uno.md");
+    assert!(text.contains("-foto.png)") && !text.contains("placeholder") && !text.contains("phWidth"), "{text}");
+}
+
+#[gpui::test]
+fn a_picture_is_cut_beside_its_document(cx: &mut TestAppContext) {
+    use crate::picture_edit::Edit;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(200, 100).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    std::fs::write(test.path("foto.png"), png.into_inner()).unwrap();
+    test.put("uno.md", "uno\n\n![Gatto](foto.png)\n\ndue");
+    test.open("uno.md").select_picture().edit_picture(Edit::Cut);
+    assert_eq!(test.names("Dialog"), ["Modifica immagine"]);
+    let area = |test: &mut Test| test.window.read_with(test.cx, |this, cx| this.picture_dialog.as_ref().unwrap().0.read(cx).area());
+    assert_eq!(area(&mut test), (0., 0., 200., 100.));
+    // With the keys: smaller, then more to the right.
+    test.keys("shift-left shift-left shift-up right alt-down");
+    assert_eq!(area(&mut test), (10., 1., 180., 90.));
+    // With the mouse, from the last corner.
+    let corner = test.cx.debug_bounds("crop-handle-4").unwrap().center();
+    let left = gpui::MouseButton::Left;
+    test.cx.simulate_mouse_down(corner, left, Default::default());
+    for by in [10., 40.] {
+        test.cx.simulate_mouse_move(corner - gpui::point(gpui::px(by), gpui::px(by)), left, Default::default());
+    }
+    test.cx.simulate_mouse_up(corner - gpui::point(gpui::px(40.), gpui::px(40.)), left, Default::default());
+    assert_eq!(area(&mut test), (10., 1., 140., 50.));
+    test.keys("enter").wait(2.1);
+    let text = test.on_disk("uno.md");
+    let src = text.split(['(', ')']).nth(1).unwrap().to_owned();
+    assert!(src.starts_with("assets/") && src.ends_with("-cropped-foto.png") && text.contains("![Gatto]"), "{text}");
+    let new = image::open(folder.path().join(src)).unwrap();
+    assert_eq!((new.width(), new.height()), (140, 50));
+    // The one that was there stays.
+    assert!(folder.path().join("foto.png").exists());
+    assert_eq!(test.names("Dialog"), Vec::<String>::new());
 }

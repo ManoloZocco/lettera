@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use gpui::{AssetSource, Context, ExternalPaths, Image, ImageFormat, PathPromptOptions, Pixels, Point, SharedString, Window, div, img, prelude::*, px};
+use lettera_doc::commands;
 use lettera_editor::{NewPicture, Place, is_picture};
 use lettera_theme::Palette;
 use lettera_workspace::panes::{Kind, Tab, TabId};
@@ -14,18 +15,21 @@ use lettera_workspace::paths::{extension, file_name, folder};
 use crate::document::Document;
 use crate::look::color;
 use crate::window::LetteraWindow;
-use crate::{export, icons, recent};
+use crate::{export, icons, recent, web};
 
 /// The folder of the pictures, beside the document.
 const FOLDER: &str = "assets";
 
-/// The pictures that are whole in their address: the editor asks for them as for those of the app.
-pub struct Addresses;
+/// The pictures that are whole in their address, and those of the web: the editor asks for them as for those of the app.
+pub struct Addresses(pub Option<web::Web>);
 
 impl AssetSource for Addresses {
     fn load(&self, address: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
         if let Some(icon) = icons::find(address) {
             return Ok(Some(Cow::Borrowed(icon)));
+        }
+        if let Some(web) = self.0.as_ref().filter(|_| web::is_address(address)) {
+            return Ok(web.picture(address).ok().map(Cow::Owned));
         }
         Ok(export::from_address(address).filter(|_| export::is_data(address)).map(Cow::Owned))
     }
@@ -95,11 +99,18 @@ pub fn viewer(tab: &Tab<Document>, colors: &Palette, missing: SharedString) -> O
     )
 }
 
+/// A picture to keep.
+pub(crate) enum New {
+    Picture(NewPicture),
+    /// One with a name that is good for its file.
+    Named(String, Vec<u8>),
+}
+
 /// Keeps a picture beside its document, and gives back its address there. A document that has no file
 /// yet has no folder: the address is the picture itself, or that of its file.
-fn keep(picture: NewPicture, document: Option<&str>, now: i64) -> Result<String, String> {
+pub(crate) fn keep(picture: New, document: Option<&str>, now: i64) -> Result<String, String> {
     let (name, data) = match picture {
-        NewPicture::File(file) => {
+        New::Picture(NewPicture::File(file)) => {
             let Some(document) = document else {
                 return Ok(file.to_string_lossy().replace('\\', "/"));
             };
@@ -111,7 +122,7 @@ fn keep(picture: NewPicture, document: Option<&str>, now: i64) -> Result<String,
             }
             (name, std::fs::read(&file).map_err(|error| error.to_string())?)
         }
-        NewPicture::Memory(Image { format, bytes, .. }) => {
+        New::Picture(NewPicture::Memory(Image { format, bytes, .. })) => {
             // The other programs, and the web, do not know these.
             let known = matches!(format, ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::Webp | ImageFormat::Gif | ImageFormat::Svg);
             let (format, bytes) = match known {
@@ -123,6 +134,18 @@ fn keep(picture: NewPicture, document: Option<&str>, now: i64) -> Result<String,
                 return Ok(whole());
             }
             (format!("image.{}", format.extension()), bytes)
+        }
+        New::Named(name, bytes) => {
+            if document.is_none() {
+                let kind = export::picture_kind(&bytes).ok_or("this is not a picture")?;
+                let kind = match kind {
+                    "jpg" => "jpeg",
+                    "svg" => "svg+xml",
+                    kind => kind,
+                };
+                return Ok(format!("data:image/{kind};base64,{}", STANDARD.encode(&bytes)));
+            }
+            (name, bytes)
         }
     };
     let Some(document) = document else { return Err("the document has no folder".to_owned()) };
@@ -159,13 +182,13 @@ impl LetteraWindow {
         let now = recent::now();
         cx.spawn_in(window, async move |this, cx| {
             let kept = cx.background_spawn(async move {
-                let keep = |picture| keep(picture, path.as_deref(), now);
+                let keep = |picture| keep(New::Picture(picture), path.as_deref(), now);
                 pictures.into_iter().map(keep).collect::<Vec<Result<_, _>>>()
             });
             let (mut sources, mut failed) = (Vec::new(), None);
             for kept in kept.await {
                 match kept {
-                    Ok(src) => sources.push(src),
+                    Ok(src) => sources.push(commands::picture(src)),
                     Err(error) => failed = Some(error),
                 }
             }
@@ -245,28 +268,28 @@ mod tests {
         std::fs::write(path("la mia foto.png"), png()).unwrap();
         let file = || NewPicture::File(path("la mia foto.png"));
         // Never over another one, even at the same time.
-        assert_eq!(keep(file(), document, 7).unwrap(), "assets/7-la_mia_foto.png");
-        assert_eq!(keep(file(), document, 7).unwrap(), "assets/8-la_mia_foto.png");
+        assert_eq!(keep(New::Picture(file()), document, 7).unwrap(), "assets/7-la_mia_foto.png");
+        assert_eq!(keep(New::Picture(file()), document, 7).unwrap(), "assets/8-la_mia_foto.png");
         assert_eq!(std::fs::read(path("assets/8-la_mia_foto.png")).unwrap(), png());
         // Already there.
         let inside = NewPicture::File(path("assets/7-la_mia_foto.png"));
-        assert_eq!(keep(inside, document, 9).unwrap(), "assets/7-la_mia_foto.png");
-        assert!(keep(NewPicture::File(path("manca.png")), document, 9).is_err());
+        assert_eq!(keep(New::Picture(inside), document, 9).unwrap(), "assets/7-la_mia_foto.png");
+        assert!(keep(New::Picture(NewPicture::File(path("manca.png"))), document, 9).is_err());
     }
 
     #[test]
     fn without_a_file_a_picture_is_its_own_address() {
         let copied = |format, bytes| NewPicture::Memory(Image::from_bytes(format, bytes));
-        let src = keep(copied(ImageFormat::Png, png()), None, 7).unwrap();
+        let src = keep(New::Picture(copied(ImageFormat::Png, png())), None, 7).unwrap();
         assert!(src.starts_with("data:image/png;base64,"));
-        assert_eq!(Addresses.load(&src).unwrap().unwrap(), png());
-        assert!(Addresses.load("icona.svg").unwrap().is_none());
+        assert_eq!(Addresses(None).load(&src).unwrap().unwrap(), png());
+        assert!(Addresses(None).load("icona.svg").unwrap().is_none());
         // What a browser does not show.
         let mut bmp = std::io::Cursor::new(Vec::new());
         image::RgbImage::new(3, 2).write_to(&mut bmp, image::ImageFormat::Bmp).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let document = folder.path().join("uno.md");
-        let src = keep(copied(ImageFormat::Bmp, bmp.into_inner()), document.to_str(), 7).unwrap();
+        let src = keep(New::Picture(copied(ImageFormat::Bmp, bmp.into_inner())), document.to_str(), 7).unwrap();
         assert_eq!(src, "assets/7-image.png");
     }
 

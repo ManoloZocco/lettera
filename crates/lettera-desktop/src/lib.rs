@@ -28,6 +28,8 @@ mod modes;
 mod keys;
 mod news;
 mod welcome;
+mod picture_dialog;
+mod picture_edit;
 mod web;
 mod install;
 mod update;
@@ -90,9 +92,15 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     {
         sound::start(cx);
         update::start(cx);
+        cx.set_global(the_web());
     }
     #[cfg(test)]
     tests::sounds(cx);
+}
+
+/// The web, for the pictures.
+pub fn the_web() -> web::Web {
+    web::Web(std::sync::Arc::new(web::get))
 }
 
 /// A folder that comes with the app; while the app is being made it is in the sources.
@@ -157,7 +165,7 @@ pub fn open_window(start: Start, cx: &mut App) {
 /// Starts the app, and gives back control when it ends.
 pub fn run() {
     let files: Vec<String> = std::env::args().skip(1).collect();
-    let application = gpui_platform::application().with_assets(pictures::Addresses);
+    let application = gpui_platform::application().with_assets(pictures::Addresses(Some(the_web())));
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
             open_window(Start::Session, cx);

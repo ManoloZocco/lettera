@@ -29,6 +29,8 @@ pub enum Panel {
     Statistics,
     /// The look of a table: only for who is in one.
     Table,
+    /// The texts and the width of a picture: only when it is selected.
+    Picture,
 }
 
 /// What the panel of the statistics shows.
@@ -40,13 +42,15 @@ pub enum View {
     Words,
 }
 
-const PANELS: [(Panel, &str); 5] = [
+const PANELS: [(Panel, &str); 4] = [
     (Panel::Files, "sidebar.files"),
     (Panel::Search, "sidebar.tab.search"),
     (Panel::Outline, "sidebar.outline"),
     (Panel::Statistics, "sidebar.stats"),
-    (Panel::Table, "sidebar.tableSettings"),
 ];
+/// With the one for what the cursor is in.
+const WITH_TABLE: [(Panel, &str); 5] = [PANELS[0], PANELS[1], PANELS[2], PANELS[3], (Panel::Table, "sidebar.tableSettings")];
+const WITH_PICTURE: [(Panel, &str); 5] = [PANELS[0], PANELS[1], PANELS[2], PANELS[3], (Panel::Picture, "sidebar.pictureSettings")];
 const VIEWS: [(View, &str); 4] = [
     (View::Today, "stats.today"),
     (View::Week, "stats.week"),
@@ -223,13 +227,16 @@ impl LetteraWindow {
         let label = self.texts(cx).get("sidebar.landmark");
         let width = self.sidebar_width(window, cx);
         let edge = self.edge(Edge::Sidebar, colors, window, cx);
-        let in_table = self.active_view(window, cx).is_some_and(|view| tables::table_of(view.read(cx)).is_some());
-        // Out of the table there is no panel for it, but who goes back in finds it again.
-        let (all, now) = match self.panel {
-            now if in_table => (&PANELS[..], now),
-            Panel::Table => (&PANELS[..4], Panel::Files),
-            now => (&PANELS[..4], now),
+        let view = self.active_view(window, cx);
+        let view = view.as_ref().map(|view| view.read(cx));
+        // One can be selected in a cell: it comes first.
+        let all = match view {
+            Some(view) if view.can_write() && view.selected_picture().is_some() => &WITH_PICTURE[..],
+            Some(view) if tables::table_of(view).is_some() => &WITH_TABLE[..],
+            _ => &PANELS[..],
         };
+        // Out of the table there is no panel for it, but who goes back in finds it again.
+        let now = if all.iter().any(|(panel, _)| *panel == self.panel) { self.panel } else { Panel::Files };
         let tabs = self.tabs(("sidebar.tabsLabel", all), now, &self.panel_focus, Self::show_panel, colors, cx);
         let panel = match now {
             Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
@@ -237,6 +244,7 @@ impl LetteraWindow {
             Panel::Outline => self.outline_panel(colors, cx),
             Panel::Statistics => self.statistics_panel(colors, cx),
             Panel::Table => self.table_panel(colors, window, cx),
+            Panel::Picture => self.picture_panel(colors, window, cx),
         };
         div()
             .id("side")

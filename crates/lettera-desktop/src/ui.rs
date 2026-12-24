@@ -26,6 +26,8 @@ use crate::pictures;
 use crate::settings_panel;
 use crate::side::Panel;
 use crate::sound;
+use crate::picture_dialog::For;
+use crate::picture_edit::{EditPicture, InsertFromWeb, InsertPlaceholder};
 use crate::tables::{EditTable, InsertTable};
 use crate::window::LetteraWindow;
 
@@ -712,6 +714,9 @@ impl Render for LetteraWindow {
             .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertFormula, window, cx| this.insert_formula(window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &FormulaBlock, window, cx| this.turn_into_source(NodeType::MathBlock, window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &Diagram, window, cx| this.turn_into_source(NodeType::MermaidDiagram, window, cx))))
+            .on_action(cx.listener(|this, EditPicture(what), window, cx| this.edit_picture(*what, window, cx)))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertFromWeb, window, cx| this.insert_picture(For::Web, window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertPlaceholder, window, cx| this.insert_picture(For::Size, window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertPictures, window, cx| this.ask_pictures(window, cx))))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| this.dragged = Some(event.drag(cx).clone())))
             // GPUI does not see a drop when the last thing that the user did here was to write.
@@ -794,6 +799,7 @@ impl Render for LetteraWindow {
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.news.as_ref().map(|(news, _)| news.clone()))
             .children(self.welcome.as_ref().map(|(welcome, _)| welcome.clone()))
+            .children(self.picture_dialog.as_ref().map(|(dialog, _)| dialog.clone()))
             .children(self.compile.as_ref().map(|(compile, _)| compile.clone()))
             .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))

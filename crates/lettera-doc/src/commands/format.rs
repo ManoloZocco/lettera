@@ -330,19 +330,36 @@ pub fn insert_blocks(
     Ok(true)
 }
 
-/// Puts some pictures, by their addresses, in place of what is between two positions, each in a block
+/// The attributes of a picture, by its address.
+pub fn picture(src: impl Into<String>) -> Attrs {
+    let mut attrs = Attrs::new();
+    attrs.insert("src", Value::String(src.into()));
+    attrs
+}
+
+/// Changes some attributes of the picture that is at a position. The selection stays where it is.
+pub fn change_picture(tr: &mut Transaction, pos: usize, attrs: &Attrs) -> Done {
+    let old = match tr.doc().node_at(pos) {
+        Some(node) if node.kind() == &NodeType::Image => node.attrs().clone(),
+        _ => return Ok(false),
+    };
+    for (name, value) in attrs.iter() {
+        if old.get(name).is_some_and(|old| old != value) {
+            tr.set_node_attribute(pos, name, value.clone())?;
+        }
+    }
+    Ok(true)
+}
+
+/// Puts some pictures, by their attributes, in place of what is between two positions, each in a block
 /// of its own. If that is what is selected, the cursor goes after them.
-pub fn insert_pictures(tr: &mut Transaction, from: usize, to: usize, sources: &[String]) -> Done {
-    if sources.is_empty() {
+pub fn insert_pictures(tr: &mut Transaction, from: usize, to: usize, pictures: &[Attrs]) -> Done {
+    if pictures.is_empty() {
         return Ok(false);
     }
     let def = node_def(&NodeType::Image)?;
-    let picture = |src: &String| {
-        let mut attrs = Attrs::new();
-        attrs.insert("src", Value::String(src.clone()));
-        Node::new(def, Some(&attrs), Fragment::empty(), Vec::new())
-    };
-    let pictures = Fragment::from_nodes(sources.iter().map(picture).collect());
+    let picture = |attrs: &Attrs| Node::new(def, Some(attrs), Fragment::empty(), Vec::new());
+    let pictures = Fragment::from_nodes(pictures.iter().map(picture).collect());
     let (since, selected) = (tr.steps().len(), tr.selection().range(tr.doc()));
     let (mut start, mut end) = (from, to);
     // Beside a paragraph with a text, not in the middle of it: at its end it would leave an empty one.

@@ -155,7 +155,7 @@ pub fn from_address(src: &str) -> Option<Vec<u8>> {
 }
 
 /// What is written with `%` and two digits, as it was.
-fn decoded(text: &str) -> Vec<u8> {
+pub(crate) fn decoded(text: &str) -> Vec<u8> {
     let mut bytes = Vec::new();
     let mut rest = text.as_bytes();
     while let [first, others @ ..] = rest {
@@ -256,6 +256,17 @@ pub fn to_png(data: &[u8]) -> Option<Vec<u8>> {
     let picture = image::load_from_memory(data).ok()?;
     picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
     Some(png)
+}
+
+/// The extension for the file of a picture, by what is in it: what a server says can be wrong. `None` if it is not one.
+pub fn picture_kind(data: &[u8]) -> Option<&'static str> {
+    use image::ImageFormat::{Avif, Bmp, Gif, Ico, Jpeg, Png, Tiff, WebP};
+    match image::guess_format(data) {
+        Ok(Jpeg) => Some("jpg"),
+        Ok(kind @ (Png | Gif | WebP | Bmp | Ico | Avif | Tiff)) => kind.extensions_str().first().copied(),
+        Ok(_) => None,
+        Err(_) => usvg::Tree::from_data(data, &usvg::Options::default()).is_ok().then_some("svg"),
+    }
 }
 
 /// How large a picture is, in its own points.

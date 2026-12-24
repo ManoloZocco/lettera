@@ -212,6 +212,60 @@ motivo = "il valore si conserva in crates/lettera-config (syncPromptDismissed); 
 classificato_da = "persona"
 
 [[voce]]
+id = "immagini:didascalia-e-testo-alternativo"
+gruppo = "C"
+origine = "Immagine: didascalia e testo alternativo, modificabili dal menu dell'immagine (ImageNodeView)"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_has_its_texts_and_its_width"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:larghezza"
+gruppo = "C"
+origine = "Immagine: larghezza in percento, con le maniglie ai bordi e col regolatore, ampia e piena"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_has_its_texts_and_its_width; crates/lettera-editor/src/tests.rs#the_edges_of_a_picture_make_it_wider"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:sostituzione"
+gruppo = "C"
+origine = "Immagine: sostituita da file o da URL, tenendo didascalia e larghezza; eliminata dal menu"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_place_is_kept_for_a_picture_that_will_come"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:segnaposto"
+gruppo = "C"
+origine = "Segnaposto per un'immagine che verrà: formati pronti e misure da 50 a 4000 px"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_place_is_kept_for_a_picture_that_will_come"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:ritaglio"
+gruppo = "C"
+origine = "Ritaglio di un'immagine col mouse e con i tasti: la copia ritagliata va accanto al documento, l'originale resta"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_is_cut_beside_its_document"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagini:da-url"
+gruppo = "C"
+origine = "Immagine da URL: copia nel progetto o solo collegamento; un indirizzo che non è un'immagine si dice"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_picture_comes_from_the_web"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "interfaccia:barre-della-finestra"
 gruppo = "C"
 origine = "Barra superiore e barra di stato: semafori e controlli sullo stesso asse, contenuto a --chrome-inset dai bordi, --chrome-gap tra i gruppi, separatori disegnati (0.2.84)"
@@ -1682,10 +1736,10 @@ classificato_da = "persona"
 id = "test:src/components/editor/MarkdownPreview.test.tsx#MarkdownPreview > rendering the source text > resolves relative image paths against the folder of the document"
 gruppo = "C"
 origine = "src/components/editor/MarkdownPreview.test.tsx"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/MarkdownPreview.test.tsx#MarkdownPreview > rendering the source text > starts from the live text of the code view showing the source"
@@ -2958,12 +3012,12 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/editor/extensions/Layout.test.ts#TipTap Layout Extensions > should support insertLayout command to create a grid with columns"
-gruppo = "B"
+gruppo = "D"
 origine = "src/components/editor/extensions/Layout.test.ts"
 destinazione = "Fase 1"
-stato = "aperta"
-motivo = ""
-classificato_da = "import"
+stato = "obsoleta"
+motivo = "nessun pulsante, tasto o menu dell'app usa insertLayout: le colonne già scritte si leggono e si salvano"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/ListKeys.test.ts#The keys of lists > Backspace on the first bullet after a task list only takes it out of its list"
@@ -3680,19 +3734,19 @@ classificato_da = "persona"
 id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > cropped, when the other document has a picture in the same place"
 gruppo = "C"
 origine = "src/components/editor/image-insert.test.tsx"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > downloaded from an address"
 gruppo = "C"
 origine = "src/components/editor/image-insert.test.tsx"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > is not added when its file cannot be copied, and the user knows"
@@ -3707,10 +3761,10 @@ classificato_da = "persona"
 id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > is not added when the dialog is cancelled during the download"
 gruppo = "C"
 origine = "src/components/editor/image-insert.test.tsx"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > pasted in the pane that is not the active one, next to that pane's document"

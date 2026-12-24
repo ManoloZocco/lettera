@@ -3,6 +3,7 @@
 use gpui::{App, AsyncApp, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
 use lettera_editor::actions as editor;
 
+use crate::picture_edit::{InsertFromWeb, InsertPlaceholder};
 use crate::tables::InsertTable;
 use crate::window::LetteraWindow;
 use crate::{Environment, Start, open_window};
@@ -242,6 +243,8 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("toolbar.callout"), editor::Callout),
             separator(),
             MenuItem::action(t("command.insertImageFile"), InsertPictures),
+            MenuItem::action(t("command.insertImageUrl"), InsertFromWeb),
+            MenuItem::action(t("command.insertImagePlaceholder"), InsertPlaceholder),
             MenuItem::action(t("toolbar.table"), InsertTable::default()),
             MenuItem::action(t("command.mathInline"), InsertFormula),
             MenuItem::action(t("command.mathBlock"), FormulaBlock),

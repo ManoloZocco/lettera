@@ -199,6 +199,8 @@ pub(crate) struct PlacedPicture {
     pub node: Node,
     /// The position of the node, from the start of the block.
     pub pos: usize,
+    /// How wide is what it stays in: its width is a part of this.
+    pub column: Pixels,
 }
 
 /// The corners of a picture.
@@ -522,6 +524,7 @@ impl Builder<'_> {
                 waits: place.is_none(),
                 node: text.node.clone(),
                 pos: start + item_.units.start,
+                column: width,
             });
         }
         self.flow.texts.push(PlacedText {
@@ -674,6 +677,7 @@ impl Builder<'_> {
                         waits,
                         node: node.clone(),
                         pos,
+                        column: width,
                     });
                 };
                 if !matches!(known, Some(Ok(_))) {
@@ -795,15 +799,17 @@ impl Builder<'_> {
         let high = wide * ratio;
         let bounds = Bounds::new(at + point((width - wide) / 2., px(0.)), size(wide, high));
         self.leaf(node, pos, bounds);
-        if let Some(src) = string(node, "src") {
-            self.flow.pictures.push(PlacedPicture {
-                bounds,
-                waits: false,
-                name: Name::Picture(src.to_owned().into()),
-                node: node.clone(),
-                pos,
-            });
-        }
+        // The one that keeps the place of another has no address, and there is nothing to draw.
+        let placeholder = node.attrs().get("placeholder") == Some(&Value::Bool(true));
+        let src = string(node, "src").filter(|_| !placeholder);
+        self.flow.pictures.push(PlacedPicture {
+            bounds,
+            waits: src.is_none(),
+            name: Name::Picture(src.unwrap_or_default().to_owned().into()),
+            node: node.clone(),
+            pos,
+            column: width,
+        });
         let mut look = around.look.clone();
         look.color = self.style.colors.muted;
         look.size = em * 0.8;
@@ -817,9 +823,15 @@ impl Builder<'_> {
         if own.is_none() {
             let quad = self.quad(bounds, self.style.colors.surface);
             self.flow.quads[quad].radius = PICTURE_RADIUS;
-            if let Some(alt) = string(node, "alt") {
+            let size = match (number(node, "phWidth"), number(node, "phHeight")) {
+                (Some(w), Some(h)) if placeholder => Some(format!("{w} × {h}")),
+                _ => None,
+            };
+            let alt = string(node, "alt").map(str::to_owned);
+            let said: Vec<String> = size.into_iter().chain(alt).collect();
+            if !said.is_empty() {
                 let middle = bounds.origin + point(px(0.), high / 2. - em * 0.6);
-                self.label(alt.to_owned(), middle, shape.clone());
+                self.label(said.join("  ·  "), middle, shape.clone());
             }
         }
         match string(node, "caption") {

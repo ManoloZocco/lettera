@@ -29,7 +29,8 @@ pub use blocks::{
     update_attributes, wrap_in,
 };
 pub use format::{
-    current_block, duplicate_selection, insert_blocks, insert_pictures, insert_plain_text, set_callout_type,
+    change_picture, current_block, duplicate_selection, insert_blocks, insert_pictures, insert_plain_text, picture,
+    set_callout_type,
     set_text_align, toggle_block, toggle_callout, trigger_before_cursor, turn_into, BlockType,
     CurrentBlock,
 };

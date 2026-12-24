@@ -1,7 +1,10 @@
 //! What the app takes from the web: the recordings of the sounds, and its updates.
 
 use std::io::Read;
+use std::sync::Arc;
 use std::time::Duration;
+
+use gpui::Global;
 
 /// The cryptography of the network: the same as today's app.
 #[allow(deprecated)] // Newer versions of rustls prefer another library, that needs CMake.
@@ -30,5 +33,65 @@ pub fn get(url: &str, most: u64, progress: &dyn Fn(u64, Option<u64>)) -> Result<
             count => bytes.extend_from_slice(&piece[..count]),
         }
         progress(bytes.len() as u64, total);
+    }
+}
+
+/// More than this is not a picture for a document.
+const LARGEST: u64 = 25 * 1024 * 1024;
+
+pub type Get = dyn Fn(&str, u64, &dyn Fn(u64, Option<u64>)) -> Result<Vec<u8>, String> + Send + Sync;
+
+/// The web, as the pictures see it: the tests have another one.
+#[derive(Clone)]
+pub struct Web(pub Arc<Get>);
+
+impl Global for Web {}
+
+impl Web {
+    pub fn picture(&self, address: &str) -> Result<Vec<u8>, String> {
+        let bytes = (self.0)(address, LARGEST, &|_, _| {})?;
+        if bytes.len() as u64 > LARGEST { Err("the picture is larger than 25 MB".into()) } else { Ok(bytes) }
+    }
+}
+
+/// If something is the address of a page or of a file of the web.
+pub fn is_address(text: &str) -> bool {
+    let starts = |start: &str| text.get(..start.len()).is_some_and(|text| text.eq_ignore_ascii_case(start)) && text.len() > start.len();
+    starts("https://") || starts("http://")
+}
+
+/// The name for the file that is at an address, without its extension.
+pub fn name_of(address: &str) -> String {
+    let path = address.split(['?', '#']).next().unwrap_or_default();
+    let path = path.split_once("://").map_or(path, |(_, path)| path);
+    // What comes first is the computer, not a name.
+    let last = path.split('/').skip(1).filter(|part| !part.is_empty()).last().unwrap_or("image");
+    let last = String::from_utf8_lossy(&crate::export::decoded(last)).into_owned();
+    let stem = last.rsplit_once('.').map_or(last.as_str(), |(stem, _)| stem);
+    let name = lettera_disk::pictures::address_safe(stem);
+    if name.is_empty() { "image".into() } else { name }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_of_the_web_has_a_name() {
+        for (address, name) in [
+            ("https://example.com/path/photo.png?w=200&h=100", "photo"),
+            ("https://example.com/path/photo.png#frag", "photo"),
+            ("https://example.com/", "image"),
+            ("https://example.com", "image"),
+            ("https://example.com/weird%20name!!.jpg", "weird_name__"),
+            ("https://example.com/..%2F..%2Fetc", "image"),
+        ] {
+            let found = name_of(address);
+            assert!(!found.contains(['/', '.']), "{found}");
+            if !address.contains("%2F") {
+                assert_eq!(found, name, "{address}");
+            }
+        }
+        assert!(is_address("HTTPS://a.it/b") && !is_address("https://") && !is_address("file:///a") && !is_address("è"));
     }
 }

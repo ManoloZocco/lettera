@@ -1359,3 +1359,45 @@ fn a_document_is_measured_with_another_look(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui::test]
+fn the_edges_of_a_picture_make_it_wider(cx: &mut TestAppContext) {
+    let mut t = open("prima\n\n![Un gatto](gatto.png)\n\ndopo", cx);
+    let name = Name::Picture("gatto.png".into());
+    let own = Extent {
+        size: gpui::size(px(200.), px(100.)),
+        baseline: px(100.),
+    };
+    t.input(|v, _, cx| v.picture_loaded(&name, Ok(own), cx));
+    let pos = t.position("dopo") - 2;
+    t.input(|v, w, cx| v.select(Selection::Node(pos), w, cx));
+    t.cx.run_until_parked();
+    let measure = Style::default().measure;
+    let (edge, share) = t.view.read_with(t.cx, |v, _| {
+        let (bounds, _) = v.placed_picture(pos).unwrap();
+        let edge = gpui::point(bounds.right(), bounds.center().y);
+        (edge, v.selected_picture().unwrap().2)
+    });
+    let wide = (200. / measure.as_f32() * 100.).round();
+    assert_eq!(share, Some(f64::from(wide)));
+    let left = gpui::MouseButton::Left;
+    t.cx.simulate_mouse_down(edge, left, Default::default());
+    // Both edges go: 30 on one side are 60 in all.
+    let to = edge + gpui::point(px(30.), px(0.));
+    t.cx.simulate_mouse_move(to, left, Default::default());
+    assert!(!t.markdown().contains("width"), "not before the end");
+    t.cx.simulate_mouse_up(to, left, Default::default());
+    let wide = (260. / measure.as_f32() * 100.).round();
+    assert!(
+        t.markdown().contains(&format!("\"width\":{wide}")),
+        "{}",
+        t.markdown()
+    );
+    // It is still the one that is selected, and it is one thing to undo.
+    let still = t
+        .view
+        .read_with(t.cx, |v, _| v.selected_picture().unwrap().2);
+    assert_eq!(still, Some(f64::from(wide)));
+    t.input(|v, w, cx| v.change(w, cx, |editor, _| editor.undo(0)));
+    assert!(!t.markdown().contains("width"), "{}", t.markdown());
+}
