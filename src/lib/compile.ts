@@ -267,11 +267,12 @@ export function buildCompiledHtmlPage(
   compiledHtml: string,
   title: string,
   config: CompileConfig,
+  language: string,
 ): string {
   const layout = compilePrintLayout(config);
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(language)}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">

@@ -19,9 +19,9 @@ function makeEditorWithTable() {
 }
 
 describe("exportHtml table stylesheet", () => {
-  it("uses data-border-style (not the removed data-borders) and var()-based sizing", () => {
+  it("uses data-border-style (not the removed data-borders) and var()-based sizing", async () => {
     const editor = makeEditorWithTable();
-    const html = exportHtml(editor, "Test");
+    const html = await exportHtml(editor, "Test");
     expect(html).toContain('table[data-border-style="horizontal"]');
     expect(html).toContain('table[data-border-style="none"]');
     expect(html).not.toContain("data-density");
@@ -30,9 +30,9 @@ describe("exportHtml table stylesheet", () => {
     editor.destroy();
   });
 
-  it("embeds the table's own inline custom properties from getHTML()", () => {
+  it("embeds the table's own inline custom properties from getHTML()", async () => {
     const editor = makeEditorWithTable();
-    const html = exportHtml(editor, "Test");
+    const html = await exportHtml(editor, "Test");
     expect(html).toContain("--table-padding: 20px");
     expect(html).toContain('data-border-style="none"');
     editor.destroy();

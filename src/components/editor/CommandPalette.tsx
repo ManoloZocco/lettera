@@ -251,13 +251,11 @@ const COMMANDS_DEF = [
     const frontmatter = tabs.find((t) => t.id === activeTabId)?.frontmatter;
     const md = composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter);
     pickSavePath({ filters: [{ name: "Markdown", extensions: ["md"] }], defaultPath: `${title}.md` })
-      .then((path) => { if (path) writeFile(path, md); });
+      .then((path) => (path ? writeFile(path, md) : undefined))
+      .catch(reportFailedExport);
   }},
   { id: "export-html", labelKey: "command.exportHTML", icon: <Download size={14} aria-hidden="true" />, categoryKey: "command.category.export", requiresEditor: true, action: (editor: Editor) => {
-    const title = useAppStore.getState().documentTitle;
-    const html = exportHtml(editor, title);
-    pickSavePath({ filters: [{ name: "HTML", extensions: ["html"] }], defaultPath: `${title}.html` })
-      .then((path) => { if (path) writeFile(path, html); });
+    void exportHtmlDocument(editor);
   }},
   { id: "export-pdf", labelKey: "command.exportPDF", icon: <Download size={14} aria-hidden="true" />, categoryKey: "command.category.export", requiresEditor: true, action: (editor: Editor) => void printCurrentDocument(editor) },
   { id: "print", labelKey: "command.print", shortcut: "Ctrl+P", icon: <Printer size={14} aria-hidden="true" />, categoryKey: "command.category.export", keywords: ["print", "stampa", "stampante", "printer"], requiresEditor: true, action: (editor: Editor) => void printCurrentDocument(editor) },
@@ -268,6 +266,23 @@ const COMMANDS_DEF = [
     void exportOfficeDocument(editor, "odt");
   }},
 ] as const;
+
+async function exportHtmlDocument(editor: Editor) {
+  const title = useAppStore.getState().documentTitle;
+  try {
+    const html = await exportHtml(editor, title);
+    const path = await pickSavePath({ filters: [{ name: "HTML", extensions: ["html"] }], defaultPath: `${title}.html` });
+    if (path) await writeFile(path, html);
+  } catch (err) {
+    await reportFailedExport(err);
+  }
+}
+
+async function reportFailedExport(err: unknown) {
+  console.error("Export failed:", err);
+  const { default: i18n } = await import("i18next");
+  toast.error(i18n.t("export.failed"), { description: err instanceof Error ? err.message : String(err) });
+}
 
 async function exportOfficeDocument(editor: Editor, format: "docx" | "odt") {
   const { documentTitle: title, settings } = useAppStore.getState();
@@ -283,9 +298,7 @@ async function exportOfficeDocument(editor: Editor, format: "docx" | "odt") {
     });
     if (path) await writeBinaryFile(path, buffer);
   } catch (err) {
-    console.error("Export failed:", err);
-    const { default: i18n } = await import("i18next");
-    toast.error(i18n.t("export.failed"), { description: err instanceof Error ? err.message : String(err) });
+    await reportFailedExport(err);
   }
 }
 

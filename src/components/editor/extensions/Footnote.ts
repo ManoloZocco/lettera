@@ -50,6 +50,9 @@ export const FootnoteRef = Node.create({
       "sup",
       mergeAttributes(HTMLAttributes, {
         "data-footnote-ref": "",
+        // What parseHTML reads: without it, a document reopened from its HTML
+        // has every citation without a note, and numbers them all 1.
+        ...(HTMLAttributes.id ? { "data-footnote-id": HTMLAttributes.id as string } : {}),
         class: "lettera-footnote-ref",
         title: `Go to footnote ${HTMLAttributes.index as number}`,
       }),

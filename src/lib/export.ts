@@ -4,6 +4,7 @@ import { useAppStore } from "@/stores/app-store";
 import type { DocNode } from "./export-document";
 import { buildOfficeDocument, type OfficeFormat } from "./export-office";
 import { escapeHtml } from "@/lib/html-content";
+import { embedLocalImages, writingLanguage } from "@/lib/standalone-html";
 
 export interface PdfExportDefaults {
   margins: PdfMargins;
@@ -70,10 +71,10 @@ export function documentContentCss(scope = ""): string {
   `;
 }
 
-export function exportHtml(editor: Editor, title: string): string {
-  const html = editor.getHTML();
+export async function exportHtml(editor: Editor, title: string): Promise<string> {
+  const html = await embedLocalImages(editor.getHTML());
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${writingLanguage()}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">

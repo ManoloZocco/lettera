@@ -2840,6 +2840,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > keeps each citation tied to its note when the document is reopened from its HTML"
+gruppo = "B"
+origine = "src/components/editor/extensions/Footnote.test.ts"
+destinazione = "crates/lettera-formats/tests/html_write.rs::golden_documents_come_back_from_their_html"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > numbers a new footnote after the notes already cited, not after every citation"
 gruppo = "B"
 origine = "src/components/editor/extensions/Footnote.test.ts"
@@ -9926,19 +9935,19 @@ classificato_da = "import"
 id = "test:src/lib/export.test.ts#exportHtml table stylesheet > embeds the table's own inline custom properties from getHTML()"
 gruppo = "B"
 origine = "src/lib/export.test.ts"
-destinazione = "Fase 1"
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_document_goes_to_the_other_formats"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/lib/export.test.ts#exportHtml table stylesheet > uses data-border-style (not the removed data-borders) and var()-based sizing"
 gruppo = "B"
 origine = "src/lib/export.test.ts"
-destinazione = "Fase 1"
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_document_goes_to_the_other_formats"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/lib/file-icons.test.ts#file associations > cover every code extension"
@@ -14049,6 +14058,33 @@ id = "test:src/lib/soundpacks.test.ts#sound pack cherry-mx-brown > has the relea
 gruppo = "A"
 origine = "src/lib/soundpacks.test.ts"
 destinazione = "crates/lettera-sound/src/typing.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/standalone-html.test.ts#an exported HTML page > has its local pictures inside, each file read once"
+gruppo = "A"
+origine = "src/lib/standalone-html.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_document_goes_to_the_other_formats"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/standalone-html.test.ts#an exported HTML page > keeps the relative path of a picture that cannot be read"
+gruppo = "A"
+origine = "src/lib/standalone-html.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_document_goes_to_the_other_formats"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/standalone-html.test.ts#an exported HTML page > says the language of the text, not always English"
+gruppo = "A"
+origine = "src/lib/standalone-html.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_document_goes_to_the_other_formats"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

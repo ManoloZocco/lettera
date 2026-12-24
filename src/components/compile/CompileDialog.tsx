@@ -16,6 +16,7 @@ import {
 } from "@/lib/compile";
 import type { CompileDocument } from "@/lib/compile";
 import { printHtml } from "@/lib/print";
+import { embedLocalImages, writingLanguage } from "@/lib/standalone-html";
 import { Dialog, DialogClose, DialogTitle } from "@/components/ui/Dialog";
 import { CompileDocumentList } from "./CompileDocumentList";
 import { CompilePreview } from "./CompilePreview";
@@ -239,9 +240,10 @@ export function CompileDialog() {
 
           case "html": {
             const html = buildCompiledHtmlPage(
-              buildCompiledHtml(previewDocs, config),
+              await embedLocalImages(buildCompiledHtml(previewDocs, config, activeProjectDir)),
               title,
               config,
+              writingLanguage(),
             );
             const path = await pickSavePath({
               filters: [{ name: "HTML", extensions: ["html"] }],

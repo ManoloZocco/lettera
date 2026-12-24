@@ -129,7 +129,7 @@ export async function congelaDocumento(nome: string): Promise<number> {
     { percorso: "doc.json", contenuto: docJson },
     ...(assestato === docJson ? [] : [{ percorso: "doc-assestato.json", contenuto: assestato }]),
     { percorso: "documento.md", contenuto: composeMarkdownFile(htmlToMarkdown(editor.getHTML()), frontmatter) },
-    { percorso: "documento.html", contenuto: exportHtml(editor, nome) },
+    { percorso: "documento.html", contenuto: await exportHtml(editor, nome) },
   ];
   const stili: [DocxStyle, string][] = [["classic", ""]];
   if (ANCHE_MODERNO.has(nome)) stili.push(["modern", "-moderno"]);

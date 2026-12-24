@@ -44,7 +44,7 @@ describe("i capitoli del manoscritto", () => {
 
   it("nel PDF e nell'HTML hanno tabelle, attività, riquadri e colonne come nella stampa", async () => {
     const { stylesheet } = await preparePdfDocuments([chapter("| a | b |\n| - | - |\n| 1 | 2 |")]);
-    const page = buildCompiledHtmlPage("<p>Testo</p>", "Titolo", DEFAULT_COMPILE_CONFIG);
+    const page = buildCompiledHtmlPage("<p>Testo</p>", "Titolo", DEFAULT_COMPILE_CONFIG, "it");
     for (const css of [stylesheet, page]) {
       expect(css).toMatch(/body td, body th \{\s*border: /);
       expect(css).toContain('body ul[data-type="taskList"] { list-style: none;');

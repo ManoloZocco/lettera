@@ -2,7 +2,7 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Superscript from "@tiptap/extension-superscript";
 import { describe, expect, it } from "vitest";
-import { htmlToMarkdown, markdownToHtml } from "@/lib/markdown";
+import { htmlToMarkdown, markdownToHtml, sanitizeStoredHtml } from "@/lib/markdown";
 import { FootnoteContent, FootnoteRef, FootnoteRenumber } from "./Footnote";
 
 // The editor registers Superscript too, whose plain `sup` rule used to win.
@@ -48,6 +48,21 @@ describe("FootnoteRenumber", () => {
     expect(md).toContain("Ecco: Prima[^1], seconda[^2], di nuovo la prima[^1].");
     expect(md).toContain("[^1]: Uno.");
     expect(md).toContain("[^2]: Due.");
+    editor.destroy();
+  });
+
+  it("keeps each citation tied to its note when the document is reopened from its HTML", () => {
+    const first = load("Uno[^a] e due[^b].\n\n[^a]: A.\n[^b]: B.");
+    const editor = new Editor({
+      element: document.createElement("div"),
+      extensions: [StarterKit, Superscript, FootnoteRef, FootnoteContent, FootnoteRenumber],
+      content: sanitizeStoredHtml(first.getHTML()),
+    });
+    expect(editor.getJSON()).toEqual(first.getJSON());
+    editor.commands.insertContentAt(1, "Ecco: ");
+    expect(numbers(editor, "footnoteRef")).toEqual([1, 2]);
+    expect(htmlToMarkdown(editor.getHTML())).toContain("Ecco: Uno[^1] e due[^2].");
+    first.destroy();
     editor.destroy();
   });
 

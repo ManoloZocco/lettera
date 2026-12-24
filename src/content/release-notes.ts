@@ -190,6 +190,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           "Backspace sul primo punto di un elenco subito dopo un elenco di attività non lo fonde più con l'ultima attività, e ⇧Tab non fa più rientrare le voci successive né cancella una variabile o una nota a inizio riga. Tab con una selezione che va oltre un blocco di codice non trasforma più in codice i paragrafi.",
       },
       {
+        title: "Le note a piè di pagina restano legate al loro richiamo",
+        description:
+          "Copiando e incollando un testo con più note, o riaprendo un documento non ancora salvato, i richiami perdevano la loro nota: alla prima modifica diventavano tutti «1», anche nel file.",
+        tag: "fixed",
+      },
+      {
+        title: "Una pagina HTML esportata si apre ovunque",
+        description:
+          "Le immagini del documento sono dentro la pagina, che quindi si può spostare o mandare a qualcuno: prima, fuori da Lettera, non si vedevano. La pagina dichiara anche la lingua in cui scrivi, non sempre l'inglese, e se l'esportazione non riesce Lettera lo dice.",
+        tag: "fixed",
+      },
+      {
         title: "Le tabelle dentro le tabelle non si raddoppiano",
         description:
           "Salvando un documento con una tabella dentro la cella di un'altra, come in certi file di Word, il testo della tabella interna finiva due volte nel file. Ora c'è una volta sola, una riga di testo per ogni riga della tabella.",

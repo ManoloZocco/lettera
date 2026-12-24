@@ -64,7 +64,7 @@ export async function eseguiOperazione(nome: string, operazione: Operazione, sti
           ...(frontmatter ? [{ percorso: "frontmatter.txt", contenuto: frontmatter }] : []),
         ];
       case "esporta-html":
-        return [{ percorso: "documento.html", contenuto: exportHtml(editor, nome) }];
+        return [{ percorso: "documento.html", contenuto: await exportHtml(editor, nome) }];
       case "esporta-docx":
       case "esporta-odt": {
         const zip = operazione === "esporta-docx" ? await exportDocx(editor, nome, stile) : await exportOdt(editor, nome, stile);
