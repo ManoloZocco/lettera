@@ -38,6 +38,7 @@ mod paste;
 mod resolve;
 mod selection;
 mod settle;
+pub mod find;
 pub mod plain;
 mod slice;
 mod state;

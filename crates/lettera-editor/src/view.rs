@@ -109,6 +109,9 @@ pub struct EditorView {
     drag: Option<Drag>,
     /// The cursor has to be brought into view.
     reveal: bool,
+    /// What a search found, in order, and which one it is at.
+    found: Vec<(usize, usize)>,
+    current: usize,
     clock: Instant,
     cursor_on: bool,
     blink: Option<Task<()>>,
@@ -149,9 +152,15 @@ impl EditorView {
     ) -> Self {
         let mut view = Self::with(Editor::plain(doc, ""), style, window, cx);
         view.field = Some(Field { label: label.into(), placeholder: placeholder.into() });
-        // Selected: who writes replaces it.
-        view.select(Selection::All, window, cx);
+        view.select_text(window, cx);
         view
+    }
+
+    /// Selects the whole text of a field, if there is one: who writes replaces it.
+    pub fn select_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.text().is_empty() {
+            self.select(Selection::All, window, cx);
+        }
     }
 
     /// The text of a plain editor.
@@ -190,6 +199,8 @@ impl EditorView {
             upstream: false,
             drag: None,
             reveal: false,
+            found: Vec::new(),
+            current: 0,
             clock: Instant::now(),
             cursor_on: true,
             blink: None,
@@ -519,6 +530,12 @@ impl EditorView {
     }
 
     /// Changes the selection.
+    /// Shows where a search found something: the places, in order, and which one it is at.
+    pub fn set_found(&mut self, found: Vec<(usize, usize)>, current: usize, cx: &mut Context<Self>) {
+        (self.found, self.current) = (found, current);
+        cx.notify();
+    }
+
     /// Puts the cursor at the start of a line, counting from 1, and shows it.
     pub fn go_to_line(&mut self, line: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.select(Selection::cursor(self.doc().position_of_line(line)), window, cx);
@@ -1402,6 +1419,18 @@ impl EditorView {
                 let bytes = |from: usize, to: usize| {
                     inline.byte(from.max(start) - start)..inline.byte(to.min(end) - start)
                 };
+                let first = self.found.partition_point(|(_, to)| *to <= start);
+                for (ix, (from, to)) in self.found.iter().enumerate().skip(first).take_while(|(_, f)| f.0 < end) {
+                    let here = ix == self.current;
+                    for rect in paragraph.rects(&bytes(*from, *to), text.width, false) {
+                        window.paint_quad(fill(rect + at, if here { colors.current } else { colors.found }));
+                        if here {
+                            // Not only another colour.
+                            let line = Bounds::new(rect.bottom_left() - point(px(0.), px(2.)), size(rect.size.width, px(2.)));
+                            window.paint_quad(fill(line + at, colors.text));
+                        }
+                    }
+                }
                 if !matches!(selection, Selection::Cells { .. }) {
                     for (from, to) in ranges
                         .iter()

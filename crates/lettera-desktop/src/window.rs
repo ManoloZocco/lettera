@@ -22,6 +22,7 @@ use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{extension, file_name, folder};
 
 use crate::document::{Document, modified};
+use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
@@ -78,6 +79,7 @@ pub struct LetteraWindow {
     leaving: bool,
     /// The files of the documents that came back from the last time.
     recovered: Vec<PathBuf>,
+    pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     /// Where the keys go when there is no document.
     pub(crate) focus: FocusHandle,
@@ -136,6 +138,7 @@ impl LetteraWindow {
             remembering: None,
             leaving: false,
             recovered: Vec::new(),
+            find: None,
             palette: None,
             focus,
             _watching: [active, light, quit],
@@ -218,8 +221,9 @@ impl LetteraWindow {
         self.shown.retain(|id, _| self.panes.tab(*id).is_some());
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
         let active = self.panes.active().map(Tab::id);
-        if let Some(id) = active {
-            self.view(id, window, cx);
+        let view = active.and_then(|id| self.view(id, window, cx));
+        if let Some((find, _)) = &self.find {
+            find.update(cx, |find, cx| find.look_in(view, window, cx));
         }
         self.give_keys(window, cx);
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
@@ -249,6 +253,28 @@ impl LetteraWindow {
             (None, None) => self.focus.clone(),
         };
         window.focus(&focus, cx);
+    }
+
+    /// Opens the panel to find, or goes back to it.
+    pub fn open_find(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.panes.active().map(Tab::id).and_then(|id| self.view(id, window, cx)) else { return };
+        if self.find.is_none()
+            && let Some(find) = FindPanel::new(replacing, window, cx)
+        {
+            let events = cx.subscribe_in(&find, window, |this, _, _: &Closed, window, cx| {
+                this.find = None;
+                this.give_keys(window, cx);
+                cx.notify();
+            });
+            self.find = Some((find, events));
+        }
+        if let Some((find, _)) = &self.find {
+            find.update(cx, |find, cx| {
+                find.look_in(Some(view), window, cx);
+                find.open(replacing, window, cx);
+            });
+        }
+        cx.notify();
     }
 
     // The palette.

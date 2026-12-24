@@ -9,9 +9,11 @@ publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
+regex = "1.10"
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+serde_json = "1"
 proptest = { version = "1", default-features = false, features = ["std"] }

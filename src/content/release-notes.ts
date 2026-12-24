@@ -77,6 +77,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "«Trova e sostituisci» non rovina più il testo",
+        description:
+          "Sostituendo una parola all'inizio di un paragrafo, il paragrafo si univa a quello prima. Ora non succede, e il testo nuovo entra com'è scritto e con lo stile di quello vecchio. «Sostituisci tutto» con il campo vuoto cancella le parole trovate, «Parola intera» riconosce le lettere accentate e certe espressioni regolari non bloccano più l'app.",
+      },
+      {
+        tag: "fixed",
         title: "Salvataggi al sicuro mentre rinomini o chiudi",
         description:
           "Rinominare, spostare o eliminare un file durante un salvataggio non fa più ricomparire quello vecchio, e «Salva e chiudi» conserva anche ciò che scrivi mentre il salvataggio è in corso.",

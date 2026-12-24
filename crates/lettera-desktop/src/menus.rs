@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, GoToLine, Open, OpenFolder, Save, SaveAs, CloseTab, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -25,6 +25,7 @@ pub fn install(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(key!("k"), CommandPalette, None),
         KeyBinding::new(key!("g"), GoToLine, None),
+        KeyBinding::new(key!("f"), Find, None),
         KeyBinding::new(key!("n"), New, None),
         KeyBinding::new(key!("alt-n"), NewWindow, None),
         KeyBinding::new(key!("o"), Open, None),
@@ -44,8 +45,12 @@ pub fn install(cx: &mut App) {
         KeyBinding::new(key!("shift-s"), SaveAs, Some("LetteraEditor")),
         KeyBinding::new(key!("shift-x"), editor::Strike, Some("LetteraEditor")),
     ]);
+    // On macOS ⌘H hides the app.
+    #[cfg(not(target_os = "macos"))]
+    cx.bind_keys([KeyBinding::new("ctrl-h", Replace, None)]);
     #[cfg(target_os = "macos")]
     cx.bind_keys([
+        KeyBinding::new("cmd-alt-f", Replace, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("cmd-alt-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
@@ -129,6 +134,10 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::os_action(t("menu.edit.copy"), editor::Copy, OsAction::Copy),
             MenuItem::os_action(t("menu.edit.paste"), editor::Paste, OsAction::Paste),
             MenuItem::os_action(t("menu.edit.selectAll"), editor::SelectAll, OsAction::SelectAll),
+            separator(),
+            MenuItem::action(t("command.find"), Find),
+            MenuItem::action(t("command.findReplace"), Replace),
+            MenuItem::action(t("command.goToLine"), GoToLine),
         ]),
         Menu::new(t("shortcuts.formatting")).items([
             MenuItem::action(t("toolbar.bold"), editor::Bold),

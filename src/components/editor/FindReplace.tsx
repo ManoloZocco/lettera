@@ -5,6 +5,7 @@ import type { Editor } from "@tiptap/react";
 import { X, ChevronDown, ChevronUp, Replace, ReplaceAll } from "lucide-react";
 import { TextSelection, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { findInDocument, replaceResults, type FindResult } from "@/lib/find-in-document";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 
@@ -13,11 +14,6 @@ interface FindReplaceProps {
   visible: boolean;
   onClose: () => void;
   showReplace?: boolean;
-}
-
-interface SearchResult {
-  from: number;
-  to: number;
 }
 
 export function FindReplace({
@@ -33,7 +29,7 @@ export function FindReplace({
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [wholeWord, setWholeWord] = useState(false);
   const [useRegex, setUseRegex] = useState(false);
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [results, setResults] = useState<FindResult[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const pluginRegistered = useRef(false);
 
@@ -64,62 +60,46 @@ export function FindReplace({
     pluginRegistered.current = true;
   }, [editor]);
 
+  const show = useCallback((found: FindResult[], index: number, scroll: boolean) => {
+    setResults(found);
+    setCurrentIndex(found.length > 0 ? index : -1);
+    applyHighlights(editor, found, index);
+    if (scroll && found[index]) scrollToResult(editor, found[index]);
+  }, [editor]);
+
+  const find = useCallback(
+    () => findInDocument(editor.state.doc, { text: searchTerm, caseSensitive, wholeWord, regex: useRegex }),
+    [editor, searchTerm, caseSensitive, wholeWord, useRegex],
+  );
+
   const search = useCallback(() => {
-    if (!searchTerm.trim()) {
+    if (searchTerm.trim()) {
+      show(find(), 0, true);
+    } else {
       setResults([]);
       setCurrentIndex(-1);
       clearHighlights(editor);
-      return;
     }
-
-    const doc = editor.state.doc;
-    const text = doc.textContent;
-    const found: SearchResult[] = [];
-
-    try {
-      let pattern: RegExp;
-      if (useRegex) {
-        pattern = new RegExp(
-          searchTerm,
-          caseSensitive ? "g" : "gi"
-        );
-      } else {
-        const escaped = searchTerm.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const term = wholeWord ? `\\b${escaped}\\b` : escaped;
-        pattern = new RegExp(term, caseSensitive ? "g" : "gi");
-      }
-
-      // Build text-offset → PM-position map in a single walk
-      const posMap = buildTextPosMap(doc);
-
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(text)) !== null) {
-        const from = resolvePos(posMap, match.index);
-        const to = resolvePos(posMap, match.index + match[0].length);
-        if (from !== null && to !== null) {
-          found.push({ from, to });
-        }
-      }
-    } catch {
-      // Invalid regex
-    }
-
-    setResults(found);
-    if (found.length > 0) {
-      setCurrentIndex(0);
-      applyHighlights(editor, found, 0);
-      scrollToResult(editor, found[0]!);
-    } else {
-      setCurrentIndex(-1);
-      applyHighlights(editor, [], -1);
-    }
-  }, [searchTerm, caseSensitive, wholeWord, useRegex, editor]);
+  }, [searchTerm, editor, find, show]);
 
   // Debounce search to avoid lag while typing
   useEffect(() => {
     const timeout = setTimeout(search, 150);
     return () => clearTimeout(timeout);
   }, [search]);
+
+  // The text can change while the panel is open: the old results would replace the wrong words.
+  useEffect(() => {
+    if (!visible || !searchTerm.trim()) return;
+    const onUpdate = () => {
+      const found = find();
+      show(found, Math.max(0, indexFrom(found, editor.state.selection.from)), false);
+    };
+    editor.on("update", onUpdate);
+    return () => {
+      editor.off("update", onUpdate);
+    };
+  }, [visible, searchTerm, editor, find, show]);
 
   useEffect(() => {
     setShowReplace(initialShowReplace);
@@ -142,31 +122,16 @@ export function FindReplace({
   };
 
   const handleReplace = () => {
-    if (currentIndex < 0 || results.length === 0) return;
-    const result = results[currentIndex]!;
-    editor
-      .chain()
-      .focus()
-      .setTextSelection({ from: result.from, to: result.to })
-      .deleteSelection()
-      .insertContent(replaceTerm)
-      .run();
-    search();
+    const result = results[currentIndex];
+    if (!result) return;
+    editor.view.dispatch(replaceResults(editor.state.tr, [result], replaceTerm));
+    const found = find();
+    show(found, Math.max(0, indexFrom(found, result.from + replaceTerm.length)), true);
   };
 
   const handleReplaceAll = () => {
     if (results.length === 0) return;
-    // Replace from end to start to preserve positions
-    const sorted = [...results].sort((a, b) => b.from - a.from);
-    const { tr } = editor.state;
-    for (const result of sorted) {
-      tr.replaceWith(
-        result.from,
-        result.to,
-        editor.state.schema.text(replaceTerm)
-      );
-    }
-    editor.view.dispatch(tr);
+    editor.view.dispatch(replaceResults(editor.state.tr, results, replaceTerm));
     search();
   };
 
@@ -386,61 +351,12 @@ function OptionButton({
   );
 }
 
-/** A segment mapping: textContent offset range → ProseMirror position */
-interface TextSegment {
-  textStart: number;  // offset in textContent
-  textEnd: number;
-  pmStart: number;    // corresponding PM doc position
+/** The first result from a position on, or -1. */
+function indexFrom(results: FindResult[], pos: number): number {
+  return results.findIndex((result) => result.from >= pos);
 }
 
-/**
- * Build a mapping table from textContent offsets to ProseMirror positions
- * in a single document walk. O(nodes).
- */
-function buildTextPosMap(doc: import("@tiptap/pm/model").Node): TextSegment[] {
-  const segments: TextSegment[] = [];
-  let textOffset = 0;
-
-  doc.descendants((node, pos) => {
-    if (node.isText && node.text) {
-      segments.push({
-        textStart: textOffset,
-        textEnd: textOffset + node.text.length,
-        pmStart: pos,
-      });
-      textOffset += node.text.length;
-    }
-    // Don't recurse into text nodes (they have no children anyway)
-  });
-
-  return segments;
-}
-
-/**
- * Resolve a textContent offset to a ProseMirror position using the segment map.
- * Uses binary search for O(log n).
- */
-function resolvePos(segments: TextSegment[], offset: number): number | null {
-  let lo = 0;
-  let hi = segments.length - 1;
-
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    const seg = segments[mid]!;
-    if (offset < seg.textStart) {
-      hi = mid - 1;
-    } else if (offset > seg.textEnd) {
-      lo = mid + 1;
-    } else {
-      // offset is within this segment
-      return seg.pmStart + (offset - seg.textStart);
-    }
-  }
-
-  return null;
-}
-
-function scrollToResult(editor: Editor, result: SearchResult) {
+function scrollToResult(editor: Editor, result: FindResult) {
   // Set selection via dispatch (without stealing focus from the search field)
   const { tr } = editor.state;
   tr.setSelection(TextSelection.create(editor.state.doc, result.from, result.to));
@@ -478,7 +394,7 @@ function scrollToResult(editor: Editor, result: SearchResult) {
 
 const findHighlightKey = new PluginKey("find-highlight");
 
-function applyHighlights(editor: Editor, results: SearchResult[], currentIdx: number) {
+function applyHighlights(editor: Editor, results: FindResult[], currentIdx: number) {
   const decorations = results.map((r, i) =>
     Decoration.inline(r.from, r.to, {
       class: i === currentIdx ? "find-highlight find-highlight-current" : "find-highlight",

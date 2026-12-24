@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, Find, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::window::LetteraWindow;
@@ -401,8 +401,9 @@ impl Render for LetteraWindow {
                 if split.is_some() {
                     panes.push(self.pane(1, &colors, window, cx));
                 }
-                let main = div().flex().flex_1().min_w_0().min_h_0().children(panes);
-                if split == Some(Split::Vertical) { main.flex_col() } else { main }.into_any_element()
+                let main = div().relative().flex().flex_1().min_w_0().min_h_0().children(panes);
+                let main = if split == Some(Split::Vertical) { main.flex_col() } else { main };
+                main.children(self.find.as_ref().map(|(find, _)| find.clone())).into_any_element()
             }
             MainView::Start => self.start_screen(&colors, cx).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
@@ -412,6 +413,8 @@ impl Render for LetteraWindow {
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
+            .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
+            .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx)))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_file(window, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.ask_folder(window, cx)))

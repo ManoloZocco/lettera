@@ -7,6 +7,7 @@ use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, pre
 
 mod document;
 mod environment;
+mod find;
 mod fonts;
 mod look;
 mod menus;

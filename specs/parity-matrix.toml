@@ -1454,6 +1454,87 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > dopo una sostituzione passa al risultato che segue"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (replacing_one_or_all)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > le lettere accentate fanno parte delle parole"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (a_whole_word_can_have_accents)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > mette il testo com'è scritto, con lo stile di quello che sostituisce"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (the_new_text_has_the_style_of_the_old_one)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > non trova parole a cavallo di due paragrafi"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (a_paragraph_never_joins_the_one_before)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > segue il testo che cambia mentre è aperto"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_search_follows_the_text_and_the_tabs)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > sostituire con niente cancella"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (the_new_text_has_the_style_of_the_old_one)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > sostituire una parola all'inizio di un paragrafo non lo unisce a quello prima"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (a_paragraph_never_joins_the_one_before)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > trova intorno agli a capo e ai segni speciali"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (positions_count_what_is_not_a_letter)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/FindReplace.test.tsx#FindReplace > un'espressione che può essere vuota non blocca l'app"
+gruppo = "C"
+origine = "src/components/editor/FindReplace.test.tsx"
+destinazione = "crates/lettera-doc/tests/find.rs (an_expression_may_find_nothing_or_not_be_one)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/editor/HeadingRedraw.test.tsx#TipTapEditor headings > typing does not make ProseMirror redraw the headings"
 gruppo = "C"
 origine = "src/components/editor/HeadingRedraw.test.tsx"

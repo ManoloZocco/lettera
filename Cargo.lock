@@ -3594,6 +3594,8 @@ version = "0.1.0"
 dependencies = [
  "lettera-model",
  "proptest",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]

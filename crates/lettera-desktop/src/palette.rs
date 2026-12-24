@@ -123,6 +123,8 @@ pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Win
     add("command.openFile", "file", &["open", "import", "apri", "file"], Box::new(menus::Open));
     add("command.openFolder", "file", &["folder", "directory", "cartella", "progetto"], Box::new(menus::OpenFolder));
     if text {
+        add("command.find", "edit", &[], Box::new(menus::Find));
+        add("command.findReplace", "edit", &[], Box::new(menus::Replace));
         add("command.goToLine", "edit", &[], Box::new(menus::GoToLine));
         add("command.pastePlainText", "edit", &[], Box::new(editor::PasteText));
     }

@@ -48,6 +48,10 @@ pub struct Colors {
     pub border: Hsla,
     /// Behind the highlighted text.
     pub highlight: Hsla,
+    /// Behind what a search found.
+    pub found: Hsla,
+    /// Behind the one where the search is.
+    pub current: Hsla,
     /// Behind the selected text.
     pub selection: Hsla,
     /// The cursor.
@@ -83,6 +87,8 @@ impl Default for Colors {
             surface: rgba(0xf6f5f4ff).into(),
             border: rgba(0x0000001a).into(),
             highlight: rgba(0xffd54f66).into(),
+            found: rgba(0xffd54f66).into(),
+            current: rgba(0xff980099).into(),
             selection: hsla(0.58, 0.8, 0.55, 0.25),
             cursor: rgba(0x0075deff).into(),
         }

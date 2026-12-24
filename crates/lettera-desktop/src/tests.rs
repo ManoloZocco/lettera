@@ -439,6 +439,68 @@ fn a_number_after_a_colon_is_a_line(cx: &mut TestAppContext) {
     }
 }
 
+// Finding and replacing.
+
+impl Test<'_> {
+    /// Which one the search is at, from 1, and how many there are.
+    fn place(&mut self) -> (usize, usize) {
+        self.window.read_with(self.cx, |this, cx| {
+            let find = this.find.as_ref().unwrap().0.read(cx);
+            (find.current + 1, find.found.len())
+        })
+    }
+}
+
+#[gpui::test]
+fn finding_goes_around_and_escape_leaves_the_cursor_there(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "a b\n\n**A** b\n\na");
+    test.open("uno.md").keys("mod-f").write("a");
+    assert_eq!(test.place(), (1, 3));
+    test.keys("enter down");
+    assert_eq!(test.place(), (3, 3));
+    test.keys("enter shift-enter up");
+    assert_eq!(test.place(), (2, 3));
+    test.keys("escape").write("x").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "a b\n\n**x** b\n\na");
+    test.window.read_with(test.cx, |this, _| assert!(this.find.is_none()));
+}
+
+#[gpui::test]
+fn replacing_one_or_all(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "due\n\ndue e due");
+    let keys = if cfg!(target_os = "macos") { "cmd-alt-f" } else { "ctrl-h" };
+    test.open("uno.md").keys(keys).write("due").keys("enter tab").write("2").keys("enter").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), test.place()), ("due\n\n2 e due".into(), (2, 2)));
+    test.window.update_in(test.cx, |this, window, cx| {
+        let find = this.find.as_ref().unwrap().0.clone();
+        find.update(cx, |find, cx| find.replace_all(window, cx));
+    });
+    test.wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), test.place()), ("2\n\n2 e 2".into(), (1, 0)));
+}
+
+#[gpui::test]
+fn the_search_follows_the_text_and_the_tabs(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno due");
+    test.put("due.ini", "due\ndue\n#due");
+    test.open("uno.md").keys("mod-f").write("due");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let id = this.panes.active().unwrap().id();
+        let view = this.view(id, window, cx).unwrap();
+        view.update(cx, |view, cx| view.run(window, cx, |tr| tr.insert_text_at("due ", 1, 1).map(|()| true)));
+    });
+    test.cx.run_until_parked();
+    assert_eq!(test.place().1, 2);
+    test.open("due.ini");
+    assert_eq!(test.place().1, 3);
+}
+
 // Two panes.
 
 #[gpui::test]

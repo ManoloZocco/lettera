@@ -1,0 +1,330 @@
+//! The panel that finds a text in the document in front, and puts another one in its place.
+
+use gpui::{
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, SharedString, Stateful, Subscription, Window, div,
+    prelude::*, px,
+};
+use lettera_doc::Selection;
+use lettera_doc::find::{Query, replace};
+use lettera_editor::{EditorEvent, EditorView, actions as editor};
+use lettera_theme::Palette as Colors;
+
+use crate::Environment;
+use crate::look::{self, color};
+use crate::palette::{Dismiss, field_style};
+
+/// The user closed the panel.
+pub struct Closed;
+
+pub struct FindPanel {
+    wanted: Entity<EditorView>,
+    with: Entity<EditorView>,
+    query: Query,
+    replacing: bool,
+    /// The editor of the document, and what it says.
+    target: Option<(Entity<EditorView>, Subscription)>,
+    pub(crate) found: Vec<(usize, usize)>,
+    pub(crate) current: usize,
+    /// The panel is changing the document: the news of it are its own.
+    writing: bool,
+    _fields: Subscription,
+}
+
+impl EventEmitter<Closed> for FindPanel {}
+
+impl Focusable for FindPanel {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.wanted.focus_handle(cx)
+    }
+}
+
+impl FindPanel {
+    pub fn new(replacing: bool, window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
+        let style = field_style(&look::palette(window, cx), px(13.), cx);
+        let doc = lettera_doc::plain::document("").ok()?;
+        let mut field = |label: &str, placeholder: &str| {
+            let texts = &cx.global::<Environment>().texts;
+            let (label, placeholder) = (texts.get(label), texts.get(placeholder));
+            let (doc, style) = (doc.clone(), style.clone());
+            cx.new(|cx| EditorView::field(doc, label, placeholder, style, window, cx))
+        };
+        let wanted = field("findReplace.searchInput", "find.placeholder");
+        let with = field("findReplace.replaceInput", "find.replacePlaceholder");
+        Some(cx.new(|cx| {
+            let events = cx.subscribe_in(&wanted, window, |this: &mut Self, field, event, window, cx| match event {
+                EditorEvent::Changed => {
+                    this.query.text = field.read(cx).text();
+                    this.search(window, cx);
+                }
+                EditorEvent::Submitted => this.step(true, window, cx),
+                _ => {}
+            });
+            cx.subscribe_in(&with, window, |this: &mut Self, _, event, window, cx| {
+                if matches!(event, EditorEvent::Submitted) {
+                    this.replace_one(window, cx);
+                }
+            })
+            .detach();
+            Self {
+                wanted,
+                with,
+                query: Query::default(),
+                replacing,
+                target: None,
+                found: Vec::new(),
+                current: 0,
+                writing: false,
+                _fields: events,
+            }
+        }))
+    }
+
+    fn set_replacing(&mut self, replacing: bool, cx: &mut Context<Self>) {
+        self.replacing = replacing;
+        cx.notify();
+    }
+
+    /// Goes back to the panel, ready for another text.
+    pub fn open(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_replacing(replacing, cx);
+        self.wanted.update(cx, |field, cx| field.select_text(window, cx));
+        window.focus(&self.wanted.focus_handle(cx), cx);
+    }
+
+    /// Looks in another document, or in none.
+    pub fn look_in(&mut self, view: Option<Entity<EditorView>>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.target.as_ref().map(|(target, _)| target) == view.as_ref() {
+            return;
+        }
+        if let Some((old, _)) = self.target.take() {
+            old.update(cx, |view, cx| view.set_found(Vec::new(), 0, cx));
+        }
+        self.target = view.map(|view| {
+            let events = cx.subscribe_in(&view, window, |this, view, event, _, cx| {
+                // The text changed: the old places are of other words.
+                if matches!(event, EditorEvent::Changed) && !this.writing {
+                    let state = view.read(cx).editor().state();
+                    let from = state.selection().range(state.doc()).0;
+                    this.find(from, cx);
+                }
+            });
+            (view, events)
+        });
+        self.find(0, cx);
+    }
+
+    /// Finds everything again. The current one is the first from a position on.
+    fn find(&mut self, from: usize, cx: &mut Context<Self>) {
+        let Some((view, _)) = &self.target else {
+            self.found.clear();
+            return cx.notify();
+        };
+        self.found = self.query.find(view.read(cx).editor().state().doc());
+        self.current = self.found.iter().position(|(start, _)| *start >= from).unwrap_or(0);
+        self.show(cx);
+    }
+
+    fn show(&self, cx: &mut Context<Self>) {
+        if let Some((view, _)) = &self.target {
+            view.update(cx, |view, cx| view.set_found(self.found.clone(), self.current, cx));
+        }
+        cx.notify();
+    }
+
+    /// Selects the current one, that scrolls into sight.
+    fn reveal(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let (Some((view, _)), Some((anchor, head))) = (&self.target, self.found.get(self.current).copied()) {
+            view.update(cx, |view, cx| view.select(Selection::Text { anchor, head }, window, cx));
+        }
+    }
+
+    fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.find(0, cx);
+        self.reveal(window, cx);
+    }
+
+    fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.found.len();
+        if count > 0 {
+            self.current = (self.current + if forward { 1 } else { count - 1 }) % count;
+            self.show(cx);
+            self.reveal(window, cx);
+        }
+    }
+
+    fn put(&mut self, places: Vec<(usize, usize)>, window: &mut Window, cx: &mut Context<Self>) -> usize {
+        let text = self.with.read(cx).text();
+        if let Some(view) = self.target.as_ref().map(|(view, _)| view.clone()) {
+            self.writing = true;
+            view.update(cx, |view, cx| view.run(window, cx, |tr| replace(tr, &places, &text)));
+            // The editor tells what happened when this is over.
+            let this = cx.weak_entity();
+            cx.defer(move |cx| {
+                this.update(cx, |this, _| this.writing = false).ok();
+            });
+        }
+        text.encode_utf16().count()
+    }
+
+    fn replace_one(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(place) = self.found.get(self.current).copied() {
+            let length = self.put(vec![place], window, cx);
+            self.find(place.0 + length, cx);
+            self.reveal(window, cx);
+        }
+    }
+
+    pub(crate) fn replace_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.found.is_empty() {
+            self.put(self.found.clone(), window, cx);
+            self.search(window, cx);
+        }
+    }
+
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.look_in(None, window, cx);
+        cx.emit(Closed);
+    }
+
+    fn other_field(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let (wanted, with) = (self.wanted.focus_handle(cx), self.with.focus_handle(cx));
+        let next = if self.replacing && wanted.is_focused(window) { with } else { wanted };
+        window.focus(&next, cx);
+    }
+}
+
+type Do = fn(&mut FindPanel, &mut Window, &mut Context<FindPanel>);
+
+fn button(id: &'static str, sign: &'static str, label: &SharedString, colors: &Colors, run: Do, cx: &Context<FindPanel>) -> Stateful<gpui::Div> {
+    let hover = color(colors.muted);
+    div()
+        .id(id)
+        .role(Role::Button)
+        .aria_label(label.clone())
+        .flex()
+        .items_center()
+        .justify_center()
+        .min_w(px(24.))
+        .h(px(24.))
+        .px_1()
+        .rounded_sm()
+        .cursor_pointer()
+        .text_size(px(12.))
+        .text_color(color(colors.muted_foreground))
+        .hover(move |s| s.bg(hover))
+        .child(sign)
+        .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
+}
+
+impl Render for FindPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = look::palette(window, cx);
+        let texts = &cx.global::<Environment>().texts;
+        let t = |key: &str| texts.get(key);
+        let count = self.found.len();
+        let place = if count > 0 { format!("{}/{count}", self.current + 1) } else { "0/0".into() };
+        let spoken = match (count, self.query.text.trim().is_empty()) {
+            (0, true) => SharedString::default(),
+            (0, false) => t("find.noMatches"),
+            _ => {
+                let text = texts.with("find.resultOf", "current", &(self.current + 1).to_string());
+                text.replace("{{total}}", &count.to_string()).into()
+            }
+        };
+        let field = |view: &Entity<EditorView>| {
+            div()
+                .flex_1()
+                .h(px(28.))
+                .px_2()
+                .py(px(4.))
+                .rounded_sm()
+                .border_1()
+                .border_color(color(colors.border))
+                .bg(color(colors.secondary))
+                .child(view.clone())
+        };
+        let option = |id, sign, label: &str, on: bool, run: Do| {
+            button(id, sign, &t(label), &colors, run, cx)
+                .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+                .when(on, |button| {
+                    button.bg(color(colors.primary.with_alpha(0.15))).text_color(color(colors.primary))
+                })
+        };
+        let row = || div().flex().items_center().gap_1p5();
+        div()
+            .id("find")
+            .role(Role::Search)
+            .aria_label(t("find.label"))
+            .key_context("Overlay")
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.close(window, cx)))
+            .on_action(cx.listener(|this, _: &editor::Down, window, cx| this.step(true, window, cx)))
+            .on_action(cx.listener(|this, _: &editor::Up, window, cx| this.step(false, window, cx)))
+            .on_action(cx.listener(|this, _: &editor::LineBreak, window, cx| this.step(false, window, cx)))
+            .on_action(cx.listener(|this, _: &editor::Tab, window, cx| this.other_field(window, cx)))
+            .on_action(cx.listener(|this, _: &editor::BackTab, window, cx| this.other_field(window, cx)))
+            .absolute()
+            .top(px(8.))
+            .right(px(16.))
+            .w(px(360.))
+            .p_3()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .occlude()
+            .rounded_lg()
+            .shadow_lg()
+            .bg(color(colors.background))
+            .border_1()
+            .border_color(color(colors.border))
+            .child(
+                row()
+                    .child(field(&self.wanted))
+                    .child(
+                        div()
+                            .id("place")
+                            .role(Role::Status)
+                            .aria_label(spoken)
+                            .min_w(px(44.))
+                            .flex()
+                            .justify_center()
+                            .text_size(px(12.))
+                            .text_color(color(colors.muted_foreground))
+                            .child(place),
+                    )
+                    .child(button("previous", "↑", &t("findReplace.previousMatch"), &colors, |p, w, cx| p.step(false, w, cx), cx))
+                    .child(button("next", "↓", &t("findReplace.nextMatch"), &colors, |p, w, cx| p.step(true, w, cx), cx))
+                    .child(button("close", "×", &t("findReplace.close"), &colors, Self::close, cx)),
+            )
+            .child(
+                row()
+                    .child(option("case", "Aa", "findReplace.matchCase", self.query.case_sensitive, |p, w, cx| {
+                        p.query.case_sensitive ^= true;
+                        p.search(w, cx);
+                    }))
+                    .child(option("word", "W", "findReplace.matchWholeWord", self.query.whole_word, |p, w, cx| {
+                        p.query.whole_word ^= true;
+                        p.search(w, cx);
+                    }))
+                    .child(option("regex", ".*", "findReplace.useRegex", self.query.regex, |p, w, cx| {
+                        p.query.regex ^= true;
+                        p.search(w, cx);
+                    }))
+                    .child(div().flex_1())
+                    .child({
+                        let label = t(if self.replacing { "find.hideReplace" } else { "find.replace" });
+                        button("more", "", &label, &colors, |p, _, cx| p.set_replacing(!p.replacing, cx), cx)
+                            .aria_expanded(self.replacing)
+                            .child(label)
+                    }),
+            )
+            .when(self.replacing, |panel| {
+                let (one, all) = (t("find.replace"), t("find.replaceAll"));
+                panel.child(row().child(field(&self.with))).child(
+                    row()
+                        .justify_end()
+                        .child(button("one", "", &one, &colors, Self::replace_one, cx).child(one.clone()))
+                        .child(button("all", "", &all, &colors, Self::replace_all, cx).child(all.clone())),
+                )
+            })
+    }
+}
