@@ -116,6 +116,35 @@ impl Manifest {
         }
     }
 
+    /// Gives a new name to the files that have none, or that have the one of another file before them: they
+    /// could not be told apart. True if there were some.
+    pub fn repair_ids(&mut self, new_id: &mut impl FnMut() -> String) -> bool {
+        fn repair(items: &mut [Json], seen: &mut HashSet<String>, new_id: &mut dyn FnMut() -> String) -> bool {
+            let mut some = false;
+            for value in items {
+                let item = Item(value);
+                let has_name = !matches!(item.field("id"), None | Some(Json::Null));
+                let bad = item.is_file() && !(has_name && seen.insert(item.id()));
+                let Json::Object(object) = value else { continue };
+                if bad {
+                    object.set("id", Json::string(&new_id()));
+                }
+                some |= bad;
+                if let Some(Json::Array(children)) = object.get_mut("children") {
+                    some |= repair(children, seen, new_id);
+                }
+            }
+            some
+        }
+        match &mut self.0 {
+            Json::Object(object) => match object.get_mut("tree") {
+                Some(Json::Array(tree)) => repair(tree, &mut HashSet::new(), new_id),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
     /// Puts the settings of the compilation in place of those it has. The rest stays as it is.
     pub fn set_compile_config(&mut self, config: Json) {
         if let Json::Object(object) = &mut self.0 {

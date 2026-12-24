@@ -215,3 +215,19 @@ fn a_manifest_nested_thousands_of_times() {
         .join()
         .unwrap();
 }
+
+#[test]
+fn files_with_the_same_name_get_one_of_their_own() {
+    let source = r#"{"tree":[{"id":"a","type":"file","path":"1.md"},{"id":"p","type":"folder","children":[
+        {"id":"a","type":"file","path":"2.md"},{"type":"file","path":"3.md"},{"id":7,"type":"file","path":"4.md"}]}]}"#;
+    let mut manifest = Manifest::parse(source).unwrap();
+    let mut n = 0;
+    let mut new_id = || {
+        n += 1;
+        format!("new{n}")
+    };
+    assert!(manifest.repair_ids(&mut new_id));
+    assert!(!manifest.repair_ids(&mut new_id));
+    let ids: Vec<_> = lettera_project::compile::flatten(&manifest).unwrap().iter().map(|item| item.id()).collect();
+    assert_eq!(ids, ["a", "new1", "new2", "\u{0}7"]);
+}

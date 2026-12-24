@@ -126,11 +126,19 @@ fn pictures(doc: &Node, home: Option<&str>) -> impl Iterator<Item = (String, Vec
 /// The file of a picture. With no folder, only a whole path leads somewhere. Not to another computer:
 /// asking for a file there tells it who is reading.
 pub fn picture_path(folder: Option<&Path>, src: &str) -> Option<PathBuf> {
-    let path = folder.unwrap_or(Path::new("")).join(src);
-    // For Windows the two bars are the same.
-    let bar = |at: usize| src.as_bytes().get(at).is_some_and(|c| b"/\\".contains(c));
-    let elsewhere = bar(0) && bar(1);
-    (path.is_absolute() && !elsewhere).then_some(path)
+    let to = |src: &str| {
+        let path = folder.unwrap_or(Path::new("")).join(src);
+        // For Windows the two bars are the same.
+        let bar = |at: usize| src.as_bytes().get(at).is_some_and(|c| b"/\\".contains(c));
+        let elsewhere = bar(0) && bar(1);
+        (path.is_absolute() && !elsewhere).then_some(path)
+    };
+    let path = to(src)?;
+    // Markdown writes the spaces and the accents of a name with codes; but a name can have a `%` of its own.
+    if !src.contains('%') || path.exists() {
+        return Some(path);
+    }
+    String::from_utf8(decoded(src)).ok().and_then(|src| to(&src))
 }
 
 pub fn is_data(src: &str) -> bool {
@@ -143,14 +151,19 @@ pub fn from_address(src: &str) -> Option<Vec<u8>> {
     if head.to_ascii_lowercase().ends_with(";base64") {
         return STANDARD.decode(data).ok();
     }
+    Some(decoded(data))
+}
+
+/// What is written with `%` and two digits, as it was.
+fn decoded(text: &str) -> Vec<u8> {
     let mut bytes = Vec::new();
-    let mut rest = data.as_bytes();
+    let mut rest = text.as_bytes();
     while let [first, others @ ..] = rest {
         let coded = (*first == b'%').then(|| u8::from_str_radix(std::str::from_utf8(others.get(..2)?).ok()?, 16).ok()).flatten();
         bytes.push(coded.unwrap_or(*first));
         rest = if coded.is_some() { &others[2..] } else { others };
     }
-    Some(bytes)
+    bytes
 }
 
 pub fn options(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> ExportOptions {
@@ -276,6 +289,7 @@ fn drawing(data: &[u8]) -> Option<ExportImage> {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -286,5 +300,11 @@ mod tests {
         }
         assert_eq!(picture_path(None, "a.png"), None);
         assert!(picture_path(Some(&std::env::temp_dir()), "a.png").is_some());
+        // The codes do not lead where the letters may not.
+        assert_eq!(picture_path(Some(Path::new("/casa")), "%2F%2Faltrove/a.png"), None);
+        let folder = tempfile::tempdir().unwrap();
+        let name = |src: &str| picture_path(Some(folder.path()), src).unwrap().file_name().unwrap().to_owned();
+        std::fs::write(folder.path().join("al 50%20.png"), "").unwrap();
+        assert_eq!((name("la%20citt%C3%A0.png"), name("al 50%20.png")), ("la città.png".into(), "al 50%20.png".into()));
     }
 }

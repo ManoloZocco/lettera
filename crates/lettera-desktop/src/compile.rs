@@ -1,12 +1,12 @@
 //! The panel that makes one file of the chapters of a project.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, Role, ScrollStrategy, SharedString,
-    Subscription, Toggled, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
+    Subscription, Toggled, UniformListScrollHandle, Window, div, prelude::*, px, relative, uniform_list,
 };
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::export::{LineSpacing, Margins, PageNumbers};
@@ -16,15 +16,13 @@ use lettera_workspace::paths::folder;
 
 use crate::export::Format;
 use crate::look::{self, color};
-use crate::manuscript::{self, Project, Separator, Style, Trouble, is_project};
+use crate::manuscript::{self, Project, Separator, Style, Trouble, is_project, project_of};
 use crate::notices::Remedy;
 use crate::pages::{Make, PagesView};
 use crate::palette::field_style;
 use crate::ui::{Keys, button, choice, dialog, option, step_inside, steps, switch};
 use crate::{Environment, LetteraWindow};
 
-/// How many folders above a document may be the one of its project.
-const ABOVE: usize = 4;
 /// The fonts that a manuscript can have.
 const FONTS: [&str; 4] = ["Literata", "Inter", "Georgia", "Times New Roman"];
 /// The formats, with their names.
@@ -105,12 +103,8 @@ impl CompilePanel {
         let [name, value] = names.map(|name| field(name, "", window, cx));
         let new = [name?, value?];
         Some(cx.new(|cx| {
-            cx.on_release(|this: &mut Self, cx| {
-                if let Err(error) = this.project.save() {
-                    tell("project.saveFailed", error, cx);
-                }
-            })
-            .detach();
+            // Also when something else takes the place of the panel.
+            cx.on_release(|this: &mut Self, cx| this.save(cx)).detach();
             let this = cx.weak_entity();
             let source = Rc::new(move |cx: &mut App| this.read_with(cx, Self::make_pages).ok().flatten());
             let mut this = Self {
@@ -145,6 +139,12 @@ impl CompilePanel {
     #[cfg(test)]
     pub fn new_focus(&self, ix: usize, cx: &App) -> FocusHandle {
         self.new[ix].focus_handle(cx)
+    }
+
+    fn save(&mut self, cx: &mut App) {
+        if let Err(error) = self.project.save() {
+            tell("project.saveFailed", error, cx);
+        }
     }
 
     /// After a change of the theme.
@@ -492,13 +492,13 @@ impl CompilePanel {
     // The file.
 
     /// The name to propose, that is not the one of a file that is there.
-    fn name(&self, format: Format) -> String {
+    fn name(&self, place: &Path, format: Format) -> String {
         let title: String = self.project.title.chars().map(|c| if "/\\:".contains(c) { '-' } else { c }).collect();
         let name = |n: usize| {
             let count = if n > 1 { format!(" {n}") } else { String::new() };
             format!("{title}{count}.{}", format.extension())
         };
-        (1..).map(name).find(|name| !self.project.folder.join(name).exists()).unwrap_or(title)
+        (1..).map(name).find(|name| !place.join(name).exists()).unwrap_or(title)
     }
 
     pub(crate) fn export(&mut self, format: Format, cx: &mut Context<Self>) {
@@ -508,7 +508,9 @@ impl CompilePanel {
         }
         let (folder, title, style) = (self.project.folder.clone(), self.project.title.clone(), self.project.style.clone());
         let settings = cx.global::<Environment>().settings.clone();
-        let path = cx.prompt_for_new_path(&folder, Some(&self.name(format)));
+        // In the project it would be one more chapter the next time.
+        let place = if format == Format::Markdown { folder.parent().unwrap_or(&folder) } else { &folder }.to_owned();
+        let path = cx.prompt_for_new_path(&place, Some(&self.name(&place, format)));
         // It goes on without the panel.
         cx.spawn(async move |_, cx| {
             let Ok(Ok(Some(path))) = path.await else { return };
@@ -537,10 +539,16 @@ impl Render for CompilePanel {
         let colors = look::palette(window, cx);
         let border = color(colors.border);
         let is_empty = self.project.wanted().is_empty();
-        let chapters = self.chapters(&colors, cx).w(px(330.)).border_r_1().border_color(border);
+        // In a small window there is no room for the pages, and the foot has to be there.
+        let room = window.viewport_size();
+        let has_pages = room.width > px(900.);
+        let height = px(500.).min(room.height - px(150.)).max(px(120.));
+        let chapters = self.chapters(&colors, cx).border_r_1().border_color(border);
+        let chapters = if has_pages { chapters.w(px(330.)) } else { chapters.flex_1().min_w_0() };
+        let pages = has_pages.then(|| div().flex_1().min_w_0().child(self.pages.clone()));
         let style = self.style(&colors, cx);
-        let style = div().id("compile-style").w(px(290.)).border_l_1().border_color(border).overflow_y_scroll().p_3().flex().flex_col().gap_2().text_size(px(12.)).children(style);
-        let body = div().flex().h(px(500.)).child(chapters).child(div().flex_1().min_w_0().child(self.pages.clone())).child(style).into_any_element();
+        let style = div().id("compile-style").w(px(290.)).max_w(relative(0.55)).border_l_1().border_color(border).overflow_y_scroll().p_3().flex().flex_col().gap_2().text_size(px(12.)).children(style);
+        let body = div().flex().h(height).child(chapters).children(pages).child(style).into_any_element();
         let none = is_empty.then(|| {
             let text = texts_get("compile.noDocuments", cx);
             div().id("compile-none").role(Role::Status).aria_label(text.clone()).flex_1().text_color(color(colors.muted_foreground)).child(text)
@@ -554,7 +562,7 @@ impl Render for CompilePanel {
                 .child(name)
                 .on_click(cx.listener(move |this, _, _, cx| this.export(format, cx)))
         });
-        let foot = div().flex().items_center().justify_end().gap_1p5().px_4().py_2().border_t_1().border_color(border);
+        let foot = div().flex().flex_wrap().items_center().justify_end().gap_1p5().px_4().py_2().border_t_1().border_color(border);
         let foot = foot.children(none).when(!is_empty, |foot| foot.child(export).children(formats)).into_any_element();
         let title = format!("{}: {}", texts_get("compile.title", cx), self.project.title).into();
         let keys: Keys<Self> = (|cx| cx.emit(Closed), Self::step);
@@ -565,19 +573,19 @@ impl Render for CompilePanel {
 impl LetteraWindow {
     /// The project of the active document, or the one of the open folder.
     fn project_folder(&self) -> Option<PathBuf> {
-        let above = |path: &str| {
-            let above = lettera_project::binder::project_candidates(folder(path), ABOVE).into_iter().map(PathBuf::from);
-            above.into_iter().find(|folder| is_project(folder))
-        };
-        let of_document = self.panes.active().and_then(|tab| tab.path.as_deref()).and_then(above);
-        of_document.or_else(|| self.folder.as_ref().map(PathBuf::from).filter(|folder| is_project(folder)))
+        let of_document = self.panes.active().and_then(|tab| project_of(folder(tab.path.as_deref()?)));
+        of_document.or_else(|| project_of(self.folder.as_deref()?))
     }
 
     /// Opens the panel to make a manuscript. With `creating`, the open folder becomes a project if it is not one.
     pub fn compile_project(&mut self, creating: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.compile.is_some() {
+            return;
+        }
         let texts = self.texts(cx);
         let folder = match (self.project_folder(), &self.folder) {
-            (_, Some(folder)) if creating => PathBuf::from(folder),
+            // Not one inside another: the chapters would be in both.
+            (_, Some(folder)) if creating => project_of(folder).unwrap_or_else(|| folder.into()),
             (Some(folder), _) => folder,
             (None, Some(_)) => {
                 let button = (texts.get("project.create.action"), Remedy::CreateProject);
@@ -587,8 +595,16 @@ impl LetteraWindow {
         };
         let is_new = !is_project(&folder);
         // What was just written may not be on the disk yet.
-        let unsaved = self.panes.tabs().filter(|tab| tab.unsaved && tab.kind != Kind::Image);
-        let unsaved: HashMap<_, _> = unsaved.filter_map(|tab| Some((PathBuf::from(tab.path.as_ref()?), tab.content.to_text().ok()?))).collect();
+        let mut unsaved = HashMap::new();
+        // This window cannot be read from here, and is not among the others.
+        let others: Vec<_> = cx.windows().iter().filter_map(|window| window.downcast::<Self>()?.read(cx).ok()).collect();
+        for tab in others.into_iter().chain([&*self]).flat_map(|window| window.panes.tabs()) {
+            if let (true, Some(path)) = (tab.unsaved && tab.kind != Kind::Image, &tab.path)
+                && let Ok(text) = tab.content.to_text()
+            {
+                unsaved.insert(PathBuf::from(path), text);
+            }
+        }
         let project = cx.background_spawn(async move { Project::open(folder, &unsaved) });
         cx.spawn_in(window, async move |this, cx| {
             let project = project.await;
@@ -617,7 +633,8 @@ impl LetteraWindow {
     fn show_compile(&mut self, project: Project, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.settings, self.versions, self.backups) = (None, None, None, None);
         self.compile = CompilePanel::new(project, window, cx).map(|panel| {
-            let events = cx.subscribe_in(&panel, window, |this, _, _: &Closed, window, cx| {
+            let events = cx.subscribe_in(&panel, window, |this, panel, _: &Closed, window, cx| {
+                panel.update(cx, |panel, cx| panel.save(cx));
                 this.compile = None;
                 this.give_keys(window, cx);
                 cx.notify();

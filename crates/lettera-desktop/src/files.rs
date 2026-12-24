@@ -220,7 +220,7 @@ impl LetteraWindow {
             let files = cx.background_spawn(async move {
                 let mut files = read_tree(&path, &open);
                 sort(&mut files, by);
-                (files, manuscript::is_project(Path::new(&path)))
+                (files, manuscript::project_of(&path).is_some())
             });
             let (files, is_project) = files.await;
             this.update(cx, |this, cx| {

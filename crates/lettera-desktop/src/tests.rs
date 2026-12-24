@@ -2469,7 +2469,10 @@ fn a_folder_becomes_a_project_and_its_chapters_one_file(cx: &mut TestAppContext)
     // Without chapters there is nothing to make.
     test.click("chapters-all");
     assert!(test.names("Button").iter().all(|name| !name.starts_with("Esporta")));
-    test.click("chapter-1").keys("escape");
+    test.click("chapter-1");
+    // Asked again with the panel open, it does not forget it.
+    test.cx.dispatch_action(crate::menus::CompileProject);
+    test.keys("escape");
     assert!(test.window.read_with(test.cx, |this, _| this.compile.is_none()));
     // The next time it is all there, with what is only in the window.
     test.open("libro/Alba.md").write("Tre ");
@@ -2523,4 +2526,32 @@ fn the_pages_of_a_manuscript_follow_what_is_chosen(cx: &mut TestAppContext) {
     test.click("chapters-all").wait(1.);
     assert_eq!(count(&mut test), None);
     assert!(test.names("Status").contains(&"Nessuna anteprima disponibile".into()));
+}
+
+#[gpui::test]
+fn a_manuscript_can_be_made_in_a_small_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &CHAPTERS, cx);
+    test.click("project");
+    for (width, height) in [(1200., 700.), (480., 320.)] {
+        test.cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
+        test.cx.run_until_parked();
+        for name in ["compile-PDF", "compile-Markdown", "chapter-0"] {
+            let place = test.cx.debug_bounds(name).unwrap();
+            assert!(place.top() >= gpui::px(0.) && place.bottom() <= gpui::px(height) && place.right() <= gpui::px(width), "{name} {place:?}");
+        }
+    }
+}
+
+#[gpui::test]
+fn a_folder_inside_a_project_is_not_another_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let test = tree(&folder, &[("lettera.json", r#"{"title":"Tutto","tree":[]}"#), ("parte/uno.md", "uno")], cx);
+    let inside = test.path("libro/parte");
+    test.window.update_in(test.cx, |this, _, cx| this.open_folder(inside, cx));
+    test.cx.run_until_parked();
+    test.cx.dispatch_action(crate::menus::CreateProject);
+    test.cx.run_until_parked();
+    assert!(!folder.path().join("libro/parte/lettera.json").exists());
+    assert_eq!(test.window.read_with(test.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).project().title.clone()), "Tutto");
 }

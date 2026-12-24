@@ -11,7 +11,7 @@ use lettera_formats::export::{ExportOptions, LineSpacing, Margins, PageNumbers};
 use lettera_formats::{docx, markdown, odt};
 use lettera_model::{Node, NodeType, Value};
 use lettera_pdf::Pages;
-use lettera_project::binder::{DirEntry, MANIFEST_NAME, Manifest, new_manifest, sync};
+use lettera_project::binder::{DirEntry, MANIFEST_NAME, Manifest, new_manifest, project_candidates, sync};
 use lettera_project::compile;
 use lettera_project::json::{Json, Object};
 use lettera_workspace::paths::folder;
@@ -24,6 +24,16 @@ pub enum Separator {
     Page,
     Rule,
     Space,
+}
+
+/// The value of a variable, that may be a number. Not of a list, or of nothing.
+fn as_text(value: &Json) -> Option<String> {
+    match value {
+        Json::String(text) => Some(text.lossy().into_owned()),
+        Json::Number(number) => Some(lettera_model::js_number(*number)),
+        Json::Bool(is_true) => Some(is_true.to_string()),
+        _ => None,
+    }
 }
 
 /// How the manuscript is made. The project remembers it.
@@ -55,7 +65,7 @@ impl Style {
         };
         let variables = match saved("variables") {
             Some(Json::Object(all)) => {
-                all.iter().filter_map(|(key, value)| Some((key.lossy().into_owned(), value.as_str()?.into_owned()))).collect()
+                all.iter().filter_map(|(key, value)| Some((key.lossy().into_owned(), as_text(value)?))).collect()
             }
             _ => BTreeMap::new(),
         };
@@ -95,9 +105,15 @@ impl Style {
             Some(Json::Object(old)) => old.clone(),
             _ => Object::new(),
         };
-        let mut variables = Object::new();
-        for (key, value) in &self.variables {
-            variables.push(key, Json::string(value));
+        // Those that are not texts stay as they are, if nobody changed them.
+        let mut variables = match all.get("variables") {
+            Some(Json::Object(old)) => old.clone(),
+            _ => Object::new(),
+        };
+        let texts: HashMap<_, _> = variables.iter().filter_map(|(key, value)| Some((key.lossy().into_owned(), as_text(value)?))).collect();
+        variables.remove(|key| texts.contains_key(key) && !self.variables.contains_key(key));
+        for (key, value) in self.variables.iter().filter(|(key, value)| texts.get(*key) != Some(*value)) {
+            variables.set(key, Json::string(value));
         }
         let word = |name: &str, value: &str, all: &mut Object| all.set(name, Json::string(value));
         word("separator", match self.separator {
@@ -153,6 +169,14 @@ pub fn is_project(folder: &Path) -> bool {
     folder.join(MANIFEST_NAME).exists()
 }
 
+/// How many folders above a document, or above the open folder, may be the one of the project.
+const ABOVE: usize = 4;
+
+/// The project that a folder is in: its own, or the one of a folder above it.
+pub fn project_of(folder: &str) -> Option<PathBuf> {
+    project_candidates(folder, ABOVE).into_iter().map(PathBuf::from).find(|folder| is_project(folder))
+}
+
 /// A project that is open, to make its manuscript.
 pub struct Project {
     pub folder: PathBuf,
@@ -198,7 +222,9 @@ impl Project {
             let mut manifest = read_manifest(&folder).map_err(Trouble::Unreadable)?;
             // The files that were written after it was made.
             let files = entries(&folder).unwrap_or_default();
-            if sync(&mut manifest, &files, &mut new_id).map_err(|error| Trouble::Unreadable(error.to_string()))?
+            let repaired = manifest.repair_ids(&mut new_id);
+            let added = sync(&mut manifest, &files, &mut new_id).map_err(|error| Trouble::Unreadable(error.to_string()))?;
+            if (repaired || added)
                 && let Err(error) = write_manifest(&folder, &manifest)
             {
                 eprintln!("the new chapters are not in the project: {error}");
@@ -236,7 +262,7 @@ impl Project {
     }
 
     /// Writes how the manuscript is made in the file of the project, if it changed.
-    pub fn save(&self) -> Result<(), String> {
+    pub fn save(&mut self) -> Result<(), String> {
         let items = compile::flatten(&self.manifest).map_err(|error| error.to_string())?;
         // As they are in the file: they may not be texts.
         let ids: HashMap<_, _> = items.iter().filter_map(|item| Some((item.id(), item.field("id")?))).collect();
@@ -251,7 +277,9 @@ impl Project {
         // Someone else may have written it since then.
         let mut now = read_manifest(&self.folder)?;
         now.set_compile_config(config(&now));
-        write_manifest(&self.folder, &now)
+        write_manifest(&self.folder, &now)?;
+        self.manifest = now;
+        Ok(())
     }
 }
 
@@ -265,12 +293,15 @@ pub struct Chapter {
 /// The chapters of the project in a folder, in the order of its tree.
 fn chapters(folder: &Path, manifest: &Manifest, unsaved: &HashMap<PathBuf, String>) -> Result<Vec<Chapter>, lettera_project::Error> {
     let items = compile::flatten(manifest)?;
+    let whole = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
     let chapters = items.into_iter().filter_map(|item| {
         let path = item.path()?;
         // A project that comes from someone else does not take files from outside of it.
         let inside = Path::new(&path).components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
         let path = folder.join(path);
         let on_disk = || Some(decode_text(&read_capped(&path).ok()?).ok()?.text.replace("\r\n", "\n"));
+        // Nor through a link.
+        let inside = inside && (!path.exists() || path.canonicalize().is_ok_and(|path| path.starts_with(&whole)));
         let text = inside.then(|| unsaved.get(&path).cloned().or_else(on_disk)).flatten();
         // The head of a file is not a part of the manuscript.
         let body = text.map(|text| markdown::split_frontmatter(&text).1.to_owned());
@@ -338,14 +369,16 @@ fn join(root: &Path, chapters: &[Arc<Chapter>], style: &Style) -> Node {
 }
 
 /// Gives the pictures that are inside a folder their path from there, so that they are found also when the
-/// folder goes somewhere else.
+/// folder goes somewhere else. What ends an address in Markdown is written with a code.
 fn to_relative(node: &mut Node, folder: &Path) {
     if node.kind == NodeType::Image
         && let Some(Value::String(src)) = node.attrs.get("src")
-        && let Ok(inside) = Path::new(src).strip_prefix(folder)
+        && Path::new(src).is_absolute()
     {
-        let inside = inside.to_string_lossy().replace('\\', "/");
-        node.attrs.insert("src", Value::String(inside));
+        let path = Path::new(src).strip_prefix(folder).unwrap_or(Path::new(src)).to_string_lossy().into_owned();
+        let path = if cfg!(windows) { path.replace('\\', "/") } else { path };
+        let code = |c: char| if " %()<>\"?#\\".contains(c) { format!("%{:02X}", c as u32) } else { c.to_string() };
+        node.attrs.insert("src", Value::String(path.chars().map(code).collect()));
     }
     node.content.iter_mut().for_each(|child| to_relative(child, folder));
 }
@@ -388,7 +421,7 @@ pub fn bytes(folder: &Path, chapters: &[Arc<Chapter>], title: &str, style: &Styl
                 LineSpacing::Double => 2.,
             };
             let own = format!(
-                "@page {{ margin: {}in; }}\nbody {{ font-family: '{font}', Georgia, serif; font-size: {}pt; line-height: {height}; }}\n\
+                "p:empty {{ min-height: 1em; }}\n@page {{ margin: {}in; }}\nbody {{ font-family: '{font}', Georgia, serif; font-size: {}pt; line-height: {height}; }}\n\
                  @media print {{ body {{ margin: 0; padding: 0; max-width: none; }} }}\n",
                 style.inches(),
                 style.size,
@@ -459,10 +492,10 @@ mod tests {
         std::fs::create_dir_all(folder.join("parte")).unwrap();
         std::fs::write(root.path().join("segreto.md"), "segreto").unwrap();
         std::fs::write(folder.join("uno.md"), "---\ntesta: si\n---\n\nCiao {{nome}}[^1].\n\n[^1]: Nota di uno").unwrap();
-        std::fs::write(folder.join("parte/due.md"), "Fine[^1].\n\n![foto](foto.png)\n\n[^1]: Nota di due").unwrap();
+        std::fs::write(folder.join("parte/due.md"), "Fine[^1].\n\n![foto](la%20citt%C3%A0.png)\n\n[^1]: Nota di due").unwrap();
         let mut picture = std::io::Cursor::new(Vec::new());
         image::DynamicImage::new_rgb8(2, 2).write_to(&mut picture, image::ImageFormat::Png).unwrap();
-        std::fs::write(folder.join("parte/foto.png"), picture.into_inner()).unwrap();
+        std::fs::write(folder.join("parte/la città.png"), picture.into_inner()).unwrap();
         let manifest = Manifest::parse(PROJECT).unwrap();
         let chapters = chapters(&folder, &manifest, &HashMap::new()).unwrap().into_iter().map(Arc::new).collect();
         (root, chapters, Style::of(&manifest))
@@ -507,6 +540,15 @@ mod tests {
         project.style.level = 3;
         project.style.variables.insert("nome".into(), "Ada".into());
         project.save().unwrap();
+        let first = std::fs::read_to_string(&file).unwrap();
+        std::fs::write(&file, first.replacen("\"nome\"", "\"anno\": 2026, \"lista\": [1], \"nome\"", 1)).unwrap();
+        let mut with_a_number = open();
+        assert_eq!(with_a_number.style.variables["anno"], "2026");
+        with_a_number.style.variables.remove("nome");
+        with_a_number.save().unwrap();
+        let kept = std::fs::read_to_string(&file).unwrap();
+        assert!(kept.contains("\"anno\": 2026") && kept.contains("\"lista\": [") && !kept.contains("\"nome\""), "{kept}");
+        std::fs::write(&file, first).unwrap();
         // A chapter that is written later goes at the end.
         std::fs::write(folder.join("0.md"), "").unwrap();
         let again = open();
@@ -514,6 +556,21 @@ mod tests {
         assert_eq!((again.wanted().len(), &again.style), (3, &project.style));
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(text.contains("\"futuro\": 1") && text.contains("\"nuovo\": 2"), "{text}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_does_not_lead_out_of_the_project() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("libro");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(root.path().join("segreto.md"), "segreto").unwrap();
+        std::fs::write(folder.join("vero.md"), "vero").unwrap();
+        std::os::unix::fs::symlink("vero.md", folder.join("dentro.md")).unwrap();
+        std::os::unix::fs::symlink("../segreto.md", folder.join("fuori.md")).unwrap();
+        let manifest = r#"{"tree":[{"id":"1","type":"file","path":"dentro.md"},{"id":"2","type":"file","path":"fuori.md"}]}"#;
+        let chapters = chapters(&folder, &Manifest::parse(manifest).unwrap(), &HashMap::new()).unwrap();
+        assert_eq!(chapters.iter().map(|chapter| chapter.file.missing).collect::<Vec<_>>(), [false, true]);
     }
 
     #[test]
@@ -532,7 +589,7 @@ mod tests {
         assert!(text.starts_with("## Uno\n\nCiao {{nome}}[^"), "{text}");
         assert!(!text.contains("testa") && !text.contains("segreto") && !text.contains("Perso"));
         assert_eq!(text.matches("\n---\n").count(), 1);
-        assert!(text.contains("](parte/foto.png)"), "{text}");
+        assert!(text.contains("](parte/la%20città.png)"), "{text}");
         // Each note is that of its own chapter.
         let again = markdown::read(&text, None).unwrap();
         let mut notes = Vec::new();
