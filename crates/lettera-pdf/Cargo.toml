@@ -2,13 +2,18 @@
 name = "lettera-pdf"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 description = "Lettera documents as PDF pages, laid out by Typst"
 publish = false
 
 [dependencies]
 lettera-model = { path = "../lettera-model" }
+# Without its default features it would not lay out all the diagrams. None of them is under the EPL.
+merman = { version = "0.13.1", features = ["parity-svg"] }
+# The same as the one of Typst.
+resvg = { version = "0.47", default-features = false, features = ["text"] }
+serde_json = "1"
 tylax = { version = "0.3.8", default-features = false }
 typst = "0.15.1"
 typst-layout = "0.15.1"

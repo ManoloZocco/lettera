@@ -25,7 +25,7 @@ mod view;
 mod tests;
 
 pub use focus::{Fade, FindAround, FindParts, Lit, Typewriter};
-pub use formula::{DrawFormula, Formula, FormulaDrawing, draw_formulas};
+pub use formula::{DrawFormula, Formula, FormulaDrawing, FormulaKind, draw_formulas};
 pub use inline::parse_color;
 pub use pictures::{FindPicture, is_picture};
 pub use style::{CodeColors, Colors, Style};

@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use gpui::App;
-use lettera_editor::{Formula, FormulaDrawing};
-use lettera_pdf::{Formulas, Picture};
+use lettera_editor::{Formula, FormulaDrawing, FormulaKind};
+use lettera_pdf::{Drawer, Picture};
 use resvg::usvg::fontdb;
 
 macro_rules! fonts {
@@ -20,13 +20,18 @@ const FONTS: [&[u8]; 18] = fonts![
     "Inter-SemiBold", "Inter-SemiBoldItalic", "Inter-Bold", "Inter-BoldItalic", "JetBrainsMono-Regular",
     "JetBrainsMono-Italic", "JetBrainsMono-Bold", "JetBrainsMono-BoldItalic",
 ];
+/// The font of the diagrams.
+const INTER: &[&[u8]] = FONTS.split_at(6).1.split_at(8).0;
 const SPECIAL_ELITE: &[u8] = include_bytes!("../../../public/fonts/special-elite/SpecialElite-Regular.woff2");
 
 /// From the fonts that Typst comes with; its license is next to it.
 const FORMULAS: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
 
 fn decoded() -> Vec<Cow<'static, [u8]>> {
-    let files = FONTS.into_iter().chain([SPECIAL_ELITE]);
+    decode(FONTS.into_iter().chain([SPECIAL_ELITE]))
+}
+
+fn decode(files: impl Iterator<Item = &'static [u8]>) -> Vec<Cow<'static, [u8]>> {
     files.filter_map(|file| wuff::decompress_woff2(file).ok()).map(Cow::Owned).collect()
 }
 
@@ -52,16 +57,31 @@ fn of_the_system(family: &str) -> Vec<Vec<u8>> {
     files.into_iter().filter_map(|file| std::fs::read(file).ok()).collect()
 }
 
-/// Draws the formulas for the editors, one at a time.
+/// Draws the formulas and the diagrams for the editors, one at a time.
 pub fn draw_formulas(cx: &mut App) {
-    static FORMULAS_DRAWER: LazyLock<Mutex<Option<Formulas>>> = LazyLock::new(|| Mutex::new(Formulas::new(FORMULAS.to_vec()).ok()));
-    let draw = |formula: &Formula| {
-        let mut drawer = FORMULAS_DRAWER.lock().unwrap_or_else(PoisonError::into_inner);
-        let drawing = drawer.as_mut()?.draw(&formula.source, formula.block, f64::from(formula.size) / 100., formula.color).ok()?;
-        let Picture { width, height, pixels } = drawing.picture;
-        Some(FormulaDrawing { width, height, baseline: drawing.baseline, pixels })
-    };
     lettera_editor::draw_formulas(Arc::new(draw), cx);
+}
+
+fn draw(formula: &Formula) -> Result<FormulaDrawing, String> {
+    static DRAWER: LazyLock<Mutex<Result<Drawer, String>>> = LazyLock::new(|| {
+        // The diagrams are written in Inter.
+        let inter = decode(INTER.iter().copied()).into_iter().map(Cow::into_owned);
+        Mutex::new(Drawer::new(inter.chain([FORMULAS.to_vec()]).collect()).map_err(|error| error.0))
+    });
+    let mut drawer = DRAWER.lock().unwrap_or_else(PoisonError::into_inner);
+    let drawer = drawer.as_mut().map_err(|error| error.clone())?;
+    let (source, size, color) = (&formula.source, f64::from(formula.size) / 100., formula.color);
+    let drawing = match formula.kind {
+        FormulaKind::Diagram => {
+            // Light letters are on a dark page.
+            let is_dark = color.iter().map(|part| u32::from(*part)).sum::<u32>() > 382;
+            drawer.diagram(source, is_dark, size / 16.)
+        }
+        kind => drawer.formula(source, kind == FormulaKind::Block, size, color),
+    };
+    let drawing = drawing.map_err(|error| error.0)?;
+    let Picture { width, height, pixels } = drawing.picture;
+    Ok(FormulaDrawing { width, height, baseline: drawing.baseline, pixels })
 }
 
 pub fn load(cx: &App) {
@@ -72,8 +92,18 @@ pub fn load(cx: &App) {
 
 #[cfg(test)]
 mod tests {
+    use resvg::usvg;
+
     #[test]
     fn every_font_can_be_decoded() {
         assert_eq!(super::decoded().len(), 19);
+    }
+
+    #[test]
+    fn a_diagram_is_written_in_the_font_of_the_app() {
+        let mut fonts = usvg::fontdb::Database::new();
+        super::decode(super::INTER.iter().copied()).into_iter().for_each(|font| fonts.load_font_data(font.into_owned()));
+        assert_eq!(fonts.len(), 8);
+        assert!(fonts.faces().all(|face| face.families.iter().any(|(name, _)| name == "Inter")));
     }
 }

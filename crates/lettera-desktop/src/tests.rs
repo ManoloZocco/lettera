@@ -3613,6 +3613,32 @@ fn a_block_becomes_a_formula_or_a_diagram(cx: &mut TestAppContext) {
     assert_eq!(test.on_disk("uno.md"), "```mermaid\ngraph TD\n```");
 }
 
+#[gpui::test]
+fn a_diagram_shows_its_source_too_if_the_settings_say_so(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "```mermaid\ngraph TD\n  A --> B\n```\n\ndopo");
+    test.open("uno.md").keys("mod-down").wait(1.);
+    let height = |test: &mut Test| {
+        test.window.update_in(test.cx, |this, window, cx| {
+            let view = this.active_view(window, cx).unwrap();
+            view.update(cx, |view, _| view.heights(0..1, window).unwrap().1)
+        })
+    };
+    let closed = height(&mut test);
+    test.keys("mod-,");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
+        window.focus(&focus, cx);
+    });
+    test.cx.run_until_parked();
+    test.write("diagrammi");
+    assert_eq!(test.rows(), ["Diagrammi: mostra codice e anteprima"]);
+    test.click("settings.editor.mermaidSplitView").keys("escape").wait(1.);
+    assert!(test.settings_now().mermaid_split_view);
+    assert!(height(&mut test) > closed + gpui::px(60.));
+}
+
 // What today's app promises, and had no proof here.
 
 #[gpui::test]

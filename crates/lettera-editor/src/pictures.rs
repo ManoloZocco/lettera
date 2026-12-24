@@ -54,8 +54,8 @@ impl Extent {
     }
 }
 
-/// The size that each one has by itself.
-pub(crate) type Sizes = HashMap<Name, Extent>;
+/// The size that each one has by itself, or why it is not there.
+pub(crate) type Sizes = HashMap<Name, Result<Extent, SharedString>>;
 
 /// Larger than this, a picture is made smaller: a column of text is never wider, on any screen, and
 /// a graphics card does not take a picture that is much higher.
@@ -148,8 +148,11 @@ impl Asset for Picture {
         };
         async move {
             let Some((whole, scale)) = file else {
-                let drawn = formula.and_then(|(formula, draw)| formula.picture(draw?(&formula)?));
-                return drawn.ok_or_else(|| "this is not a formula".into());
+                let nobody = || SharedString::from("nobody draws the formulas");
+                let (formula, draw) = formula.ok_or_else(nobody)?;
+                let drawing = draw.ok_or_else(nobody)?(&formula)?;
+                let picture = formula.picture(drawing);
+                return picture.ok_or_else(|| "the drawing has not its size".into());
             };
             let image = whole.await.map_err(|e| SharedString::from(e.to_string()))?;
             let own = image.size(0);

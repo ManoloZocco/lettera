@@ -1,4 +1,5 @@
-//! The formulas that are drawn. The editor does not know LaTeX: the application gives it who does.
+//! The formulas and the diagrams that are drawn. The editor does not know LaTeX or Mermaid: the
+//! application gives it who does.
 
 use std::sync::Arc;
 
@@ -6,16 +7,27 @@ use gpui::{App, Global, Hsla, Pixels, RenderImage, Rgba, SharedString, px, size}
 
 use crate::pictures::{Extent, Picture};
 
-/// A formula, and how it has to look.
+/// What a [`Formula`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FormulaKind {
+    /// LaTeX in a line of text.
+    Inline,
+    /// LaTeX in a block of its own.
+    Block,
+    /// A diagram of Mermaid.
+    Diagram,
+}
+
+/// A formula or a diagram, and how it has to look.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Formula {
-    /// In LaTeX.
+    /// In its own language.
     pub source: SharedString,
-    /// It is a block of its own, and not in a line of text.
-    pub block: bool,
+    /// What it is.
+    pub kind: FormulaKind,
     /// The size of the letters, in hundredths of a pixel of the screen.
     pub size: u32,
-    /// Red, green and blue.
+    /// The one of the letters: red, green and blue.
     pub color: [u8; 3],
     /// How many pixels of the screen there are in one of the window, in hundredths.
     scale: u32,
@@ -25,13 +37,23 @@ pub struct Formula {
 const LARGER: f32 = 1.15;
 
 impl Formula {
-    pub(crate) fn new(source: &str, block: bool, size: Pixels, color: Hsla, scale: f32) -> Self {
+    pub(crate) fn new(
+        source: &str,
+        kind: FormulaKind,
+        (size, color): (Pixels, Hsla),
+        scale: f32,
+    ) -> Self {
+        let larger = if kind == FormulaKind::Diagram {
+            1.
+        } else {
+            LARGER
+        };
         let color = Rgba::from(color);
         let byte = |part: f32| (part * 255.).round() as u8;
         Formula {
             source: source.to_owned().into(),
-            block,
-            size: (f32::from(size) * LARGER * scale * 100.).round() as u32,
+            kind,
+            size: (f32::from(size) * larger * scale * 100.).round() as u32,
             color: [byte(color.r), byte(color.g), byte(color.b)],
             scale: (scale * 100.).round() as u32,
         }
@@ -67,8 +89,9 @@ pub struct FormulaDrawing {
     pub pixels: Vec<u8>,
 }
 
-/// Who draws the formulas, away from the thread of the window. `None` for what is not a formula.
-pub type DrawFormula = Arc<dyn Fn(&Formula) -> Option<FormulaDrawing> + Send + Sync>;
+/// Who draws the formulas, away from the thread of the window. An error says what is wrong in the
+/// source.
+pub type DrawFormula = Arc<dyn Fn(&Formula) -> Result<FormulaDrawing, String> + Send + Sync>;
 
 pub(crate) struct Drawer(pub DrawFormula);
 

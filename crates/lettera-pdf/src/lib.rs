@@ -3,14 +3,15 @@
 //! The document becomes a source for Typst ([`source`]), with one of the looks in `src/looks`. No
 //! I/O: who calls gives the fonts and the pictures.
 
-mod formula;
+mod diagram;
+mod drawing;
 mod math;
 mod source;
 mod world;
 
 use std::collections::{HashMap, HashSet};
 
-pub use formula::{Drawing, Formulas};
+pub use drawing::{Drawer, Drawing};
 
 use lettera_model::{Node, NodeType};
 use typst::diag::SourceDiagnostic;
@@ -158,13 +159,30 @@ pub fn write(doc: &Node, options: &Options, resources: &Resources) -> Result<Vec
     lay_out(doc, options, resources)?.to_pdf()
 }
 
-/// Makes the pages of a document. A formula that Typst does not take leaves its source, and a
+/// Makes the pages of a document. A formula or a diagram that is wrong leaves its source, and a
 /// picture that it cannot read leaves its caption.
 pub fn lay_out(doc: &Node, options: &Options, resources: &Resources) -> Result<Pages, Error> {
     let mut world = world::Pages::new(resources)?;
+    let mut sources = HashSet::new();
+    source::find_diagrams(doc, &mut sources);
+    let mut diagrams = HashMap::new();
+    for (ix, source) in sources.into_iter().enumerate() {
+        // Paper is light.
+        if let Ok(svg) = diagram::svg(&source, false, &world) {
+            let name = format!("/diagram-{ix}.svg");
+            world.set_picture(&name, svg)?;
+            diagrams.insert(source, name);
+        }
+    }
     let mut lay_out = |doc: &Node, refused: &HashSet<String>| {
         let has_picture = |src: &str| resources.pictures.contains_key(src);
-        world.set_source(source::source(doc, options, &has_picture, refused));
+        world.set_source(source::source(
+            doc,
+            options,
+            &has_picture,
+            &diagrams,
+            refused,
+        ));
         typst::compile::<PagedDocument>(&world)
             .output
             .map_err(Error::new)

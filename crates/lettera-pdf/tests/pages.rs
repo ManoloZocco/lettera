@@ -94,3 +94,16 @@ fn a_page_can_be_seen_as_a_picture() {
     assert!(white > 300 * 380 && white < 300 * 424, "{white}");
     assert!(pages.picture(1, 300).is_none());
 }
+
+#[test]
+fn a_diagram_is_drawn_on_the_page_or_leaves_its_source() {
+    let page = |diagram: &str| {
+        let doc = read(&format!("```mermaid\n{diagram}\n```"), None).unwrap();
+        let pages = lay_out(&doc, &Options::default(), &resources()).unwrap();
+        pages.picture(0, 600).unwrap().pixels
+    };
+    // The colour of the boxes in the light theme.
+    let has_boxes = |pixels: Vec<u8>| pixels.chunks(4).any(|p| p == [0xec, 0xec, 0xff, 0xff]);
+    assert!(has_boxes(page("flowchart TD\n  A[Uno] --> B[Due]")));
+    assert!(!has_boxes(page("flowchart TD\n  A[Uno --> B[Due]")));
+}

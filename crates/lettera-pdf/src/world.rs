@@ -3,7 +3,7 @@
 use typst::diag::{FileError, FileResult};
 use typst::foundations::{Bytes, Datetime, Duration};
 use typst::syntax::{FileId, RootedPath, Source, VirtualPath, VirtualRoot};
-use typst::text::{Font, FontBook};
+use typst::text::{Font, FontBook, FontVariant};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World};
 
@@ -40,6 +40,20 @@ impl Pages {
             source: Source::new(file("/main.typ")?, String::new()),
             pictures,
         })
+    }
+
+    /// Puts a file among the pictures, in the place of the one that had its name.
+    pub(crate) fn set_picture(&mut self, name: &str, data: String) -> Result<(), Error> {
+        let id = file(name)?;
+        self.pictures.retain(|(own, _)| *own != id);
+        self.pictures.push((id, Bytes::from_string(data)));
+        Ok(())
+    }
+
+    /// The font of a family that is the nearest to a variant.
+    pub(crate) fn find_font(&self, family: &str, variant: FontVariant) -> Option<Font> {
+        let index = self.book.select(&family.to_lowercase(), variant)?;
+        self.font(index)
     }
 
     pub(crate) fn set_source(&mut self, text: String) {

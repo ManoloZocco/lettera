@@ -23,7 +23,7 @@ use crate::actions::*;
 use crate::clipboard::Rich;
 use crate::flow::{Flow, Formulas, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
 use crate::focus::{self, Fade, Lit, Typewriter};
-use crate::formula::Drawer;
+use crate::formula::{Drawer, FormulaKind};
 use crate::inline::Look;
 use crate::layout::Caret;
 use crate::motion::{self, Step};
@@ -288,6 +288,7 @@ impl EditorView {
             exit_hints: Default::default(),
             sizes: Sizes::new(),
             formulas: Formulas {
+                split: false,
                 drawn: cx.has_global::<Drawer>(),
                 open: None,
             },
@@ -486,6 +487,18 @@ impl EditorView {
         self.editor.typing = typing;
     }
 
+    /// Shows the source of the diagrams above them, always, or only while it is being written.
+    pub fn set_split_diagrams(&mut self, split: bool, cx: &mut Context<Self>) {
+        if self.formulas.split != split {
+            self.formulas.split = split;
+            for block in &mut self.blocks {
+                block.flow = None;
+            }
+            self.list.remeasure();
+            cx.notify();
+        }
+    }
+
     /// The snippets that Tab and the space put in place of their abbreviations.
     pub fn set_snippets(&mut self, snippets: Vec<Snippet>) {
         self.snippets = snippets.into();
@@ -606,8 +619,13 @@ impl EditorView {
         cx.notify();
     }
 
-    /// Now the size of a picture is known: the blocks that have it are laid out again.
-    pub(crate) fn picture_loaded(&mut self, name: &Name, own: Extent, cx: &mut Context<Self>) {
+    /// Now the size of a picture is known, or what is wrong with it: the blocks that have it are laid out again.
+    pub(crate) fn picture_loaded(
+        &mut self,
+        name: &Name,
+        own: Result<Extent, SharedString>,
+        cx: &mut Context<Self>,
+    ) {
         self.sizes.insert(name.clone(), own);
         for (ix, block) in self.blocks.iter_mut().enumerate() {
             let Some((width, flow)) = &mut block.flow else {
@@ -671,20 +689,23 @@ impl EditorView {
                     resource
                 }
             };
-            let Some(Ok(picture)) = window.use_asset::<Picture>(&resource, cx) else {
+            let Some(picture) = window.use_asset::<Picture>(&resource, cx) else {
                 continue;
             };
-            if self.sizes.get(name) != Some(&picture.extent) {
+            let extent = picture.as_ref().map(|picture| picture.extent);
+            let extent = extent.map_err(Clone::clone);
+            if self.sizes.get(name) != Some(&extent) {
                 let name = name.clone();
                 // Not while a frame is being drawn.
                 let view = cx.entity();
                 cx.defer(move |cx| {
-                    view.update(cx, |this, cx| {
-                        this.picture_loaded(&name, picture.extent, cx)
-                    });
+                    view.update(cx, |this, cx| this.picture_loaded(&name, extent, cx));
                 });
                 continue;
             }
+            let Ok(picture) = picture else {
+                continue;
+            };
             if matches!(name, Name::Formula(_)) {
                 // Not between two pixels, or it would not be sharp.
                 let bounds =
@@ -1128,7 +1149,10 @@ impl EditorView {
         let around = self.doc().resolve(from).ok().filter(|at| {
             matches!(selection, Selection::Text { .. })
                 && self.read_only.is_none()
-                && at.parent().kind() == &NodeType::MathBlock
+                && matches!(
+                    at.parent().kind(),
+                    NodeType::MathBlock | NodeType::MermaidDiagram
+                )
                 && to <= at.end(at.depth())
         });
         let open = around.map(|at| at.before(at.depth()));
@@ -1434,7 +1458,7 @@ impl EditorView {
     fn formula_at(&self, at: Point<Pixels>) -> Option<usize> {
         let (ix, origin, flow) = self.block_at(at.y)?;
         let formula = flow.pictures.iter().find(|picture| {
-            matches!(&picture.name, Name::Formula(formula) if !formula.block)
+            matches!(&picture.name, Name::Formula(formula) if formula.kind == FormulaKind::Inline)
                 && picture.bounds.contains(&(at - origin))
         })?;
         Some(self.starts.get(ix)? + formula.pos)

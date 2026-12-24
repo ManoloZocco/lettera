@@ -6,7 +6,7 @@ use gpui::{Bounds, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, Window, po
 use lettera_doc::{Node, Rect, TableMap};
 use lettera_model::{NodeType, Value};
 
-use crate::formula::Formula;
+use crate::formula::{Formula, FormulaKind};
 use crate::inline::{Inline, Item, Look, parse_color};
 use crate::layout::{Align, Paragraph, Shape};
 use crate::pictures::{Extent, Name, Sizes};
@@ -177,6 +177,8 @@ struct Margins(Pixels, Pixels);
 pub(crate) struct Builder<'a> {
     style: &'a Style,
     sizes: &'a Sizes,
+    /// The pictures of the last time.
+    old_pictures: &'a [PlacedPicture],
     window: &'a Window,
     /// The texts of the last time, to be used again if they did not change.
     old: &'a [PlacedText],
@@ -193,6 +195,8 @@ pub(crate) struct Builder<'a> {
 pub(crate) struct Formulas {
     /// They are drawn, and not only their source.
     pub drawn: bool,
+    /// The diagrams are always under their source.
+    pub split: bool,
     /// The one that is being written, from the start of the block.
     pub open: Option<usize>,
 }
@@ -238,6 +242,7 @@ pub(crate) fn lay_out(
         sizes,
         window,
         old: old.map_or(&[], |flow| &flow.texts),
+        old_pictures: old.map_or(&[], |flow| &flow.pictures),
         next_old: 0,
         column: (px(0.), width),
         tokens,
@@ -355,8 +360,11 @@ impl Builder<'_> {
                 left[ix].text.clone()
             }
             None => {
-                let draw =
-                    |source: &str, look: &Look| self.formula(source, false, look, shape.width);
+                let draw = |source: &str, look: &Look| {
+                    let formula = self.formula(source, FormulaKind::Inline, look)?;
+                    let extent = self.extent(&formula, shape.width);
+                    Some((formula, extent.and_then(Result::ok)))
+                };
                 let mut inline = Inline::drawn(node, &shape.base, self.style, &draw);
                 let tokens = match &painted {
                     Painted::Not => None,
@@ -374,39 +382,63 @@ impl Builder<'_> {
         self.place(text, start, at, label)
     }
 
-    /// The formula of a block, unless its source is being written.
-    fn closed(
-        &mut self,
-        node: &Node,
-        pos: usize,
-        width: Pixels,
-        around: &Around,
-    ) -> Option<(Formula, Option<Extent>)> {
-        if node.kind() != &NodeType::MathBlock {
-            return None;
-        }
+    /// The formula or the diagram of a block, unless only its source is to be seen.
+    fn closed(&mut self, node: &Node, pos: usize, around: &Around) -> Option<Formula> {
+        let kind = match node.kind() {
+            NodeType::MathBlock => FormulaKind::Block,
+            NodeType::MermaidDiagram => FormulaKind::Diagram,
+            _ => return None,
+        };
         if self.formulas.open == Some(pos) {
             self.flow.open = true;
-            return None;
+            if !self.is_split(node) {
+                return None;
+            }
         }
-        self.formula(&node.text_content(), true, &around.look, width)
+        // A diagram has colours of its own, for a light or a dark page.
+        let look = match kind {
+            FormulaKind::Diagram => &Look::text(self.style),
+            _ => &around.look,
+        };
+        self.formula(&node.text_content(), kind, look)
     }
 
-    /// A formula with a look, and its size when it has been drawn.
-    fn formula(
+    /// If a block shows both its source and its drawing.
+    fn is_split(&self, node: &Node) -> bool {
+        self.formulas.split && node.kind() == &NodeType::MermaidDiagram
+    }
+
+    /// The size of a formula in a column, or what is wrong with it, when who draws it has finished.
+    fn extent(
         &self,
-        source: &str,
-        block: bool,
-        look: &Look,
+        formula: &Formula,
         width: Pixels,
-    ) -> Option<(Formula, Option<Extent>)> {
+    ) -> Option<Result<Extent, gpui::SharedString>> {
+        let known = self.sizes.get(&Name::Formula(formula.clone()))?;
+        Some(known.clone().map(|extent| extent.within(width)))
+    }
+
+    /// The diagram that a block showed before.
+    fn last_drawing(&self, pos: usize, width: Pixels) -> Option<(Formula, Extent)> {
+        self.old_pictures
+            .iter()
+            .find_map(|picture| match &picture.name {
+                Name::Formula(formula)
+                    if picture.pos == pos && formula.kind == FormulaKind::Diagram =>
+                {
+                    Some((formula.clone(), self.extent(formula, width)?.ok()?))
+                }
+                _ => None,
+            })
+    }
+
+    /// A formula with a look.
+    fn formula(&self, source: &str, kind: FormulaKind, look: &Look) -> Option<Formula> {
         if !self.formulas.drawn || source.trim().is_empty() {
             return None;
         }
         let scale = self.window.scale_factor();
-        let formula = Formula::new(source, block, look.size, look.color, scale);
-        let extent = self.sizes.get(&Name::Formula(formula.clone()));
-        Some((formula, extent.map(|extent| extent.within(width))))
+        Some(Formula::new(source, kind, (look.size, look.color), scale))
     }
 
     fn make(&self, node: Node, inline: Inline, shape: Shape, painted: Painted) -> Text {
@@ -546,8 +578,10 @@ impl Builder<'_> {
                 shape.width -= indent;
                 self.text(node, pos + 1, point(at.x + indent, top), shape, false) + em * 0.45
             }
-            NodeType::MathBlock
-                if let Some((formula, Some(extent))) = self.closed(node, pos, width, around) =>
+            NodeType::MathBlock | NodeType::MermaidDiagram
+                if !self.is_split(node)
+                    && let Some(formula) = self.closed(node, pos, around)
+                    && let Some(Ok(extent)) = self.extent(&formula, width) =>
             {
                 let mut shape = shape(around.look.clone());
                 (shape.align, shape.line_height) = (Align::Center, 1.);
@@ -558,29 +592,56 @@ impl Builder<'_> {
             NodeType::CodeBlock | NodeType::MathBlock | NodeType::MermaidDiagram => {
                 let (x, y) = (em * 1.1, em * 0.9);
                 let quad = self.quad(Bounds::new(at, size(width, px(0.))), colors.surface);
-                let mut shape = Shape {
+                let mut code = Shape {
                     line_height: 1.6,
                     align: Align::Left,
                     ..shape(Look::code(self.style))
                 };
-                shape.width = (width - x * 2.).max(em);
-                let bottom = self.text(node, pos + 1, at + point(x, y), shape, false) + y;
+                code.width = (width - x * 2.).max(em);
+                let bottom = self.text(node, pos + 1, at + point(x, y), code, false) + y;
                 let quad = &mut self.flow.quads[quad];
                 quad.bounds.size.height = bottom - at.y;
                 quad.border = colors.border;
                 quad.border_width = Edges::all(px(1.));
                 quad.radius = px(8.);
                 let bounds = quad.bounds;
-                // It will be drawn when it is on the screen.
-                if let Some((formula, None)) = self.closed(node, pos, width, around) {
+                let Some(formula) = self.closed(node, pos, around) else {
+                    return bottom;
+                };
+                let known = self.extent(&formula, width);
+                let last = match &known {
+                    Some(Ok(extent)) => Some((formula.clone(), *extent)),
+                    // It stays until the next one is there, or the text under it would jump.
+                    _ if self.is_split(node) => self.last_drawing(pos, width),
+                    _ => None,
+                };
+                let mut draw = |formula, bounds| {
                     self.flow.pictures.push(PlacedPicture {
                         bounds,
                         name: Name::Formula(formula),
                         node: node.clone(),
                         pos,
                     });
+                };
+                if !matches!(known, Some(Ok(_))) {
+                    // It will be drawn when it is on the screen.
+                    draw(formula.clone(), bounds);
                 }
-                bottom
+                if let Some((last, extent)) = last {
+                    let left = at.x + (width - extent.size.width) / 2.;
+                    let bounds = Bounds::new(point(left, bottom + y), extent.size);
+                    draw(last, bounds);
+                    return bounds.bottom() + y;
+                }
+                match known {
+                    Some(Err(wrong)) if formula.kind == FormulaKind::Diagram => {
+                        let mut shape = shape(Look::text(self.style));
+                        shape.base.size = em * 0.85;
+                        shape.base.color = colors.muted;
+                        self.label(wrong.to_string(), point(at.x, bottom + y / 2.), shape)
+                    }
+                    _ => bottom,
+                }
             }
             NodeType::Blockquote => {
                 let bar = self.quad(Bounds::new(at, size(px(4.), px(0.))), colors.border);
@@ -660,6 +721,7 @@ impl Builder<'_> {
         let em = self.style.size;
         let own = string(node, "src")
             .and_then(|src| self.sizes.get(&Name::Picture(src.to_owned().into())))
+            .and_then(|known| known.as_ref().ok())
             .map(|own| own.size);
         // The width that someone chose is in hundredths of the column.
         let wide = match (string(node, "widthPreset"), number(node, "width")) {

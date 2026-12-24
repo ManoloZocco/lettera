@@ -288,6 +288,7 @@ impl Rows<'_> {
         ]);
         self.switch("settings.editor.smartTypography", None, |s| &mut s.smart_typography);
         self.switch("settings.editor.autoCloseBrackets", None, |s| &mut s.auto_close_brackets);
+        self.switch("settings.editor.mermaidSplitView", None, |s| &mut s.mermaid_split_view);
         let about = Some("settings.editor.thesaurusAdaptFormHint");
         self.switch("settings.editor.thesaurusAdaptForm", about, |s| &mut s.thesaurus_adapt_form);
     }

@@ -17,6 +17,7 @@ pub(crate) fn source(
     doc: &Node,
     options: &Options,
     has_picture: &dyn Fn(&str) -> bool,
+    diagrams: &HashMap<String, String>,
     refused: &HashSet<String>,
 ) -> String {
     let (look, font) = match options.look {
@@ -51,6 +52,7 @@ pub(crate) fn source(
         options,
         has_picture,
         notes,
+        diagrams,
         refused,
         cited: HashSet::new(),
     };
@@ -180,7 +182,7 @@ fn find_notes<'a>(node: &'a Node, notes: &mut HashMap<&'a str, &'a Node>) {
 /// What Typst could refuse, by name: the formulas (their LaTeX) and the pictures (their `src`).
 pub(crate) fn find_doubtful<'a>(node: &'a Node, found: &mut HashMap<String, &'a Node>) {
     match node.kind {
-        NodeType::MathInline | NodeType::MathBlock => {
+        NodeType::MathInline | NodeType::MathBlock | NodeType::MermaidDiagram => {
             found.insert(text_of(node), node);
         }
         NodeType::Image => {
@@ -193,6 +195,16 @@ pub(crate) fn find_doubtful<'a>(node: &'a Node, found: &mut HashMap<String, &'a 
     }
 }
 
+/// The sources of the diagrams of a document.
+pub(crate) fn find_diagrams(node: &Node, found: &mut HashSet<String>) {
+    if node.kind == NodeType::MermaidDiagram {
+        found.insert(text_of(node));
+    }
+    for child in &node.content {
+        find_diagrams(child, found);
+    }
+}
+
 struct Writer<'a> {
     out: String,
     options: &'a Options,
@@ -201,6 +213,8 @@ struct Writer<'a> {
     notes: HashMap<&'a str, &'a Node>,
     /// The formulas and the pictures that Typst does not take.
     refused: &'a HashSet<String>,
+    /// The files of the diagrams, by their source.
+    diagrams: &'a HashMap<String, String>,
     /// The notes that already have a number.
     cited: HashSet<&'a str>,
 }
@@ -252,7 +266,12 @@ impl<'a> Writer<'a> {
                 let _ = write!(self.out, "#formula({formula})");
             }
             NodeType::MermaidDiagram => {
-                let _ = write!(self.out, "#formula(raw({}))", quoted(&text_of(node)));
+                let source = text_of(node);
+                let drawn = self.diagrams.get(&source);
+                let _ = match drawn.filter(|_| !self.refused.contains(&source)) {
+                    Some(name) => write!(self.out, "#picture({}, auto, none)", quoted(name)),
+                    None => write!(self.out, "#formula(raw({}))", quoted(&source)),
+                };
             }
             NodeType::Callout => {
                 let color = match string(node, "type").unwrap_or("info") {
@@ -504,8 +523,18 @@ mod tests {
 
     #[test]
     fn a_note_can_be_only_a_formula() {
-        let doc = lettera_formats::markdown::read("Uno[^1] e due.\n\n[^1]: $E=mc^2$\n", None).unwrap();
-        let source = source(&doc, &Options::default(), &|_| false, &HashSet::new());
-        assert!(source.contains("#footnote[") && !source.contains("#footnote[]"), "{source}");
+        let doc =
+            lettera_formats::markdown::read("Uno[^1] e due.\n\n[^1]: $E=mc^2$\n", None).unwrap();
+        let source = source(
+            &doc,
+            &Options::default(),
+            &|_| false,
+            &HashMap::new(),
+            &HashSet::new(),
+        );
+        assert!(
+            source.contains("#footnote[") && !source.contains("#footnote[]"),
+            "{source}"
+        );
     }
 }

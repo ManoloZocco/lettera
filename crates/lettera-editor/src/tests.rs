@@ -625,7 +625,7 @@ fn the_size_of_a_picture(cx: &mut TestAppContext) {
         size: gpui::size(px(100.), px(50.)),
         baseline: px(50.),
     };
-    t.input(|v, _, cx| v.picture_loaded(&name, own, cx));
+    t.input(|v, _, cx| v.picture_loaded(&name, Ok(own), cx));
     let small = t.place(after).top();
     assert!(small < frame, "as high as the picture");
     let picture = t.position("dopo") - 2;
@@ -1056,7 +1056,10 @@ fn with_formulas<'a>(markdown: &str, cx: &'a mut TestAppContext) -> Test<'a> {
     cx.update(|cx| {
         let draw = |formula: &crate::Formula| {
             let (width, height) = (formula.source.len() as u32 * 20, formula.size / 50);
-            (!formula.source.contains('!')).then(|| crate::FormulaDrawing {
+            if formula.source.contains('!') {
+                return Err("wrong here".into());
+            }
+            Ok(crate::FormulaDrawing {
                 width,
                 height,
                 baseline: height as f32 * 0.75,
@@ -1130,6 +1133,46 @@ fn a_block_with_a_formula_shows_its_source_to_who_is_in_it(cx: &mut TestAppConte
     t.click(at, Modifiers::default());
     t.settle();
     assert_eq!(t.place(after + 1).top(), open);
+}
+
+#[gpui::test]
+fn a_diagram_shows_its_drawing_or_what_is_wrong(cx: &mut TestAppContext) {
+    let mut t = with_formulas("prima\n\n```mermaid\na\nb\nc\nd\n```\n\ndopo", cx);
+    let after = t.position("dopo");
+    let drawn = t.place(after).top();
+    // The source, only while it is being written.
+    t.keys("down").settle();
+    let open = t.place(after).top();
+    assert!(open > drawn + px(40.), "{drawn:?} {open:?}");
+    t.write("!").settle();
+    assert_eq!(
+        t.place(after + 1).top(),
+        open,
+        "nothing disturbs who writes"
+    );
+    t.keys("cmd-down").settle();
+    assert!(t.place(after + 1).top() > open, "a line says what is wrong");
+}
+
+#[gpui::test]
+fn a_diagram_can_be_beside_its_source(cx: &mut TestAppContext) {
+    let mut t = with_formulas("```mermaid\na\nb\n```\n\ndopo", cx);
+    let closed = {
+        let after = t.position("dopo");
+        t.place(after).top()
+    };
+    t.input(|v, _, cx| v.set_split_diagrams(true, cx));
+    t.settle();
+    let after = t.position("dopo");
+    let split = t.place(after).top();
+    assert!(split > closed + px(40.), "{closed:?} {split:?}");
+    // While it is wrong, or is being drawn, the last drawing stays.
+    t.select(Selection::cursor(1)).write("!");
+    assert_eq!(t.place(after + 1).top(), split);
+    t.settle();
+    assert_eq!(t.place(after + 1).top(), split);
+    t.keys("backspace").settle();
+    assert_eq!(t.place(after).top(), split);
 }
 
 #[gpui::test]

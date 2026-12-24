@@ -280,7 +280,8 @@ impl LetteraWindow {
         let preview = is_preview.then(|| self.texts(cx).get("markdownPreview.label"));
         let syntax = syntax(tab);
         let style = self.page_style(plain, window, cx);
-        let typing = typing(&cx.global::<Environment>().settings);
+        let settings = &cx.global::<Environment>().settings;
+        let (typing, split) = (typing(settings), settings.mermaid_split_view);
         let snippets = if plain || is_preview { Vec::new() } else { snippets::for_the_editor(cx) };
         let hints = exit_hints(cx);
         let view = cx.new(|cx| {
@@ -291,6 +292,7 @@ impl LetteraWindow {
             }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
+            view.set_split_diagrams(split, cx);
             view.set_snippets(snippets);
             view.set_exit_hints(hints.0, hints.1);
             show_pictures(&mut view, folder, cx);
@@ -405,11 +407,13 @@ impl LetteraWindow {
         // The automatic save can be on again, or be sooner.
         self.waiting.clear();
         self.save_forgotten(window, cx);
-        let typing = typing(&cx.global::<Environment>().settings);
+        let settings = &cx.global::<Environment>().settings;
+        let (typing, split) = (typing(settings), settings.mermaid_split_view);
         let (snippets, hints) = (snippets::for_the_editor(cx), exit_hints(cx));
         for shown in self.shown.values() {
-            shown.view.update(cx, |view, _| {
+            shown.view.update(cx, |view, cx| {
                 view.set_typing(typing);
+                view.set_split_diagrams(split, cx);
                 if !view.editor().is_plain() {
                     view.set_snippets(snippets.clone());
                     view.set_exit_hints(hints.0.clone(), hints.1.clone());
