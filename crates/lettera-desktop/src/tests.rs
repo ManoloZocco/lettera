@@ -501,6 +501,25 @@ fn the_search_follows_the_text_and_the_tabs(cx: &mut TestAppContext) {
     assert_eq!(test.place().1, 3);
 }
 
+#[gpui::test]
+fn a_file_read_again_is_searched_again(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno due");
+    test.open("uno.md").keys("mod-f").write("due");
+    test.put("uno.md", "prima di tutto uno, due e due");
+    let path = test.path("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.remedy("", &crate::notices::Remedy::Reload(path), window, cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.place().1, 2);
+    test.window.update_in(test.cx, |this, window, cx| {
+        let find = this.find.as_ref().unwrap().0.clone();
+        find.update(cx, |find, cx| find.replace_all(window, cx));
+    });
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "prima di tutto uno, e");
+}
+
 // Two panes.
 
 #[gpui::test]

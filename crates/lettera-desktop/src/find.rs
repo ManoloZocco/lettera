@@ -91,10 +91,11 @@ impl FindPanel {
         window.focus(&self.wanted.focus_handle(cx), cx);
     }
 
-    /// Looks in another document, or in none.
+    /// Looks in a document, or in none. If it is the same, its text may have changed.
     pub fn look_in(&mut self, view: Option<Entity<EditorView>>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.target.as_ref().map(|(target, _)| target) == view.as_ref() {
-            return;
+        if let Some((target, _)) = self.target.as_ref().filter(|(target, _)| Some(target) == view.as_ref()) {
+            let from = cursor(target, cx);
+            return self.find(from, cx);
         }
         if let Some((old, _)) = self.target.take() {
             old.update(cx, |view, cx| view.set_found(Vec::new(), 0, cx));
@@ -103,8 +104,7 @@ impl FindPanel {
             let events = cx.subscribe_in(&view, window, |this, view, event, _, cx| {
                 // The text changed: the old places are of other words.
                 if matches!(event, EditorEvent::Changed) && !this.writing {
-                    let state = view.read(cx).editor().state();
-                    let from = state.selection().range(state.doc()).0;
+                    let from = cursor(view, cx);
                     this.find(from, cx);
                 }
             });
@@ -191,6 +191,12 @@ impl FindPanel {
         let next = if self.replacing && wanted.is_focused(window) { with } else { wanted };
         window.focus(&next, cx);
     }
+}
+
+/// Where the selection of an editor starts.
+fn cursor(view: &Entity<EditorView>, cx: &App) -> usize {
+    let state = view.read(cx).editor().state();
+    state.selection().range(state.doc()).0
 }
 
 type Do = fn(&mut FindPanel, &mut Window, &mut Context<FindPanel>);

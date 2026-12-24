@@ -250,6 +250,16 @@ describe("«Salva con nome» sopra un file aperto", () => {
     expect(twin).toMatchObject({ id: "b2", path: NEW_FILE, twinKey: mine.twinKey });
   });
 
+  it("uno script rimasto senza file tiene il suo nome, e si salva con quello", async () => {
+    show([rich("a", "/x/a.md", "nuovo"), codeTab({ id: "b", path: "/x/b.py", title: "b", codeLanguage: "python", isUnsaved: true })], []);
+    useAppStore.getState().savedAs("a", { path: "/x/b.py", title: "b" });
+    expect(useAppStore.getState().tabs[1]).toMatchObject({ id: "b", path: NEW_FILE, title: "b.py" });
+    useAppStore.getState().switchTab("b");
+    vi.mocked(saveDialog).mockResolvedValue(null);
+    await saveDocumentAs();
+    expect(saveDialog).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "b.py" }));
+  });
+
   it("salvare sul proprio file non tocca la gemella", () => {
     show([rich("a", "/x/a.md", "uno")], [rich("a2", "/x/a.md", "uno")]);
     useAppStore.getState().savedAs("a", { path: "/x/a.md", isUnsaved: false });

@@ -222,14 +222,15 @@ impl LetteraWindow {
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
         let active = self.panes.active().map(Tab::id);
         let view = active.and_then(|id| self.view(id, window, cx));
-        if let Some((find, _)) = &self.find {
-            find.update(cx, |find, cx| find.look_in(view, window, cx));
-        }
         self.give_keys(window, cx);
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
         window.set_window_title(&title);
         window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
         self.follow(None, window, cx);
+        // After the editors have the text of now, that may come from the disk.
+        if let Some((find, _)) = &self.find {
+            find.update(cx, |find, cx| find.look_in(view, window, cx));
+        }
         self.unsaved_changed(window);
         // Those whose wait went away with a twin.
         let forgotten: Vec<TabId> =
@@ -761,11 +762,8 @@ impl LetteraWindow {
         let Some(tab) = self.panes.tab(id) else { return Task::ready(false) };
         let directory = tab.path.as_deref().map(folder).or(self.folder.as_deref()).map(PathBuf::from);
         let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
-        let name = match tab.path.as_deref().filter(|_| tab.content.is_plain()) {
-            Some(path) => file_name(path).to_owned(),
-            None => format!("{}.md", tab.title),
-        };
-        let wanted = tab.path.as_deref().filter(|_| tab.content.is_plain()).map_or("md".to_owned(), extension);
+        let name = whole_name(tab).unwrap_or_else(|| format!("{}.md", tab.title));
+        let wanted = extension(&name);
         let (path, turn) = (cx.prompt_for_new_path(&directory, Some(&name)), self.turn.clone());
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(path))) = path.await else { return false };
@@ -1048,7 +1046,7 @@ impl LetteraWindow {
                 modified(path) == tab.content.modified && tab.content.write(path).is_ok()
             });
             if !written {
-                homeless.push((tab.title.clone(), tab.content.clone()));
+                homeless.push((whole_name(tab).unwrap_or_else(|| tab.title.clone()), tab.content.clone()));
             }
         }
         if let Some(files) = recovery::keep(&homeless, cx) {
@@ -1093,6 +1091,12 @@ impl LetteraWindow {
             go
         })
     }
+}
+
+/// The name of the file of a plain text, that says what it is. Without a file, it is the title.
+fn whole_name(tab: &Tab<Document>) -> Option<String> {
+    let name = tab.path.as_deref().map_or(tab.title.as_str(), file_name);
+    tab.content.is_plain().then(|| name.to_owned())
 }
 
 /// Shows the pictures of a document that is beside its file.

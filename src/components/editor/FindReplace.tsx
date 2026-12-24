@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { AnimatePresence, motion } from "@/lib/motion";
 import type { Editor } from "@tiptap/react";
 import { X, ChevronDown, ChevronUp, Replace, ReplaceAll } from "lucide-react";
-import { TextSelection, Plugin, PluginKey } from "@tiptap/pm/state";
+import { TextSelection, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { findInDocument, replaceResults, type FindResult } from "@/lib/find-in-document";
 import { cn } from "@/lib/utils";
@@ -60,12 +60,22 @@ export function FindReplace({
     pluginRegistered.current = true;
   }, [editor]);
 
+  // Set while the results are of a text that has changed since.
+  const refresh = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settle = useCallback(() => {
+    if (refresh.current === null) return false;
+    clearTimeout(refresh.current);
+    refresh.current = null;
+    return true;
+  }, []);
+
   const show = useCallback((found: FindResult[], index: number, scroll: boolean) => {
+    settle();
     setResults(found);
     setCurrentIndex(found.length > 0 ? index : -1);
     applyHighlights(editor, found, index);
     if (scroll && found[index]) scrollToResult(editor, found[index]);
-  }, [editor]);
+  }, [editor, settle]);
 
   const find = useCallback(
     () => findInDocument(editor.state.doc, { text: searchTerm, caseSensitive, wholeWord, regex: useRegex }),
@@ -88,24 +98,34 @@ export function FindReplace({
     return () => clearTimeout(timeout);
   }, [search]);
 
+  /** Looks again, from the cursor on. */
+  const update = useCallback(() => {
+    const found = find();
+    show(found, Math.max(0, indexFrom(found, editor.state.selection.from)), false);
+  }, [editor, find, show]);
+
   // The text can change while the panel is open: the old results would replace the wrong words.
+  // Not the `update` event: a file read again from the disk does not send it.
   useEffect(() => {
     if (!visible || !searchTerm.trim()) return;
-    const onUpdate = () => {
-      const found = find();
-      show(found, Math.max(0, indexFrom(found, editor.state.selection.from)), false);
+    const onTransaction = ({ transaction }: { transaction: Transaction }) => {
+      if (!transaction.docChanged) return;
+      settle();
+      refresh.current = setTimeout(update, 150);
     };
-    editor.on("update", onUpdate);
+    editor.on("transaction", onTransaction);
     return () => {
-      editor.off("update", onUpdate);
+      editor.off("transaction", onTransaction);
+      settle();
     };
-  }, [visible, searchTerm, editor, find, show]);
+  }, [visible, searchTerm, editor, settle, update]);
 
   useEffect(() => {
     setShowReplace(initialShowReplace);
   }, [initialShowReplace]);
 
   const goToNext = () => {
+    if (refresh.current !== null) return void update();
     if (results.length === 0) return;
     const next = (currentIndex + 1) % results.length;
     setCurrentIndex(next);
@@ -114,6 +134,7 @@ export function FindReplace({
   };
 
   const goToPrev = () => {
+    if (refresh.current !== null) return void update();
     if (results.length === 0) return;
     const prev = (currentIndex - 1 + results.length) % results.length;
     setCurrentIndex(prev);
@@ -122,6 +143,7 @@ export function FindReplace({
   };
 
   const handleReplace = () => {
+    if (refresh.current !== null) return void update();
     const result = results[currentIndex];
     if (!result) return;
     editor.view.dispatch(replaceResults(editor.state.tr, [result], replaceTerm));
@@ -130,8 +152,9 @@ export function FindReplace({
   };
 
   const handleReplaceAll = () => {
-    if (results.length === 0) return;
-    editor.view.dispatch(replaceResults(editor.state.tr, results, replaceTerm));
+    const found = refresh.current !== null ? find() : results;
+    if (found.length === 0) return;
+    editor.view.dispatch(replaceResults(editor.state.tr, found, replaceTerm));
     search();
   };
 

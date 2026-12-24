@@ -5,7 +5,7 @@
 //! its own, although the file is the same.
 
 use crate::files::is_markdown;
-use crate::paths::{moved, title_of, UNTITLED};
+use crate::paths::{file_name, moved, title_of, UNTITLED};
 
 /// A tab, for as long as it is open. It stays the same when the tab goes from rich text to source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -413,6 +413,10 @@ impl<T: Content> Panes<T> {
             tab.title = title_of(path).into();
             change(tab);
         }
+        for tab in self.tabs_mut().filter(|tab| tab.kind == Kind::Preview(id)) {
+            tab.path = Some(path.into());
+            tab.title = title_of(path).into();
+        }
         let Some(saved) = self.tab(id).cloned() else { return };
 
         let edited: Vec<TabId> =
@@ -424,6 +428,10 @@ impl<T: Content> Panes<T> {
             for mut tab in std::mem::take(&mut pane.tabs) {
                 let source = if let Kind::Preview(source) = tab.kind { source } else { tab.id };
                 if edited.contains(&tab.id) || edited.contains(&source) {
+                    if tab.kind == Kind::Code {
+                        // A script keeps its whole name: what it is called says what it is.
+                        tab.title = file_name(path).into();
+                    }
                     (tab.path, tab.document) = (None, document);
                 } else if others.contains(&tab.id) {
                     let was = tab.id;
@@ -869,6 +877,21 @@ mod tests {
         let mine = (None, "mio".to_owned(), true);
         assert_eq!((seen(&panes, 0)[1].clone(), seen(&panes, 1)), (mine.clone(), vec![mine]));
         assert!(panes.panes()[0].tabs()[1].is_twin(&panes.panes()[1].tabs()[0]));
+    }
+
+    #[test]
+    fn scripts_keep_their_whole_name_and_previews_follow() {
+        let mut panes: Panes<String> = Panes::default();
+        let note = panes.open(0, "/a.md", Kind::Code, "x".into());
+        let script = panes.open(0, "/b.py", Kind::Code, "y".into());
+        panes.update(script, false, |tab| tab.unsaved = true);
+        panes.activate(note);
+        assert!(panes.enter_preview(note, |tab| tab.content.clone()));
+        let preview = panes.tabs().find(|tab| tab.kind == Kind::Preview(note)).unwrap().id();
+        panes.saved_as(note, "/b.py", |_| {});
+        let seen = |id| panes.tab(id).map(|tab| (tab.path.as_deref(), tab.title.as_str())).unwrap();
+        assert_eq!(seen(script), (None, "b.py"));
+        assert_eq!(seen(preview), (Some("/b.py"), "b"));
     }
 
     #[test]

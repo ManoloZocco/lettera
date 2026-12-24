@@ -130,4 +130,34 @@ describe("FindReplace", () => {
     click("Sostituisci tutto");
     expect(editor.getHTML()).toBe("<p>1uno)<br>due <em>o</em>ro.</p>");
   });
+
+  it("le espressioni regolari conoscono le lettere accentate e le emoji", () => {
+    show("<p>perché no 😀!</p>");
+    click("Usa espressione regolare");
+    type("Trova", "\\bperch\\b");
+    expect(count()).toBe("0/0");
+    type("Trova", "[^\\w ]!");
+    type("Sostituisci con", ".");
+    click("Sostituisci tutto");
+    expect(editor.getHTML()).toBe("<p>perché no .</p>");
+    type("Trova", "\\w+");
+    expect(count()).toBe("1/2");
+    type("Trova", "\\-|no");
+    expect(count()).toBe("1/1");
+  });
+
+  it("dopo una ricarica dal disco non sostituisce nei posti di prima", () => {
+    show("<p>uno due tre</p>");
+    type("Trova", "due");
+    type("Sostituisci con", "2");
+    // As the app does when another program changes the file, and with no time to look again.
+    act(() => void editor.commands.setContent("<p>prima di tutto uno e due</p>", { emitUpdate: false }));
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Sostituisci"]')!.click());
+    expect(editor.getHTML()).toBe("<p>prima di tutto uno e due</p>");
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Sostituisci tutto"]')!.click());
+    expect(editor.getHTML()).toBe("<p>prima di tutto uno e 2</p>");
+    act(() => void editor.commands.setContent("<p>due due</p>", { emitUpdate: false }));
+    wait();
+    expect(count()).toMatch(/\/2$/);
+  });
 });

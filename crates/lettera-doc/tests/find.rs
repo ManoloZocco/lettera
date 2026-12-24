@@ -64,6 +64,8 @@ fn an_expression_may_find_nothing_or_not_be_one() {
     assert_eq!(regex("a*"), [(1, 3), (9, 10)]);
     assert_eq!(regex("^.*$"), [(1, 4), (8, 10)]);
     assert_eq!(regex("("), []);
+    let accents = Query { regex: true, ..query(r"\w+") };
+    assert_eq!(accents.find(&doc(&["perché no 😀!"])), [(1, 7), (8, 10)]);
     assert_eq!(query("  ").find(&doc(&["a  b"])), []);
 }
 

@@ -94,8 +94,8 @@ fn dialogue_in_the_other_languages() {
 
 #[test]
 fn a_speech_with_no_marks_needs_the_language() {
-    assert_eq!(dialogue::in_text("Giorgio disse: È un piacere vederti.", None), []);
-    assert_eq!(dialogue::in_text("Giorgio disse: È un piacere vederti.", Some(English)), []);
+    assert!(dialogue::in_text("Giorgio disse: È un piacere vederti.", None).is_empty());
+    assert!(dialogue::in_text("Giorgio disse: È un piacere vederti.", Some(English)).is_empty());
 }
 
 #[test]

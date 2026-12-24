@@ -1768,7 +1768,10 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         let { activeTabId } = pane;
         const tabs = pane.tabs.flatMap((t) => {
           if (detached.has(t.id) || (t.previewSourceId && detached.has(t.previewSourceId))) {
-            return [{ ...t, path: NEW_FILE, twinKey, lastKnownMtime: undefined }];
+            // A script keeps its whole name: what it is called says what it is.
+            const isScript = t.kind === "code" && t.codeLanguage !== "markdown" && t.path !== NEW_FILE;
+            const title = isScript ? getFileName(t.path) : t.title;
+            return [{ ...t, path: NEW_FILE, title, twinKey, lastKnownMtime: undefined }];
           }
           if (!others.has(t.id) || edited(t)) return [t];
           // A new id: the editor must not show the state it keeps for the old one.

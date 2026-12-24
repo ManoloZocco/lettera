@@ -28,14 +28,37 @@ function blockText(block: PMNode): string {
   return text;
 }
 
+const LETTERS = "\\p{L}\\p{M}\\p{N}_";
+
+/** \w and \b only know the letters of English: here they know all of them. */
+function withAllLetters(source: string): string {
+  const letter = `[${LETTERS}]`;
+  let inClass = false;
+  return source.replace(/\\[\s\S]|[[\]]/g, (token) => {
+    if (token === "[" || token === "]") inClass = token === "[";
+    if (token === "\\w") return inClass ? LETTERS : letter;
+    if (inClass) return token;
+    if (token === "\\W") return `[^${LETTERS}]`;
+    if (token === "\\b") return `(?:(?<=${letter})(?!${letter})|(?<!${letter})(?=${letter}))`;
+    if (token === "\\B") return `(?:(?<=${letter})(?=${letter})|(?<!${letter})(?!${letter}))`;
+    return token;
+  });
+}
+
 function patternOf({ text, caseSensitive, wholeWord, regex }: FindQuery): RegExp | null {
   if (!text.trim()) return null;
   const flags = caseSensitive ? "gm" : "gim";
   try {
-    if (regex) return new RegExp(text, flags);
+    if (regex) {
+      try {
+        return new RegExp(withAllLetters(text), `${flags}u`);
+      } catch {
+        return new RegExp(text, flags); // Without `u` more is allowed, such as «\-».
+      }
+    }
     const escaped = text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
-    // \b only knows the letters of English: «perché» would contain the word «perch».
-    const letter = "[\\p{L}\\p{M}\\p{N}_]";
+    // Not \b: «perché» would contain the word «perch».
+    const letter = `[${LETTERS}]`;
     return new RegExp(wholeWord ? `(?<!${letter})${escaped}(?!${letter})` : escaped, `${flags}u`);
   } catch {
     return null; // An expression that is not finished yet.
