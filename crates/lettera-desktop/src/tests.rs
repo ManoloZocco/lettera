@@ -3192,3 +3192,24 @@ fn what_has_the_keys_is_in_sight(cx: &mut TestAppContext) {
     }
     panic!("the keys do not arrive there: {}", &test.spoken()[..400]);
 }
+
+#[gpui::test]
+fn a_translation_of_the_community_is_a_language_as_the_others(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let vault = folder.path().join("vault");
+    std::fs::create_dir_all(vault.join(".lettera/locales")).unwrap();
+    std::fs::write(vault.join(".lettera/locales/de.json"), r#"{"settings.title":"Einstellungen"}"#).unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,").click("settings.tabs.language");
+    assert!(!test.names("Button").contains(&"Deutsch".to_owned()));
+    // The vault that has it is chosen, and then the language.
+    let vault = vault.to_string_lossy().into_owned();
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.vault_folder = vault));
+    test.cx.run_until_parked();
+    test.click("settings.language.community-0");
+    assert_eq!(test.mix().language, "de");
+    // What it does not say is in English.
+    let dialogs = test.names("Dialog");
+    assert!(dialogs.contains(&"Einstellungen".to_owned()), "{dialogs:?}");
+    assert!(test.names("Tab").contains(&"General".to_owned()));
+}

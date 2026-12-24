@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use gpui::Global;
 use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, settings::Settings, snippets::{self, Snippet}};
 
+use crate::languages::{self, Language};
 use crate::texts::Texts;
 
 /// The settings of this computer.
@@ -22,6 +23,8 @@ pub struct Environment {
     /// The keys that the user chose: the command and them, as in [`SHORTCUTS`].
     pub shortcuts: Vec<(String, String)>,
     pub snippets: Vec<Snippet>,
+    /// The translations of the community that this computer has.
+    pub languages: Vec<Language>,
     /// When the user chose the language of the text by hand.
     pub language_chosen: Option<i64>,
     /// The settings changed since they were written.
@@ -69,7 +72,19 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), language_chosen: None, changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), languages: Vec::new(), language_chosen: None, changed: false }
+    }
+
+    /// Looks for the translations, and takes the words of the language of the user.
+    pub fn find_languages(&mut self) {
+        self.languages = languages::find(&self.config_dir, &self.settings.vault_folder);
+        self.take_words();
+    }
+
+    pub fn take_words(&mut self) {
+        let wanted = &self.settings.language;
+        let own = self.languages.iter().find(|language| language.code == *wanted);
+        self.texts = own.map_or_else(|| Texts::new(wanted), |language| Texts::of_the_community(&language.words));
     }
 
     /// Changes the settings. [`Environment::save`] writes them.
@@ -134,6 +149,7 @@ impl Environment {
         if let OpenedList::Read { entries, .. } = snippets::open(snippets.as_deref(), &mut Names::default()) {
             environment.snippets = entries;
         }
+        environment.find_languages();
         environment
     }
 

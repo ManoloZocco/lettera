@@ -397,8 +397,16 @@ impl Rows<'_> {
             }
             Section::Data => rows.data(),
             Section::Language => {
-                let languages = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
-                rows.choices("settings.language.title", None, |s| &mut s.language, languages);
+                let own = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
+                rows.choices("settings.language.title", Some("settings.language.description"), |s| &mut s.language, own);
+                let others = environment.languages.iter().map(|language| (language.code.clone(), language.name.clone().into()));
+                let vault = !environment.settings.vault_folder.trim().is_empty();
+                let place = if vault { "settings.language.communityLocationVault" } else { "settings.language.communityLocationConfig" };
+                let none = environment.languages.is_empty().then(|| texts.get("settings.language.communityEmpty"));
+                rows.choices("settings.language.community", Some(place), |s| &mut s.language, others);
+                if let (Some(none), Some(Row { about: Some(about), .. })) = (none, rows.rows.last_mut()) {
+                    *about = format!("{about} {none}").into();
+                }
             }
             Section::Export => rows.export(),
         }
@@ -493,13 +501,19 @@ fn choose_folder(set: fn(&mut Settings, String), cx: &mut App) {
 pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let environment = cx.global_mut::<Environment>();
     let language = environment.settings.language.clone();
+    let vault = environment.settings.vault_folder.clone();
     let backups = |settings: &Settings| (settings.backup_folder.clone(), settings.backup_interval);
     let before = backups(&environment.settings);
     environment.change(change);
     let saved = environment.save();
-    let new_language = environment.settings.language != language;
+    let mut new_language = environment.settings.language != language;
+    if environment.settings.vault_folder != vault {
+        // A vault can have its own translations, also of the language of now.
+        environment.find_languages();
+        new_language |= environment.languages.iter().any(|own| own.code == environment.settings.language);
+    }
     if new_language {
-        environment.texts = Texts::new(&environment.settings.language);
+        environment.take_words();
         menus::in_the_menu_bar(cx);
     }
     if backups(&cx.global::<Environment>().settings) != before {

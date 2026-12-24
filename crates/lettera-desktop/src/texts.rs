@@ -48,6 +48,13 @@ impl Texts {
         Self { texts, and: if italian { " e " } else { " and " }, italian }
     }
 
+    /// The words of a translation that the user has, over the English ones.
+    pub fn of_the_community(source: &str) -> Self {
+        let mut texts = Self::new("en");
+        add(&mut texts.texts, source);
+        texts
+    }
+
     pub fn is_italian(&self) -> bool {
         self.italian
     }
