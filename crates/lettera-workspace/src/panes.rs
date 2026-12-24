@@ -17,6 +17,11 @@ pub trait Content: Clone {
     fn is_blank(&self) -> bool;
     /// The rich text of this source.
     fn to_rich(&self, path: Option<&str>) -> Self;
+
+    /// The same, with what it is now, for a source that ends its preview. `None` if it has to stay a source.
+    fn end_source(&self, path: Option<&str>) -> Option<(Kind, Self)> {
+        Some((Kind::Rich, self.to_rich(path)))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -219,7 +224,7 @@ impl<T: Content> Panes<T> {
             self.panes[pane].active = Some(id);
             return Some(id);
         }
-        let edited = |tab: &&Tab<T>| has_path(tab) && tab.unsaved && tab.kind == Kind::Rich;
+        let edited = |tab: &&Tab<T>| has_path(tab) && tab.unsaved && matches!(tab.kind, Kind::Rich | Kind::Cards);
         let id = self.panes[1 - pane].tabs.iter().find(edited)?.id;
         self.open_twin(id)
     }
@@ -570,8 +575,9 @@ impl<T: Content> Panes<T> {
 }
 
 fn make_rich<T: Content>(tab: &mut Tab<T>) {
-    tab.kind = Kind::Rich;
-    tab.content = tab.content.to_rich(tab.path.as_deref());
+    if let Some((kind, content)) = tab.content.end_source(tab.path.as_deref()) {
+        (tab.kind, tab.content) = (kind, content);
+    }
 }
 
 #[cfg(test)]

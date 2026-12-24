@@ -36,6 +36,7 @@ use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::modes::{self, Modes};
 use crate::news::{self, NewsPanel};
+use crate::welcome::{self, Welcome};
 use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
@@ -146,6 +147,7 @@ pub struct LetteraWindow {
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
     pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
     pub(crate) news: Option<(Entity<NewsPanel>, Subscription)>,
+    pub(crate) welcome: Option<(Entity<Welcome>, Subscription)>,
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
     pub(crate) compile: Option<(Entity<CompilePanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
@@ -262,6 +264,7 @@ impl LetteraWindow {
             versions: None,
             backups: None,
             news: None,
+            welcome: None,
             compile: None,
             palette_now: look::palette(window, cx),
             focus,
@@ -338,7 +341,7 @@ impl LetteraWindow {
             }
             EditorEvent::OpenLink(link) => self.open_link(id, link, window, cx),
             EditorEvent::Pictures(pictures, place) => self.add_pictures(id, pictures.clone(), *place, window, cx),
-            EditorEvent::Changed | EditorEvent::Submitted => {}
+            EditorEvent::Changed | EditorEvent::Measured | EditorEvent::Submitted => {}
         }
     }
 
@@ -470,12 +473,15 @@ impl LetteraWindow {
         if let Some((panel, _)) = &self.settings {
             panel.update(cx, |panel, cx| panel.restyle(window, cx));
         }
+        if let Some((panel, _)) = &self.welcome {
+            panel.update(cx, |panel, cx| panel.settings_changed(new_language, window, cx));
+        }
     }
 
     /// Opens the settings, or closes them.
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.versions, self.backups, self.compile) = (None, None, None, None);
-        self.news = None;
+        (self.news, self.welcome) = (None, None);
         if self.settings.take().is_none()
             && let Some(panel) = SettingsPanel::new(window, cx)
         {
@@ -493,7 +499,7 @@ impl LetteraWindow {
     /// Opens the versions of the active document, or closes them.
     pub fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.settings, self.backups, self.compile) = (None, None, None, None);
-        self.news = None;
+        (self.news, self.welcome) = (None, None);
         if self.versions.take().is_none() {
             let (id, file, document) = match self.panes.active() {
                 Some(tab) => {
@@ -519,7 +525,7 @@ impl LetteraWindow {
 
     /// Opens what is new.
     pub fn show_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.versions, self.backups, self.compile) = (None, None, None, None, None);
+        (self.palette, self.settings, self.versions, self.backups, self.compile, self.welcome) = (None, None, None, None, None, None);
         let panel = NewsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, _: &news::Closed, window, cx| {
             this.news = None;
@@ -531,10 +537,24 @@ impl LetteraWindow {
         cx.notify();
     }
 
+    /// Opens the first settings, with a sheet to try them on.
+    pub fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.palette, self.settings, self.versions, self.backups, self.compile, self.news) = (None, None, None, None, None, None);
+        let Some(panel) = Welcome::new(window, cx) else { return };
+        let events = cx.subscribe_in(&panel, window, |this, _, _: &welcome::Done, window, cx| {
+            this.welcome = None;
+            this.give_keys(window, cx);
+            cx.notify();
+        });
+        self.welcome = Some((panel, events));
+        self.give_keys(window, cx);
+        cx.notify();
+    }
+
     /// Opens the backups, to take a file back.
     pub fn show_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.palette, self.settings, self.versions, self.compile) = (None, None, None, None);
-        self.news = None;
+        (self.news, self.welcome) = (None, None);
         let panel = BackupsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, chosen: &restore::Chosen, window, cx| match chosen {
             restore::Chosen::Nothing => {
@@ -551,14 +571,14 @@ impl LetteraWindow {
     }
 
     /// Puts back a file from a backup, after asking. A document that had no file opens as a new one.
-    fn restore_file(&mut self, file: restore::File, date: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn restore_file(&mut self, file: restore::File, date: &str, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
         let Some(path) = file.original else {
             let read = std::fs::read_to_string(&file.copy).map_err(|error| error.to_string());
             let text = match read.and_then(|text| Document::parse(&text)) {
                 Ok(document) => {
                     let id = self.panes.open_new(Some(&file.title), document);
-                    self.panes.update(id, false, |tab| tab.unsaved = true);
+                    self.panes.update(id, false, |tab| (tab.kind, tab.unsaved) = (tab.content.kind(), true));
                     self.tabs_changed(window, cx);
                     "settings.saving.scratchOpened"
                 }
@@ -721,8 +741,12 @@ impl LetteraWindow {
             backups.focus_handle(cx)
         } else if let Some((news, _)) = &self.news {
             news.focus_handle(cx)
+        } else if let Some((welcome, _)) = &self.welcome {
+            welcome.focus_handle(cx)
         } else if let Some((compile, _)) = &self.compile {
             compile.focus_handle(cx)
+        } else if let Some((cards, _)) = self.panes.active().and_then(|tab| self.decks.get(&tab.id())) {
+            cards.focus_handle(cx)
         } else {
             shown.map_or_else(|| self.focus.clone(), |view| view.focus_handle(cx))
         };
@@ -731,7 +755,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     pub(crate) fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.news.is_some() || self.compile.is_some()
+        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.news.is_some() || self.welcome.is_some() || self.compile.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.

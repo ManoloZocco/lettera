@@ -73,7 +73,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "La Modalità Card non toglie più titolo ed etichette dal file",
         description:
-          "Passando alle card, dalla testata del file sparivano le voci che non riguardano le card, come il titolo o le etichette. Ora restano, anche quando torni al documento.",
+          "Passando alle card, dalla testata del file sparivano le voci che non riguardano le card, come il titolo o le etichette. Ora restano, anche quando torni al documento. Se la testata ha un errore, Lettera te lo dice invece di perderla.",
       },
       {
         tag: "fixed",

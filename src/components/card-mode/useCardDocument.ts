@@ -37,13 +37,16 @@ function otherEntries(yaml: unknown): Record<string, unknown> {
   return Object.fromEntries(Object.entries(yaml).filter(([key]) => !(key in DEFAULT_CARD_SETTINGS)));
 }
 
-/** The same for the frontmatter block (`---` included) of a document that becomes cards. */
-export function othersOfFrontmatter(block: string | undefined): Record<string, unknown> {
+/** The same for the frontmatter block (`---` included) of a document that becomes cards; null if it
+ *  cannot be read, because the cards would lose it. */
+export function othersOfFrontmatter(block: string | undefined): Record<string, unknown> | null {
   if (!block) return {};
   try {
-    return otherEntries(parse(block.replace(/^---\n/, "").replace(/\n---$/, "")));
+    const yaml: unknown = parse(block.trimEnd().replace(/^---\n/, "").replace(/\n?---$/, ""));
+    if (yaml != null && (typeof yaml !== "object" || Array.isArray(yaml))) return null;
+    return otherEntries(yaml);
   } catch {
-    return {};
+    return null;
   }
 }
 

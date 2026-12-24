@@ -1305,6 +1305,7 @@
   "cardSettings.savePresetConfirm": "Salva il preset",
   "cardMode.canvasLabel": "Card del documento",
   "cardMode.panoramaLabel": "Anteprima di tutte le card",
+  "cardMode.brokenFrontmatter": "La testata del file (fra le righe ---) ha un errore: correggila prima di passare alle card, altrimenti andrebbe persa.",
   "cardMode.saveFailed": "Salvataggio delle card non riuscito",
   "cardMode.exportFailed": "Esportazione non riuscita",
   "cardMode.viewMode": "Vista",

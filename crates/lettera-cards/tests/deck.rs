@@ -146,7 +146,7 @@ fn a_look_is_kept_as_json() {
 
 #[test]
 fn a_document_keeps_its_frontmatter_as_a_deck() {
-    let deck = Deck::of(&document("uno"), Settings::default(), at_most(9)).with_frontmatter("---\ntitle: Diario\ncardMode: false\n---");
+    let deck = Deck::of(&document("uno"), Settings::default(), at_most(9)).with_frontmatter("---\ntitle: Diario\ncardMode: false\n---").unwrap();
     let text = deck.write().unwrap();
     assert!(is_deck(&text) && text.contains("title: Diario"));
 }

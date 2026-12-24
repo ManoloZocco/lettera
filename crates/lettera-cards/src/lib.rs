@@ -229,12 +229,16 @@ impl Deck {
         Self { settings, cards, others: Hash::new() }
     }
 
-    /// With the rest of the frontmatter that the text had, and its look if it was a deck before.
-    pub fn with_frontmatter(mut self, head: &str) -> Self {
-        if let Some(yaml) = frontmatter(&format!("{}\n", head.trim_end())).and_then(|(head, _)| yaml::read(head)) {
+    /// With the rest of the frontmatter that the text had, and its look if it was a deck before. `None` if it cannot be read: it would be lost.
+    pub fn with_frontmatter(mut self, head: &str) -> Option<Self> {
+        let head = format!("{}\n", head.trim_end());
+        let head = frontmatter(&head).map_or("", |(head, _)| head);
+        if head.lines().any(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#')) {
+            let yaml = yaml::read(head)?;
+            yaml.as_hash()?;
             self.others = Settings::read(&yaml).1;
         }
-        self
+        Some(self)
     }
 
     /// The texts of the cards again in as many as they need.

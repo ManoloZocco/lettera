@@ -10,7 +10,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, ToggleCards, AddCard, MoveCardUp, MoveCardDown, DeleteCard, CopyCard, UndoCards, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -63,10 +63,14 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("alt-f"), ToggleFocus, None),
         KeyBinding::new(key!("alt-d"), ToggleDialogue, None),
         KeyBinding::new(key!("alt-enter"), TogglePage, None),
-        KeyBinding::new(key!("shift-enter"), AddCard, Some("Cards > LetteraEditor")),
-        KeyBinding::new(key!("shift-up"), MoveCardUp, Some("Cards > LetteraEditor")),
-        KeyBinding::new(key!("shift-down"), MoveCardDown, Some("Cards > LetteraEditor")),
+        // Not in the fields of the panel, that are editors too.
+        KeyBinding::new(key!("shift-enter"), AddCard, Some("Canvas > LetteraEditor")),
+        KeyBinding::new(key!("shift-up"), MoveCardUp, Some("Canvas > LetteraEditor")),
+        KeyBinding::new(key!("shift-down"), MoveCardDown, Some("Canvas > LetteraEditor")),
         KeyBinding::new(key!("shift-c"), CopyCard, Some("Cards")),
+        KeyBinding::new(key!("shift-c"), CopyCard, Some("Canvas > LetteraEditor")),
+        // In today's app it is ⌘⌫, that in every text deletes the line up to the cursor.
+        KeyBinding::new(key!("shift-backspace"), DeleteCard, Some("Canvas > LetteraEditor")),
         KeyBinding::new(key!("alt-z"), UndoCards, Some("Cards")),
         KeyBinding::new("escape", LeavePage, Some("Page")),
         KeyBinding::new(key!("alt-="), PageLarger, Some("Page")),

@@ -2586,11 +2586,17 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         return;
       }
 
+      const others = cards.othersOfFrontmatter(tab.frontmatter);
+      if (!others) {
+        void import("sonner").then(({ toast }) => toast.error(i18n.t("cardMode.brokenFrontmatter")));
+        return;
+      }
+
       // Use existing card settings or defaults
       const currentSettings = get().activeCardSettings ?? DEFAULT_CARD_SETTINGS;
       // Smart split by paragraphs based on card space (font size is never reduced)
       const doc = cards.buildCardDocumentFromHtmlByParagraphs(liveTabText(tab), currentSettings);
-      get().updateTab(tabId, { content: cards.serializeCardDocument({ ...doc, others: cards.othersOfFrontmatter(tab.frontmatter) }), isCardMode: true });
+      get().updateTab(tabId, { content: cards.serializeCardDocument({ ...doc, others }), isCardMode: true });
       if (get().activeTabId === tabId) set({ activeCardSettings: currentSettings });
     });
   },

@@ -656,6 +656,157 @@ fn the_settings_of_the_cards_are_read_out_loud(cx: &mut TestAppContext) {
     assert_eq!((find("Tipografia")["expanded"].as_bool(), find("Canvas")["expanded"].as_bool()), (Some(true), Some(false)));
 }
 
+#[gpui::test]
+fn a_deck_with_changes_is_not_read_again_for_the_other_pane(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    // Nothing is saved by itself.
+    let mut test = start(&folder, Settings { auto_save_interval: 0., ..settings() }, cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md").write("ecco ");
+    test.keys("mod-shift-\\");
+    test.open("carte.md").write("poi ").keys("mod-s");
+    let text = test.on_disk("carte.md");
+    assert!(text.contains("ecco ") && text.contains("poi "), "{text}");
+}
+
+#[gpui::test]
+fn a_source_that_says_that_it_is_a_deck_becomes_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno\n\ndue");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_preview(window, cx));
+    test.cx.run_until_parked();
+    test.keys("mod-up").write("---").keys("enter").write("cardMode: true").keys("enter").write("---").keys("enter enter").wait(3.);
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_preview(window, cx));
+    test.wait(3.);
+    assert_eq!(test.cards().len(), 1, "{:?}", test.on_disk("uno.md"));
+    let text = test.on_disk("uno.md");
+    assert!(text.contains("uno\n\ndue"), "{text}");
+}
+
+#[gpui::test]
+fn the_keys_of_the_cards_are_not_for_the_fields_beside_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    // With the cursor in a card, they are for it, and not for its text.
+    test.keys("mod-shift-c");
+    assert_eq!(test.notices(), ["Copiato negli appunti"]);
+    assert_eq!(test.cards(), ["una", "due"]);
+    test.keys("mod-shift-down");
+    assert_eq!(test.cards(), ["due", "una"]);
+    test.keys("mod-shift-backspace").answer("Elimina");
+    assert_eq!(test.cards(), ["due"]);
+    test.keys("mod-alt-z");
+    assert_eq!(test.cards(), ["due", "una"]);
+    test.window.update_in(test.cx, |this, window, cx| {
+        for (cards, _) in this.decks.values() {
+            cards.update(cx, |cards, cx| {
+                cards.open = vec![Section::Presets];
+                let (field, _) = cards.preset.as_ref().unwrap();
+                window.focus(&gpui::Focusable::focus_handle(field, cx), cx);
+                cx.notify();
+            });
+        }
+    });
+    test.wait(0.1);
+    test.keys("mod-shift-up mod-shift-enter mod-shift-backspace");
+    assert_eq!(test.cards(), ["due", "una"]);
+}
+
+#[gpui::test]
+fn nobody_writes_in_the_small_cards(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md").click("cards-view-1").write("x");
+    assert_eq!(test.cards(), ["una", "due"]);
+    test.click("thumbnail-1").write("x");
+    assert_eq!(test.cards(), ["una", "xdue"]);
+}
+
+#[gpui::test]
+fn a_header_that_cannot_be_read_is_not_lost_for_the_cards(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "---\ntitolo: [a\n---\n\nuno");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_cards(window, cx));
+    test.wait(3.);
+    assert!(test.cards().is_empty() && test.notices()[0].starts_with("La testata del file"));
+    assert_eq!(test.on_disk("uno.md"), "---\ntitolo: [a\n---\n\nuno");
+}
+
+#[gpui::test]
+fn a_backup_of_a_deck_without_a_file_opens_as_a_deck(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let copy = PathBuf::from(test.put("copia.md", CARDS));
+    test.window.update_in(test.cx, |this, window, cx| {
+        let file = crate::restore::File { copy, original: None, title: "Carte".into(), size: None };
+        this.restore_file(file, "oggi", window, cx);
+    });
+    test.cx.run_until_parked();
+    assert_eq!(test.cards(), ["una", "due"]);
+    assert_eq!(test.window.read_with(test.cx, |this, _| this.panes.active().unwrap().kind), lettera_workspace::panes::Kind::Cards);
+}
+
+#[gpui::test]
+fn the_first_window_has_the_settings_and_a_sheet_to_try_them_on(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.show_welcome(window, cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.names("Dialog"), ["Benvenuto in Lettera"]);
+    let sheet = |test: &mut Test| {
+        test.window.read_with(test.cx, |this, cx| {
+            let sheet = this.welcome.as_ref().unwrap().0.read(cx).sheet_view().read(cx);
+            (sheet.editor().state().doc().text_content(), sheet.style().size, sheet.fade().is_some(), sheet.typewriter().is_some())
+        })
+    };
+    assert!(sheet(&mut test).0.starts_with("La prima pagina"));
+    // Another language, and the texts are others.
+    test.click("welcome.hello.language-1");
+    assert_eq!((test.settings_now().language.as_str(), test.names("Dialog")[0].as_str()), ("en", "Welcome to Lettera"));
+    assert!(!sheet(&mut test).0.starts_with("La prima"));
+    test.click("welcome.hello.language-0");
+
+    // Enter and the arrows go on; each choice is of the app at once.
+    test.click("welcome-step-0").press("enter").click("welcome.look.theme-2").click("welcome-next");
+    let before = sheet(&mut test).1;
+    test.click("welcome.type.size+");
+    assert_eq!(sheet(&mut test).1, before + gpui::px(1.));
+    test.click("welcome-next").click("welcome.study.goal-2").click("welcome-next");
+    assert_eq!(test.settings_now().daily_word_goal, 500.);
+
+    // The ways of writing are only for the sheet.
+    test.click("welcome-mode-1").click("welcome-typewriter");
+    assert!(sheet(&mut test).2 && sheet(&mut test).3);
+    test.click("welcome-cards").click("welcome-mode-0");
+    assert_eq!((sheet(&mut test).2, sheet(&mut test).3), (false, false), "in the cards they rest");
+    test.click("welcome-cards");
+    assert!(sheet(&mut test).2);
+    assert!(test.window.read_with(test.cx, |this, _| this.modes.mode == crate::modes::Mode::Normal));
+
+    // The last step ends it, and it does not come back by itself.
+    test.click("welcome-next");
+    assert!(!sheet(&mut test).2);
+    test.keys("left right").click("welcome-next");
+    assert!(test.names("Dialog").is_empty() && test.settings_now().welcome_seen);
+    test.write("x");
+    assert_eq!(test.shown(0), "xuno");
+    // Again, from the settings; Escape is enough.
+    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowWelcome), cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.names("Dialog").len(), 1);
+    test.keys("escape");
+    assert!(test.names("Dialog").is_empty());
+}
+
 // Files of code.
 
 #[gpui::test]

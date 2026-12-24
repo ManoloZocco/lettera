@@ -158,6 +158,12 @@ fn split(keys: &str) -> (Vec<&str>, &str) {
     }
 }
 
+/// The keys of a command as they are shown, if it has any.
+pub fn of(id: &str, chosen: &[(String, String)]) -> Option<SharedString> {
+    let (keys, _) = ALL.iter().find(|shortcut| shortcut.id() == id)?.now(chosen);
+    (!keys.is_empty()).then(|| shown(&keys))
+}
+
 /// How the keys are shown.
 pub fn shown(keys: &str) -> SharedString {
     if !cfg!(target_os = "macos") {

@@ -20,7 +20,7 @@ use lettera_theme::{Color, Palette, Theme};
 use crate::look::{self, color};
 use crate::mixer::Mixer;
 use crate::snippets::SnippetList;
-use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups, ShowNews};
+use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups, ShowNews, ShowWelcome};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
 use crate::environment::MACHINE;
@@ -33,6 +33,7 @@ pub struct Done;
 /// A change of the settings that a control makes.
 type Set = Rc<dyn Fn(&mut Settings)>;
 
+#[derive(Clone)]
 struct Choice {
     label: SharedString,
     selected: bool,
@@ -64,10 +65,10 @@ enum Control {
 }
 
 /// Something to choose, with its name.
-struct Row {
-    id: &'static str,
-    label: SharedString,
-    about: Option<SharedString>,
+pub(crate) struct Row {
+    pub id: &'static str,
+    pub label: SharedString,
+    pub about: Option<SharedString>,
     control: Control,
 }
 
@@ -132,13 +133,17 @@ static SYSTEM: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// Makes the rows from the settings of now.
-struct Rows<'a> {
-    texts: &'a Texts,
-    now: Settings,
-    rows: Vec<Row>,
+pub(crate) struct Rows<'a> {
+    pub texts: &'a Texts,
+    pub now: Settings,
+    pub rows: Vec<Row>,
 }
 
-impl Rows<'_> {
+impl<'a> Rows<'a> {
+    pub fn new(environment: &'a Environment) -> Self {
+        Self { texts: &environment.texts, now: environment.settings.clone(), rows: Vec::new() }
+    }
+
     fn add(&mut self, id: &'static str, about: Option<&str>, control: Control) {
         let about = about.map(|key| self.texts.get(key));
         self.rows.push(Row { id, label: self.texts.get(id), about, control });
@@ -149,7 +154,7 @@ impl Rows<'_> {
         self.add(id, about, Control::Switch(on, Rc::new(move |settings| *field(settings) = !on)));
     }
 
-    fn choices<T: Clone + PartialEq + 'static>(
+    pub fn choices<T: Clone + PartialEq + 'static>(
         &mut self,
         id: &'static str,
         about: Option<&str>,
@@ -168,7 +173,7 @@ impl Rows<'_> {
     }
 
     /// The same, with the names of the options in the texts.
-    fn named<T: Clone + PartialEq + 'static>(
+    pub fn named<T: Clone + PartialEq + 'static>(
         &mut self,
         id: &'static str,
         field: fn(&mut Settings) -> &mut T,
@@ -178,7 +183,7 @@ impl Rows<'_> {
         self.choices(id, None, field, options);
     }
 
-    fn spacing(&mut self, id: &'static str, field: fn(&mut Settings) -> &mut Spacing) {
+    pub fn spacing(&mut self, id: &'static str, field: fn(&mut Settings) -> &mut Spacing) {
         self.named(id, field, &[
             (Spacing::Compact, "settings.editor.compact"),
             (Spacing::Normal, "settings.editor.normal"),
@@ -186,7 +191,7 @@ impl Rows<'_> {
         ]);
     }
 
-    fn steps(&mut self, id: &'static str, about: Option<&str>, (value, step): (f64, f64), range: (f64, f64), text: String, set: fn(&mut Settings, f64)) {
+    pub fn steps(&mut self, id: &'static str, about: Option<&str>, (value, step): (f64, f64), range: (f64, f64), text: String, set: fn(&mut Settings, f64)) {
         let to = |value: f64| -> Set { Rc::new(move |settings| set(settings, value)) };
         self.add(id, about, Control::Steps { value, range, text: text.into(), less: to(value - step), more: to(value + step) });
     }
@@ -237,22 +242,27 @@ impl Rows<'_> {
         }
     }
 
-    fn appearance(&mut self) {
+    /// The theme and the accent color, called `theme` and `accent` in the texts.
+    pub fn colors(&mut self, theme: &'static str, accent: &'static str) {
         let name = |mode: &ThemeMode| (*mode, self.texts.get(&format!("themes.{}", mode.as_str())));
         let themes: Vec<_> = ThemeMode::ALL.iter().map(name).collect();
-        self.choices("settings.appearance.theme", None, |s| &mut s.theme_mode, themes);
+        self.choices(theme, None, |s| &mut s.theme_mode, themes);
         if Theme::resolve(self.now.theme_mode, false).has_fixed_palette() {
-            self.add("settings.appearance.accentColor", Some("settings.appearance.accentColorFixed"), Control::Choices(Vec::new()));
+            self.add(accent, Some("settings.appearance.accentColorFixed"), Control::Choices(Vec::new()));
         } else {
-            let accent = |accent: &AccentColor| (*accent, self.texts.get(&format!("themes.accent.{}", accent.as_str())));
-            let accents: Vec<_> = AccentColor::ALL.iter().map(accent).collect();
-            self.choices("settings.appearance.accentColor", None, |s| &mut s.accent_color, accents);
+            let name = |color: &AccentColor| (*color, self.texts.get(&format!("themes.accent.{}", color.as_str())));
+            let accents: Vec<_> = AccentColor::ALL.iter().map(name).collect();
+            self.choices(accent, None, |s| &mut s.accent_color, accents);
             if let Some(Row { control: Control::Choices(choices), .. }) = self.rows.last_mut() {
-                for (choice, accent) in choices.iter_mut().zip(AccentColor::ALL) {
-                    choice.swatch = Some(lettera_theme::accent_colors(*accent, false).0);
+                for (choice, color) in choices.iter_mut().zip(AccentColor::ALL) {
+                    choice.swatch = Some(lettera_theme::accent_colors(*color, false).0);
                 }
             }
         }
+    }
+
+    fn appearance(&mut self) {
+        self.colors("settings.appearance.theme", "settings.appearance.accentColor");
         let about = Some("settings.appearance.themeSchedule.description");
         self.switch("settings.appearance.themeSchedule.title", about, |s| &mut s.theme_schedule.enabled);
         if self.now.theme_schedule.enabled {
@@ -357,6 +367,8 @@ impl Rows<'_> {
         let version = format!("{} {} · {}", self.texts.get("about.version"), version(), *SYSTEM);
         self.rows.push(Row { id: "about", label: "Lettera".into(), about: Some(version.into()), control: Control::Page(None) });
         self.add("about.whatsNew", None, Control::Open(|window, cx| window.dispatch_action(Box::new(ShowNews), cx)));
+        let about = Some("settings.experience.replayWelcomeDesc");
+        self.add("settings.experience.replayWelcome", about, Control::Open(|window, cx| window.dispatch_action(Box::new(ShowWelcome), cx)));
         for (key, page) in [
             ("about.links.releases", "https://github.com/ManoloZocco/Lettera/releases"),
             ("about.links.installGuide", "https://github.com/ManoloZocco/Lettera#readme"),
@@ -371,7 +383,7 @@ impl Rows<'_> {
         }
     }
 
-    fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
+    pub fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
         let (none, clear) = (self.texts.get(none), self.texts.get(clear));
         self.add(id, Some(about), Control::Folder { path, none, clear, set });
     }
@@ -430,7 +442,7 @@ impl Rows<'_> {
     /// The rows of a section that have `wanted` in their words, or all if it is in the name of the section.
     fn of(section: Section, wanted: &str, environment: &Environment) -> Vec<Row> {
         let texts = &environment.texts;
-        let mut rows = Rows { texts, now: environment.settings.clone(), rows: Vec::new() };
+        let mut rows = Rows::new(environment);
         match section {
             Section::General => rows.general(),
             Section::Appearance => rows.appearance(),
@@ -444,11 +456,8 @@ impl Rows<'_> {
             }
             Section::Data => rows.data(),
             Section::Language => {
-                let own = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
+                let (own, others) = languages(environment);
                 rows.choices("settings.language.title", Some("settings.language.description"), |s| &mut s.language, own);
-                // A file for one of ours changes its words, and is not another language.
-                let others = environment.languages.iter().filter(|language| !["it", "en"].contains(&language.code.as_str()));
-                let others: Vec<_> = others.map(|language| (language.code.clone(), language.name.clone().into())).collect();
                 let vault = !environment.settings.vault_folder.trim().is_empty();
                 let place = if vault { "settings.language.communityLocationVault" } else { "settings.language.communityLocationConfig" };
                 let none = others.is_empty().then(|| texts.get("settings.language.communityEmpty"));
@@ -476,15 +485,31 @@ impl Rows<'_> {
     }
 }
 
-/// The fonts of the app, and then those of the computer.
-fn fonts(texts: &Texts, cx: &App) -> Vec<(FontFamily, SharedString)> {
-    let own = [
+/// A language: its code and its name.
+type Named = (String, SharedString);
+
+/// The languages of the app, and then those of the community.
+pub(crate) fn languages(environment: &Environment) -> ([Named; 2], Vec<Named>) {
+    let own = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
+    // A file for one of ours changes its words, and is not another language.
+    let others = environment.languages.iter().filter(|language| !["it", "en"].contains(&language.code.as_str()));
+    (own, others.map(|language| (language.code.clone(), language.name.clone().into())).collect())
+}
+
+/// The fonts of the app, and the one of the system.
+pub(crate) fn own_fonts(texts: &Texts) -> [(FontFamily, SharedString); 5] {
+    [
         (FontFamily::Literata, "Literata".into()),
         (FontFamily::Inter, "Inter".into()),
         (FontFamily::JetBrainsMono, "JetBrains Mono".into()),
         (FontFamily::SpecialElite, "Special Elite".into()),
         (FontFamily::System, texts.get("themes.font.systemDefault")),
-    ];
+    ]
+}
+
+/// Those, and then the ones of the computer.
+fn fonts(texts: &Texts, cx: &App) -> Vec<(FontFamily, SharedString)> {
+    let own = own_fonts(texts);
     let mut names = cx.text_system().all_font_names();
     // Those with a dot are of the system, for itself.
     names.retain(|name| !name.starts_with('.') && own.iter().all(|(_, own)| own != name));
@@ -530,6 +555,96 @@ impl EventEmitter<Done> for SettingsPanel {}
 impl Focusable for SettingsPanel {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.tabs[self.section as usize].clone()
+    }
+}
+
+fn choices(row: &Row, choices: &[Choice], colors: &Palette) -> AnyElement {
+    let choices = choices.iter().cloned().enumerate().map(|(ix, choice)| {
+        let set = choice.set;
+        option((row.id, ix), choice.label.clone(), choice.selected, colors)
+            .children(choice.swatch.map(|swatch| div().size(px(12.)).rounded_full().bg(color(swatch))))
+            .child(choice.label)
+            .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
+    });
+    div()
+        .id(row.id)
+        .role(Role::Group)
+        .aria_label(row.label.clone())
+        .flex()
+        .flex_wrap()
+        .gap_1()
+        .children(choices)
+        .into_any_element()
+}
+
+/// What changes one of the settings, wherever it is shown.
+pub(crate) fn control(row: &Row, colors: &Palette, cx: &App) -> AnyElement {
+    match &row.control {
+        Control::Switch(on, set) => {
+            let set = set.clone();
+            switch(row.id, row.label.clone(), *on, colors)
+                .when_some(row.about.clone(), |switch, about| switch.aria_description(about))
+                .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
+                .into_any_element()
+        }
+        Control::Steps { value, range, text, less, more } => {
+            let (less, more) = (less.clone(), more.clone());
+            let step: Step = Rc::new(move |up, _, cx| change(cx, |settings| if up { more(settings) } else { less(settings) }));
+            steps(row.id, row.label.clone(), (*value, text.clone()), *range, step, colors).into_any_element()
+        }
+        Control::Folder { path, none, clear, set } => {
+            let set = *set;
+            let shown = if path.is_empty() { none.clone() } else { path.clone().into() };
+            let browse = cx.global::<Environment>().texts.get("common.browse");
+            let outline = |id: (&'static str, usize), name: &SharedString| {
+                button(id, name.clone(), colors).border_1().border_color(color(colors.border)).child(name.clone())
+            };
+            let browse = outline((row.id, 0), &browse)
+                .debug_selector(|| row.id.to_owned())
+                .aria_description(row.label.clone())
+                .on_click(move |_, _, cx| choose_folder(set, cx));
+            let clear = (!path.is_empty()).then(|| {
+                outline((row.id, 1), clear)
+                    .debug_selector(|| format!("{}-clear", row.id))
+                    .on_click(move |_, _, cx| change(cx, |settings| set(settings, String::new())))
+            });
+            div()
+                .id(row.id)
+                .role(Role::Group)
+                .aria_label(format!("{}: {shown}", row.label))
+                .flex()
+                .flex_col()
+                .items_end()
+                .gap_1p5()
+                .w(px(240.))
+                .child(div().w_full().truncate().text_color(color(colors.muted_foreground)).child(shown))
+                .child(div().flex().gap_1().children(clear).child(browse))
+                .into_any_element()
+        }
+        Control::Page(Some(page)) => {
+            let (page, shown) = (*page, "↗");
+            button(row.id, row.label.clone(), colors)
+                .debug_selector(|| row.id.to_owned())
+                .role(Role::Link)
+                .border_1()
+                .border_color(color(colors.border))
+                .child(shown)
+                .on_click(move |_, _, cx| cx.open_url(page))
+                .into_any_element()
+        }
+        Control::Open(open) => {
+            let (open, name) = (*open, cx.global::<Environment>().texts.get("settings.saving.open"));
+            button(row.id, row.label.clone(), colors)
+                .debug_selector(|| row.id.to_owned())
+                .border_1()
+                .border_color(color(colors.border))
+                .child(name)
+                .on_click(move |_, window, cx| open(window, cx))
+                .into_any_element()
+        }
+        Control::Choices(choices) => self::choices(row, choices, colors),
+        // They need a place of their own.
+        Control::Keys { .. } | Control::FirstKeys | Control::Fonts | Control::Mixer | Control::Snippets(_) | Control::Page(None) => div().into_any_element(),
     }
 }
 
@@ -691,89 +806,8 @@ impl SettingsPanel {
         }
     }
 
-    fn choices(&self, row: &Row, choices: Vec<Choice>, colors: &Palette) -> Stateful<Div> {
-        let choices = choices.into_iter().enumerate().map(|(ix, choice)| {
-            let set = choice.set;
-            option((row.id, ix), choice.label.clone(), choice.selected, colors)
-                .children(choice.swatch.map(|swatch| div().size(px(12.)).rounded_full().bg(color(swatch))))
-                .child(choice.label)
-                .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
-        });
-        div()
-            .id(row.id)
-            .role(Role::Group)
-            .aria_label(row.label.clone())
-            .flex()
-            .flex_wrap()
-            .justify_end()
-            .gap_1()
-            .children(choices)
-    }
-
     fn control(&self, row: &Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         match &row.control {
-            Control::Switch(on, set) => {
-                let set = set.clone();
-                switch(row.id, row.label.clone(), *on, colors)
-                    .when_some(row.about.clone(), |switch, about| switch.aria_description(about))
-                    .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
-                    .into_any_element()
-            }
-            Control::Steps { value, range, text, less, more } => {
-                let (less, more) = (less.clone(), more.clone());
-                let step: Step = Rc::new(move |up, _, cx| change(cx, |settings| if up { more(settings) } else { less(settings) }));
-                steps(row.id, row.label.clone(), (*value, text.clone()), *range, step, colors).into_any_element()
-            }
-            Control::Folder { path, none, clear, set } => {
-                let set = *set;
-                let shown = if path.is_empty() { none.clone() } else { path.clone().into() };
-                let browse = cx.global::<Environment>().texts.get("common.browse");
-                let outline = |id: (&'static str, usize), name: &SharedString| {
-                    button(id, name.clone(), colors).border_1().border_color(color(colors.border)).child(name.clone())
-                };
-                let browse = outline((row.id, 0), &browse)
-                    .debug_selector(|| row.id.to_owned())
-                    .aria_description(row.label.clone())
-                    .on_click(move |_, _, cx| choose_folder(set, cx));
-                let clear = (!path.is_empty()).then(|| {
-                    outline((row.id, 1), clear)
-                        .debug_selector(|| format!("{}-clear", row.id))
-                        .on_click(move |_, _, cx| change(cx, |settings| set(settings, String::new())))
-                });
-                div()
-                    .id(row.id)
-                    .role(Role::Group)
-                    .aria_label(format!("{}: {shown}", row.label))
-                    .flex()
-                    .flex_col()
-                    .items_end()
-                    .gap_1p5()
-                    .w(px(240.))
-                    .child(div().w_full().truncate().text_color(color(colors.muted_foreground)).child(shown))
-                    .child(div().flex().gap_1().children(clear).child(browse))
-                    .into_any_element()
-            }
-            Control::Page(Some(page)) => {
-                let (page, shown) = (*page, "↗");
-                button(row.id, row.label.clone(), colors)
-                    .debug_selector(|| row.id.to_owned())
-                    .role(Role::Link)
-                    .border_1()
-                    .border_color(color(colors.border))
-                    .child(shown)
-                    .on_click(move |_, _, cx| cx.open_url(page))
-                    .into_any_element()
-            }
-            Control::Open(open) => {
-                let (open, name) = (*open, cx.global::<Environment>().texts.get("settings.saving.open"));
-                button(row.id, row.label.clone(), colors)
-                    .debug_selector(|| row.id.to_owned())
-                    .border_1()
-                    .border_color(color(colors.border))
-                    .child(name)
-                    .on_click(move |_, window, cx| open(window, cx))
-                    .into_any_element()
-            }
             Control::Keys { shortcut, keys, chosen } => self.keys(row, shortcut, keys, *chosen, colors, cx),
             Control::FirstKeys => {
                 let name = cx.global::<Environment>().texts.get("common.reset");
@@ -788,8 +822,7 @@ impl SettingsPanel {
                     }))
                     .into_any_element()
             }
-            // They need a place of their own.
-            Control::Choices(_) | Control::Fonts | Control::Mixer | Control::Snippets(_) | Control::Page(None) => div().into_any_element(),
+            _ => control(row, colors, cx),
         }
     }
 
@@ -978,7 +1011,7 @@ impl SettingsPanel {
             .into_any_element()
     }
 
-    fn row(&self, mut row: Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn row(&self, row: Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let quiet = color(colors.muted_foreground);
         let words = div()
             .flex_1()
@@ -996,9 +1029,8 @@ impl SettingsPanel {
         if matches!(row.control, Control::Snippets(_)) {
             return div().flex().flex_col().gap_3().child(line).child(self.snippets.clone()).into_any_element();
         }
-        if let Control::Choices(choices) = &mut row.control {
-            let choices = std::mem::take(choices);
-            return line.child(div().max_w(px(330.)).child(self.choices(&row, choices, colors))).into_any_element();
+        if matches!(row.control, Control::Choices(_)) {
+            return line.child(div().max_w(px(330.)).child(control(&row, colors, cx))).into_any_element();
         }
         line.child(self.control(&row, colors, cx)).into_any_element()
     }

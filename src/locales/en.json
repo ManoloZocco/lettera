@@ -1305,6 +1305,7 @@
   "cardSettings.savePresetConfirm": "Save the preset",
   "cardMode.canvasLabel": "Document cards",
   "cardMode.panoramaLabel": "Preview of all cards",
+  "cardMode.brokenFrontmatter": "The header of the file (between the --- lines) has an error: fix it before switching to cards, or it would be lost.",
   "cardMode.saveFailed": "Could not save the cards",
   "cardMode.exportFailed": "Export failed",
   "cardMode.viewMode": "View",

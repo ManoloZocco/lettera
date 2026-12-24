@@ -169,7 +169,7 @@ impl LetteraWindow {
     pub(crate) fn export_cards(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some((job, active)) = self.deck_to_export(id, cx) else { return };
         let options = &job.deck.settings.export;
-        let (is_one, is_pdf) = (options.scope == Scope::Current, options.format == Format::Pdf);
+        let (is_one, is_pdf) = (options.scope == Scope::Current || job.deck.cards.len() == 1, options.format == Format::Pdf);
         let wanted = if is_one { active..active + 1 } else { 0..job.deck.cards.len() };
         let folder = job.home.clone().map(PathBuf::from).or_else(std::env::home_dir).unwrap_or_default();
         let is_file = is_one || is_pdf || options.zip;

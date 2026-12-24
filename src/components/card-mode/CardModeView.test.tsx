@@ -207,6 +207,17 @@ describe("Card Mode writes in its own tab", () => {
     expect(tabOf("carte").content).toMatch(/title: Diario\ntags:/);
   });
 
+  it("does not turn into cards a document whose frontmatter cannot be read", async () => {
+    const doc = { ...sheet("a", "/doc/a.md", "<p>uno</p>"), frontmatter: "---\ntitolo: [a\n---" };
+    seed({ tabs: [doc], activeTabId: "a" });
+    await act(async () => {
+      useAppStore.getState().toggleCardMode();
+      await vi.dynamicImportSettled();
+    });
+    expect(tabOf("a")).toMatchObject({ content: "<p>uno</p>", frontmatter: doc.frontmatter });
+    expect(tabOf("a").isCardMode).toBeFalsy();
+  });
+
   it("leaves the editor of the other pane in use when it goes", async () => {
     const card = cards("carte", "/doc/carte.md");
     seed({ tabs: [sheet("a", "/doc/a.md", "<p>uno</p>")], activeTabId: "a" }, { tabs: [card], activeTabId: "carte" });

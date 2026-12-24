@@ -173,8 +173,14 @@ const COMMANDS_DEF = [
     const html = liveTabText(tab);
     if (!html || html.startsWith("__IMAGE__")) return;
 
+    const others = othersOfFrontmatter(tab.frontmatter);
+    if (!others) {
+      void Promise.all([import("sonner"), import("i18next")]).then(([{ toast }, { default: i18n }]) => toast.error(i18n.t("cardMode.brokenFrontmatter")));
+      return;
+    }
+
     const doc = buildCardDocumentFromHtmlByParagraphs(html);
-    const raw = serializeCardDocument({ ...doc, others: othersOfFrontmatter(tab.frontmatter) });
+    const raw = serializeCardDocument({ ...doc, others });
     store.setActiveCardSettings(doc.settings);
     useAppStore.setState((s) => ({
       tabs: s.tabs.map((t) =>

@@ -75,6 +75,8 @@ pub struct CardsView {
     past: Vec<Vec<Slot>>,
     folder: Option<String>,
     last_key: u64,
+    /// In the panorama nobody writes in a card.
+    canvas_focus: FocusHandle,
     scroll: ScrollHandle,
     pub(crate) panel_scroll: ScrollHandle,
 }
@@ -83,7 +85,7 @@ impl EventEmitter<CardsEvent> for CardsView {}
 
 impl Focusable for CardsView {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        self.view().focus_handle(cx)
+        if self.is_panorama { self.canvas_focus.clone() } else { self.view().focus_handle(cx) }
     }
 }
 
@@ -170,6 +172,7 @@ impl CardsView {
             past: Vec::new(),
             folder,
             last_key: 0,
+            canvas_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             panel_scroll: ScrollHandle::new(),
         };
@@ -194,6 +197,7 @@ impl CardsView {
         let events = cx.subscribe_in(&view, window, move |this, view, event, window, cx| match event {
             EditorEvent::Changed => this.edited(key, window, cx),
             EditorEvent::Selected => cx.emit(CardsEvent::Selected),
+            EditorEvent::Measured => this.fit_all(window, cx),
             event => cx.emit(CardsEvent::Editor(view.clone(), event.clone())),
         });
         let focus = view.focus_handle(cx);
@@ -339,13 +343,14 @@ impl CardsView {
             return;
         }
         self.deck = deck.clone();
+        // What was there before is of another deck: going back to it would lose what is new.
+        self.past.clear();
         if deck.cards.len() == self.items.len() {
             for (item, card) in self.items.iter_mut().zip(&deck.cards) {
                 item.own = card.own.clone();
                 item.view.update(cx, |view, cx| view.follow(&card.doc, window, cx));
             }
         } else {
-            self.past.clear();
             self.items = deck.cards.iter().map(|card| self.item(card, None, window, cx)).collect();
             self.active = self.active();
         }
@@ -484,6 +489,7 @@ impl CardsView {
     fn show(&mut self, panorama: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.is_panorama = panorama;
         self.fit_all(window, cx);
+        window.focus(&self.focus_handle(cx), cx);
     }
 
     // How it looks.
@@ -713,6 +719,8 @@ impl CardsView {
         let (label, add) = (if self.is_panorama { "cardMode.panoramaLabel" } else { "cardMode.canvasLabel" }, texts.get("cardMode.addCard"));
         let canvas = div()
             .id("cards")
+            .key_context("Canvas")
+            .track_focus(&self.canvas_focus)
             .role(Role::Region)
             .aria_label(texts.get(label))
             .flex_1()
@@ -834,7 +842,11 @@ impl LetteraWindow {
             _ => {
                 let settings = Settings::default();
                 let deck = Deck::of(&content.doc, settings.clone(), fits(&settings, window, cx));
-                content.with_deck(Arc::new(deck.with_frontmatter(content.frontmatter.as_deref().unwrap_or_default())))
+                let Some(deck) = deck.with_frontmatter(content.frontmatter.as_deref().unwrap_or_default()) else {
+                    let text = self.texts(cx).get("cardMode.brokenFrontmatter");
+                    return self.notify("cards", text, None, None, cx);
+                };
+                content.with_deck(Arc::new(deck))
             }
         };
         self.become_document(id, &document, window, cx);

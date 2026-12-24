@@ -50,6 +50,8 @@ pub enum EditorEvent {
     OpenLink(String),
     /// Enter, in a field.
     Submitted,
+    /// The size of a picture is known, so that of the document is another.
+    Measured,
     /// Some pictures were pasted. The application keeps them somewhere, and then tells where with
     /// [`EditorView::insert_pictures`].
     Pictures(Vec<NewPicture>, Place),
@@ -718,6 +720,7 @@ impl EditorView {
                 self.list.remeasure_items(ix..ix + 1);
             }
         }
+        cx.emit(EditorEvent::Measured);
         cx.notify();
     }
 

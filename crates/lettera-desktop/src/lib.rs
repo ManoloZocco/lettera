@@ -27,6 +27,7 @@ mod mixer;
 mod modes;
 mod keys;
 mod news;
+mod welcome;
 mod notices;
 mod pages;
 mod palette;
@@ -130,7 +131,10 @@ pub fn open_window(start: Start, cx: &mut App) {
         cx.new(|cx| {
             let mut this = LetteraWindow::new(window, cx);
             this.start(start, window, cx);
-            if news::are_to_show(cx) {
+            let has_news = news::are_to_show(cx);
+            if !cx.global::<Environment>().settings.welcome_seen {
+                this.show_welcome(window, cx);
+            } else if has_news {
                 this.show_news(window, cx);
             }
             this

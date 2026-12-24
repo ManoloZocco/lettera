@@ -94,6 +94,12 @@ impl Content for Document {
             _ => self.clone(),
         }
     }
+
+    /// Who wrote in the source that it is a deck of cards has the cards.
+    fn end_source(&self, _: Option<&str>) -> Option<(Kind, Self)> {
+        let read = if self.is_plain() { Self::parse(&self.to_text().ok()?).ok()? } else { self.clone() };
+        Some((read.kind(), self.with_text_of(&read)))
+    }
 }
 
 /// Gives the pictures of a document their folder.
@@ -290,7 +296,9 @@ impl Document {
 
     /// The text of another document, for the same file.
     pub fn with_text_of(&self, other: &Self) -> Self {
-        Self { doc: other.doc.clone(), frontmatter: other.frontmatter.clone(), deck: other.deck.clone(), ..self.clone() }
+        // A source has its own ends of the lines; what becomes one, or is one no more, has those of the other.
+        let line_end = other.line_end.map(|end| self.line_end.unwrap_or(end));
+        Self { doc: other.doc.clone(), frontmatter: other.frontmatter.clone(), deck: other.deck.clone(), line_end, ..self.clone() }
     }
 
     /// The text of the file.
