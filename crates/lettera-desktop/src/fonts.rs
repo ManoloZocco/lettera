@@ -17,9 +17,17 @@ const FONTS: [&[u8]; 18] = fonts![
 ];
 const SPECIAL_ELITE: &[u8] = include_bytes!("../../../public/fonts/special-elite/SpecialElite-Regular.woff2");
 
+/// From the fonts that Typst comes with; its license is next to it.
+const FORMULAS: &[u8] = include_bytes!("../fonts/NewCMMath-Regular.otf");
+
 fn decoded() -> Vec<Cow<'static, [u8]>> {
     let files = FONTS.into_iter().chain([SPECIAL_ELITE]);
     files.filter_map(|file| wuff::decompress_woff2(file).ok()).map(Cow::Owned).collect()
+}
+
+/// The files of the fonts for the pages of a PDF, with the one of the formulas.
+pub fn for_pages() -> Vec<Vec<u8>> {
+    decoded().into_iter().map(Cow::into_owned).chain([FORMULAS.to_vec()]).collect()
 }
 
 pub fn load(cx: &App) {

@@ -1,7 +1,18 @@
 # Checked from this folder: cargo deny check
 [advisories]
 ignore = [
-    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is no longer maintained; it comes from gpui, for SVG" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is no longer maintained; it comes from gpui, for SVG, and Typst reads our fonts with it" },
+    # From lettera-pdf: the reasons are in its deny.toml too.
+    { id = "RUSTSEC-2024-0320", reason = "yaml-rust is no longer maintained; it comes from syntect, for its own grammars" },
+    { id = "RUSTSEC-2025-0141", reason = "bincode is no longer maintained; it comes from syntect, for its own grammars" },
+    { id = "RUSTSEC-2024-0436", reason = "paste is no longer maintained; it comes from hayagriva, and only runs in the compiler" },
+    { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml is no longer maintained; Typst uses it for YAML files, and there are none here" },
+    { id = "RUSTSEC-2025-0057", reason = "fxhash is no longer maintained; it comes from mitex, for the formulas" },
+    { id = "RUSTSEC-2026-0206", reason = "rustybuzz is no longer maintained; Typst shapes the text with it" },
+    { id = "RUSTSEC-2026-0543", reason = "chrono is no longer maintained; it comes from tylax, for the dates of whole LaTeX documents" },
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml only reads the bibliography styles of Typst, and there are no bibliographies here" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml only reads the bibliography styles of Typst, and there are no bibliographies here" },
+    { id = "RUSTSEC-2026-0235", reason = "rkyv only reads the list of commands that is inside mitex" },
 ]
 
 # The app is GPL-3.0-or-later; what it takes from others is not.

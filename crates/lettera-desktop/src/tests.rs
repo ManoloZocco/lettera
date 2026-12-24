@@ -10,6 +10,7 @@ use lettera_config::settings::Settings;
 use lettera_workspace::panes::{Kind, Split, TabId};
 use tempfile::TempDir;
 
+use crate::export::Format;
 use crate::{Environment, LetteraWindow, prepare};
 
 struct Test<'a> {
@@ -575,6 +576,46 @@ fn the_pictures_of_an_import_are_next_to_its_file(cx: &mut TestAppContext) {
     });
     assert_eq!(home.as_deref(), folder.path().to_str());
     assert!(text.contains("](la_tesi_assets/img001.png)"), "{text}");
+}
+
+// Files for other programs.
+
+impl Test<'_> {
+    /// Exports the active document, and gives the file.
+    fn export(&mut self, format: Format) -> Vec<u8> {
+        let path = PathBuf::from(self.path(&format!("uscita.{}", format.extension())));
+        self.window.update_in(self.cx, |this, window, cx| this.export(format, window, cx));
+        self.cx.run_until_parked();
+        self.cx.simulate_new_path_selection(|_| Some(path.clone()));
+        self.cx.run_until_parked();
+        std::fs::read(path).unwrap()
+    }
+}
+
+#[gpui::test]
+fn a_document_goes_to_the_other_formats(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("tesi.md", "---\na: 1\n---\n\n# Uno\n\nUn **testo** e $x^2$.\n\n![Un cerchio](cerchio.svg)\n\n![Persa](non-c-e.png)");
+    let circle = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><circle cx="10" cy="10" r="9"/></svg>"#;
+    test.put("cerchio.svg", circle);
+    test.open("tesi.md");
+    test.write("Il numero ");
+    for format in [Format::Word, Format::Odt] {
+        let file = test.export(format);
+        let read = if format == Format::Word { lettera_formats::docx::read } else { lettera_formats::odt::read };
+        let imported = read(&file, "").unwrap();
+        let text = lettera_doc::Node::from_model(&imported.document).unwrap().text_content();
+        assert!(text.starts_with("Il numero Uno") && text.contains("Un testo e"), "{text}");
+        let sizes: Vec<_> = imported.images.iter().map(|image| lettera_formats::export::probe_image(&image.data).unwrap().width).collect();
+        assert_eq!(sizes, [80], "only the circle, and sharp");
+    }
+    let pages = test.export(Format::Pdf);
+    assert!(pages.starts_with(b"%PDF") && pages.len() > 5000);
+    let text = String::from_utf8(test.export(Format::Markdown)).unwrap();
+    assert!(text.starts_with("---\na: 1\n---\n\n# Il numero Uno"), "{text}");
+    assert_eq!(test.notices(), [""; 0]);
+    assert_eq!(test.tabs(0), ["tesi*"], "the document is still the same file");
 }
 
 // Tabs with the keyboard.

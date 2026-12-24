@@ -23,6 +23,7 @@ use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
 
 use crate::document::{Document, modified};
+use crate::export::{self, Format};
 use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::notices::{self, Notice, Remedy};
@@ -971,6 +972,34 @@ impl LetteraWindow {
             });
             saved.unwrap_or(false)
         })
+    }
+
+    /// Writes the active document in another format, in a file that the user chooses.
+    pub fn export(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.panes.active().filter(|tab| tab.kind == Kind::Rich) else { return };
+        let (title, home) = (tab.title.clone(), home(tab).map(str::to_owned));
+        let directory = home.clone().or(self.folder.clone()).map(PathBuf::from).or_else(std::env::home_dir).unwrap_or_default();
+        let name = format!("{title}.{}", format.extension());
+        // As it is now: the user goes on writing while the panel is open.
+        let (document, settings) = (tab.content.clone(), cx.global::<Environment>().settings.clone());
+        let path = cx.prompt_for_new_path(&directory, Some(&name));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = path.await else { return };
+            let written = cx.background_spawn(async move {
+                let bytes = export::bytes(&document, &title, home.as_deref(), format, &settings)?;
+                lettera_disk::atomic_write(&path, &bytes)
+            });
+            let written = written.await;
+            this.update(cx, |this, cx| {
+                if let Err(error) = written {
+                    let text = this.texts(cx).get("export.failed");
+                    this.notify("export", text, Some(error.into()), None, cx);
+                }
+                this.read_files(cx);
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// ⌘S: a document that has no file yet asks for one.

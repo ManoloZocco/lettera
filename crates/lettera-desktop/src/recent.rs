@@ -18,7 +18,7 @@ pub fn now() -> i64 {
 }
 
 /// As `Date.toISOString` writes it.
-fn iso(ms: i64) -> String {
+pub fn iso(ms: i64) -> String {
     let DateTime { year, month, day, hour, minute, second } = DateTime::from_utc_ms(ms);
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}.{:03}Z", ms.rem_euclid(1000))
 }
