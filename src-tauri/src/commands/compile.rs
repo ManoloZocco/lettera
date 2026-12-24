@@ -223,8 +223,8 @@ pub async fn pdf_engine_available() -> bool {
 }
 
 /// Compiles the manuscript to a PDF. `stylesheet` is added to the page as it
-/// is: the formulas' (KaTeX's stylesheet with its fonts, made by the app), or
-/// empty when there are none.
+/// is: the look of the blocks, the same as when printing, and the formulas'
+/// (KaTeX's stylesheet with its fonts). The app makes it.
 #[tauri::command]
 pub async fn compile_project_to_pdf(
     documents: Vec<CompileDocumentInput>,
@@ -337,31 +337,6 @@ fn manuscript_html(documents: &[CompileDocumentInput], config: &CompileConfigInp
   }}
   .page-break {{
     page-break-before: always;
-  }}
-  img {{ max-width: 100%; height: auto; }}
-  blockquote {{ border-left: 3px solid #e5e7eb; margin-left: 0; padding-left: 1em; color: #555; font-style: italic; }}
-  code {{ background: #f5f5f5; padding: 0.1em 0.3em; border-radius: 3px; font-size: 0.85em; }}
-  pre {{ background: #f5f5f5; padding: 0.8em 1em; border-radius: 6px; white-space: pre-wrap; }}
-  pre code {{ background: none; padding: 0; }}
-  mark {{ background: rgba(255, 213, 79, 0.4); }}
-  div[data-type="math-block"], div[data-type="mermaid-diagram"] {{ margin: 1em 0; text-align: center; }}
-  div[data-type="mermaid-diagram"] svg {{ max-width: 100%; height: auto; }}
-  .lettera-callout {{ margin: 0 0 0.8em; padding: 0.5em 0.9em; border-left: 3px solid #9ca3af; border-radius: 4px; background: #f6f6f6; }}
-  .lettera-callout[data-callout-type="info"] {{ border-left-color: #3b82f6; }}
-  .lettera-callout[data-callout-type="tip"], .lettera-callout[data-callout-type="success"] {{ border-left-color: #22c55e; }}
-  .lettera-callout[data-callout-type="warning"], .lettera-callout[data-callout-type="caution"] {{ border-left-color: #f59e0b; }}
-  .lettera-callout[data-callout-type="error"] {{ border-left-color: #ef4444; }}
-  .lettera-callout[data-callout-type="important"] {{ border-left-color: #8b5cf6; }}
-  div[data-type="layout-row"] {{
-    display: flex;
-    flex-direction: row;
-    gap: 20px;
-    width: 100%;
-    page-break-inside: avoid;
-  }}
-  div[data-type="layout-column"] {{
-    flex: 1;
-    min-width: 0;
   }}
 </style>
 <style>{}</style>

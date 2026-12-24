@@ -4,7 +4,7 @@ import { extractFrontmatter, markdownToHtml, isMarkdownContent, resolveImagePath
 import { escapeHtml } from "@/lib/html-content";
 import { fromLocalFileUrl, toFileUrl } from "@/lib/local-file-url";
 import type { BinderItem, CompileConfig } from "@/lib/binder";
-import type { PrintLayout } from "@/lib/print";
+import { drawDiagrams, drawFormulas, measureFormulas, printedContentCss, type PrintLayout } from "@/lib/print";
 
 export interface CompileDocument {
   id: string;
@@ -176,13 +176,12 @@ export interface PdfManuscript {
  * `file://` URLs, its diagrams are drawn in SVG and its formulas with KaTeX,
  * as in the editor, with KaTeX's stylesheet and fonts (Chrome's MathML would
  * lose the alignment of equation systems, boxed results and the rules of
- * arrays) and the rule that fits a wide formula to its column.
+ * arrays). The stylesheet also has the look of the blocks, as when printing.
  */
 export async function preparePdfDocuments(
   docs: CompileDocument[],
   projectDir?: string | null,
 ): Promise<PdfManuscript> {
-  const { drawFormulas, drawDiagrams, measureFormulas, fitFormulasCss } = await import("@/lib/print");
   const pages: { doc: CompileDocument; page: HTMLElement }[] = [];
   for (const doc of docs) {
     if (doc.missing) continue;
@@ -201,7 +200,7 @@ export async function preparePdfDocuments(
   const hasFormulas = pages.some(({ page }) => page.querySelector(".katex"));
   return {
     documents: pages.map(({ doc, page }) => ({ ...doc, html: page.innerHTML })),
-    stylesheet: hasFormulas ? (await import("@/lib/katex-assets")).katexCssWithFonts + fitFormulasCss() : "",
+    stylesheet: (hasFormulas ? (await import("@/lib/katex-assets")).katexCssWithFonts : "") + printedContentCss("body"),
   };
 }
 
@@ -285,16 +284,7 @@ export function buildCompiledHtmlPage(
       margin: 2rem auto;
       padding: 0 1rem;
     }
-    h1 { font-size: 2rem; font-weight: 700; margin-top: 2.5rem; }
-    h2 { font-size: 1.5rem; font-weight: 600; margin-top: 2rem; }
-    h3 { font-size: 1.25rem; font-weight: 600; margin-top: 1.5rem; }
-    blockquote { border-left: 3px solid #e5e7eb; padding-left: 1rem; color: #6b7280; font-style: italic; }
-    code { background: #f5f5f5; padding: 0.15em 0.35em; border-radius: 4px; font-size: 0.85em; }
-    pre { background: #f5f5f5; padding: 1rem; border-radius: 8px; overflow-x: auto; }
-    pre code { background: none; padding: 0; }
-    hr { border: none; border-top: 1px solid #e5e7eb; margin: 2rem 0; }
-    img { max-width: 100%; height: auto; }
-    mark { background-color: rgba(255, 213, 79, 0.4); border-radius: 2px; }
+    ${printedContentCss("body")}
     @media print {
       body { margin: 0 !important; padding: 0 !important; max-width: none !important; }
     }

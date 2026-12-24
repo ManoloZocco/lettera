@@ -8843,6 +8843,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/compile.test.ts#i capitoli del manoscritto > nel PDF e nell'HTML hanno tabelle, attività, riquadri e colonne come nella stampa"
+gruppo = "A"
+origine = "src/lib/compile.test.ts"
+destinazione = "crates/lettera-pdf (PDF); HTML compilato"
+stato = "aperta"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/compile.test.ts#i capitoli del manoscritto > per il PDF hanno immagini file://, formule e diagrammi disegnati"
 gruppo = "A"
 origine = "src/lib/compile.test.ts"

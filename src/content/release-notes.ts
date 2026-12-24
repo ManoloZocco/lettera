@@ -149,6 +149,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Tabelle con i bordi nel PDF del progetto",
+        description:
+          "Compilando un progetto in PDF o in HTML, le tabelle uscivano senza bordi e le attività e le note senza il loro aspetto. In HTML anche i riquadri e le colonne perdevano la forma. Ora il documento compilato ha lo stesso aspetto della stampa.",
+      },
+      {
+        tag: "fixed",
         title: "Tab e Backspace negli elenchi e nel codice",
         description:
           "Backspace sul primo punto di un elenco subito dopo un elenco di attività non lo fonde più con l'ultima attività, e ⇧Tab non fa più rientrare le voci successive né cancella una variabile o una nota a inizio riga. Tab con una selezione che va oltre un blocco di codice non trasforma più in codice i paragrafi.",

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { buildCompiledHtml, chapterHtml, compileSelection, preparePdfDocuments, type CompileDocument } from "./compile";
+import { buildCompiledHtml, buildCompiledHtmlPage, chapterHtml, compileSelection, preparePdfDocuments, type CompileDocument } from "./compile";
 import { DEFAULT_COMPILE_CONFIG } from "./binder";
+import { printedContentCss } from "./print";
 
 vi.mock("@/components/editor/extensions/MermaidDiagram", () => ({
   renderMermaidForPrint: async (source: string) => `<svg data-source="${source}"></svg>`,
@@ -38,7 +39,18 @@ describe("i capitoli del manoscritto", () => {
   });
 
   it("per il PDF non portano il foglio di stile delle formule se non ce ne sono", async () => {
-    expect((await preparePdfDocuments([chapter("Solo testo.")])).stylesheet).toBe("");
+    expect((await preparePdfDocuments([chapter("Solo testo.")])).stylesheet).toBe(printedContentCss("body"));
+  });
+
+  it("nel PDF e nell'HTML hanno tabelle, attività, riquadri e colonne come nella stampa", async () => {
+    const { stylesheet } = await preparePdfDocuments([chapter("| a | b |\n| - | - |\n| 1 | 2 |")]);
+    const page = buildCompiledHtmlPage("<p>Testo</p>", "Titolo", DEFAULT_COMPILE_CONFIG);
+    for (const css of [stylesheet, page]) {
+      expect(css).toMatch(/body td, body th \{\s*border: /);
+      expect(css).toContain('body ul[data-type="taskList"] { list-style: none;');
+      expect(css).toContain("body .lettera-callout {");
+      expect(css).toContain('body div[data-type="layout-row"] { display: flex;');
+    }
   });
 
   it("per il PDF segnano su ogni formula in blocco la sua larghezza in em", async () => {

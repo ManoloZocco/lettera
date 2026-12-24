@@ -43,31 +43,11 @@ export function documentPrintLayout(defaults: PdfExportDefaults): PrintLayout {
 }
 
 /**
- * The stylesheet of the printed copy. On paper it hides the app and shows only
- * the copy. On screen the copy stays invisible and off-screen but is laid out
- * as on paper (same type, same text width): WebKit counts the pages on that
- * layout, and a copy laid out differently loses its last pages.
- *
- * With `pageMargin` false the page has no margin of its own: the native side
- * adds it (see `print_page`).
+ * How the blocks of a document look on paper, inside the element `root`:
+ * shared by printing, the PDF of the manuscript and its HTML page.
  */
-export function printCss(layout: PrintLayout, pageMargin = true): string {
-  const root = `#${ROOT_ID}`;
+export function printedContentCss(root: string): string {
   return `
-    ${root} {
-      position: fixed;
-      top: 0;
-      left: -10000px;
-      /* The width of the text on an A4 page, so the copy wraps on screen as on paper. */
-      width: calc(8.27in - 2 * ${layout.margin});
-      visibility: hidden;
-      pointer-events: none;
-      font-family: ${layout.fontFamily};
-      font-size: ${layout.fontSizePt}pt;
-      line-height: ${layout.lineHeight};
-      color: #1a1a1a;
-      background: #fff;
-    }
     ${root} { overflow-wrap: break-word; }
     ${root} p { margin: 0 0 0.8em; }
     ${root} ul { list-style: disc; padding-left: 1.5em; margin: 0 0 0.8em; }
@@ -107,7 +87,39 @@ export function printCss(layout: PrintLayout, pageMargin = true): string {
     ${root} col { width: auto !important; }
     ${root} table.${FIT_CLASS} { table-layout: fixed; }
     ${root} table.${FIT_CLASS} :is(td, th) { overflow-wrap: anywhere; }
+    ${root} div[data-type="layout-row"] { display: flex; gap: 20px; width: 100%; break-inside: avoid; }
+    ${root} div[data-type="layout-column"] { flex: 1; min-width: 0; }
     ${fitFormulasCss(root)}
+  `;
+}
+
+/**
+ * The stylesheet of the printed copy. On paper it hides the app and shows only
+ * the copy. On screen the copy stays invisible and off-screen but is laid out
+ * as on paper (same type, same text width): WebKit counts the pages on that
+ * layout, and a copy laid out differently loses its last pages.
+ *
+ * With `pageMargin` false the page has no margin of its own: the native side
+ * adds it (see `print_page`).
+ */
+export function printCss(layout: PrintLayout, pageMargin = true): string {
+  const root = `#${ROOT_ID}`;
+  return `
+    ${root} {
+      position: fixed;
+      top: 0;
+      left: -10000px;
+      /* The width of the text on an A4 page, so the copy wraps on screen as on paper. */
+      width: calc(8.27in - 2 * ${layout.margin});
+      visibility: hidden;
+      pointer-events: none;
+      font-family: ${layout.fontFamily};
+      font-size: ${layout.fontSizePt}pt;
+      line-height: ${layout.lineHeight};
+      color: #1a1a1a;
+      background: #fff;
+    }
+    ${printedContentCss(root)}
     @media print {
       @page { margin: ${pageMargin ? layout.margin : "0"}; }
       html, body {
