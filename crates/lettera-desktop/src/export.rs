@@ -119,12 +119,12 @@ pub fn picture_path(folder: Option<&Path>, src: &str) -> Option<PathBuf> {
     (path.is_absolute() && !elsewhere).then_some(path)
 }
 
-fn is_data(src: &str) -> bool {
+pub fn is_data(src: &str) -> bool {
     src.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("data:"))
 }
 
 /// The bytes of a picture that is all in its address.
-fn from_address(src: &str) -> Option<Vec<u8>> {
+pub fn from_address(src: &str) -> Option<Vec<u8>> {
     let (head, data) = src.split_once(',')?;
     if head.to_ascii_lowercase().ends_with(";base64") {
         return STANDARD.decode(data).ok();
@@ -212,11 +212,24 @@ fn embeddable(data: Vec<u8>) -> Option<ExportImage> {
     drawing(&data)
 }
 
-fn to_png(data: &[u8]) -> Option<Vec<u8>> {
+pub fn to_png(data: &[u8]) -> Option<Vec<u8>> {
     let mut png = Vec::new();
     let picture = image::load_from_memory(data).ok()?;
     picture.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
     Some(png)
+}
+
+/// How large a picture is, in its own points.
+pub fn picture_size(data: &[u8]) -> Option<(u32, u32)> {
+    if let Some(found) = probe_image(data) {
+        return Some((found.width, found.height));
+    }
+    let reader = image::ImageReader::new(std::io::Cursor::new(data)).with_guessed_format().ok()?;
+    if reader.format().is_some() {
+        return reader.into_dimensions().ok();
+    }
+    let size = usvg::Tree::from_data(data, &usvg::Options::default()).ok()?.size();
+    Some((size.width().round() as u32, size.height().round() as u32))
 }
 
 /// Draws an SVG file, twice as big as it is on the page: it stays sharp on paper.

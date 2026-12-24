@@ -89,6 +89,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Un'immagine che non si può copiare non resta un mistero",
+        description:
+          "Se il file di un'immagine scelta dal computer non si può leggere o copiare accanto al documento, ora un avviso lo dice e spiega perché. Prima non succedeva niente.",
+      },
+      {
+        tag: "fixed",
         title: "Le scorciatoie scambiate funzionano davvero",
         description:
           "Scambiando i tasti di due comandi, per esempio Grassetto e Tavolozza comandi, nell'editor restavano quelli di prima. Ora valgono subito, e i vecchi tasti si liberano. Ripristinando una scorciatoia scambiata torna a posto anche l'altra, e non si può più assegnare per sbaglio un tasto che serve a scrivere, come Backspace o una lettera con Maiusc.",

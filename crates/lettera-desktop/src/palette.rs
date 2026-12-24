@@ -113,6 +113,7 @@ pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Win
         add("toolbar.blockquote", "block", turn, Box::new(editor::Quote));
         add("toolbar.callout", "block", &["note", "info"], Box::new(editor::Callout));
         add("toolbar.codeBlock", "block", turn, Box::new(editor::CodeBlock));
+        add("command.insertImageFile", "block", &["picture", "photo", "foto", "figura"], Box::new(menus::InsertPictures));
     }
     add("command.toggleSidebar", "view", &[], Box::new(menus::ToggleSidebar));
     if split {

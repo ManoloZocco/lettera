@@ -9,9 +9,11 @@ use lettera_doc::{Node, plain};
 use lettera_formats::import::{Error, Warning};
 use lettera_formats::{docx, markdown, odt, rtf};
 use lettera_model::{Node as Model, NodeType, Value};
-use lettera_workspace::files::{OpenKind, open_kind};
+use lettera_workspace::files::{OpenKind, is_image, open_kind};
 use lettera_workspace::panes::{Content, Kind};
 use lettera_workspace::paths::{extension, folder};
+
+use crate::pictures::Details;
 
 /// What is between two lines of a file. A file that has more than one kind keeps them all.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,8 @@ pub struct Document {
     bom: bool,
     /// The folder of its pictures, for a document that comes from a file of another format.
     pub home: Option<String>,
+    /// If the file is a picture, and not a text at all.
+    pub picture: Option<Details>,
 }
 
 impl Content for Document {
@@ -104,6 +108,7 @@ impl Document {
             encoding: TextEncoding::Utf8,
             bom: false,
             home: None,
+            picture: None,
         })
     }
 
@@ -119,12 +124,17 @@ impl Document {
             encoding: TextEncoding::Utf8,
             bom: false,
             home: None,
+            picture: None,
         })
     }
 
     /// What a tab with this document is.
     pub fn kind(&self) -> Kind {
-        if self.is_plain() { Kind::Code } else { Kind::Rich }
+        match (&self.picture, self.is_plain()) {
+            (Some(_), _) => Kind::Image,
+            (_, true) => Kind::Code,
+            (_, false) => Kind::Rich,
+        }
     }
 
     pub fn is_plain(&self) -> bool {
@@ -150,6 +160,9 @@ impl Document {
     pub fn read(path: &str) -> Result<Self, String> {
         // Before the text: a change in between is noticed later, and not lost.
         let modified = modified(path);
+        if is_image(path) {
+            return Ok(Self { modified, picture: Some(Details::read(path)?), ..Self::parse("")? });
+        }
         let file = decode_text(&read_capped(Path::new(path))?)?;
         Ok(Self { modified, encoding: file.encoding, bom: file.bom, ..Self::of(path, &file.text)? })
     }
@@ -201,6 +214,9 @@ impl Document {
 
     /// The text of the file.
     pub fn to_text(&self) -> Result<String, String> {
+        if self.picture.is_some() {
+            return Err("a picture has no text".to_owned());
+        }
         if let Some(end) = self.line_end {
             let text = plain::text(self.doc.content());
             return Ok(if end == LineEnd::Lf { text } else { text.replace('\n', end.as_str()) });

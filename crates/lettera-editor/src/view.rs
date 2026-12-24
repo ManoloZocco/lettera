@@ -2,16 +2,17 @@
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
-    ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment, ListState,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Resource,
-    SharedString, Size, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list, point,
-    prelude::*, px, quad, size,
+    App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle,
+    Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
+    Focusable, GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment,
+    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
+    Resource, SharedString, Size, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list,
+    point, prelude::*, px, quad, size,
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
@@ -40,7 +41,24 @@ pub enum EditorEvent {
     OpenLink(String),
     /// Enter, in a field.
     Submitted,
+    /// Some pictures were pasted. The application keeps them somewhere, and then tells where with
+    /// [`EditorView::insert_pictures`].
+    Pictures(Vec<NewPicture>, Place),
 }
+
+/// A picture that is not in the document yet.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NewPicture {
+    /// A file, that stays where it is.
+    File(PathBuf),
+    /// A picture that is only in memory.
+    Memory(gpui::Image),
+}
+
+/// A place in the document that something is for, when it is ready. It stays at its text while the
+/// document changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Place(u64);
 
 /// Where something to put in the document comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +134,9 @@ pub struct EditorView {
     cursor_on: bool,
     blink: Option<Task<()>>,
     find_picture: Option<FindPicture>,
+    /// The places that wait for something: their ends.
+    places: Vec<(Place, usize, usize)>,
+    last_place: u64,
     /// The pictures that this editor holds, by their `src`.
     loaded: HashMap<SharedString, Resource>,
     snippets: Rc<[Snippet]>,
@@ -222,6 +243,8 @@ impl EditorView {
             cursor_on: true,
             blink: None,
             find_picture: None,
+            places: Vec::new(),
+            last_place: 0,
             loaded: HashMap::new(),
             snippets: Rc::new([]),
             sizes: Sizes::new(),
@@ -354,8 +377,23 @@ impl EditorView {
                 continue;
             }
             let corners = gpui::Corners::all(PICTURE_RADIUS);
-            // If there is no room for it on the graphics card, the frame stays empty.
-            let _ = window.paint_image(bounds, bounds, corners, picture.image, 0, false);
+            // A picture that is enlarged takes, at its edges, a little of the one that is beside it
+            // on the graphics card: that line stays out.
+            let scale = window.scale_factor();
+            let on_screen = |side: Pixels| (side * scale).round() / scale;
+            let bounds = Bounds::from_corners(
+                bounds.origin.map(on_screen),
+                bounds.bottom_right().map(on_screen),
+            );
+            let point = bounds.size.width * scale / picture.image.size(0).width.0.max(1) as f32;
+            let edge = (point / 2. - px(0.5)).ceil().clamp(px(0.), px(2.)) / scale;
+            let mask = ContentMask {
+                bounds: bounds.inset(edge),
+            };
+            window.with_content_mask(Some(mask), |window| {
+                // If there is no room for it on the graphics card, the frame stays empty.
+                let _ = window.paint_image(bounds, bounds, corners, picture.image, 0, false);
+            });
         }
     }
 
@@ -538,12 +576,83 @@ impl EditorView {
     /// Shows `doc`, changed elsewhere: see [`Editor::follow`]. It tells nobody, or two views of the
     /// same document would answer each other for ever.
     pub fn follow(&mut self, doc: &Node, window: &mut Window, cx: &mut Context<Self>) {
+        let before = self.doc().clone();
         if self.editor.follow(doc).unwrap_or(false) {
+            self.move_places(&before);
             self.marked = None;
             self.sync();
             window.notify_text_input_changed(&self.focus);
             window.notify_text_selection_changed(&self.focus);
             cx.notify();
+        }
+    }
+
+    // What comes later
+
+    /// Keeps a place: the selection, or the one that is the nearest to a point of the window. None if
+    /// the point is not on this document, or if nothing but text can be there.
+    pub fn keep_place(&mut self, at: Option<Point<Pixels>>) -> Option<Place> {
+        if self.editor.is_plain() {
+            return None;
+        }
+        let (from, to) = match at {
+            Some(at) if !self.list.viewport_bounds().contains(&at) => return None,
+            Some(at) => {
+                let (pos, _) = self.hit(at)?;
+                (pos, pos)
+            }
+            None => self.editor.state().selection().range(self.doc()),
+        };
+        self.last_place += 1;
+        let place = Place(self.last_place);
+        self.places.push((place, from, to));
+        Some(place)
+    }
+
+    /// Puts some pictures, by their addresses, in the place that was kept for them. Without any, the
+    /// place is forgotten.
+    pub fn insert_pictures(
+        &mut self,
+        place: Place,
+        sources: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let kept = self.places.iter().position(|(kept, ..)| *kept == place);
+        let Some((_, from, to)) = kept.map(|ix| self.places.remove(ix)) else {
+            return false;
+        };
+        self.finish_composition(window, cx);
+        self.run(window, cx, |tr| {
+            commands::insert_pictures(tr, from, to, sources)
+        })
+    }
+
+    /// The document changed: what comes after the change moves with its text.
+    fn move_places(&mut self, before: &Node) {
+        if self.places.is_empty() {
+            return;
+        }
+        let (old, new) = (before.content(), self.editor.state().doc().content());
+        let Some(start) = old.diff_start(new, 0) else {
+            return;
+        };
+        let ends = (old.size(), new.size());
+        let (old_end, new_end) = old.diff_end(new, ends.0, ends.1).unwrap_or(ends);
+        // The same letters can count from both sides.
+        let overlap = start.saturating_sub(old_end.min(new_end));
+        let (old_end, new_end) = (old_end + overlap, new_end + overlap);
+        let moved = |pos: usize| {
+            if pos <= start {
+                pos
+            } else if pos >= old_end {
+                pos - old_end + new_end
+            } else {
+                start
+            }
+        };
+        for (_, from, to) in &mut self.places {
+            (*from, *to) = (moved(*from), moved(*to));
         }
     }
 
@@ -559,6 +668,7 @@ impl EditorView {
         let after = self.editor.state();
         let changed = !after.doc().is_same(before.doc());
         if changed {
+            self.move_places(before.doc());
             // What was being composed is no longer where it was.
             self.marked = None;
             self.sync();
@@ -1089,6 +1199,27 @@ impl EditorView {
             .and_then(|m| crate::clipboard::from_metadata(m));
         if let Some(slice) = ours {
             self.paste_slice(&slice, Origin::Ours, window, cx);
+            return;
+        }
+        // Some programs copy a drawing of their text too: the text is better.
+        let words = item.text().is_some_and(|text| !text.trim().is_empty());
+        let pictures = item.entries().iter().filter_map(|entry| match entry {
+            ClipboardEntry::Image(image) if !words => Some(vec![NewPicture::Memory(image.clone())]),
+            ClipboardEntry::ExternalPaths(files) => Some(
+                files
+                    .paths()
+                    .iter()
+                    .filter(|file| pictures::is_picture(file))
+                    .map(|file| NewPicture::File(file.clone()))
+                    .collect(),
+            ),
+            _ => None,
+        });
+        let pictures: Vec<_> = pictures.flatten().collect();
+        if !pictures.is_empty() {
+            if let Some(place) = self.keep_place(None) {
+                cx.emit(EditorEvent::Pictures(pictures, place));
+            }
             return;
         }
         #[cfg(target_os = "macos")]

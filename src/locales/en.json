@@ -630,6 +630,7 @@
   "repair.createClean": "Create clean copy",
   "repair.created": "Clean copy created and opened",
   "repair.failed": "Could not create clean copy",
+  "image.addFailed": "The image could not be added",
   "image.editImage": "Edit image",
   "image.editCaption": "Edit caption",
   "image.editAlt": "Edit alt text",

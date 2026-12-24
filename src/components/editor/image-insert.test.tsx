@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type { Editor } from "@tiptap/core";
+import { toast } from "sonner";
 import { useAppStore, type PaneState, type Tab } from "@/stores/app-store";
 import { askForImage, insertImageWhenReady, pickImageFile } from "./image-insert-actions";
 import { ImageInsertDialog } from "./ImageInsertDialog";
@@ -169,6 +170,20 @@ describe("a picture goes in the document it was added to", () => {
     expect(tabOf("a").content).toContain("gatto.png");
     expect(files()).toContain("/doc/assets");
     expect(files()).not.toContain("/altrove/assets");
+  });
+
+  it("is not added when its file cannot be copied, and the user knows", async () => {
+    const [editor] = await mount([sheet("a", "/doc/a.md", "<p>uno</p>")]);
+    vi.mocked(openDialog).mockResolvedValue("/foto/gatto.png" as never);
+    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+      if (cmd === "copy_image_file") throw "Source file not found";
+      return null;
+    });
+    const error = vi.spyOn(toast, "error");
+    await act(async () => void insertImageWhenReady(editor!, pickImageFile(editor!)));
+    await pause();
+    expect(error).toHaveBeenCalledWith(expect.any(String), { description: "Source file not found" });
+    expect(editor!.getHTML()).toBe("<p>uno</p>");
   });
 
   /** Asks for a picture by address, and confirms the dialog. */

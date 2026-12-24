@@ -2,21 +2,22 @@
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
-    FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
+    ExternalPaths, FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
 };
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
-use lettera_workspace::panes::{Split, TabId};
+use lettera_workspace::panes::{Kind, Split, TabId};
 
 use crate::divider::Edge;
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
 use crate::palette::Dismiss;
+use crate::pictures;
 use crate::settings_panel;
 use crate::side::Panel;
 use crate::window::LetteraWindow;
@@ -277,6 +278,8 @@ impl LetteraWindow {
     fn pane(&mut self, pane: usize, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let id: Option<TabId> = self.panes.panes()[pane].active().map(|tab| tab.id());
         let view = id.and_then(|id| self.view(id, window, cx));
+        let missing = self.texts(cx).get("imageViewer.cannotDisplay");
+        let picture = id.and_then(|id| self.panes.tab(id)).and_then(|tab| pictures::viewer(tab, colors, missing));
         let split = self.panes.split();
         let ratio = if pane == 0 { self.panes.ratio() } else { 1. - self.panes.ratio() };
         let bar = split.is_some().then(|| {
@@ -297,11 +300,12 @@ impl LetteraWindow {
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
             .children(bar)
             .children(view.map(|view| div().flex_1().min_h_0().child(view)))
+            .children(picture.map(|picture| div().flex_1().min_h_0().child(picture)))
             .into_any_element()
     }
 
     fn status_bar(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let tab = self.panes.active()?;
+        let tab = self.panes.active().filter(|tab| tab.kind != Kind::Image)?;
         let texts = self.texts(cx);
         let state = if self.saving > 0 {
             "statusBar.saving"
@@ -440,6 +444,15 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx)))
             .on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx)))
             .on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx)))
+            .on_action(cx.listener(|this, _: &InsertPictures, window, cx| this.ask_pictures(window, cx)))
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| this.dragged = Some(event.drag(cx).clone())))
+            // GPUI does not see a drop when the last thing that the user did here was to write.
+            .on_mouse_up_out(MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| {
+                if let Some(files) = this.dragged.take().filter(|_| window.last_input_was_keyboard()) {
+                    this.dropped(&files, event.position, window, cx);
+                }
+            }))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| this.dropped(files, window.mouse_position(), window, cx)))
             .on_action(cx.listener(|this, _: &Print, window, cx| this.print(window, cx)))
             .on_action(cx.listener(|this, _: &RenameTab, window, cx| this.start_rename(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx)))

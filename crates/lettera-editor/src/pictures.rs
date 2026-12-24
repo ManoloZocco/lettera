@@ -5,6 +5,7 @@
 //! when they are far from the screen.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -62,11 +63,23 @@ pub(crate) fn holders(resource: &Resource, cx: &mut App) -> usize {
     shown.get(resource).copied().unwrap_or(0)
 }
 
+/// If a file has the name of a picture.
+pub fn is_picture(file: &Path) -> bool {
+    let kind = file.extension().unwrap_or_default().to_ascii_lowercase();
+    let kinds = [
+        "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "avif",
+    ];
+    kinds.iter().any(|known| kind == *known)
+}
+
 fn is_svg(resource: &Resource) -> bool {
     let name = match resource {
         Resource::Uri(uri) => uri.split(['?', '#']).next().unwrap_or_default().to_owned(),
         Resource::Path(path) => path.to_string_lossy().into_owned(),
-        Resource::Embedded(name) => name.to_string(),
+        // Its address can be the whole picture.
+        Resource::Embedded(name) => {
+            return name.ends_with(".svg") || name.starts_with("data:image/svg");
+        }
     };
     name.to_ascii_lowercase().ends_with(".svg")
 }

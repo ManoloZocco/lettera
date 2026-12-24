@@ -1878,3 +1878,141 @@ fn the_pages_go_to_the_printer_with_their_name(cx: &mut TestAppContext) {
     // Printing does not save, nor changes the document.
     assert_eq!(test.shown(0), "Il Unotesto");
 }
+
+fn a_picture() -> gpui::Image {
+    let mut data = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(3, 2).write_to(&mut data, image::ImageFormat::Png).unwrap();
+    gpui::Image::from_bytes(gpui::ImageFormat::Png, data.into_inner())
+}
+
+#[gpui::test]
+fn a_picture_goes_where_it_was_pasted(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno\n\ndue");
+    test.put("altro.md", "altro");
+    test.open("altro.md").open("uno.md");
+    test.cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_image(&a_picture())));
+    test.window.update_in(test.cx, |this, window, cx| {
+        let id = this.panes.active().unwrap().id();
+        let view = this.view(id, window, cx).unwrap();
+        view.update(cx, |view, cx| view.select(lettera_doc::Selection::cursor(4), window, cx));
+    });
+    test.cx.dispatch_action(lettera_editor::actions::Paste);
+    test.wait(2.1);
+    let text = test.on_disk("uno.md");
+    let picture = text.lines().nth(2).unwrap();
+    assert!(text.starts_with("uno\n\n![](assets/") && text.ends_with("-image.png)\n\ndue"), "{text}");
+    let src = picture.strip_prefix("![](").and_then(|src| src.strip_suffix(')')).unwrap();
+    assert_eq!(std::fs::read(folder.path().join(src)).unwrap(), a_picture().bytes);
+    assert_eq!(test.on_disk("altro.md"), "altro");
+}
+
+#[gpui::test]
+fn a_picture_that_is_late_goes_with_its_text(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno\n\ndue");
+    test.open("uno.md");
+    let view = test.window.update_in(test.cx, |this, window, cx| {
+        let id = this.panes.active().unwrap().id();
+        this.view(id, window, cx).unwrap()
+    });
+    let markdown = |view: &lettera_editor::EditorView| {
+        lettera_formats::markdown::write(&view.editor().state().doc().to_model(), None).unwrap()
+    };
+    view.update_in(test.cx, |view, window, cx| {
+        let cursor = |at| lettera_doc::Selection::cursor(at);
+        view.select(cursor(4), window, cx);
+        let place = view.keep_place(None).unwrap();
+        let none = view.keep_place(None).unwrap();
+        view.select(cursor(1), window, cx);
+        view.run(window, cx, |tr| tr.insert_text("prima ").map(|()| true));
+        // The other pane has the same document, and changes it too.
+        let other = crate::document::Document::parse("zero prima uno\n\ndue").unwrap();
+        view.follow(&other.doc, window, cx);
+        assert!(!view.insert_pictures(none, &[], window, cx));
+        assert!(view.insert_pictures(place, &["a.png".to_owned(), "b.png".to_owned()], window, cx));
+        assert_eq!(markdown(view), "zero prima uno\n\n![](a.png)![](b.png)\n\ndue");
+        // Only once.
+        assert!(!view.insert_pictures(place, &["c.png".to_owned()], window, cx));
+        view.run(window, cx, |tr| tr.insert_text("!").map(|()| true));
+        assert!(markdown(view).starts_with("zero prima !uno"), "the cursor stays where the user is");
+    });
+}
+
+#[gpui::test]
+fn files_are_dropped_on_the_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::write(test.path("foto.png"), a_picture().bytes).unwrap();
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    let drop = |test: &mut Test, names: &[&str]| {
+        let files = names.iter().map(|name| PathBuf::from(test.path(name))).collect();
+        let position = gpui::point(gpui::px(500.), gpui::px(300.));
+        use gpui::FileDropEvent::{Entered, Pending, Submit};
+        for event in [Entered { position, paths: gpui::ExternalPaths(files) }, Pending { position }, Submit { position }] {
+            test.cx.simulate_event(event);
+        }
+        test.cx.run_until_parked();
+    };
+    // Without a document a picture opens by itself: it is not a text.
+    drop(&mut test, &["foto.png"]);
+    assert_eq!(test.tabs(0), ["foto"]);
+    assert!(test.cx.debug_bounds("picture").is_some());
+    let told = "3 × 2  ·  PNG  ·  ";
+    assert!(test.names("Label").iter().any(|name| name.starts_with(told)), "{:?}", test.names("Label"));
+    test.write("niente").keys("mod-s").wait(2.1);
+    assert_eq!(std::fs::read(test.path("foto.png")).unwrap(), a_picture().bytes);
+    // A text is opened; on a text, a picture is added to it.
+    drop(&mut test, &["uno.md"]);
+    drop(&mut test, &["foto.png", "due.md"]);
+    test.wait(2.1);
+    assert_eq!(test.tabs(0), ["foto", "uno", "due"]);
+    assert!(test.on_disk("uno.md").contains("![](assets/"), "{}", test.on_disk("uno.md"));
+}
+
+#[gpui::test]
+fn a_picture_that_cannot_be_read_is_said(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let files = gpui::ExternalPaths([PathBuf::from(test.path("manca.png"))].into_iter().collect());
+    test.cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem { entries: vec![gpui::ClipboardEntry::ExternalPaths(files)] }));
+    test.cx.dispatch_action(lettera_editor::actions::Paste);
+    test.wait(2.1);
+    assert!(test.notices().iter().any(|notice| notice.contains("Impossibile aggiungere")), "{:?}", test.notices());
+    assert_eq!(test.on_disk("uno.md"), "uno");
+}
+
+#[gpui::test]
+fn a_picture_chosen_for_a_document_goes_in_that_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let foto = PathBuf::from(test.path("foto.png"));
+    std::fs::write(&foto, a_picture().bytes).unwrap();
+    for name in ["qui", "altrove"] {
+        std::fs::create_dir(test.path(name)).unwrap();
+        test.put(&format!("{name}/uno.md"), name);
+    }
+    // Two documents in two panes: the panel was asked for the second one.
+    test.open("qui/uno.md");
+    test.cx.dispatch_action(crate::menus::ToggleSplit);
+    test.window.update(test.cx, |this, _| this.panes.focus(1));
+    test.open("altrove/uno.md");
+    test.cx.dispatch_action(crate::menus::InsertPictures);
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(0, window, cx));
+    test.cx.simulate_path_prompt_response(|_| Some(vec![foto]));
+    test.wait(2.1);
+    assert!(test.on_disk("altrove/uno.md").contains("![](assets/"));
+    assert_eq!(test.on_disk("qui/uno.md"), "qui");
+    assert_eq!(std::fs::read_dir(test.path("altrove/assets")).unwrap().count(), 1);
+    assert!(!folder.path().join("qui/assets").exists());
+    // Nobody chose anything.
+    test.cx.dispatch_action(crate::menus::InsertPictures);
+    test.cx.simulate_path_prompt_response(|_| None);
+    test.wait(2.1);
+    assert_eq!(test.on_disk("qui/uno.md"), "qui");
+}

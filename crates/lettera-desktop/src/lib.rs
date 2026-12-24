@@ -18,6 +18,7 @@ mod menus;
 mod keys;
 mod notices;
 mod palette;
+pub mod pictures;
 mod popup;
 mod print;
 mod recent;
@@ -110,7 +111,7 @@ pub fn open_window(start: Start, cx: &mut App) {
 /// Starts the app, and gives back control when it ends.
 pub fn run() {
     let files: Vec<String> = std::env::args().skip(1).collect();
-    let application = gpui_platform::application();
+    let application = gpui_platform::application().with_assets(pictures::Addresses);
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
             open_window(Start::Session, cx);

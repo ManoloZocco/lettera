@@ -632,6 +632,7 @@
   "repair.createClean": "Crea copia pulita",
   "repair.created": "Copia pulita creata e aperta",
   "repair.failed": "Impossibile creare la copia pulita",
+  "image.addFailed": "Impossibile aggiungere l’immagine",
   "image.editImage": "Modifica immagine",
   "image.editCaption": "Modifica didascalia",
   "image.editAlt": "Modifica testo alternativo",

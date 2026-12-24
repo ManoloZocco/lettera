@@ -21,6 +21,6 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-pub use pictures::FindPicture;
+pub use pictures::{FindPicture, is_picture};
 pub use style::{Colors, Style};
-pub use view::{EditorEvent, EditorView, Snippet};
+pub use view::{EditorEvent, EditorView, NewPicture, Place, Snippet};

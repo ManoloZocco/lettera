@@ -22,7 +22,7 @@ use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
 use crate::versions::{self, VersionsPanel};
-use lettera_workspace::files::{OpenKind, is_image, open_kind};
+use lettera_workspace::files::{OpenKind, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
 
@@ -89,6 +89,8 @@ pub struct LetteraWindow {
     pub(crate) expanded: HashSet<String>,
     pub(crate) tree: Tree,
     pub(crate) sidebar_open: bool,
+    /// The files of another program that are over the window.
+    pub(crate) dragged: Option<gpui::ExternalPaths>,
     pub(crate) panel: Panel,
     /// What the panel of the statistics shows.
     pub(crate) view: View,
@@ -198,6 +200,7 @@ impl LetteraWindow {
             expanded: HashSet::new(),
             tree: Tree::new(cx),
             sidebar_open: true,
+            dragged: None,
             panel: Panel::Files,
             view: View::Today,
             panel_focus: std::array::from_fn(|_| cx.focus_handle()),
@@ -238,7 +241,7 @@ impl LetteraWindow {
         if let Some(shown) = self.shown.get(&id) {
             return Some(shown.view.clone());
         }
-        let tab = self.panes.tab(id)?;
+        let tab = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image)?;
         let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
         let style = look::style(plain, &look::palette(window, cx), cx);
@@ -259,6 +262,7 @@ impl LetteraWindow {
             }
             EditorEvent::Selected => this.place(cx),
             EditorEvent::OpenLink(link) => this.open_link(id, link, window, cx),
+            EditorEvent::Pictures(pictures, place) => this.add_pictures(id, pictures.clone(), *place, window, cx),
             EditorEvent::Submitted => {}
         });
         self.shown.insert(id, Shown { view: view.clone(), _events: events });
@@ -926,10 +930,6 @@ impl LetteraWindow {
             return Task::ready(());
         }
         let path = path.to_owned();
-        if is_image(&path) {
-            self.cannot_open(&path, "", cx);
-            return Task::ready(());
-        }
         if open_kind(&path) == OpenKind::Import {
             return self.import(path, pane, window, cx);
         }
@@ -1278,7 +1278,7 @@ impl LetteraWindow {
 
     /// Asks where to save a tab, and writes it there: it is of that file from then on.
     pub fn save_as(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
-        let Some(tab) = self.panes.tab(id) else { return Task::ready(false) };
+        let Some(tab) = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image) else { return Task::ready(false) };
         let directory = home(tab).or(self.folder.as_deref()).map(PathBuf::from);
         let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
         let name = whole_name(tab).unwrap_or_else(|| format!("{}.md", tab.title));
@@ -1408,6 +1408,9 @@ impl LetteraWindow {
 
     /// ⌘S: a document that has no file yet asks for one.
     pub fn save_or_ask(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        if self.panes.tab(id).is_some_and(|tab| tab.kind == Kind::Image) {
+            return Task::ready(true);
+        }
         let has_file = self.panes.tab(id).is_some_and(|tab| tab.path.is_some());
         if has_file { self.save(id, window, cx) } else { self.save_as(id, window, cx) }
     }
@@ -1736,6 +1739,7 @@ fn show_pictures(view: &mut EditorView, folder: Option<String>, cx: &mut Context
         Some(Value::String(src)) if src.starts_with("https://") || src.starts_with("http://") => {
             Some(Resource::Uri(src.clone().into()))
         }
+        Some(Value::String(src)) if export::is_data(src) => Some(Resource::Embedded(src.clone().into())),
         Some(Value::String(src)) => Some(Resource::Path(export::picture_path(beside.as_deref(), src)?.into())),
         _ => None,
     };

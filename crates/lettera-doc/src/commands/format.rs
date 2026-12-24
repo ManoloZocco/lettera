@@ -14,7 +14,7 @@ use crate::node::{node_def, Node};
 use crate::selection::Selection;
 use crate::slice::Slice;
 use crate::state::Transaction;
-use crate::structure::Markup;
+use crate::structure::{insert_point, Markup};
 use crate::Error;
 
 /// A type of block that the selected ones can be turned into.
@@ -326,6 +326,35 @@ pub fn insert_blocks(
     tr.set_selection(Selection::near(&last, Bias::Before))?;
     if !then.is_empty() {
         tr.insert_text(then)?;
+    }
+    Ok(true)
+}
+
+/// Puts some pictures, by their addresses, in place of what is between two positions, each in a block
+/// of its own. If that is what is selected, the cursor goes after them.
+pub fn insert_pictures(tr: &mut Transaction, from: usize, to: usize, sources: &[String]) -> Done {
+    if sources.is_empty() {
+        return Ok(false);
+    }
+    let def = node_def(&NodeType::Image)?;
+    let picture = |src: &String| {
+        let mut attrs = Attrs::new();
+        attrs.insert("src", Value::String(src.clone()));
+        Node::new(def, Some(&attrs), Fragment::empty(), Vec::new())
+    };
+    let pictures = Fragment::from_nodes(sources.iter().map(picture).collect());
+    let (since, selected) = (tr.steps().len(), tr.selection().range(tr.doc()));
+    let (mut start, mut end) = (from, to);
+    // Beside a paragraph with a text, not in the middle of it: at its end it would leave an empty one.
+    if from == to && !tr.doc().resolve(from)?.parent().content().is_empty() {
+        if let Some(point) = insert_point(tr.doc(), from, &NodeType::Image)? {
+            (start, end) = (point, point);
+        }
+    }
+    tr.replace_range(start, end, &Slice::closed(pictures))?;
+    if selected == (from, to) {
+        let end = tr.doc().resolve(tr.mapped(since, end))?;
+        tr.set_selection(Selection::near(&end, Bias::After))?;
     }
     Ok(true)
 }

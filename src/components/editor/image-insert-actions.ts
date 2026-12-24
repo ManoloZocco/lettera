@@ -67,7 +67,12 @@ export async function insertImageWhenReady(
   image: Promise<ImageApplyAttrs | null>,
   range: Range = editor.state.selection,
 ): Promise<void> {
-  const onScreen = await editWhenReady(editor, { from: range.from, to: range.to }, image, (tr, attrs, place) => {
+  const added = image.catch(async (err: unknown) => {
+    const [{ toast }, { default: i18n }] = await Promise.all([import("sonner"), import("@/i18n")]);
+    toast.error(i18n.t("image.addFailed"), { description: err instanceof Error ? err.message : String(err) });
+    return null;
+  });
+  const onScreen = await editWhenReady(editor, { from: range.from, to: range.to }, added, (tr, attrs, place) => {
     const insert = commands.insertContentAt(place, { type: "image", attrs });
     insert({ tr, editor, dispatch: () => undefined } as unknown as CommandProps);
   });

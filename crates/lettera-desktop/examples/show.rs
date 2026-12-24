@@ -10,7 +10,7 @@ use lettera_desktop::{Environment, Start, open_window, prepare};
 fn main() {
     let (steps, files): (Vec<_>, Vec<_>) =
         std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^']));
-    gpui_platform::application().run(move |cx| {
+    gpui_platform::application().with_assets(lettera_desktop::pictures::Addresses).run(move |cx| {
         let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
         prepare(Environment::load(config.into()), cx);
         open_window(Start::Files(files), cx);

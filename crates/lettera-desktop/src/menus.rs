@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -195,6 +195,8 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("toolbar.taskList"), editor::TaskList),
             MenuItem::action(t("toolbar.blockquote"), editor::Quote),
             MenuItem::action(t("toolbar.callout"), editor::Callout),
+            separator(),
+            MenuItem::action(t("command.insertImageFile"), InsertPictures),
         ]),
         Menu::new(t("menu.view.title")).items([
             MenuItem::action(t("keybindings.action.view.commandPalette"), CommandPalette),
