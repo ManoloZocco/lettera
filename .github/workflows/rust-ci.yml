@@ -18,6 +18,7 @@ on:
       - "src/lib/themes.ts"
       - "src-tauri/tauri.conf.json"
       - "src/styles/globals.css"
+      - "public/sounds/**/manifest.json"
       - "src/components/editor/extensions/Callout.ts"
       - ".gitattributes"
   pull_request:
@@ -37,6 +38,7 @@ on:
       - "src/lib/themes.ts"
       - "src-tauri/tauri.conf.json"
       - "src/styles/globals.css"
+      - "public/sounds/**/manifest.json"
       - "src/components/editor/extensions/Callout.ts"
       - ".gitattributes"
 
