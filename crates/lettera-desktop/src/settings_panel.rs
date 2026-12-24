@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ScrollHandle, ScrollStrategy, UniformListScrollHandle, KeyDownEvent, Orientation,
+    AccessibleAction, AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ScrollHandle, ScrollStrategy, UniformListScrollHandle, KeyDownEvent, Keystroke, Orientation,
     PathPromptOptions, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Toggled, Window, div,
     prelude::*, px, rgba, uniform_list,
 };
@@ -21,6 +21,7 @@ use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::button;
 use crate::environment::MACHINE;
+use crate::keys::{self, Shortcut};
 use crate::{Environment, LetteraWindow, Texts, backup};
 
 /// The user is done.
@@ -45,6 +46,10 @@ enum Control {
     Folder { path: String, none: SharedString, clear: SharedString, set: fn(&mut Settings, String) },
     /// Something to open, in place of the settings.
     Open(fn(&mut Window, &mut App)),
+    /// The keys of a command, and if the user chose them.
+    Keys { shortcut: &'static Shortcut, keys: String, chosen: bool },
+    /// The first keys, for all the commands.
+    FirstKeys,
     /// The fonts of this computer, and how the text looks.
     Fonts,
 }
@@ -65,16 +70,19 @@ pub enum Section {
     Data,
     Language,
     Export,
+    Shortcuts,
 }
 
 impl Section {
-    const ALL: [Self; 6] = [Self::General, Self::Appearance, Self::Editor, Self::Data, Self::Language, Self::Export];
+    const ALL: [Self; 7] =
+        [Self::General, Self::Appearance, Self::Editor, Self::Data, Self::Language, Self::Export, Self::Shortcuts];
 
     fn key(self) -> &'static str {
         match self {
             Self::General => "settings.tabs.general",
             Self::Appearance => "settings.tabs.appearance",
             Self::Editor => "settings.tabs.editor",
+            Self::Shortcuts => "settings.tabs.shortcuts",
             Self::Data => "settings.tabs.vaultData",
             Self::Language => "settings.tabs.language",
             Self::Export => "settings.tabs.export",
@@ -170,6 +178,16 @@ impl Rows<'_> {
         self.steps("settings.statistics.dailyGoal", about, (goal, 100.), (0., 100_000.), text, |s, goal| {
             s.daily_word_goal = goal.clamp(0., 100_000.);
         });
+    }
+
+    fn shortcuts(&mut self, chosen: &[(String, String)]) {
+        for shortcut in keys::ALL {
+            let (keys, chosen) = shortcut.now(chosen);
+            self.add(shortcut.key, None, Control::Keys { shortcut, keys, chosen });
+        }
+        if !chosen.is_empty() {
+            self.add("settings.shortcuts.resetAll", None, Control::FirstKeys);
+        }
     }
 
     fn appearance(&mut self) {
@@ -289,6 +307,7 @@ impl Rows<'_> {
             Section::General => rows.general(),
             Section::Appearance => rows.appearance(),
             Section::Editor => rows.editor(),
+            Section::Shortcuts => rows.shortcuts(&environment.shortcuts),
             Section::Data => rows.data(),
             Section::Language => {
                 let languages = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
@@ -348,6 +367,11 @@ pub struct SettingsPanel {
     font_scroll: UniformListScrollHandle,
     tabs: [FocusHandle; Section::ALL.len()],
     message: Option<SharedString>,
+    /// The command that waits for its keys, those that it has got, and who listens to them.
+    waiting: Option<(&'static Shortcut, Option<String>, Subscription)>,
+    /// Where the keys of a command are, or were, being chosen.
+    waiting_focus: FocusHandle,
+    waiting_at: Option<&'static str>,
     /// The look of the documents.
     example: Style,
     _events: Subscription,
@@ -391,14 +415,19 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     if backups(&cx.global::<Environment>().settings) != before {
         backup::schedule(cx);
     }
+    changed(new_language, saved.then_some(()).ok_or(MACHINE), cx);
+}
+
+/// Tells every window. `saved` is an error with the name of the file that could not be written.
+pub fn changed(new_language: bool, saved: Result<(), &'static str>, cx: &mut App) {
     // The window that asks is busy until this is over.
     cx.defer(move |cx| {
         for window in cx.windows().iter().filter_map(|window| window.downcast::<LetteraWindow>()) {
             window
                 .update(cx, |this, window, cx| {
                     this.settings_changed(new_language, window, cx);
-                    if !saved {
-                        let text = cx.global::<Environment>().texts.with("save.failed", "name", MACHINE);
+                    if let Err(name) = saved {
+                        let text = cx.global::<Environment>().texts.with("save.failed", "name", name);
                         this.notify("settings", text, None, None, cx);
                     }
                 })
@@ -445,6 +474,9 @@ impl SettingsPanel {
                 font_scroll,
                 tabs: std::array::from_fn(|_| cx.focus_handle()),
                 message: None,
+                waiting: None,
+                waiting_focus: cx.focus_handle(),
+                waiting_at: None,
                 example,
                 _events: events,
             }
@@ -467,6 +499,7 @@ impl SettingsPanel {
 
     fn show(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
         self.section = section;
+        self.waiting = None;
         self.scroll.set_offset(gpui::Point::default());
         window.focus(&self.focus_handle(cx), cx);
         cx.notify();
@@ -529,7 +562,7 @@ impl SettingsPanel {
             .children(choices)
     }
 
-    fn control(&self, row: &Row, colors: &Palette, cx: &App) -> AnyElement {
+    fn control(&self, row: &Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         match &row.control {
             Control::Switch(on, set) => {
                 let (on, set) = (*on, set.clone());
@@ -646,9 +679,141 @@ impl SettingsPanel {
                     .on_click(move |_, window, cx| open(window, cx))
                     .into_any_element()
             }
+            Control::Keys { shortcut, keys, chosen } => self.keys(row, shortcut, keys, *chosen, colors, cx),
+            Control::FirstKeys => {
+                let name = cx.global::<Environment>().texts.get("common.reset");
+                button(row.id, row.label.clone(), colors)
+                    .debug_selector(|| row.id.to_owned())
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .child(name)
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        keys::reset(None, cx);
+                        window.focus(&this.focus_handle(cx), cx);
+                    }))
+                    .into_any_element()
+            }
             // They need a place of their own.
             Control::Choices(_) | Control::Fonts => div().into_any_element(),
         }
+    }
+
+    // The keys of the commands.
+
+    fn wait_for_keys(&mut self, shortcut: &'static Shortcut, window: &mut Window, cx: &mut Context<Self>) {
+        let this = cx.weak_entity();
+        // Before the commands that have those keys now.
+        let events = cx.intercept_keystrokes(move |event, window, cx| {
+            this.update(cx, |this, cx| this.key_came(&event.keystroke, window, cx)).ok();
+        });
+        self.waiting = Some((shortcut, None, events));
+        window.focus(&self.waiting_focus, cx);
+        cx.notify();
+    }
+
+    fn key_came(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        if self.waiting.is_none() || !self.focus.contains_focused(window, cx) {
+            return;
+        }
+        let bare = !key.modifiers.modified();
+        let in_place = self.waiting_focus.is_focused(window);
+        match key.key.as_str() {
+            // The keys still go around, and press what they are on.
+            "tab" if !key.modifiers.platform && !key.modifiers.control && !key.modifiers.alt => return,
+            "enter" | "space" if bare && !in_place => return,
+            "escape" if bare => self.end_keys(false, window, cx),
+            "enter" if bare => self.end_keys(true, window, cx),
+            _ => {
+                if let Some(keys) = keys::pressed(key, window.modifiers())
+                    && let Some((_, got, _)) = &mut self.waiting
+                {
+                    *got = Some(keys);
+                }
+            }
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    fn end_keys(&mut self, wanted: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if wanted && self.waiting.as_ref().is_some_and(|(_, got, _)| got.is_none()) {
+            return;
+        }
+        let Some((shortcut, got, _)) = self.waiting.take() else { return };
+        if let Some(keys) = got.filter(|_| wanted) {
+            keys::choose(shortcut, &keys, cx);
+        }
+        window.focus(&self.waiting_focus, cx);
+        cx.notify();
+    }
+
+    fn keys(&self, row: &Row, shortcut: &'static Shortcut, keys: &str, chosen: bool, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let environment = cx.global::<Environment>();
+        let texts = &environment.texts;
+        let outline = |id: (&'static str, usize), name: SharedString| {
+            button(id, name, colors).border_1().border_color(color(colors.border))
+        };
+        let is_last = self.waiting_at == Some(shortcut.key);
+        let line = div().flex().flex_wrap().justify_end().items_center().gap_1p5();
+        if let Some((_, got, _)) = self.waiting.as_ref().filter(|(waiting, ..)| waiting.key == shortcut.key) {
+            let shown = got.as_deref().map_or_else(|| texts.get("settings.shortcuts.pressKey"), keys::shown);
+            let taken = got.as_deref().and_then(|got| keys::taken(got, shortcut, &environment.shortcuts));
+            let taken = taken.map(|other| texts.with("settings.shortcuts.swapConflict", "action", &texts.get(other.key)));
+            let said = taken.as_ref().map_or_else(|| shown.clone(), |taken| format!("{shown}. {taken}").into());
+            let (ok, cancel) = (texts.get("common.ok"), texts.get("common.cancel"));
+            let place = div()
+                .id("keys-place")
+                .debug_selector(|| "keys-place".to_owned())
+                .role(Role::Status)
+                .aria_label(format!("{}: {said}", row.label))
+                .track_focus(&self.waiting_focus)
+                .px_2()
+                .py_1()
+                .rounded_md()
+                .border_2()
+                .border_color(color(colors.primary))
+                .child(shown);
+            return line
+                .child(place)
+                .children(taken.map(|taken| div().text_size(px(12.)).text_color(color(colors.destructive)).child(taken)))
+                .when(got.is_some(), |line| {
+                    line.child(outline((row.id, 1), ok.clone()).debug_selector(|| "keys-ok".into()).child(ok).on_click(cx.listener(|this, _, window, cx| {
+                        this.end_keys(true, window, cx);
+                    })))
+                })
+                .child(outline((row.id, 2), cancel.clone()).debug_selector(|| "keys-cancel".into()).child(cancel).on_click(cx.listener(|this, _, window, cx| {
+                    this.end_keys(false, window, cx);
+                })))
+                .into_any_element();
+        }
+        let (shown, said) = if keys.is_empty() { ("—".into(), texts.get("settings.shortcuts.unassigned")) } else { (keys::shown(keys), keys::shown(keys)) };
+        let reset = texts.get("common.reset");
+        line.when(chosen, |line| {
+            line.child(
+                button((row.id, 3_usize), format!("{reset}: {}", row.label).into(), colors)
+                    .debug_selector(|| format!("{}-reset", row.id))
+                    .text_color(color(colors.muted_foreground))
+                    .child(reset)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        keys::reset(Some(shortcut), cx);
+                        // This button goes away: the keys would be nowhere.
+                        this.waiting_at = Some(shortcut.key);
+                        window.focus(&this.waiting_focus, cx);
+                    })),
+            )
+        })
+        .child(
+            outline((row.id, 0), format!("{}: {said}", row.label).into())
+                .debug_selector(|| row.id.to_owned())
+                .when(is_last, |button| button.track_focus(&self.waiting_focus))
+                .min_w(px(60.))
+                .child(shown)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.waiting_at = Some(shortcut.key);
+                    this.wait_for_keys(shortcut, window, cx);
+                })),
+        )
+        .into_any_element()
     }
 
     fn font_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {

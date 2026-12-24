@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useAppStore } from "@/stores/app-store";
-import { resolveKeybindings, eventToKeyCombo, isHandledByNativeMenu } from "@/lib/keybindings";
+import { ACTIONS, resolveKeybindings, eventToKeyCombo, isHandledByNativeMenu } from "@/lib/keybindings";
 import type { ActionId } from "@/lib/keybindings";
 import { isTauriDesktop } from "@/lib/tauri";
 import type { Editor } from "@tiptap/react";
@@ -62,7 +62,30 @@ export function useKeybindings({ editor, onAction, isActive }: UseKeybindingsOpt
       }
     };
 
+    // The editor's own keymap knows only the first keys and comes before the
+    // listener above: with Bold and the palette exchanged, Mod+B would still be
+    // bold. What the user changed is looked at before the editor.
+    const handleChanged = (e: KeyboardEvent) => {
+      if (!(e.target as HTMLElement).closest?.(".ProseMirror")) return;
+      if (isActive && !isActive()) return;
+      const pressed = eventToKeyCombo(e);
+      if (!pressed) return;
+      const inMenu = (id: ActionId) => isTauriDesktop() && isHandledByNativeMenu(id, pressed);
+      const mine = ACTIONS.find(({ id }) => id in keybindings && resolved[id] === pressed && !inMenu(id));
+      const isFreed =
+        !Object.values(resolved).includes(pressed) &&
+        ACTIONS.some(({ id, defaultKey }) => defaultKey === pressed && !inMenu(id));
+      if (!mine && !isFreed) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (mine) onAction(mine.id, e);
+    };
+
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleChanged, true);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleChanged, true);
+    };
   }, [editor, keybindings, onAction, isActive]);
 }

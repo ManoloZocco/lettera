@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ACTIONS, displayShortcut, eventToKeyCombo, isHandledByNativeMenu } from "./keybindings";
+import { ACTIONS, displayShortcut, eventToKeyCombo, isHandledByNativeMenu, withoutOverride } from "./keybindings";
 
 function key(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent("keydown", init);
@@ -16,6 +16,21 @@ describe("eventToKeyCombo", () => {
   it("keeps the layout character without Alt", () => {
     // AZERTY: the key labelled A sits where QWERTY has Q.
     expect(eventToKeyCombo(key({ key: "a", code: "KeyQ", ctrlKey: true }))).toBe("Mod+A");
+  });
+
+  it("leaves the keys that write alone, with Shift too", () => {
+    for (const name of ["a", "Backspace", "ArrowUp"]) {
+      expect(eventToKeyCombo(key({ key: name }))).toBeNull();
+      expect(eventToKeyCombo(key({ key: name, shiftKey: true }))).toBeNull();
+    }
+    expect(eventToKeyCombo(key({ key: "F5" }))).toBe("F5");
+  });
+});
+
+describe("withoutOverride", () => {
+  it("gives back its keys also to the action that had exchanged them", () => {
+    const exchanged = { "format.bold": "Mod+K", "view.commandPalette": "Mod+B", "file.save": "Mod+J" };
+    expect(withoutOverride(exchanged, "format.bold")).toEqual({ "file.save": "Mod+J" });
   });
 });
 

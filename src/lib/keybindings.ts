@@ -133,6 +133,21 @@ export function resolveKeybindings(overrides: KeybindingsMap): Record<ActionId, 
 }
 
 /**
+ * The overrides without the one of `id`. Whoever took its first keys goes back
+ * to its own too, or the same keys would be of two actions.
+ */
+export function withoutOverride(overrides: KeybindingsMap, id: ActionId): KeybindingsMap {
+  const next = { ...overrides };
+  let current: ActionId | undefined = id;
+  while (current) {
+    delete next[current];
+    const first: string | undefined = getAction(current)?.defaultKey;
+    current = ACTIONS.find((action: ActionDefinition) => next[action.id] === first)?.id;
+  }
+  return next;
+}
+
+/**
  * Whether `combo` is what the native menu itself answers to for `actionId`,
  * i.e. the action is flagged `nativeMenu` and `combo` is its default, which
  * is also the menu accelerator. A combo the user has remapped never
@@ -217,8 +232,9 @@ export function eventToKeyCombo(e: KeyboardEvent): string | null {
     normalizedKey = e.code.slice(-1);
   } else if (key.length === 1) normalizedKey = key.toUpperCase();
 
-  // Don't allow a combo that is just a letter with no modifier
-  if (parts.length === 0 && normalizedKey.length === 1) return null;
+  // The keys that write or move the cursor, with Shift too, are not for a
+  // command: it would not be possible to write with them any more.
+  if (!parts.includes("Mod") && !e.altKey && !/^F\d+$/.test(normalizedKey)) return null;
 
   parts.push(normalizedKey);
   return parts.join("+");

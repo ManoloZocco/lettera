@@ -15,6 +15,7 @@ mod find;
 mod fonts;
 mod look;
 mod menus;
+mod keys;
 mod notices;
 mod palette;
 mod popup;

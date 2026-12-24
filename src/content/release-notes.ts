@@ -89,6 +89,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Le scorciatoie scambiate funzionano davvero",
+        description:
+          "Scambiando i tasti di due comandi, per esempio Grassetto e Tavolozza comandi, nell'editor restavano quelli di prima. Ora valgono subito, e i vecchi tasti si liberano. Ripristinando una scorciatoia scambiata torna a posto anche l'altra, e non si può più assegnare per sbaglio un tasto che serve a scrivere, come Backspace o una lettera con Maiusc.",
+      },
+      {
+        tag: "fixed",
         title: "Duplicare, cestinare e aprire file dalla barra laterale",
         description:
           "«Duplica» funziona anche con le immagini e con i testi non UTF-8. Un file messo nel Cestino chiude la sua scheda, che prima poteva ricrearlo alla prima modifica; se ha modifiche non salvate resta aperta come documento senza titolo. Su un disco senza Cestino, come certe cartelle di rete, il file spariva per sempre mentre Lettera diceva di averlo cestinato: ora chiede prima. Le cartelle molto annidate non sembrano più vuote.",

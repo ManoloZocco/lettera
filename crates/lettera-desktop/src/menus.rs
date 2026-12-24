@@ -14,7 +14,9 @@ actions!(
     ]
 );
 
-pub fn install(cx: &mut App) {
+/// The keys of the commands: ours, and then those that the user chose.
+pub fn bind_keys(cx: &mut App) {
+    cx.clear_key_bindings();
     editor::bind_keys(cx);
     crate::palette::bind_keys(cx);
     macro_rules! key {
@@ -67,6 +69,11 @@ pub fn install(cx: &mut App) {
         KeyBinding::new("cmd-alt-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
     ]);
+    crate::keys::bind(cx);
+}
+
+pub fn install(cx: &mut App) {
+    bind_keys(cx);
     cx.on_action(|_: &NewWindow, cx| open_window(Start::Empty, cx));
     // With a window open it is the window that answers. On macOS the app can have none.
     cx.on_action(|_: &New, cx| open_window(Start::New, cx));
@@ -82,7 +89,6 @@ pub fn install(cx: &mut App) {
         }
     })
     .detach();
-    in_the_menu_bar(cx);
 }
 
 /// The menu bar, in the language of the settings.

@@ -1163,6 +1163,8 @@ fn the_settings_open_change_and_close(cx: &mut TestAppContext) {
     test.keys("down");
     assert_eq!(test.rows()[0], "Tema");
     test.keys("up up");
+    assert_eq!(test.rows()[0], "Nuovo documento");
+    test.keys("up");
     assert_eq!(test.rows()[0], "Margini");
     test.keys("home down down").click("settings.editor.fontSize+");
     // The last but one: the tab key brings it on the screen.
@@ -1635,6 +1637,54 @@ fn the_edges_are_dragged_and_have_keys(cx: &mut TestAppContext) {
         test.cx.run_until_parked();
         assert_eq!((test.names("Complementary").len() == 1, test.names("Splitter").len()), (there, 1 + usize::from(there)));
     }
+}
+
+impl Test<'_> {
+    /// Gives the keys to the filter of the settings.
+    fn focus_filter(&mut self) {
+        self.cx.run_until_parked();
+        self.window.update_in(self.cx, |this, window, cx| {
+            let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
+            window.focus(&focus, cx);
+        });
+        self.cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+fn the_user_chooses_the_keys(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let bold = "keybindings.action.format.bold";
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-,");
+    test.focus_filter();
+    test.write("grassetto").click(bold);
+    // The keys of another command: they are exchanged. What writes is not taken.
+    test.keys("a mod-k");
+    assert!(test.names("Status").iter().any(|said| said.contains("Scambiare con")), "{:?}", test.names("Status"));
+    assert!(test.window.read_with(test.cx, |this, _| this.palette.is_none()));
+    test.keys("enter");
+    let file = test.on_disk("config/keybindings.json");
+    assert_eq!(file, "{\n  \"view.commandPalette\": \"Mod+B\",\n  \"format.bold\": \"Mod+K\"\n}");
+    // Second thoughts, with the keys and with the button that has them.
+    test.press("enter").keys("mod-j escape").press("enter").keys("mod-j tab tab").press("enter");
+    assert_eq!(test.on_disk("config/keybindings.json"), file);
+
+    test.keys("escape mod-a mod-k").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "**uno**");
+    test.keys("mod-b");
+    assert!(test.window.read_with(test.cx, |this, _| this.palette.is_some()));
+    // The next time they are the same.
+    assert_eq!(Environment::load(folder.path().join("config")).shortcuts.len(), 2);
+
+    test.keys("escape mod-,");
+    test.focus_filter();
+    test.write("grassetto").click("keybindings.action.format.bold-reset");
+    // Also the command that had taken these keys.
+    test.keys("escape mod-a mod-b").wait(2.1);
+    assert!(test.window.read_with(test.cx, |this, _| this.palette.is_none()));
+    assert_eq!(test.on_disk("uno.md"), "uno");
 }
 
 /// Opens a folder `libro` with some files, and gives the keys to the tree.

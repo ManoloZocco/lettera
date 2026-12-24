@@ -3,18 +3,22 @@
 use std::path::{Path, PathBuf};
 
 use gpui::Global;
-use lettera_config::{Json, Names, Object, file::{self, Opened}, location, settings::Settings};
+use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, settings::Settings};
 
 use crate::texts::Texts;
 
 /// The settings of this computer.
 pub const MACHINE: &str = "lettera-settings.json";
 
+pub const SHORTCUTS: &str = "keybindings.json";
+
 pub struct Environment {
     /// The folder of the app, with the session in it.
     pub config_dir: PathBuf,
     pub settings: Settings,
     pub texts: Texts,
+    /// The keys that the user chose: the command and them, as in [`SHORTCUTS`].
+    pub shortcuts: Vec<(String, String)>,
     /// The settings changed since they were written.
     changed: bool,
 }
@@ -29,6 +33,15 @@ fn read(folder: &Path, name: &str) -> Option<Object> {
     }
 }
 
+/// The names that are taken in a folder.
+fn names_in(folder: &Path) -> Names {
+    let mut names = Names::default();
+    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+        names.take(&entry.file_name().to_string_lossy());
+    }
+    names
+}
+
 fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
     let path = folder.join(name);
     let text = match std::fs::read_to_string(&path) {
@@ -36,10 +49,7 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(error.to_string()),
     };
-    let mut names = Names::default();
-    for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        names.take(&entry.file_name().to_string_lossy());
-    }
+    let mut names = names_in(folder);
     match file::open(name, text.as_deref(), &mut names) {
         Opened::Unreadable { .. } | Opened::Newer { .. } => return Err("the file there cannot be read whole".into()),
         Opened::Read { backup: Some(copy), .. } => {
@@ -54,7 +64,7 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), changed: false }
     }
 
     /// Changes the settings. [`Environment::save`] writes them.
@@ -106,6 +116,33 @@ impl Environment {
         );
         let config = read(Path::new(&folder), "settings.json");
         let (settings, _) = Settings::load(machine.as_ref(), config.as_ref(), &mut new_id);
-        Self::new(config_dir, settings)
+        // Those of a vault are of today's app too: here they are only read, until the user changes them.
+        let text = |folder: &Path| std::fs::read_to_string(folder.join(SHORTCUTS)).ok();
+        let text = text(&config_dir).or_else(|| text(Path::new(&folder)));
+        let mut environment = Self::new(config_dir, settings);
+        if let OpenedList::Read { entries, .. } = file::open_keybindings(text.as_deref(), &mut Names::default()) {
+            environment.shortcuts = entries;
+        }
+        environment
+    }
+
+    /// Writes the keys; false if it could not. A file that cannot be read whole is copied first.
+    pub fn save_shortcuts(&self) -> bool {
+        let path = self.config_dir.join(SHORTCUTS);
+        let save = || {
+            let mut names = names_in(&self.config_dir);
+            if let Ok(old) = std::fs::read(&path) {
+                let old = String::from_utf8_lossy(&old);
+                match file::open_keybindings(Some(&old), &mut names) {
+                    OpenedList::Read { backup: Some(copy), .. } | OpenedList::Unreadable { aside: copy } => {
+                        std::fs::copy(&path, self.config_dir.join(copy)).map_err(|error| error.to_string())?;
+                    }
+                    OpenedList::Read { .. } | OpenedList::Missing => {}
+                }
+            }
+            std::fs::create_dir_all(&self.config_dir).map_err(|error| error.to_string())?;
+            lettera_disk::atomic_write(&path, file::keybindings_to_json(&self.shortcuts).as_bytes())
+        };
+        save().inspect_err(|error| eprintln!("{SHORTCUTS} was not saved: {error}")).is_ok()
     }
 }

@@ -8,6 +8,7 @@ import { resolveOpenKind, loadCodeTabFields, codeOpenErrorMessage } from "@/lib/
 import { toLocalFileUrl } from "@/lib/local-file-url";
 import { markdownToRichTab } from "@/lib/markdown";
 import type { KeybindingsMap, ActionId } from "@/lib/keybindings";
+import { withoutOverride } from "@/lib/keybindings";
 import type { SnippetsList } from "@/lib/snippets";
 import type { WritingStats } from "@/lib/writing-stats";
 import type { ChannelId } from "@/lib/ambient-sounds";
@@ -2467,11 +2468,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       keybindings: { ...state.keybindings, [actionId]: combo },
     })),
   resetKeybinding: (actionId) =>
-    set((state) => {
-      const next = { ...state.keybindings };
-      delete next[actionId];
-      return { keybindings: next };
-    }),
+    set((state) => ({ keybindings: withoutOverride(state.keybindings, actionId) })),
   resetAllKeybindings: () => set({ keybindings: {} }),
 
   // Snippets

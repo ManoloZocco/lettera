@@ -68,6 +68,48 @@ describe("useKeybindings on desktop", () => {
   });
 });
 
+describe("useKeybindings before the editor's own keymap", () => {
+  let text: HTMLElement;
+  const keymap = vi.fn((e: KeyboardEvent) => e.preventDefault());
+
+  beforeEach(() => {
+    keymap.mockClear();
+    text = document.createElement("div");
+    text.className = "ProseMirror";
+    text.addEventListener("keydown", keymap);
+    document.body.appendChild(text);
+  });
+
+  afterEach(() => {
+    act(() => root?.unmount());
+    text.remove();
+  });
+
+  const pressInText = (key: string) =>
+    void text.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true, bubbles: true, cancelable: true }));
+
+  it("gives two exchanged actions their new keys", () => {
+    useAppStore.setState({ keybindings: { "format.bold": "Mod+K", "view.commandPalette": "Mod+B" } });
+    const onAction = vi.fn();
+    mount(onAction);
+    pressInText("b");
+    pressInText("k");
+    expect(onAction.mock.calls.map(([id]) => id)).toEqual(["view.commandPalette", "format.bold"]);
+    expect(keymap).not.toHaveBeenCalled();
+  });
+
+  it("frees the first keys of a changed action, and leaves the others to the editor", () => {
+    useAppStore.setState({ keybindings: { "format.bold": "Mod+J" } });
+    const onAction = vi.fn();
+    mount(onAction);
+    pressInText("b");
+    expect(keymap).not.toHaveBeenCalled();
+    pressInText("i");
+    expect(keymap).toHaveBeenCalledOnce();
+    expect(onAction).not.toHaveBeenCalled();
+  });
+});
+
 describe("useKeybindings in an inactive editor", () => {
   beforeEach(() => useAppStore.setState({ keybindings: {} }));
   afterEach(() => act(() => root?.unmount()));
