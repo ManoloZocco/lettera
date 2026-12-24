@@ -578,6 +578,18 @@ fn the_pictures_of_an_import_are_next_to_its_file(cx: &mut TestAppContext) {
     assert!(text.contains("](la_tesi_assets/img001.png)"), "{text}");
 }
 
+#[gpui::test]
+fn an_import_that_was_put_aside_still_has_its_pictures(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("tesi.rtf", &format!(r"{{\rtf1\ansi Prima\par {{\pict\pngblip\picw1\pich1 {PICTURE}}}\par}}"));
+    test.open("tesi.rtf").write("1 ");
+    test.window.update(test.cx, |this, cx| this.rescue(cx));
+    let again = start(&folder, settings(), cx);
+    let home = again.window.read_with(again.cx, |this, _| this.panes.active().unwrap().content.home.clone());
+    assert_eq!(home.as_deref(), folder.path().to_str());
+}
+
 // Files for other programs.
 
 impl Test<'_> {
@@ -590,6 +602,41 @@ impl Test<'_> {
         self.cx.run_until_parked();
         std::fs::read(path).unwrap()
     }
+}
+
+#[gpui::test]
+fn an_export_does_not_take_the_name_of_what_it_comes_from(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("tesi.rtf", r"{\rtf1\ansi Prima\par}");
+    test.put("tesi.docx", "l'originale");
+    test.put("nota.md", "nota");
+    test.put("nota.docx", "di ieri");
+    for (file, format, wanted) in [
+        ("tesi.rtf", Format::Word, "tesi 2.docx"),
+        ("nota.md", Format::Markdown, "nota 2.md"),
+        ("nota.md", Format::Word, "nota.docx"),
+    ] {
+        test.open(file);
+        let (directory, name) =
+            test.window.read_with(test.cx, |this, _| this.export_file(this.panes.active().unwrap(), format));
+        assert_eq!((directory.as_path(), name.as_str()), (folder.path(), wanted));
+    }
+}
+
+#[gpui::test]
+fn pictures_inside_their_address_go_out_too(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let bytes: Vec<u8> = (0..PICTURE.len()).step_by(2).map(|at| u8::from_str_radix(&PICTURE[at..at + 2], 16).unwrap()).collect();
+    let png = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+    let svg = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='40'%20height='20'/%3E";
+    test.put("tesi.md", &format!("![a](data:image/png;base64,{png})\n\n![b]({svg})"));
+    test.open("tesi.md");
+    let imported = lettera_formats::docx::read(&test.export(Format::Word), "").unwrap();
+    assert_eq!(imported.images.len(), 2);
+    let page = String::from_utf8(test.export(Format::Html)).unwrap();
+    assert!(page.contains(&format!("data:image/png;base64,{png}")));
 }
 
 #[gpui::test]

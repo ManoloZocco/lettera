@@ -12812,6 +12812,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/path-utils.test.ts#renamedPath > leaves the file in its folder, whatever the name"
+gruppo = "A"
+origine = "src/lib/path-utils.test.ts"
+destinazione = "crates/lettera-workspace/src/paths.rs::a_new_name_keeps_the_extension_and_its_own_dots"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/path-utils.test.ts#stripExtension > keeps the whole name of a file that starts with its only dot"
 gruppo = "A"
 origine = "src/lib/path-utils.test.ts"

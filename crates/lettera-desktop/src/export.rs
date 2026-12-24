@@ -1,7 +1,7 @@
 //! The documents in the formats of other programs.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -55,6 +55,7 @@ pub fn bytes(document: &Document, title: &str, home: Option<&str>, format: Forma
 /// A page that a browser opens with nothing else: the pictures are inside it.
 fn page(mut doc: Node, title: &str, home: Option<&str>, settings: &Settings) -> String {
     let pictures: HashMap<String, String> = pictures(&doc, home)
+        .filter(|(src, _)| !is_data(src))
         .filter_map(|(src, data)| {
             let kind = match extension(&src).as_str() {
                 "jpg" | "jpeg" => "jpeg",
@@ -101,13 +102,39 @@ fn embed(node: &mut Node, pictures: &HashMap<String, String>) {
 /// The files of the pictures of a document, by their addresses. Those of the web are not asked for:
 /// who opens a document does not tell a site about it.
 fn pictures(doc: &Node, home: Option<&str>) -> impl Iterator<Item = (String, Vec<u8>)> {
-    let folder = home.unwrap_or_default().to_owned();
+    let folder = home.map(PathBuf::from);
     image_sources(doc).into_iter().filter_map(move |src| {
-        let path = Path::new(&folder).join(src);
-        // With no folder, only a whole path leads somewhere.
-        let data = path.is_absolute().then(|| lettera_disk::read_capped(&path).ok())??;
+        let data = if is_data(src) { from_address(src)? } else { lettera_disk::read_capped(&picture_path(folder.as_deref(), src)?).ok()? };
         Some((src.to_owned(), data))
     })
+}
+
+/// The file of a picture. With no folder, only a whole path leads somewhere. Not to another computer:
+/// asking for a file there tells it who is reading.
+pub fn picture_path(folder: Option<&Path>, src: &str) -> Option<PathBuf> {
+    let path = folder.unwrap_or(Path::new("")).join(src);
+    let elsewhere = src.starts_with(r"\\") || src.starts_with("//");
+    (path.is_absolute() && !elsewhere).then_some(path)
+}
+
+fn is_data(src: &str) -> bool {
+    src.get(..5).is_some_and(|start| start.eq_ignore_ascii_case("data:"))
+}
+
+/// The bytes of a picture that is all in its address.
+fn from_address(src: &str) -> Option<Vec<u8>> {
+    let (head, data) = src.split_once(',')?;
+    if head.to_ascii_lowercase().ends_with(";base64") {
+        return STANDARD.decode(data).ok();
+    }
+    let mut bytes = Vec::new();
+    let mut rest = data.as_bytes();
+    while let [first, others @ ..] = rest {
+        let coded = (*first == b'%').then(|| u8::from_str_radix(std::str::from_utf8(others.get(..2)?).ok()?, 16).ok()).flatten();
+        bytes.push(coded.unwrap_or(*first));
+        rest = if coded.is_some() { &others[2..] } else { others };
+    }
+    Some(bytes)
 }
 
 fn options(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> ExportOptions {

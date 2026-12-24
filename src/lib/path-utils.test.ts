@@ -31,6 +31,11 @@ describe("renamedPath", () => {
     expect(renamedPath("C:\\casa\\uno.TXT", "due.txt")).toBe("C:\\casa\\due.txt");
   });
 
+  it("leaves the file in its folder, whatever the name", () => {
+    expect(renamedPath("/casa/uno.md", "Cap. 1/2")).toBe("/casa/Cap. 1-2.md");
+    expect(renamedPath("/casa/uno.md", "../Bozza")).toBe("/casa/..-Bozza.md");
+  });
+
   it("does not take a dot in the folder for an extension", () => {
     expect(renamedPath("/casa/v1.2/Makefile", "Altro")).toBe("/casa/v1.2/Altro");
   });

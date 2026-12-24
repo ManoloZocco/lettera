@@ -6,7 +6,7 @@ import { getFileIcon, isOpenable } from "@/lib/file-icons";
 import { cn } from "@/lib/utils";
 import { FileContextMenu } from "./FileContextMenu";
 import { renamePath } from "@/lib/tauri";
-import { getFolderPath, joinPath } from "@/lib/path-utils";
+import { getFolderPath, joinPath, nameInFolder } from "@/lib/path-utils";
 import * as Tooltip from "@radix-ui/react-tooltip";
 import { useFileTreeCtx, sortEntries } from "./FileTreeContext";
 
@@ -351,7 +351,7 @@ function FileTreeItem({
   }, [isEditing, entry.name, entry.isDirectory]);
 
   const commitRename = useCallback(async () => {
-    const trimmed = draftName.trim();
+    const trimmed = nameInFolder(draftName);
     if (!trimmed || trimmed === entry.name) {
       ctx?.setEditingPath(null);
       return;

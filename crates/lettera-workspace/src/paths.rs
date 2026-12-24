@@ -39,7 +39,8 @@ pub fn title_of(path: &str) -> &str {
 pub fn renamed(path: &str, name: &str) -> String {
     let old = file_name(path);
     let extension = &old[title_of(path).len()..];
-    let name = name.trim();
+    // «Cap. 1/2» is not a file «2» in the folder «Cap. 1».
+    let name = name.trim().replace(SEPARATORS, "-");
     let has_it = !extension.is_empty() && name.to_lowercase().ends_with(&extension.to_lowercase());
     let before = &path[..path.len() - old.len()];
     format!("{before}{name}{}", if has_it { "" } else { extension })
@@ -101,6 +102,8 @@ mod tests {
             ("/casa/uno.md", " Capitolo 1.2 ", "/casa/Capitolo 1.2.md"),
             ("/casa/uno.md", "due.md", "/casa/due.md"),
             ("C:\\casa\\uno.TXT", "due.txt", "C:\\casa\\due.txt"),
+            ("/casa/uno.md", "Cap. 1/2", "/casa/Cap. 1-2.md"),
+            ("/casa/uno.md", "../Bozza", "/casa/..-Bozza.md"),
             ("/casa/v1.2/Makefile", "Altro", "/casa/v1.2/Altro"),
         ] {
             assert_eq!(renamed(path, name), new);

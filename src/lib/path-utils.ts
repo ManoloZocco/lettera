@@ -22,6 +22,11 @@ export function stripExtension(name: string): string {
   return name.replace(/(.)\.[^.]+$/, "$1");
 }
 
+/** A name the user wrote, for a file that stays in its folder: «Cap. 1/2» is not a file «2» in the folder «Cap. 1». */
+export function nameInFolder(name: string): string {
+  return name.trim().replace(/[/\\]/g, "-");
+}
+
 /**
  * The path of a file after the user wrote `name` as its title. The extension
  * stays, and is not needed in the name: in «Capitolo 1.2» the dot is not one.
@@ -29,7 +34,7 @@ export function stripExtension(name: string): string {
 export function renamedPath(path: string, name: string): string {
   const fileName = getFileName(path);
   const extension = fileName.slice(stripExtension(fileName).length);
-  const clean = name.trim();
+  const clean = nameInFolder(name);
   const hasIt = extension !== "" && clean.toLowerCase().endsWith(extension.toLowerCase());
   return joinPath(getFolderPath(path), hasIt ? clean : clean + extension);
 }

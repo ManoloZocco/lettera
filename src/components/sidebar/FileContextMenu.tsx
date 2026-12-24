@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { FilePlus, FolderPlus, FolderInput, Pencil, Trash2, Pin, PinOff, Copy, ExternalLink } from "lucide-react";
-import { getFileName, getFolderPath, joinPath, stripExtension } from "@/lib/path-utils";
+import { getFileName, getFolderPath, joinPath, nameInFolder, stripExtension } from "@/lib/path-utils";
 import { readFile, writeFile, fileExists, createDirectory, renamePath, deletePath, readDirectory, registerTrustedScope } from "@/lib/tauri";
 import { moveIntoFolder } from "./move-into-folder";
 import { useAppStore } from "@/stores/app-store";
@@ -135,7 +135,7 @@ export function FileContextMenu({
       let newName = `${base} (copy)`;
       if (ext) newName += `.${ext}`;
 
-      let newPath = joinPath(dir, newName);
+      let newPath = joinPath(dir, nameInFolder(newName));
       let counter = 1;
       while (await fileExists(newPath)) {
         newName = `${base} (copy ${counter++})`;
@@ -273,7 +273,7 @@ export function FileContextMenu({
       return;
     }
     try {
-      const newPath = joinPath(parentDir, createName);
+      const newPath = joinPath(parentDir, nameInFolder(createName));
       if (creating === "folder") {
         await createDirectory(newPath);
       } else {

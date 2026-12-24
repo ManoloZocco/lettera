@@ -974,12 +974,29 @@ impl LetteraWindow {
         })
     }
 
+    /// The folder and the name to propose for a document in another format.
+    pub(crate) fn export_file(&self, tab: &Tab<Document>, format: Format) -> (PathBuf, String) {
+        let directory = home(tab).map(str::to_owned).or(self.folder.clone()).map(PathBuf::from).or_else(std::env::home_dir).unwrap_or_default();
+        // Not the name of the file that the document comes from: an import has lost something of it.
+        let source = |name: &str| {
+            let path = directory.join(name);
+            path.exists() && tab.path.as_deref().is_none_or(|own| Path::new(own) == path)
+        };
+        let (title, extension) = (&tab.title, format.extension());
+        let mut name = format!("{title}.{extension}");
+        let mut n = 1;
+        while source(&name) {
+            n += 1;
+            name = format!("{title} {n}.{extension}");
+        }
+        (directory, name)
+    }
+
     /// Writes the active document in another format, in a file that the user chooses.
     pub fn export(&mut self, format: Format, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.panes.active().filter(|tab| tab.kind == Kind::Rich) else { return };
         let (title, home) = (tab.title.clone(), home(tab).map(str::to_owned));
-        let directory = home.clone().or(self.folder.clone()).map(PathBuf::from).or_else(std::env::home_dir).unwrap_or_default();
-        let name = format!("{title}.{}", format.extension());
+        let (directory, name) = self.export_file(tab, format);
         // As it is now: the user goes on writing while the panel is open.
         let (document, settings) = (tab.content.clone(), cx.global::<Environment>().settings.clone());
         let path = cx.prompt_for_new_path(&directory, Some(&name));
@@ -1331,7 +1348,7 @@ fn show_pictures(view: &mut EditorView, folder: Option<String>, cx: &mut Context
         Some(Value::String(src)) if src.starts_with("https://") || src.starts_with("http://") => {
             Some(Resource::Uri(src.clone().into()))
         }
-        Some(Value::String(src)) => Some(Resource::Path(beside.as_ref()?.join(src).into())),
+        Some(Value::String(src)) => Some(Resource::Path(export::picture_path(beside.as_deref(), src)?.into())),
         _ => None,
     };
     view.set_pictures(Rc::new(find), cx);
