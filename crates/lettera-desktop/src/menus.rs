@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -32,6 +32,9 @@ pub fn install(cx: &mut App) {
         KeyBinding::new(key!("shift-o"), OpenFolder, None),
         KeyBinding::new(key!("s"), Save, None),
         KeyBinding::new(key!("w"), CloseTab, None),
+        KeyBinding::new("tab", FocusNext, Some("Lettera")),
+        KeyBinding::new("shift-tab", FocusPrevious, Some("Lettera")),
+        KeyBinding::new("f2", RenameTab, None),
         KeyBinding::new("ctrl-tab", NextTab, None),
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
         KeyBinding::new(key!("\\"), ToggleSidebar, None),

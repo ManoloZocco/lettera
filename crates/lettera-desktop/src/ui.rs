@@ -1,7 +1,7 @@
 //! How a window looks.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, MouseButton, Render, Role,
+    AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
     SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, uniform_list,
 };
 use lettera_disk::FileEntry;
@@ -13,9 +13,10 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, Find, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
+use crate::palette::Dismiss;
 use crate::window::LetteraWindow;
 
 /// The room for the three buttons of macOS.
@@ -35,7 +36,7 @@ fn number(value: usize, italian: bool) -> String {
     out
 }
 
-fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     let hover = color(colors.muted);
     div()
         .id(id)
@@ -53,6 +54,30 @@ fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette)
         .focus_visible(|s| s.border_1())
 }
 
+/// A tab that the user is dragging, and how it looks under the pointer.
+#[derive(Clone)]
+struct Dragged {
+    pane: usize,
+    id: TabId,
+    name: SharedString,
+    colors: Palette,
+}
+
+impl Render for Dragged {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .text_size(px(13.))
+            .bg(color(self.colors.background))
+            .text_color(color(self.colors.foreground))
+            .border_1()
+            .border_color(color(self.colors.border))
+            .child(self.name.clone())
+    }
+}
+
 impl LetteraWindow {
     fn tab_bar(&self, pane: usize, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let texts = self.texts(cx);
@@ -65,7 +90,26 @@ impl LetteraWindow {
             let label = if tab.unsaved { format!("{}, {unsaved}", tab.title) } else { tab.title.clone() };
             let background = if selected { colors.background } else { colors.sidebar };
             let text = if selected { colors.foreground } else { colors.muted_foreground };
-            let close = texts.with("tabs.closeTab", "title", &tab.title);
+            let renaming = self.renaming.as_ref().filter(|(renamed, ..)| *renamed == id).map(|(_, field, _)| field.clone());
+            if let Some(field) = renaming {
+                return div()
+                    .id(("tab", ix + pane * 1000))
+                    .key_context("Overlay")
+                    .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.end_rename(false, window, cx)))
+                    .flex_shrink_1()
+                    .w(px(160.))
+                    .h(px(28.))
+                    .px_2()
+                    .py(px(3.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(color(colors.primary))
+                    .bg(color(colors.background))
+                    .child(field);
+            }
+            let (hover, name) = (color(colors.muted), SharedString::from(tab.title.clone()));
+            let ring = color(colors.primary);
+            let dragged = Dragged { pane, id, name, colors: *colors };
             div()
                 .id(("tab", ix + pane * 1000))
                 .debug_selector(|| format!("tab-{pane}-{ix}"))
@@ -74,6 +118,23 @@ impl LetteraWindow {
                 .aria_selected(selected)
                 .aria_position_in_set(ix + 1)
                 .aria_size_of_set(count)
+                .when_some(self.tab_focus.get(&id), |tab, focus| tab.track_focus(focus))
+                .tab_index(0)
+                .tab_stop(selected)
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .focus_visible(move |s| s.border_color(ring))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    this.tab_key(pane, id, &event.keystroke, window, cx);
+                }))
+                .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+                .drag_over::<Dragged>(move |s, _, _, _| s.bg(hover))
+                .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
+                    let from = this.panes.panes()[pane].tabs().iter().position(|tab| tab.id() == dragged.id);
+                    if let Some(from) = from.filter(|_| dragged.pane == pane) {
+                        this.move_tab(pane, from, ix, window, cx);
+                    }
+                }))
                 .flex()
                 .flex_shrink_1()
                 .min_w(px(60.))
@@ -97,9 +158,13 @@ impl LetteraWindow {
                     tab.child(div().size(px(6.)).flex_none().rounded_full().bg(color(colors.primary)))
                 })
                 .child(
-                    button(("close", ix + pane * 1000), close, colors)
+                    // Not for who uses the keys or a screen reader: Delete closes a tab.
+                    div()
+                        .id(("close", ix + pane * 1000))
                         .px_1()
-                        .py_0()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(hover))
                         .child("×")
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
@@ -110,7 +175,11 @@ impl LetteraWindow {
         div()
             .id(("tabs", pane))
             .role(Role::TabList)
-            .aria_label(texts.get("tabs.list"))
+            .aria_label(if self.panes.split().is_some() {
+                texts.with("tabs.listPane", "pane", &(pane + 1).to_string())
+            } else {
+                texts.get("tabs.list")
+            })
             .flex()
             .flex_1()
             .min_w_0()
@@ -251,29 +320,6 @@ impl LetteraWindow {
             })
     }
 
-    fn start_screen(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let texts = self.texts(cx);
-        let entry = |id: &'static str, key: &str| {
-            button(id, texts.get(key), colors).px_4().py_2().border_1().border_color(color(colors.border)).child(texts.get(key))
-        };
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .items_center()
-            .justify_center()
-            .gap_4()
-            .child(div().text_size(px(28.)).font_family("Literata").child(texts.get("start.subtitle")))
-            .child(
-                div()
-                    .flex()
-                    .gap_2()
-                    .child(entry("start-new", "start.newDocument").on_click(cx.listener(|this, _, window, cx| this.new_document(window, cx))))
-                    .child(entry("start-open", "start.openFile").on_click(cx.listener(|this, _, window, cx| this.ask_file(window, cx))))
-                    .child(entry("start-folder", "start.openFolder").on_click(cx.listener(|this, _, window, cx| this.ask_folder(window, cx)))),
-            )
-    }
-
     fn pane(&mut self, pane: usize, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let id: Option<TabId> = self.panes.panes()[pane].active().map(|tab| tab.id());
         let view = id.and_then(|id| self.view(id, window, cx));
@@ -405,7 +451,7 @@ impl Render for LetteraWindow {
                 let main = if split == Some(Split::Vertical) { main.flex_col() } else { main };
                 main.children(self.find.as_ref().map(|(find, _)| find.clone())).into_any_element()
             }
-            MainView::Start => self.start_screen(&colors, cx).into_any_element(),
+            MainView::Start => div().flex_1().min_w_0().children(self.start_screen(window, cx)).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
         };
         div()
@@ -415,6 +461,9 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(false, window, cx)))
             .on_action(cx.listener(|this, _: &Replace, window, cx| this.open_find(true, window, cx)))
+            .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
+            .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
+            .on_action(cx.listener(|this, _: &RenameTab, window, cx| this.start_rename(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx)))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_file(window, cx)))
             .on_action(cx.listener(|this, _: &OpenFolder, window, cx| this.ask_folder(window, cx)))

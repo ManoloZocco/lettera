@@ -2017,11 +2017,28 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         }),
       })) as [PaneState, PaneState];
 
-      if (!hasChanges) return state;
+      // The lists of files follow too: the old paths would not open any more.
+      const { recentFiles, pinnedFiles } = state.settings;
+      const isMoved = (path: string) => getMovedTabPath(path, oldPath, newPath) !== path;
+      const settings =
+        recentFiles.some((f) => isMoved(f.path)) || pinnedFiles.some(isMoved)
+          ? {
+              ...state.settings,
+              recentFiles: recentFiles.map((f) => {
+                if (!isMoved(f.path)) return f;
+                const path = getMovedTabPath(f.path, oldPath, newPath);
+                return { ...f, path, name: getFileName(path), folderPath: getFolderPath(path) };
+              }),
+              pinnedFiles: pinnedFiles.map((path) => getMovedTabPath(path, oldPath, newPath)),
+            }
+          : state.settings;
+
+      if (!hasChanges) return settings === state.settings ? state : { settings };
 
       const activePane = newPanes[state.activePaneIndex];
       const activeTab = activePane.tabs.find((t) => t.id === activePane.activeTabId);
       return {
+        settings,
         panes: newPanes,
         tabs: activePane.tabs,
         activeTabId: activePane.activeTabId,

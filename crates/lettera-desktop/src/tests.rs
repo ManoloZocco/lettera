@@ -520,6 +520,161 @@ fn a_file_read_again_is_searched_again(cx: &mut TestAppContext) {
     assert_eq!(test.on_disk("uno.md"), "prima di tutto uno, e");
 }
 
+// Tabs with the keyboard.
+
+impl Test<'_> {
+    /// Gives the keys to a tab.
+    fn focus_tab(&mut self, pane: usize, ix: usize) -> &mut Self {
+        self.window.update_in(self.cx, |this, window, cx| {
+            let id = this.panes.panes()[pane].tabs()[ix].id();
+            window.focus(&this.tab_focus[&id].clone(), cx);
+        });
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn press(&mut self, key: &'static str) -> &mut Self {
+        self.keys(key);
+        let keystroke = gpui::Keystroke::parse(key).unwrap();
+        self.cx.simulate_event(gpui::KeyUpEvent { keystroke });
+        self.cx.run_until_parked();
+        self
+    }
+
+    /// What a screen reader is told.
+    fn spoken(&mut self) -> String {
+        self.cx.simulate_accessibility_activation();
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked();
+        self.cx.update(|window, _| window.debug_a11y_tree_json()).unwrap()
+    }
+}
+
+#[gpui::test]
+fn the_keyboard_goes_through_the_tabs(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    for name in ["uno.md", "due.md", "tre.md"] {
+        test.put(name, name);
+        test.open(name);
+    }
+    test.focus_tab(0, 2).keys("right").press("enter");
+    assert_eq!(test.shown(0), "uno.md");
+    test.write("si scrive ");
+    assert_eq!(test.shown(0), "si scrive uno.md", "the keys go to the text of the tab");
+    test.focus_tab(0, 0).keys("alt-right alt-right alt-right");
+    assert_eq!(test.tabs(0), ["due", "tre", "uno*"]);
+    test.keys("alt-left home delete");
+    assert_eq!(test.tabs(0), ["uno*", "tre"]);
+}
+
+#[gpui::test]
+fn a_tab_gets_another_name(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").open("due.md");
+    test.keys("f2").write("Capitolo 1.2").keys("enter");
+    assert_eq!((test.tabs(0)[1].as_str(), test.on_disk("Capitolo 1.2.md")), ("Capitolo 1.2", "due".into()));
+    assert!(!folder.path().join("due.md").exists());
+
+    // The name of another file, and second thoughts.
+    test.keys("f2").write("uno").keys("enter");
+    assert_eq!(test.notices(), ["Impossibile rinominare in «uno»"]);
+    assert_eq!((test.on_disk("uno.md"), test.tabs(0)[1].as_str()), ("uno".into(), "Capitolo 1.2"));
+    test.keys("f2").write("tre").keys("escape");
+    assert_eq!(test.tabs(0), ["uno", "Capitolo 1.2"]);
+
+    // What is not saved goes to the new name.
+    test.write("nuovo ").keys("f2").write("tre").keys("enter").wait(2.1);
+    assert_eq!((test.tabs(0)[1].as_str(), test.on_disk("tre.md")), ("tre", "nuovo due".into()));
+    assert!(!folder.path().join("Capitolo 1.2.md").exists());
+}
+
+#[gpui::test]
+fn the_name_goes_to_the_tab_it_was_for(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").open("due.md").focus_tab(0, 0).keys("f2").write("tre");
+    let first = test.window.read_with(test.cx, |this, _| this.panes.panes()[0].tabs()[1].id());
+    test.window.update_in(test.cx, |this, window, cx| this.activate(0, first, window, cx));
+    test.cx.run_until_parked();
+    assert_eq!((test.tabs(0), test.shown(0)), (vec!["tre".into(), "due".into()], "due".into()));
+}
+
+#[gpui::test]
+fn a_screen_reader_hears_the_tabs(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").write("x").open("due.md");
+    let spoken = test.spoken();
+    for words in ["Documenti aperti", "uno, modifiche non salvate", "\"due\"", "\"TabList\""] {
+        assert!(spoken.contains(words), "{words}: {spoken}");
+    }
+    assert_eq!(spoken.matches("\"selected\": true").count(), 1);
+    assert!(!spoken.contains("Chiudi uno"), "{spoken}");
+}
+
+// The recent files, and the window with nothing in it.
+
+#[gpui::test]
+fn the_files_of_the_last_times_are_there_the_next_time(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    for name in ["uno.md", "due.md"] {
+        test.put(name, name);
+        test.open(name);
+    }
+    test.keys("f2").write("tre").keys("enter").wait(1.);
+    let kept = Environment::load(folder.path().join("config")).settings.recent_files;
+    let names: Vec<_> = kept.iter().filter_map(|file| file.name.as_deref()).collect();
+    assert_eq!(names, ["tre.md", "uno.md"]);
+
+    test.keys("mod-w mod-w");
+    let found = |test: &mut Test| {
+        let screen = test.window.update_in(test.cx, |this, window, cx| this.start_screen(window, cx)).unwrap();
+        screen.read_with(test.cx, |screen, cx| screen.found(cx).into_iter().filter_map(|file| file.name).collect::<Vec<_>>())
+    };
+    assert_eq!(found(&mut test), ["tre.md", "uno.md"]);
+    let spoken = test.spoken();
+    for words in ["Cerca nei file recenti", "Riprendi da dove eri rimasto: tre", "Recenti", "\"Heading\"", "\"ListItem\""] {
+        assert!(spoken.contains(words), "{words}: {spoken}");
+    }
+    // With Tab one gets to the field, and past it.
+    let in_the_field = |test: &mut Test| {
+        test.window.update_in(test.cx, |this, window, cx| {
+            let screen = this.start_screen(window, cx).unwrap();
+            screen.read(cx).query_focus(cx).is_focused(window)
+        })
+    };
+    let stops = (1..12).find(|_| in_the_field(test.keys("tab"))).unwrap();
+    test.keys("tab");
+    assert!(!in_the_field(&mut test), "after {stops} stops");
+    test.keys("shift-tab");
+    test.write("un");
+    assert_eq!(found(&mut test), ["uno.md"]);
+    assert!(test.spoken().contains("1 file trovati"));
+    test.keys("enter");
+    assert_eq!(test.tabs(0), ["uno"]);
+}
+
+#[gpui::test]
+fn settings_that_cannot_be_read_are_not_written_over(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join("config")).unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("config/lettera-settings.json", "{ rovinato");
+    test.put("uno.md", "uno");
+    test.open("uno.md").wait(1.);
+    assert_eq!(test.on_disk("config/lettera-settings.json"), "{ rovinato");
+    assert!(test.on_disk("config/settings.json").contains("uno.md"));
+}
+
 // Two panes.
 
 #[gpui::test]

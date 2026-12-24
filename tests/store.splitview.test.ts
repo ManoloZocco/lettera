@@ -423,6 +423,17 @@ describe("Split View — renameTabPath", () => {
     useAppStore.setState(useAppStore.getInitialState());
   });
 
+  it("i recenti e i preferiti seguono il file, anche se nessuna scheda lo mostra", () => {
+    const recent = (path: string) => ({ path, name: "a.md", folderPath: "/docs", lastOpened: "2026-01-01T00:00:00.000Z" });
+    useAppStore.setState((s) => ({
+      settings: { ...s.settings, recentFiles: [recent("/docs/a.md"), recent("/altro/a.md")], pinnedFiles: ["/docs/a.md"] },
+    }));
+    useAppStore.getState().renameTabPath("/docs", "/archivio");
+    const { recentFiles, pinnedFiles } = useAppStore.getState().settings;
+    expect(recentFiles.map((f) => [f.path, f.folderPath])).toEqual([["/archivio/a.md", "/archivio"], ["/altro/a.md", "/docs"]]);
+    expect(pinnedFiles).toEqual(["/archivio/a.md"]);
+  });
+
   it("updates matching file paths in all panes and legacy fields", () => {
     const tabA0 = makeTab({ id: "t-a0", path: "/docs/a.md", title: "a", content: "<p>A</p>" });
     const tabA1 = makeTab({ id: "t-a1", path: "/docs/a.md", title: "a", content: "<p>A duplicate</p>" });

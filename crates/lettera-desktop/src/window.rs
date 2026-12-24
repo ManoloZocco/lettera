@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use futures::lock::Mutex;
 use gpui::{
     AsyncWindowContext, Context, Entity, FocusHandle, Focusable, PathPromptOptions, PromptButton,
-    PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*,
+    PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*, px,
 };
 use lettera_disk::{FileEntry, READ_ONLY_FILE, read_folder};
 use lettera_doc::{Node, Typing};
@@ -19,14 +19,16 @@ use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_workspace::files::{OpenKind, is_image, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
-use lettera_workspace::paths::{extension, file_name, folder};
+use lettera_workspace::paths::{self, extension, file_name, folder};
 
 use crate::document::{Document, modified};
 use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
+use crate::recent;
 use crate::recovery::{self, Kept};
+use crate::start_screen::{Chosen, StartScreen};
 use crate::texts::Texts;
 use crate::{Environment, Start};
 
@@ -79,6 +81,11 @@ pub struct LetteraWindow {
     leaving: bool,
     /// The files of the documents that came back from the last time.
     recovered: Vec<PathBuf>,
+    /// The tabs that the keyboard can reach.
+    pub(crate) tab_focus: HashMap<TabId, FocusHandle>,
+    /// The tab that is getting another name, and the field for it.
+    pub(crate) renaming: Option<(TabId, Entity<EditorView>, [Subscription; 2])>,
+    start_screen: Option<(Entity<StartScreen>, Subscription)>,
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     /// Where the keys go when there is no document.
@@ -138,6 +145,9 @@ impl LetteraWindow {
             remembering: None,
             leaving: false,
             recovered: Vec::new(),
+            tab_focus: HashMap::new(),
+            renaming: None,
+            start_screen: None,
             find: None,
             palette: None,
             focus,
@@ -220,12 +230,18 @@ impl LetteraWindow {
     fn tabs_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.shown.retain(|id, _| self.panes.tab(*id).is_some());
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
+        self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
+        for id in self.panes.tabs().map(Tab::id) {
+            self.tab_focus.entry(id).or_insert_with(|| cx.focus_handle());
+        }
+        self.renaming.take_if(|(id, ..)| self.panes.tab(*id).is_none());
         let active = self.panes.active().map(Tab::id);
         let view = active.and_then(|id| self.view(id, window, cx));
         self.give_keys(window, cx);
-        let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
-        window.set_window_title(&title);
-        window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
+        if self.panes.active().is_some() {
+            self.start_screen = None;
+        }
+        self.names_changed(window, cx);
         self.follow(None, window, cx);
         // After the editors have the text of now, that may come from the disk.
         if let Some((find, _)) = &self.find {
@@ -241,8 +257,6 @@ impl LetteraWindow {
         self.status = Status::default();
         self.count(cx);
         self.place(cx);
-        self.remember_later(cx);
-        cx.notify();
     }
 
     /// The keys go to what is in front.
@@ -418,7 +432,92 @@ impl LetteraWindow {
         self.notify(&format!("save:{path}"), text, None, None, cx);
     }
 
+    // The names.
+
+    /// Lets the user write another name for a tab: the one with the keys, or the active one. A
+    /// document with no file has none to change.
+    pub fn start_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let focused = self.tab_focus.iter().find(|(_, focus)| focus.is_focused(window)).map(|(id, _)| *id);
+        let Some(id) = focused.or(self.panes.active().map(Tab::id)) else { return };
+        let Some(tab) = self.panes.tab(id).filter(|tab| tab.path.is_some()) else { return };
+        let Ok(doc) = lettera_doc::plain::document(&tab.title) else { return };
+        let style = palette::field_style(&look::palette(window, cx), px(13.), cx);
+        let label = self.texts(cx).get("tabs.renameLabel");
+        let field = cx.new(|cx| EditorView::field(doc, label, "", style, window, cx));
+        let events = cx.subscribe_in(&field, window, |this, _, event, window, cx| {
+            if matches!(event, EditorEvent::Submitted) {
+                this.end_rename(true, window, cx);
+            }
+        });
+        let focus = field.focus_handle(cx);
+        window.focus(&focus, cx);
+        let blur = cx.on_blur(&focus, window, |this, window, cx| this.end_rename(true, window, cx));
+        self.renaming = Some((id, field, [events, blur]));
+        cx.notify();
+    }
+
+    /// The user wrote the name, or gave up.
+    pub(crate) fn end_rename(&mut self, wanted: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, field, _)) = self.renaming.take() else { return };
+        cx.notify();
+        if field.focus_handle(cx).is_focused(window) {
+            self.give_keys(window, cx);
+        }
+        let name = field.read(cx).text().trim().to_owned();
+        let Some(tab) = self.panes.tab(id).filter(|tab| wanted && !name.is_empty() && name != tab.title) else { return };
+        let Some(old) = tab.path.clone() else { return };
+        let (new, turn) = (paths::renamed(&old, &name), self.turn.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            // A save that has started writes to the old name: it ends first.
+            let _turn = turn.lock().await;
+            let renamed = cx.background_spawn({
+                let (old, new) = (old.clone(), new.clone());
+                async move { lettera_disk::rename(Path::new(&old), Path::new(&new)) }
+            });
+            let renamed = renamed.await;
+            this.update_in(cx, |this, window, cx| match renamed {
+                Ok(()) => {
+                    this.panes.rename(&old, &new);
+                    cx.global_mut::<Environment>().change(|settings| recent::rename(settings, &old, &new));
+                    this.read_files(cx);
+                    // The keys stay where they are: the user may be writing by now.
+                    this.names_changed(window, cx);
+                }
+                Err(error) => {
+                    let texts = this.texts(cx);
+                    let taken = error == lettera_disk::FILE_EXISTS;
+                    let detail = if taken { texts.get("fileMenu.nameTaken") } else { error.into() };
+                    let text = texts.with("fileMenu.renameFailed", "name", &name);
+                    this.notify("rename", text, Some(detail), None, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// What the window says of the document in front, outside of it.
+    fn names_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
+        window.set_window_title(&title);
+        window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
+        self.remember_later(cx);
+        cx.notify();
+    }
+
     // Opening.
+
+    /// The screen of a window with no documents.
+    pub(crate) fn start_screen(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<StartScreen>> {
+        if self.start_screen.is_none() {
+            let screen = StartScreen::new(window, cx)?;
+            let events = cx.subscribe_in(&screen, window, |this, _, Chosen(path), window, cx| {
+                this.open(path, None, window, cx).detach();
+            });
+            self.start_screen = Some((screen, events));
+        }
+        self.start_screen.as_ref().map(|(screen, _)| screen.clone())
+    }
 
     pub fn start(&mut self, start: Start, window: &mut Window, cx: &mut Context<Self>) {
         match start {
@@ -470,6 +569,7 @@ impl LetteraWindow {
                 Ok(document) => {
                     this.panes.open(pane, &path, document.kind(), document);
                     this.panes.focus(pane);
+                    cx.global_mut::<Environment>().change(|settings| recent::add(settings, &path, recent::now()));
                     this.tabs_changed(window, cx);
                 }
                 Err(error) => this.cannot_open(&path, &error, cx),
@@ -629,6 +729,36 @@ impl LetteraWindow {
                 _ => Answer::Cancel,
             }
         })
+    }
+
+    /// The keys of a tab that has the focus: the arrows go around, and with Alt they move the tab.
+    pub(crate) fn tab_key(&mut self, pane: usize, id: TabId, stroke: &gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        let ids: Vec<TabId> = self.panes.panes()[pane].tabs().iter().map(Tab::id).collect();
+        let Some(at) = ids.iter().position(|other| *other == id) else { return };
+        let last = ids.len() - 1;
+        let to = match (stroke.key.as_str(), stroke.modifiers.alt) {
+            ("left", true) if at > 0 => return self.move_tab(pane, at, at - 1, window, cx),
+            ("right", true) if at < last => return self.move_tab(pane, at, at + 1, window, cx),
+            ("left", false) => at.checked_sub(1).unwrap_or(last),
+            ("right", false) => (at + 1) % ids.len(),
+            ("home", false) => 0,
+            ("end", false) => last,
+            ("delete", false) => return self.close(id, window, cx),
+            _ => return,
+        };
+        if let Some(focus) = self.tab_focus.get(&ids[to]) {
+            window.focus(focus, cx);
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// Puts a tab in another place of its pane.
+    pub(crate) fn move_tab(&mut self, pane: usize, from: usize, to: usize, _: &mut Window, cx: &mut Context<Self>) {
+        self.panes.reorder(pane, from, to);
+        self.remember_later(cx);
+        cx.stop_propagation();
+        cx.notify();
     }
 
     pub fn toggle_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -980,7 +1110,11 @@ impl LetteraWindow {
     fn remember_later(&mut self, cx: &mut Context<Self>) {
         self.remembering = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
-            this.update(cx, |this, cx| this.remember(cx)).ok();
+            this.update(cx, |this, cx| {
+                this.remember(cx);
+                cx.global_mut::<Environment>().save();
+            })
+            .ok();
         }));
     }
 
@@ -1008,6 +1142,7 @@ impl LetteraWindow {
     fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.unsaved().is_empty() && self.saving == 0 {
             self.remember(cx);
+            cx.global_mut::<Environment>().save();
             recovery::forget(std::mem::take(&mut self.recovered));
             return true;
         }
@@ -1032,6 +1167,7 @@ impl LetteraWindow {
     /// puts aside the rest for the next time.
     pub(crate) fn rescue(&mut self, cx: &mut Context<Self>) {
         self.remember(cx);
+        cx.global_mut::<Environment>().save();
         if self.leaving {
             return;
         }

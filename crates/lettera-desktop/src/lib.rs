@@ -13,7 +13,9 @@ mod look;
 mod menus;
 mod notices;
 mod palette;
+mod recent;
 mod recovery;
+mod start_screen;
 #[cfg(test)]
 mod tests;
 mod texts;

@@ -152,6 +152,8 @@ impl EditorView {
     ) -> Self {
         let mut view = Self::with(Editor::plain(doc, ""), style, window, cx);
         view.field = Some(Field { label: label.into(), placeholder: placeholder.into() });
+        // Among the buttons around it: Tab arrives here, and goes on.
+        view.focus = view.focus.clone().tab_index(0).tab_stop(true);
         view.select_text(window, cx);
         view
     }

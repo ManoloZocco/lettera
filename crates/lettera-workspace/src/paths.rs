@@ -34,6 +34,17 @@ pub fn title_of(path: &str) -> &str {
     }
 }
 
+/// The path of a file after the user wrote `name` as its title. The extension stays, and is not
+/// needed in the name: in «Capitolo 1.2» the dot is not one.
+pub fn renamed(path: &str, name: &str) -> String {
+    let old = file_name(path);
+    let extension = &old[title_of(path).len()..];
+    let name = name.trim();
+    let has_it = !extension.is_empty() && name.to_lowercase().ends_with(&extension.to_lowercase());
+    let before = &path[..path.len() - old.len()];
+    format!("{before}{name}{}", if has_it { "" } else { extension })
+}
+
 /// If a path is a folder, or something inside it.
 pub fn is_in(path: &str, folder: &str) -> bool {
     let folder = folder.trim_end_matches(SEPARATORS);
@@ -81,6 +92,18 @@ mod tests {
             [("/a/b.md", "b"), ("C:\\a\\v1.2 bozza.md", "v1.2 bozza"), ("/a/.gitignore", ".gitignore"), ("Makefile", "Makefile")]
         {
             assert_eq!(title_of(path), title);
+        }
+    }
+
+    #[test]
+    fn a_new_name_keeps_the_extension_and_its_own_dots() {
+        for (path, name, new) in [
+            ("/casa/uno.md", " Capitolo 1.2 ", "/casa/Capitolo 1.2.md"),
+            ("/casa/uno.md", "due.md", "/casa/due.md"),
+            ("C:\\casa\\uno.TXT", "due.txt", "C:\\casa\\due.txt"),
+            ("/casa/v1.2/Makefile", "Altro", "/casa/v1.2/Altro"),
+        ] {
+            assert_eq!(renamed(path, name), new);
         }
     }
 
