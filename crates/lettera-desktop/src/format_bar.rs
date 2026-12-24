@@ -2,7 +2,7 @@
 //! of a link.
 
 use gpui::{
-    Action, Anchor, App, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, Orientation, Pixels, Point, Role,
+    Action, Anchor, App, Bounds, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, Orientation, Pixels, Point, Role,
     SharedString, Subscription, Window, accesskit::Toggled, anchored, canvas, div, point, prelude::*, px,
 };
 use lettera_doc::commands::{self, BlockType, CurrentBlock};
@@ -14,11 +14,12 @@ use lettera_theme::Palette;
 
 use crate::icons::icon;
 use crate::look::{self, color};
-use crate::menus::{EditLink, Synonyms};
+use crate::menus::{ContextMenu, EditLink, Synonyms};
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{Done, Item, Popup};
+use crate::tables::{EDITS, Edit, EditTable};
 use crate::ui::pressable;
-use crate::{Environment, Texts};
+use crate::{Environment, LetteraWindow, Texts};
 
 const HEIGHT: Pixels = px(34.);
 /// Between the bar and the text.
@@ -32,6 +33,20 @@ enum About {
     Block,
     Synonyms,
     Nothing,
+    /// The menu of the table.
+    TableMenu,
+    Table,
+}
+
+/// Makes the action of a command.
+type Act = fn() -> Box<dyn Action>;
+
+/// What a menu can do.
+#[derive(Clone, Copy)]
+enum Choice {
+    Block(BlockType),
+    Act(Act),
+    Table(Edit),
 }
 
 struct Tool {
@@ -49,9 +64,9 @@ macro_rules! tools {
     };
 }
 
-const COUNT: usize = 16;
+const COUNT: usize = 20;
 
-/// Those of today's app, in its order.
+/// Those of today's app, in its order: for a text, and then for who is in a table.
 const TOOLS: [Tool; COUNT] = tools! {
     "bold" "toolbar.bold" About::Mark(MarkType::Bold), editor::Bold, false;
     "italic" "toolbar.italic" About::Mark(MarkType::Italic), editor::Italic, false;
@@ -70,6 +85,10 @@ const TOOLS: [Tool; COUNT] = tools! {
     "eraser" "toolbar.clearFormatting" About::Nothing, editor::ClearFormatting, false;
     "link" "toolbar.link" About::Mark(MarkType::Link), EditLink, false;
     "book-a" "toolbar.thesaurus" About::Synonyms, Synonyms, true;
+    "ellipsis" "table.actions" About::TableMenu, ContextMenu, false;
+    "between-horizontal-end" "table.addRow" About::Table, EditTable(Edit::RowBelow), false;
+    "between-vertical-end" "table.addColumn" About::Table, EditTable(Edit::ColumnRight), false;
+    "settings-2" "table.tableSettings" About::Table, EditTable(Edit::Look), false;
 };
 
 /// The types of block of the menu, with their names.
@@ -94,6 +113,8 @@ struct Known {
     is_empty: bool,
     is_node: bool,
     is_link: bool,
+    /// The cursor is in a table, and there is nothing else to say.
+    is_table: bool,
 }
 
 impl Known {
@@ -114,7 +135,11 @@ impl Known {
             align.is_none()
         });
         let align = align.unwrap_or_default();
+        let (is_empty, is_link) = (selection.is_empty(state.doc()), has(&MarkType::Link));
+        let is_table = is_empty && !is_link && commands::in_table(&tr);
         let tools = TOOLS.map(|tool| match tool.about {
+            About::TableMenu | About::Table => is_table.then_some(None),
+            _ if is_table => None,
             About::Mark(kind) => Some(Some(has(&kind))),
             About::Align(name) => Some(Some(align == name)),
             About::Synonyms => synonym::target(state, None).map(|_| None),
@@ -123,9 +148,10 @@ impl Known {
         Known {
             tools,
             block: commands::current_block(&tr),
-            is_empty: selection.is_empty(state.doc()),
+            is_empty,
             is_node: matches!(selection, Selection::Node(_)),
-            is_link: has(&MarkType::Link),
+            is_link,
+            is_table,
         }
     }
 }
@@ -142,9 +168,9 @@ pub struct FormatBar {
     view: Option<(Entity<EditorView>, Subscription)>,
     known: Option<Known>,
     link: Option<Link>,
-    menu: Option<(Entity<Popup<BlockType>>, Subscription)>,
+    menu: Option<(Entity<Popup<Choice>>, Subscription)>,
     /// Where it was when it was drawn.
-    at: Option<Point<Pixels>>,
+    at: Option<(Anchor, Point<Pixels>)>,
 }
 
 impl FormatBar {
@@ -221,23 +247,76 @@ impl FormatBar {
         self.give_keys(window, cx);
     }
 
-    fn open_blocks(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn blocks(&self, texts: &Texts) -> Vec<Item<Choice>> {
         let now = self.known.as_ref().map(|known| known.block);
+        let item = |(block, name)| Item {
+            label: texts.get(name),
+            does: Choice::Block(block),
+            apart: false,
+            on: Some(now == Some(CurrentBlock::One(block))),
+        };
+        BLOCKS.map(item).into()
+    }
+
+    fn table_edits(texts: &Texts) -> Vec<Item<Choice>> {
+        EDITS.map(|(edit, name, apart)| Item { label: texts.get(name), does: Choice::Table(edit), apart, on: None }).into()
+    }
+
+    /// The menu for what is under the pointer, or by the cursor.
+    pub fn open_context(&mut self, at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((view, _)) = &self.view else { return };
+        let ends = view.update(cx, |view, cx| {
+            if let Some(at) = at {
+                view.point_at(at, window, cx);
+            }
+            view.selected_ends(window)
+        });
+        let by_cursor = ends[1].or(ends[0]).map(|end| end.bottom_left());
+        let middle = || Bounds::new(Point::default(), window.viewport_size()).center();
+        let at = at.or(by_cursor).unwrap_or_else(middle);
+        let view = view.read(cx);
+        let state = view.editor().state();
+        let (writes, is_rich, has_text) = (view.can_write(), !view.editor().is_plain(), !state.selection().is_empty(state.doc()));
         let texts = &cx.global::<Environment>().texts;
-        let items = BLOCKS.map(|(block, name)| Item { label: texts.get(name), does: block, on: Some(now == Some(CurrentBlock::One(block))) });
-        let label = texts.get("turnInto.label");
-        let menu = cx.new(|cx| Popup::new(label, items.into(), at, window, cx));
-        let events = cx.subscribe_in(&menu, window, |this, menu, Done(block), window, cx| {
+        let acts: [(&str, Act, bool, bool); 6] = [
+            ("menu.edit.cut", || Box::new(editor::Cut), writes && has_text, false),
+            ("menu.edit.copy", || Box::new(editor::Copy), has_text, false),
+            ("menu.edit.paste", || Box::new(editor::Paste), writes, false),
+            ("command.pastePlainText", || Box::new(editor::PasteText), writes && is_rich, false),
+            ("toolbar.link", || Box::new(EditLink), writes && is_rich, true),
+            ("toolbar.thesaurus", || Box::new(Synonyms), writes && is_rich && synonym::target(state, None).is_some(), false),
+        ];
+        let acts = acts.into_iter().filter(|(_, _, can, _)| *can);
+        let mut items: Vec<_> = acts.map(|(name, act, _, apart)| Item { label: texts.get(name), does: Choice::Act(act), apart, on: None }).collect();
+        if writes && is_rich && commands::in_table(&state.transaction()) {
+            let from = items.len();
+            items.extend(Self::table_edits(texts));
+            items[from].apart = true;
+        }
+        if !items.is_empty() {
+            let label = texts.get("menu.edit.title");
+            self.open_menu(label, items, at, window, cx);
+        }
+    }
+
+    fn open_menu(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
+        let events = cx.subscribe_in(&menu, window, |this, menu, Done(choice), window, cx| {
             // A menu that closes loses the keys, and says it again.
             if this.menu.as_ref().is_none_or(|(now, _)| now != menu) {
                 return;
             }
             this.menu = None;
-            if let (Some(block), Some((view, _))) = (block, &this.view) {
-                view.update(cx, |view, cx| view.run(window, cx, |tr| commands::turn_into(tr, *block)));
-            }
             if menu.focus_handle(cx).is_focused(window) {
                 this.give_keys(window, cx);
+            }
+            match (choice, &this.view) {
+                (Some(Choice::Block(block)), Some((view, _))) => {
+                    view.update(cx, |view, cx| view.run(window, cx, |tr| commands::turn_into(tr, *block)));
+                }
+                (Some(Choice::Act(act)), _) => window.dispatch_action(act(), cx),
+                (Some(Choice::Table(edit)), _) => window.dispatch_action(Box::new(EditTable(*edit)), cx),
+                _ => {}
             }
             cx.notify();
         });
@@ -247,7 +326,12 @@ impl FormatBar {
 
     fn press(&mut self, ix: usize, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         match TOOLS[ix].about {
-            About::Block => self.open_blocks(at, window, cx),
+            About::Block | About::TableMenu => {
+                let texts = &cx.global::<Environment>().texts;
+                let is_table = matches!(TOOLS[ix].about, About::TableMenu);
+                let items = if is_table { Self::table_edits(texts) } else { self.blocks(texts) };
+                self.open_menu(texts.get(TOOLS[ix].label), items, at, window, cx);
+            }
             About::Mark(MarkType::Link) => self.edit_link(window, cx),
             _ => {
                 // The commands are for who has the keys.
@@ -263,8 +347,8 @@ impl FormatBar {
         let Some(now) = there.iter().position(|ix| self.tools[*ix].is_focused(window)) else { return };
         let last = there.len() - 1;
         let next = match event.keystroke.key.as_str() {
-            "right" => if now == last { 0 } else { now + 1 },
-            "left" => now.checked_sub(1).unwrap_or(last),
+            "right" | "down" => if now == last { 0 } else { now + 1 },
+            "left" | "up" => now.checked_sub(1).unwrap_or(last),
             "home" => 0,
             "end" => last,
             _ => return,
@@ -290,12 +374,21 @@ impl FormatBar {
         }
         let has_keys = focus.is_focused(window) || self.menu.is_some() || self.tools.iter().any(|tool| tool.is_focused(window));
         let known = self.known.get_or_insert_with(|| Known::of(view.editor().state()));
-        has_keys && !known.is_node && (known.is_link || !known.is_empty)
+        has_keys && !known.is_node && (known.is_link || known.is_table || !known.is_empty)
     }
 
-    /// Where the middle of its upper side goes: under the text, or above it if there is no room.
-    fn find_place(&self, window: &Window, cx: &mut App) -> Option<Point<Pixels>> {
+    fn is_table(&self) -> bool {
+        self.link.is_none() && self.known.as_ref().is_some_and(|known| known.is_table)
+    }
+
+    /// Where it goes: under the middle of the text, or above it if there is no room. For a table, at its
+    /// right.
+    fn find_place(&self, window: &Window, cx: &mut App) -> Option<(Anchor, Point<Pixels>)> {
         let (view, _) = self.view.as_ref()?;
+        if self.is_table() {
+            let table = view.read(cx).table_bounds()?;
+            return Some((Anchor::TopLeft, point(table.right() + px(6.), table.top())));
+        }
         // Who writes an address sees it, also if the text is far.
         let far = self.link.is_some().then(|| point(window.viewport_size().width / 2., px(80.)));
         let [start, end] = view.update(cx, |view, _| view.selected_ends(window));
@@ -303,13 +396,13 @@ impl FormatBar {
         let under = end.map(|end| end.bottom() + GAP).filter(|top| *top < most);
         let above = start.map(|start| start.top() - GAP - HEIGHT).filter(|top| *top > px(0.));
         let place = || Some(point((start.or(end)?.left() + end.or(start)?.left()) / 2., under.or(above)?));
-        place().or(far)
+        Some((Anchor::TopCenter, place().or(far)?))
     }
 
     fn buttons(&self, known: &Known, colors: &Palette, texts: &Texts, cx: &Context<Self>) -> Vec<gpui::AnyElement> {
         let shown = TOOLS.iter().enumerate().filter_map(|(ix, tool)| Some((ix, tool, known.tools[ix]?)));
         let buttons = shown.flat_map(|(ix, tool, on)| {
-            let is_menu = matches!(tool.about, About::Block);
+            let is_menu = matches!(tool.about, About::Block | About::TableMenu);
             let tint = color(if on == Some(true) { colors.primary } else { colors.muted_foreground });
             let button = pressable(("format", ix), texts.get(tool.label), colors)
                 .debug_selector(|| format!("format-{}", tool.icon))
@@ -321,7 +414,7 @@ impl FormatBar {
                 // The keys stay in the text.
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .child(icon(tool.icon, tint))
-                .when(is_menu, |button| button.child(icon("chevron-down", tint).size(px(10.))))
+                .when(matches!(tool.about, About::Block), |button| button.child(icon("chevron-down", tint).size(px(10.))))
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| this.press(ix, event.position(), window, cx)));
             let line = tool.apart.then(|| div().w(px(1.)).h(px(20.)).mx_0p5().bg(color(colors.border)).into_any_element());
             line.into_iter().chain([button.into_any_element()])
@@ -350,7 +443,8 @@ impl Render for FormatBar {
         self.at = if wanted { self.find_place(window, cx) } else { None };
         let colors = look::palette(window, cx);
         let texts = &cx.global::<Environment>().texts;
-        let bar = self.at.map(|at| {
+        let is_table = self.is_table();
+        let bar = self.at.map(|(anchor, at)| {
             let content = match (&self.link, &self.known) {
                 (Some(link), _) => Self::address(link, &colors, texts.get("common.set"), cx),
                 (None, Some(known)) => self.buttons(known, &colors, texts, cx),
@@ -361,16 +455,15 @@ impl Render for FormatBar {
                 .debug_selector(|| "format-bar".into())
                 .key_context("Overlay")
                 .role(Role::Toolbar)
-                .aria_label(texts.get("toolbar.label"))
-                .aria_orientation(Orientation::Horizontal)
+                .aria_label(texts.get(if is_table { "table.actions" } else { "toolbar.label" }))
+                .aria_orientation(if is_table { Orientation::Vertical } else { Orientation::Horizontal })
                 .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.give_keys(window, cx)))
                 .on_key_down(cx.listener(Self::key))
                 .occlude()
-                .h(HEIGHT)
                 .flex()
                 .items_center()
                 .gap_0p5()
-                .px_1()
+                .map(|bar| if is_table { bar.flex_col().p_0p5() } else { bar.h(HEIGHT).px_1() })
                 .rounded_lg()
                 .shadow_lg()
                 .border_1()
@@ -379,7 +472,7 @@ impl Render for FormatBar {
                 .text_color(color(colors.foreground))
                 .text_size(px(12.))
                 .children(content);
-            anchored().anchor(Anchor::TopCenter).position(at).snap_to_window_with_margin(px(8.)).child(bar)
+            anchored().anchor(anchor).position(at).snap_to_window_with_margin(px(8.)).child(bar)
         });
         // The editor knows where the text is when it is painted: if it moved, the bar follows it at once.
         let this = cx.entity();
@@ -396,5 +489,19 @@ impl Render for FormatBar {
             .size_0()
         });
         div().absolute().size_0().children(bar).children(after).children(self.menu.as_ref().map(|(menu, _)| menu.clone()))
+    }
+}
+
+impl LetteraWindow {
+    /// The menu of the text, where the user clicked or by the cursor.
+    pub(crate) fn open_context(&mut self, at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_covered() {
+            return;
+        }
+        let view = self.active_view(window, cx);
+        self.format.update(cx, |bar, cx| {
+            bar.look_at(view, cx);
+            bar.open_context(at, window, cx);
+        });
     }
 }

@@ -63,11 +63,13 @@ export const usePomodoroStore = create<PomodoroState>((set, get) => {
   };
   const enter = (phase: "work" | "break" | "longBreak", workSessionsInCycle: number) => {
     const { settings } = useAppStore.getState();
-    const minutes = {
+    const chosen = {
       work: settings.pomodoroWorkDuration,
       break: settings.pomodoroShortBreakDuration,
       longBreak: settings.pomodoroLongBreakDuration,
     }[phase];
+    // From a settings file it can be anything: with nothing to count the phases would never stop changing.
+    const minutes = Math.min(Math.max(chosen, 1), 1440);
     targetMs = Date.now() + minutes * 60_000;
     set({ phase, paused: false, timeLeftSec: minutes * 60, workSessionsInCycle });
   };

@@ -10,6 +10,7 @@ use gpui::{
 };
 use lettera_doc::{Node, Selection, Typing};
 use lettera_formats::markdown;
+use lettera_model::Value;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{
@@ -232,6 +233,43 @@ fn the_cursor_goes_through_a_table(cx: &mut TestAppContext) {
         Selection::cursor(b),
         "the cell above, not the one beside"
     );
+}
+
+#[gpui::test]
+fn a_table_shows_its_look(cx: &mut TestAppContext) {
+    let mut t = open("| a<br>b | g |\n| --- | --- |\n| x | y |", cx);
+    let g = t.position("g");
+    t.select(Selection::cursor(g));
+    let mut set = |name: &str, value: Value| {
+        t.input(|v, window, cx| {
+            v.run(window, cx, |tr| {
+                let mut attrs = lettera_model::Attrs::new();
+                attrs.insert(name, value);
+                let table = lettera_doc::node_def(&lettera_model::NodeType::Table)?;
+                lettera_doc::commands::update_attributes(tr, table, &attrs)
+            });
+        });
+        t.cx.run_until_parked();
+        let lines = t.view.read_with(t.cx, |v, _| v.cell_lines());
+        (lines[0], t.place(g))
+    };
+    let text = |text: &str| Value::String(text.into());
+    let (lines, at) = set("padding", Value::Number(8.));
+    assert_eq!(lines, (px(1.), px(1.)));
+    assert_eq!(
+        set("borderStyle", text("horizontal")).0,
+        (px(1.), Pixels::ZERO)
+    );
+    assert_eq!(
+        set("borderWidth", Value::Number(3.)).0,
+        (px(3.), Pixels::ZERO)
+    );
+    assert_eq!(set("borderStyle", text("none")).0, Default::default());
+    let (_, middle) = set("valign", text("middle"));
+    let (_, bottom) = set("valign", text("bottom"));
+    assert!(at.top() < middle.top() && middle.top() < bottom.top());
+    let (_, right) = set("align", text("right"));
+    assert!(right.left() > at.left());
 }
 
 #[gpui::test]

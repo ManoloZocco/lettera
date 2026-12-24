@@ -84,7 +84,7 @@ impl Environment {
     pub fn take_words(&mut self) {
         let wanted = &self.settings.language;
         let own = self.languages.iter().find(|language| language.code == *wanted);
-        self.texts = own.map_or_else(|| Texts::new(wanted), |language| Texts::of_the_community(&language.words));
+        self.texts = own.map_or_else(|| Texts::new(wanted), |language| Texts::of_the_community(wanted, &language.words));
     }
 
     /// Changes the settings. [`Environment::save`] writes them.

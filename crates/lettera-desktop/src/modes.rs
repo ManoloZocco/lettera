@@ -226,9 +226,9 @@ impl LetteraWindow {
 
     fn open_modes(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
-        let mode = |(mode, name, _)| Item { label: texts.get(name), does: Choice::Mode(mode), on: Some(mode == self.modes.mode) };
+        let mode = |(mode, name, _)| Item { label: texts.get(name), does: Choice::Mode(mode), apart: false, on: Some(mode == self.modes.mode) };
         let mut items: Vec<_> = Mode::ALL.into_iter().map(mode).collect();
-        items.push(Item { label: texts.get("status.typewriter"), does: Choice::Typewriter, on: Some(self.modes.typewriter) });
+        items.push(Item { label: texts.get("status.typewriter"), does: Choice::Typewriter, apart: false, on: Some(self.modes.typewriter) });
         let label = texts.get("status.writingMode");
         self.open_choices(label, items, at, window, cx);
     }
@@ -253,6 +253,7 @@ impl LetteraWindow {
         let items = SpellcheckLanguage::ALL.iter().map(|language| Item {
             label: texts.get(&format!("statusBar.spellcheck.{}", language.as_str())),
             does: Choice::Language(*language),
+            apart: false,
             on: Some(*language == now),
         });
         let (label, items) = (texts.get("statusBar.spellcheck"), items.collect());

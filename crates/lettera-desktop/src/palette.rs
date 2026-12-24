@@ -11,6 +11,7 @@ use lettera_workspace::panes::{PreviewStatus, TabId};
 
 use crate::look::{self, color};
 use crate::menus;
+use crate::tables::{EDITS, EditTable, InsertTable, size_in};
 use crate::{Environment, Texts};
 
 actions!(lettera_palette, [Dismiss]);
@@ -49,6 +50,12 @@ pub struct Entry {
     pub choice: Choice,
 }
 
+impl Entry {
+    fn is_table(&self) -> bool {
+        matches!(&self.choice, Choice::Command(action) if action.partial_eq(&InsertTable::default()))
+    }
+}
+
 /// If the letters are all there, in that order, although far from each other.
 fn is_scattered(text: &str, query: &str) -> bool {
     let mut text = text.chars();
@@ -81,7 +88,7 @@ fn found(entries: &[Entry], query: &str) -> Vec<usize> {
 }
 
 /// The commands. `rich` is if there is a document to format, and `text` if there is any text.
-pub fn commands(rich: bool, text: bool, split: bool,
+pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
     preview: PreviewStatus, texts: &Texts, window: &Window, cx: &App) -> Vec<Entry> {
     let os = cx.platform_info().os;
     let mut entries = Vec::new();
@@ -121,6 +128,12 @@ pub fn commands(rich: bool, text: bool, split: bool,
         add("command.insertImageFile", "block", &["picture", "photo", "foto", "figura"], Box::new(menus::InsertPictures));
     }
     if rich {
+        add("toolbar.table", "block", &["tabella", "table", "columns", "rows", "grid"], Box::<InsertTable>::default());
+        if in_table {
+            for (edit, name, _) in EDITS {
+                add(name, "block", &["tabella", "table"], Box::new(EditTable(edit)));
+            }
+        }
         let words = ["sinonimi", "synonyms", "thesaurus", "dizionario", "parola", "word"];
         add("command.thesaurus", "edit", &words, Box::new(menus::Synonyms));
     }
@@ -192,6 +205,8 @@ pub fn field_style(colors: &Colors, size: Pixels, cx: &App) -> lettera_editor::S
 pub struct CommandPalette {
     field: Entity<EditorView>,
     entries: Vec<Entry>,
+    /// How many of them do not depend on what is written.
+    own: usize,
     found: Vec<usize>,
     selected: usize,
     query: String,
@@ -231,6 +246,7 @@ impl CommandPalette {
             .detach();
             let mut this = Self {
                 field: view,
+                own: entries.len(),
                 entries,
                 found: Vec::new(),
                 selected: 0,
@@ -243,7 +259,19 @@ impl CommandPalette {
     }
 
     fn search(&mut self, query: String, cx: &mut Context<Self>) {
-        self.found = if query.starts_with(':') { Vec::new() } else { found(&self.entries, &query) };
+        self.entries.truncate(self.own);
+        let table = self.entries.iter().position(|entry| entry.is_table());
+        self.found = if query.starts_with(':') {
+            Vec::new()
+        } else if let (Some(size), Some(table)) = (size_in(&query), table) {
+            let label = cx.global::<Environment>().texts.with("command.table.size", "rows", &size.rows.to_string());
+            let label = label.replace("{{cols}}", &size.columns.to_string()).into();
+            let category = self.entries[table].category.clone();
+            self.entries.push(Entry { label, category, keywords: Vec::new(), shortcut: None, choice: Choice::Command(Box::new(size)) });
+            vec![self.own]
+        } else {
+            found(&self.entries, &query)
+        };
         (self.selected, self.query) = (0, query);
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();

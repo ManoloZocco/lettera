@@ -16,7 +16,7 @@ use gpui::{
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
-use lettera_model::{Attrs, MarkType, Value};
+use lettera_model::{Attrs, MarkType, NodeType, Value};
 
 use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
@@ -782,6 +782,16 @@ impl EditorView {
     }
 
     /// Where the lines of the texts that are not of the document are, and how wide they can be.
+    /// The width of the lines at the top and at the left of each cell.
+    #[cfg(test)]
+    pub(crate) fn cell_lines(&self) -> Vec<(Pixels, Pixels)> {
+        let flows = self.blocks.iter().filter_map(|block| block.flow.as_ref());
+        let cells = |quad: &crate::flow::Quad| (quad.border_width.top, quad.border_width.left);
+        flows
+            .flat_map(|(_, flow)| flow.quads.iter().map(cells))
+            .collect()
+    }
+
     #[cfg(test)]
     pub(crate) fn label_lines(&self) -> Vec<(Pixels, Pixels, Pixels)> {
         let flows = self.blocks.iter().filter_map(|block| block.flow.as_ref());
@@ -894,6 +904,40 @@ impl EditorView {
             self.position_bounds(pos, upstream, window)
                 .filter(|end| end.bottom() > shown.top() && end.top() < shown.bottom())
         })
+    }
+
+    /// The part on the screen of the table that the cursor is in.
+    pub fn table_bounds(&self) -> Option<Bounds<Pixels>> {
+        let (_, head) = self.editor.state().selection().anchor_head(self.doc());
+        let at = self.doc().resolve(head).ok()?;
+        let is_table = |depth: &usize| at.node(*depth).kind() == &NodeType::Table;
+        let depth = (1..=at.depth()).rev().find(is_table)?;
+        let ix = self.block_of(head);
+        let (origin, flow) = self.placed.get(&ix)?;
+        let base = self.starts[ix];
+        let inside = at.before(depth)..at.after(depth);
+        let cells = flow.parts.iter().filter(|part| part.part == Part::Cell);
+        let cells = cells.filter(|part| inside.contains(&(base + part.pos)));
+        let all = cells
+            .map(|part| part.bounds)
+            .reduce(|all, cell| all.union(&cell))?
+            + *origin;
+        let shown = all.intersect(&self.list.viewport_bounds());
+        (shown.size.height > Pixels::ZERO).then_some(shown)
+    }
+
+    /// Brings the cursor to a point of the window, unless what is there is selected: a menu is about
+    /// what it opens on.
+    pub fn point_at(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
+        let Some((pos, _)) = self.hit(at) else { return };
+        let ranges = self.editor.state().selection().ranges(self.doc());
+        if !ranges
+            .iter()
+            .any(|(from, to)| from < to && (*from..=*to).contains(&pos))
+        {
+            self.select(Selection::cursor(pos), window, cx);
+        }
     }
 
     /// If the user can change the document.

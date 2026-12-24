@@ -93,7 +93,7 @@ impl Look {
 }
 
 /// `#rgb`, `#rrggbb` or `#rrggbbaa`, and the few names that Lettera writes.
-pub(crate) fn parse_color(text: &str) -> Option<Hsla> {
+pub fn parse_color(text: &str) -> Option<Hsla> {
     let text = text.trim();
     let named = match text {
         "red" => "#ff0000",

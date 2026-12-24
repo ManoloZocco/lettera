@@ -387,9 +387,19 @@ pub(crate) fn with(variant: Variant, then: Then, cx: &mut App) {
 
 /// Tries again what did not come.
 pub(crate) fn again(channel: Channel, cx: &mut App) {
-    if let Some((variant, then)) = cx.global::<Sounds>().wanted.get(channel.id()).cloned() {
-        with(variant, then, cx);
-    }
+    let now = cx.global::<Environment>().settings.ambient_mix[channel].variant;
+    let sounds = cx.global::<Sounds>();
+    let Some((variant, _)) = sounds.coming(channel, now) else { return };
+    // What is missing can be a choice of the user, or be in the mix since before.
+    let chosen = sounds.wanted.get(channel.id()).filter(|(wanted, _)| *wanted == variant).map(|(_, then)| then.clone());
+    let then = move |cx: &mut App| {
+        if let Some(chosen) = &chosen {
+            chosen(cx);
+        }
+        lock(&cx.global::<Sounds>().engine).ambient.retry(channel);
+        follow_settings(false, cx);
+    };
+    with(variant, Rc::new(then), cx);
 }
 
 impl Sounds {

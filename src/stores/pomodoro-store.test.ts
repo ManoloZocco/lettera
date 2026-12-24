@@ -53,6 +53,15 @@ describe("Pomodoro notifications", () => {
 });
 
 describe("Pomodoro timer", () => {
+  it("con una durata di zero nelle impostazioni la fase dura comunque un minuto", () => {
+    useAppStore.setState((state) => ({ settings: { ...state.settings, pomodoroWorkDuration: 0 } }));
+    usePomodoroStore.getState().start();
+    vi.advanceTimersByTime(59_000);
+    expect(usePomodoroStore.getState().phase).toBe("work");
+    vi.advanceTimersByTime(2_000);
+    expect(usePomodoroStore.getState().phase).toBe("break");
+  });
+
   it("does not count the time it is paused", async () => {
     timer().start();
     await vi.advanceTimersByTimeAsync(20_000);

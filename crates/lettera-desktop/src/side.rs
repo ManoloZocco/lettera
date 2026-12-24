@@ -16,7 +16,7 @@ use crate::look::color;
 use crate::ui::button;
 use crate::window::LetteraWindow;
 use crate::writing::Writing;
-use crate::{Environment, settings_panel, time};
+use crate::{Environment, settings_panel, tables, time};
 
 /// How many of the words are shown.
 const MOST_FREQUENT: usize = 50;
@@ -27,6 +27,8 @@ pub enum Panel {
     Search,
     Outline,
     Statistics,
+    /// The look of a table: only for who is in one.
+    Table,
 }
 
 /// What the panel of the statistics shows.
@@ -38,11 +40,12 @@ pub enum View {
     Words,
 }
 
-const PANELS: [(Panel, &str); 4] = [
+const PANELS: [(Panel, &str); 5] = [
     (Panel::Files, "sidebar.files"),
     (Panel::Search, "sidebar.tab.search"),
     (Panel::Outline, "sidebar.outline"),
     (Panel::Statistics, "sidebar.stats"),
+    (Panel::Table, "sidebar.tableSettings"),
 ];
 const VIEWS: [(View, &str); 4] = [
     (View::Today, "stats.today"),
@@ -176,27 +179,27 @@ impl LetteraWindow {
     }
 
     /// Some names of which one is chosen.
-    fn tabs<T: Copy + PartialEq + 'static, const N: usize>(
+    fn tabs<T: Copy + PartialEq + 'static>(
         &self,
-        (label, all): (&str, [(T, &'static str); N]),
+        (label, all): (&str, &'static [(T, &'static str)]),
         now: T,
-        focus: &[FocusHandle; N],
+        focus: &[FocusHandle],
         show: fn(&mut Self, T, &mut Context<Self>),
         colors: &Palette,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<T, N> {
+    ) -> impl IntoElement + use<T> {
         let texts = self.texts(cx);
         let label = texts.get(label);
-        let names = all.map(|(_, key)| texts.get(key));
+        let names: Vec<_> = all.iter().map(|(_, key)| texts.get(key)).collect();
         let tabs = names.into_iter().enumerate().map(|(ix, name)| {
             let selected = all[ix].0 == now;
-            let focus_ = focus.clone();
+            let focus_ = focus.to_vec();
             button(all[ix].1, name.clone(), colors)
                 .debug_selector(|| all[ix].1.to_owned())
                 .role(Role::Tab)
                 .aria_selected(selected)
                 .aria_position_in_set(ix + 1)
-                .aria_size_of_set(N)
+                .aria_size_of_set(all.len())
                 .track_focus(&focus[ix])
                 .tab_stop(selected)
                 .text_size(px(12.))
@@ -206,7 +209,7 @@ impl LetteraWindow {
                 .child(name)
                 .on_click(cx.listener(move |this, _, _, cx| show(this, all[ix].0, cx)))
                 .on_key_down(cx.listener(move |this, event, window: &mut Window, cx| {
-                    if let Some(to) = arrow(event, ix, N) {
+                    if let Some(to) = arrow(event, ix, all.len()) {
                         cx.stop_propagation();
                         window.focus(&focus_[to], cx);
                         show(this, all[to].0, cx);
@@ -220,12 +223,20 @@ impl LetteraWindow {
         let label = self.texts(cx).get("sidebar.landmark");
         let width = self.sidebar_width(window, cx);
         let edge = self.edge(Edge::Sidebar, colors, window, cx);
-        let tabs = self.tabs(("sidebar.tabsLabel", PANELS), self.panel, &self.panel_focus, Self::show_panel, colors, cx);
-        let panel = match self.panel {
+        let in_table = self.active_view(window, cx).is_some_and(|view| tables::table_of(view.read(cx)).is_some());
+        // Out of the table there is no panel for it, but who goes back in finds it again.
+        let (all, now) = match self.panel {
+            now if in_table => (&PANELS[..], now),
+            Panel::Table => (&PANELS[..4], Panel::Files),
+            now => (&PANELS[..4], now),
+        };
+        let tabs = self.tabs(("sidebar.tabsLabel", all), now, &self.panel_focus, Self::show_panel, colors, cx);
+        let panel = match now {
             Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
             Panel::Search => div().flex_1().min_h_0().children(self.search_panel(window, cx)).into_any_element(),
             Panel::Outline => self.outline_panel(colors, cx),
             Panel::Statistics => self.statistics_panel(colors, cx),
+            Panel::Table => self.table_panel(colors, window, cx),
         };
         div()
             .id("side")
@@ -321,7 +332,7 @@ impl LetteraWindow {
     }
 
     fn statistics_panel(&self, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = self.tabs(("stats.viewsLabel", VIEWS), self.view, &self.view_focus, Self::show_view, colors, cx);
+        let tabs = self.tabs(("stats.viewsLabel", &VIEWS), self.view, &self.view_focus, Self::show_view, colors, cx);
         let texts = self.texts(cx);
         let writing = cx.global::<Writing>();
         let goal = cx.global::<Environment>().settings.daily_word_goal;

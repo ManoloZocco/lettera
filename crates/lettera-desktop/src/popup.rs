@@ -12,6 +12,8 @@ use crate::palette::Dismiss;
 pub struct Item<T> {
     pub label: SharedString,
     pub does: T,
+    /// If there is a line above it.
+    pub apart: bool,
     /// If it is the one of some that is on.
     pub on: Option<bool>,
 }
@@ -67,9 +69,10 @@ impl<T: Copy + 'static> Popup<T> {
 impl<T: Copy + 'static> Render for Popup<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
-        let items = self.items.iter().enumerate().map(|(ix, item)| {
+        let items = self.items.iter().enumerate().flat_map(|(ix, item)| {
             let (does, selected) = (item.does, ix == self.selected);
-            div()
+            let line = item.apart.then(|| div().h(px(1.)).my_1().bg(color(colors.border)).into_any_element());
+            let row = div()
                 .id(ix)
                 .debug_selector(|| format!("menu-{ix}"))
                 .role(if item.on.is_some() { Role::MenuItemRadio } else { Role::MenuItem })
@@ -91,7 +94,8 @@ impl<T: Copy + 'static> Render for Popup<T> {
                         cx.notify();
                     }
                 }))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Done(Some(does)))))
+                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Done(Some(does)))));
+            line.into_iter().chain([row.into_any_element()])
         });
         let menu = div()
             .id("popup")

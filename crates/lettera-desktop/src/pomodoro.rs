@@ -4,8 +4,8 @@
 use std::time::Duration;
 
 use gpui::{
-    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global, Orientation, Role, SharedString, Stateful,
-    Subscription, SystemNotification, Task, Window, div, prelude::*, px, relative,
+    App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global, Role, SharedString, Stateful,
+    Subscription, SystemNotification, Task, Window, div, prelude::*, px,
 };
 use lettera_config::settings::Settings;
 use lettera_lang::pomodoro::{Lengths, Phase, Pomodoro, clock};
@@ -15,7 +15,7 @@ use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::Dismiss;
 use crate::settings_panel::change;
-use crate::ui::{Step, button, step_inside, steps};
+use crate::ui::{Step, button, floating_panel, is_in_status_bar, outlined, step_inside, steps};
 use crate::{Environment, LetteraWindow, time, writing};
 
 #[derive(Default)]
@@ -184,8 +184,7 @@ impl Render for PomodoroPanel {
         let left = if going.is_some() { timer.left } else { (environment.settings.pomodoro_work_duration * 60_000.) as i64 };
         let tint = tint(going, &colors);
         let act = |id: &'static str, key: &str| {
-            let label = texts.get(key);
-            button(id, label.clone(), &colors).debug_selector(|| id.into()).border_1().border_color(color(colors.border)).child(label)
+            outlined(id, texts.get(key), &colors).debug_selector(|| id.into())
         };
         // The first button is the same one, so that it keeps the keys.
         let first = match going {
@@ -203,45 +202,25 @@ impl Render for PomodoroPanel {
         let mut settings = environment.settings.clone();
         let numbers = LENGTHS.map(|(id, name, most, field)| {
             let (value, name) = (*field(&mut settings), texts.get(name));
-            let step: Step = std::rc::Rc::new(move |up, cx| change(cx, |settings| step_length(field(settings), up, most)));
+            let step: Step = std::rc::Rc::new(move |up, _, cx| change(cx, |settings| step_length(field(settings), up, most)));
             let steps = steps(id, name.clone(), (value, value.to_string().into()), (1., most), step, &colors);
             div().flex().items_center().gap_2().child(div().flex_1().child(name)).child(steps)
         });
         let said = state(cx);
-        div()
-            .id("pomodoro-panel")
+        floating_panel("pomodoro-panel", title, px(280.), &colors)
             .key_context("Overlay Lettera")
-            .role(Role::Dialog)
-            .aria_label(title)
-            .aria_orientation(Orientation::Vertical)
             .track_focus(&self.focus)
             .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Closed)))
             .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step(false, window, cx)))
             .on_mouse_down_out(cx.listener(|_, event: &gpui::MouseDownEvent, window, cx| {
-                // Its button is in the status bar, and closes it too.
-                if event.position.y < window.viewport_size().height - crate::modes::STATUS_HEIGHT {
+                if !is_in_status_bar(event, window) {
                     cx.emit(Closed);
                 }
             }))
-            .absolute()
-            .bottom(px(36.))
-            .right(px(12.))
-            .w(px(280.))
-            .max_h(relative(0.85))
-            .overflow_y_scroll()
-            .occlude()
             .flex()
             .flex_col()
             .gap_3()
-            .p_4()
-            .rounded_xl()
-            .shadow_xl()
-            .border_1()
-            .border_color(color(colors.border))
-            .bg(color(colors.background))
-            .text_color(color(colors.foreground))
-            .text_size(px(13.))
             .child(
                 div()
                     .flex()
@@ -267,6 +246,8 @@ impl LetteraWindow {
             // The button has them now, and the next thing is to write.
             return self.give_keys(window, cx);
         }
+        // They are in the same place.
+        self.close_mixer(window, cx);
         let panel: Entity<PomodoroPanel> = cx.new(PomodoroPanel::new);
         let events = cx.subscribe_in(&panel, window, |this, _, _: &Closed, window, cx| this.close_pomodoro(window, cx));
         window.focus(&panel.focus_handle(cx), cx);
@@ -274,7 +255,7 @@ impl LetteraWindow {
         cx.notify();
     }
 
-    fn close_pomodoro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_pomodoro(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((panel, _)) = self.pomodoro.take() else { return };
         if panel.read(cx).focus.contains_focused(window, cx) {
             self.give_keys(window, cx);

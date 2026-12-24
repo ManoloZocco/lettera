@@ -2976,6 +2976,33 @@ fn a_sound_is_downloaded_and_then_plays(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_sound_that_was_already_on_is_tried_again(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let network = test.network();
+    network.store(false, Ordering::Relaxed);
+    // As when the app starts with the sounds of the last time, and they are not here any more.
+    test.cx.update(|_, cx| {
+        crate::settings_panel::change(cx, |settings| {
+            settings.ambient_mix[Channel::Rain].on = true;
+            settings.ambient_playing = true;
+        });
+    });
+    test.cx.run_until_parked();
+    assert_eq!(test.status(Channel::Rain), Status::Failed);
+    network.store(true, Ordering::Relaxed);
+    test.click("sounds").click("mixer-rain-again");
+    assert_eq!(test.status(Channel::Rain), Status::Playing);
+    // The two panels of the status bar are in the same place.
+    test.click("pomodoro");
+    assert!(!test.has_mixer());
+    test.click("sounds");
+    assert!(test.has_mixer() && !test.names("Dialog").contains(&"Timer Pomodoro".to_owned()), "{:?}", test.names("Dialog"));
+}
+
+#[gpui::test]
 fn a_take_that_does_not_come_leaves_the_one_of_before(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
@@ -3151,6 +3178,22 @@ fn a_snippet_is_made_in_the_settings_and_written_in_the_document(cx: &mut TestAp
 }
 
 #[gpui::test]
+fn a_snippet_is_found_again_after_another_window_changed_the_others(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("config")).unwrap();
+    let file = folder.path().join("config/snippets.json");
+    std::fs::write(&file, r#"[{"trigger":";a","content":"alfa"},{"trigger":";b","content":"beta"},{"trigger":";c","content":"gamma"}]"#).unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let snippets = Environment::load(folder.path().join("config")).snippets;
+    test.cx.update(|_, cx| cx.global_mut::<Environment>().snippets = snippets);
+    test.keys("mod-,").click("settings.tabs.snippets").click("snippet-edit-1").write(";x");
+    test.cx.update(|_, cx| drop(cx.global_mut::<Environment>().snippets.remove(0)));
+    test.keys("enter");
+    let now = test.cx.update(|_, cx| cx.global::<Environment>().snippets.iter().map(|s| (s.trigger.clone(), s.content.clone())).collect::<Vec<_>>());
+    assert_eq!(now, [(";x".to_owned(), "beta".to_owned()), (";c".into(), "gamma".into())]);
+}
+
+#[gpui::test]
 fn a_snippet_is_changed_and_deleted(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(folder.path().join("config")).unwrap();
@@ -3214,6 +3257,22 @@ fn a_translation_of_the_community_is_a_language_as_the_others(cx: &mut TestAppCo
     let dialogs = test.names("Dialog");
     assert!(dialogs.contains(&"Einstellungen".to_owned()), "{dialogs:?}");
     assert!(test.names("Tab").contains(&"General".to_owned()));
+}
+
+#[gpui::test]
+fn a_file_with_some_words_changes_only_those(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("config/locales")).unwrap();
+    std::fs::write(folder.path().join("config/locales/it.json"), r#"{"settings.title":"Preferenze"}"#).unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.cx.update(|_, cx| cx.global_mut::<Environment>().find_languages());
+    test.keys("mod-,").click("settings.tabs.language");
+    assert!(test.names("Dialog").contains(&"Preferenze".to_owned()));
+    assert!(test.names("Tab").contains(&"Generali".to_owned()), "{:?}", test.names("Tab"));
+    assert!(test.cx.debug_bounds("settings.language.community-0").is_none(), "it is not another language");
+    // The settings cover the document: its link is not for now.
+    test.keys("mod-shift-k shift-f10");
+    assert_eq!((test.names("Toolbar").len(), test.names("MenuItem").len()), (0, 0));
 }
 
 #[gpui::test]
@@ -3380,4 +3439,114 @@ fn the_bar_is_there_for_the_cells_of_a_table(cx: &mut TestAppContext) {
     assert!(bar.is_some());
     test.click("format-italic").wait(2.1);
     assert!(test.on_disk("uno.md").contains("*a*"), "{}", test.on_disk("uno.md"));
+}
+
+impl Test<'_> {
+    /// The table of a document, as rows of texts.
+    fn table(&mut self) -> Vec<Vec<String>> {
+        self.window.read_with(self.cx, |this, cx| {
+            let view = this.shown_view(this.panes.active().unwrap().id()).unwrap();
+            let table = crate::tables::table_of(view.read(cx)).unwrap();
+            table.content().iter().map(|row| row.content().iter().map(|cell| cell.text_content()).collect()).collect()
+        })
+    }
+
+    fn look(&mut self, name: &str) -> lettera_model::Value {
+        self.window.read_with(self.cx, |this, cx| {
+            let view = this.shown_view(this.panes.active().unwrap().id()).unwrap();
+            crate::tables::table_of(view.read(cx)).unwrap().attrs().get(name).unwrap().clone()
+        })
+    }
+
+    /// Opens the menu of the table and chooses in it.
+    fn in_menu(&mut self, wanted: &str) -> &mut Self {
+        self.click("format-ellipsis");
+        let label: gpui::SharedString = wanted.into();
+        let at = self.names("MenuItem").len();
+        let labels = crate::tables::EDITS.map(|(_, name, _)| self.cx.update(|_, cx| cx.global::<Environment>().texts.get(name)));
+        assert_eq!(at, labels.len());
+        let at = labels.iter().position(|name| *name == label).unwrap();
+        for _ in 0..at {
+            self.keys("down");
+        }
+        self.press("enter")
+    }
+}
+
+#[gpui::test]
+fn a_table_is_made_grows_and_goes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    test.open("uno.md").keys("mod-k").write("tabella 3x2");
+    assert_eq!(test.found(), Some(vec!["Tabella 3 x 2".to_owned()]));
+    test.keys("enter").write("a").keys("tab").write("b").keys("tab").write("c");
+    let row = |a: &str, b: &str| vec![a.to_owned(), b.to_owned()];
+    assert_eq!(test.table(), [row("a", "b"), row("c", ""), row("", "")]);
+    test.in_menu("Duplica riga");
+    assert_eq!(test.table(), [row("a", "b"), row("c", ""), row("c", ""), row("", "")]);
+    test.in_menu("Inserisci riga sopra").click("format-between-horizontal-end").click("format-between-vertical-end");
+    assert_eq!((test.table().len(), test.table()[0].len()), (6, 3));
+    test.in_menu("Elimina riga").in_menu("Duplica colonna");
+    assert_eq!((test.table().len(), test.table()[0].clone()), (5, vec!["a".to_owned(), "a".into(), String::new(), "b".into()]));
+    // One thing at a time to undo.
+    test.keys("mod-z");
+    assert_eq!(test.table()[0], ["a", "", "b"]);
+    test.in_menu("Svuota contenuto colonna").wait(2.1);
+    assert!(!test.on_disk("uno.md").contains('a'), "{}", test.on_disk("uno.md"));
+    // The cells that were emptied are still selected: the bar is that of the text.
+    test.keys("left").in_menu("Elimina tabella").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "");
+    assert_eq!(test.names("Toolbar"), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn a_table_has_its_look(cx: &mut TestAppContext) {
+    use lettera_model::Value;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "| a | b |\n| --- | --- |\n| c | d |\n\nfuori");
+    test.open("uno.md");
+    if !test.window.read_with(test.cx, |this, _| this.sidebar_open) {
+        test.keys("mod-\\");
+    }
+    // The panel does not come by itself: it is there for who wants it.
+    assert!(test.names("Tab").contains(&"Tabella".to_owned()), "{:?}", test.names("Tab"));
+    assert!(test.cx.debug_bounds("table.settings.padding+").is_none());
+    test.click("format-settings-2").click("table.settings.padding+").click("table.settings.lineHeight+");
+    assert_eq!((test.look("padding"), test.look("lineHeight")), (Value::Number(9.), Value::Number(1.5)));
+    test.click("table.settings.align-1").click("table.settings.valign-2").click("table.settings.borderColor-3").click("table.settings.borderWidth+");
+    let text = |text: &str| Value::String(text.into());
+    assert_eq!((test.look("align"), test.look("valign")), (text("center"), text("bottom")));
+    assert_eq!((test.look("borderColor"), test.look("borderWidth")), (text("#2563eb"), Value::Number(2.)));
+    // Without lines, their colour and width have nothing to say.
+    test.click("table.settings.borderStyle-2");
+    assert_eq!(test.look("borderStyle"), text("none"));
+    assert!(!test.spoken().contains("Spessore bordo"));
+    // Out of the table the panel goes, and it is there again for who comes back.
+    test.open("uno.md").keys("mod-down");
+    assert!(!test.names("Tab").contains(&"Tabella".to_owned()));
+    test.keys("mod-up");
+    assert!(test.spoken().contains("Stile bordo"));
+}
+
+#[gpui::test]
+fn the_text_has_a_menu(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "casa");
+    test.put("codice.rs", "fn main() {}");
+    test.open("uno.md").keys("shift-end shift-f10");
+    assert_eq!(test.names("MenuItem"), ["Taglia", "Copia", "Incolla", "Incolla senza formattazione", "Collegamento", "Sinonimi"].map(str::to_owned));
+    // What is selected is what the menu is about, and the keys are in the text again.
+    test.press("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "");
+    test.write("via").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "via");
+    let place = test.cx.debug_bounds("pane-0").unwrap().center();
+    test.cx.simulate_mouse_down(place, gpui::MouseButton::Right, Default::default());
+    test.cx.simulate_mouse_up(place, gpui::MouseButton::Right, Default::default());
+    assert!(test.names("MenuItem").contains(&"Incolla".to_owned()));
+    test.keys("escape").open("codice.rs").keys("shift-f10");
+    assert_eq!(test.names("MenuItem"), ["Incolla".to_owned()]);
 }

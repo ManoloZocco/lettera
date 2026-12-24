@@ -145,6 +145,14 @@ impl Ambient {
         needed
     }
 
+    /// Forgets that the sound of a channel could not come: the next [`Ambient::apply`] asks for it again.
+    pub fn retry(&mut self, channel: Channel) {
+        let line = &mut self.lines[channel as usize];
+        if line.failed {
+            line.wanted = None;
+        }
+    }
+
     /// A recording has come, or cannot come. If meanwhile nobody wants it any more, it waits.
     pub fn loaded(&mut self, variant: Variant, sound: Option<Sound>) {
         self.loading.retain(|loading| *loading != variant);

@@ -411,8 +411,8 @@ impl LetteraWindow {
         let texts = self.texts(cx);
         let trash = format!("{} ({count})", texts.get("sidebar.contextMenu.delete")).into();
         let items = vec![
-            Item { label: trash, does: Act::TrashChosen, on: None },
-            Item { label: texts.get("sidebar.contextMenu.pin"), does: Act::PinChosen, on: None },
+            Item { label: trash, does: Act::TrashChosen, apart: false, on: None },
+            Item { label: texts.get("sidebar.contextMenu.pin"), does: Act::PinChosen, apart: false, on: None },
         ];
         self.tree.at = Some(path.clone());
         self.popup(items, at, (path, false), window, cx);
@@ -437,7 +437,7 @@ impl LetteraWindow {
             (Act::Trash, "sidebar.contextMenu.delete", !is_root),
         ];
         let texts = self.texts(cx);
-        let items = acts.into_iter().filter(|(.., can)| *can).map(|(does, key, _)| Item { label: texts.get(key), does, on: None });
+        let items = acts.into_iter().filter(|(.., can)| *can).map(|(does, key, _)| Item { label: texts.get(key), does, apart: false, on: None });
         let items = items.collect();
         self.tree.at = Some(path.clone());
         self.popup(items, at, (path, is_folder), window, cx);
@@ -451,7 +451,7 @@ impl LetteraWindow {
             (Sort::Newest, "sidebar.sort.modifiedDesc"),
             (Sort::Oldest, "sidebar.sort.modifiedAsc"),
         ];
-        let items = ways.map(|(by, key)| Item { label: texts.get(key), does: Act::Sort(by), on: Some(by == self.tree.sort) });
+        let items = ways.map(|(by, key)| Item { label: texts.get(key), does: Act::Sort(by), apart: false, on: Some(by == self.tree.sort) });
         self.popup(items.into(), at, (String::new(), true), window, cx);
     }
 

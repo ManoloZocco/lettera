@@ -2,6 +2,7 @@
 //! once in every window.
 
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, ScrollHandle, ScrollStrategy, UniformListScrollHandle, KeyDownEvent, Keystroke, Orientation,
@@ -115,7 +116,7 @@ pub(crate) fn version() -> &'static str {
 }
 
 /// The system, for who tells about a defect.
-fn system() -> String {
+static SYSTEM: LazyLock<String> = LazyLock::new(|| {
     let name = match std::env::consts::OS {
         "macos" => {
             let about = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist").unwrap_or_default();
@@ -128,7 +129,7 @@ fn system() -> String {
         other => other.into(),
     };
     format!("{} ({})", name.trim(), std::env::consts::ARCH)
-}
+});
 
 /// Makes the rows from the settings of now.
 struct Rows<'a> {
@@ -351,7 +352,7 @@ impl Rows<'_> {
     }
 
     fn about(&mut self) {
-        let version = format!("{} {} · {}", self.texts.get("about.version"), version(), system());
+        let version = format!("{} {} · {}", self.texts.get("about.version"), version(), *SYSTEM);
         self.rows.push(Row { id: "about", label: "Lettera".into(), about: Some(version.into()), control: Control::Page(None) });
         for (key, page) in [
             ("about.links.releases", "https://github.com/ManoloZocco/Lettera/releases"),
@@ -442,10 +443,12 @@ impl Rows<'_> {
             Section::Language => {
                 let own = [("it".to_owned(), "Italiano".into()), ("en".to_owned(), "English".into())];
                 rows.choices("settings.language.title", Some("settings.language.description"), |s| &mut s.language, own);
-                let others = environment.languages.iter().map(|language| (language.code.clone(), language.name.clone().into()));
+                // A file for one of ours changes its words, and is not another language.
+                let others = environment.languages.iter().filter(|language| !["it", "en"].contains(&language.code.as_str()));
+                let others: Vec<_> = others.map(|language| (language.code.clone(), language.name.clone().into())).collect();
                 let vault = !environment.settings.vault_folder.trim().is_empty();
                 let place = if vault { "settings.language.communityLocationVault" } else { "settings.language.communityLocationConfig" };
-                let none = environment.languages.is_empty().then(|| texts.get("settings.language.communityEmpty"));
+                let none = others.is_empty().then(|| texts.get("settings.language.communityEmpty"));
                 rows.choices("settings.language.community", Some(place), |s| &mut s.language, others);
                 if let (Some(none), Some(Row { about: Some(about), .. })) = (none, rows.rows.last_mut()) {
                     *about = format!("{about} {none}").into();
@@ -715,7 +718,7 @@ impl SettingsPanel {
             }
             Control::Steps { value, range, text, less, more } => {
                 let (less, more) = (less.clone(), more.clone());
-                let step: Step = Rc::new(move |up, cx| change(cx, |settings| if up { more(settings) } else { less(settings) }));
+                let step: Step = Rc::new(move |up, _, cx| change(cx, |settings| if up { more(settings) } else { less(settings) }));
                 steps(row.id, row.label.clone(), (*value, text.clone()), *range, step, colors).into_any_element()
             }
             Control::Folder { path, none, clear, set } => {

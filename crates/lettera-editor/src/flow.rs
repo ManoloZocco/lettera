@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, FontStyle, FontWeight, Hsla, Pixels, Point, SharedString, Window, point, px, size,
+    Bounds, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, SharedString, Window, point, px,
+    size,
 };
 use lettera_doc::{Node, Rect, TableMap};
 use lettera_model::{NodeType, Value};
@@ -69,7 +70,7 @@ pub(crate) struct Quad {
     pub bounds: Bounds<Pixels>,
     pub fill: Hsla,
     pub border: Hsla,
-    pub border_width: Pixels,
+    pub border_width: Edges<Pixels>,
     pub radius: Pixels,
 }
 
@@ -106,6 +107,43 @@ pub(crate) struct Flow {
     /// There is some code, and the grammars to colour it are not ready.
     pub uncolored: bool,
 }
+
+/// How many things of each kind there are.
+type Drawn = [usize; 4];
+
+impl Flow {
+    fn drawn(&self) -> Drawn {
+        [
+            self.texts.len(),
+            self.parts.len(),
+            self.quads.len(),
+            self.pictures.len(),
+        ]
+    }
+
+    /// Moves down what was drawn between two moments.
+    fn lower(&mut self, from: Drawn, to: Drawn, by: Pixels) {
+        if by <= Pixels::ZERO {
+            return;
+        }
+        let down = point(Pixels::ZERO, by);
+        for text in &mut self.texts[from[0]..to[0]] {
+            text.at += down;
+        }
+        for part in &mut self.parts[from[1]..to[1]] {
+            part.bounds.origin += down;
+        }
+        for quad in &mut self.quads[from[2]..to[2]] {
+            quad.bounds.origin += down;
+        }
+        for picture in &mut self.pictures[from[3]..to[3]] {
+            picture.bounds.origin += down;
+        }
+    }
+}
+
+/// The colour of the lines of a table when nobody chose one.
+const BORDER: &str = "#d0d0d0";
 
 /// A picture in its place.
 #[derive(Debug)]
@@ -368,7 +406,7 @@ impl Builder<'_> {
             bounds,
             fill,
             border: gpui::transparent_black(),
-            border_width: Pixels::ZERO,
+            border_width: Edges::default(),
             radius: Pixels::ZERO,
         });
         self.flow.quads.len() - 1
@@ -448,7 +486,7 @@ impl Builder<'_> {
                 let quad = &mut self.flow.quads[quad];
                 quad.bounds.size.height = bottom - at.y;
                 quad.border = colors.border;
-                quad.border_width = px(1.);
+                quad.border_width = Edges::all(px(1.));
                 quad.radius = px(8.);
                 bottom
             }
@@ -621,7 +659,7 @@ impl Builder<'_> {
                 );
                 let quad = &mut self.flow.quads[quad];
                 quad.border = if done { colors.accent } else { colors.muted };
-                quad.border_width = px(1.5);
+                quad.border_width = Edges::all(px(1.5));
                 quad.radius = px(4.);
                 if done {
                     let look = Look {
@@ -724,9 +762,22 @@ impl Builder<'_> {
         if map.width == 0 || map.height == 0 {
             return at.y;
         }
+        // What a table has without anyone choosing it follows the theme.
         let border = string(table, "borderColor")
+            .filter(|color| *color != BORDER)
             .and_then(parse_color)
             .unwrap_or(self.style.colors.border);
+        let line = px(number(table, "borderWidth").unwrap_or(1.).clamp(0., 8.));
+        let (sides, tops) = match string(table, "borderStyle") {
+            Some("none") => (Pixels::ZERO, Pixels::ZERO),
+            Some("horizontal") => (Pixels::ZERO, line),
+            _ => (line, line),
+        };
+        let lift = match string(table, "valign") {
+            Some("middle") => 0.5,
+            Some("bottom") => 1.,
+            _ => 0.,
+        };
         let padding = px(number(table, "padding").unwrap_or(8.));
         let xs = column_edges(table, &map, width);
         let mut inner = around.clone();
@@ -772,12 +823,17 @@ impl Builder<'_> {
                 if header {
                     own.look.font.weight = FontWeight::SEMIBOLD;
                 }
-                let color = string(node, "backgroundColor").and_then(parse_color);
+                let color = string(node, "backgroundColor").and_then(|color| match color {
+                    // The one of today's app.
+                    "var(--secondary)" => Some(self.style.colors.surface),
+                    color => parse_color(color),
+                });
                 let fill = color.or(header.then_some(self.style.colors.surface));
                 let quad = self.quad(Bounds::default(), fill.unwrap_or(gpui::transparent_black()));
                 let (left, right) = (at.x + xs[rect.left], at.x + xs[rect.right]);
                 let start = pos + 1 + cell;
                 let outer = std::mem::replace(&mut self.column, (left, right));
+                let before = self.flow.drawn();
                 let end = self.children(
                     node,
                     start + 1,
@@ -786,7 +842,8 @@ impl Builder<'_> {
                     &own,
                 ) + padding;
                 self.column = outer;
-                boxes.push((quad, rect, start, node.size()));
+                let inside = (before, self.flow.drawn(), end);
+                boxes.push((quad, rect, start, node.size(), inside));
                 if rect.bottom == row + 1 {
                     bottom = bottom.max(end);
                 } else {
@@ -800,16 +857,22 @@ impl Builder<'_> {
             }
             ys.push(self.window.pixel_snap(bottom));
         }
-        for (quad, rect, start, size) in boxes {
+        for (quad, rect, start, size, (from, to, end)) in boxes {
+            self.flow.lower(from, to, (ys[rect.bottom] - end) * lift);
             let bounds = Bounds::from_corners(
                 point(at.x + xs[rect.left], ys[rect.top]),
-                // One pixel in common, or the lines between two cells would be double.
-                point(at.x + xs[rect.right] + px(1.), ys[rect.bottom] + px(1.)),
+                // They have a line in common, or those between two cells would be double.
+                point(at.x + xs[rect.right] + sides, ys[rect.bottom] + tops),
             );
             let quad = &mut self.flow.quads[quad];
             quad.bounds = bounds;
             quad.border = border;
-            quad.border_width = px(1.);
+            quad.border_width = Edges {
+                top: tops,
+                right: sides,
+                bottom: tops,
+                left: sides,
+            };
             self.flow.parts.push(Placed {
                 bounds,
                 pos: start,

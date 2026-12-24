@@ -280,6 +280,75 @@ pub fn delete_table(tr: &mut Transaction) -> Done {
     }
 }
 
+/// If the cursor, or the selection, is in a table.
+pub fn in_table(tr: &Transaction) -> bool {
+    selected(tr).is_ok_and(|found| found.is_some())
+}
+
+/// Selects the whole rows, or the whole columns, that the selection touches.
+pub fn select_line(tr: &mut Transaction, axis: Axis) -> Done {
+    let Some(Selected { table, rect, .. }) = selected(tr)? else {
+        return Ok(false);
+    };
+    let map = &table.map;
+    let first = map.at(rect.top, rect.left);
+    let last = map.at(rect.bottom - 1, rect.right - 1);
+    let whole = first.zip(last).and_then(|(first, last)| {
+        let (first, last) = (table.start + first, table.start + last);
+        table.whole(first, last, axis == Axis::Horizontal)
+    });
+    let Some((anchor, head)) = whole else {
+        return Ok(false);
+    };
+    tr.set_selection(Selection::Cells { anchor, head })?;
+    Ok(true)
+}
+
+/// Puts a copy of the selected rows after them, or of the selected columns. The rows that a merged
+/// cell ties together are copied together.
+pub fn duplicate_line(tr: &mut Transaction, axis: Axis) -> Done {
+    let Some(Selected { table, rect, .. }) = selected(tr)? else {
+        return Ok(false);
+    };
+    let map = &table.map;
+    let rows = axis == Axis::Horizontal;
+    let (mut from, mut to, count, across) = if rows {
+        (rect.top, rect.bottom, map.height, map.width)
+    } else {
+        (rect.left, rect.right, map.width, map.height)
+    };
+    let at = |line, other| if rows { map.at(line, other) } else { map.at(other, line) };
+    // Is there a cell on both sides of this edge?
+    let tied = |edge| (0..across).any(|other| at(edge - 1, other) == at(edge, other));
+    while from > 0 && tied(from) {
+        from -= 1;
+    }
+    while to < count && tied(to) {
+        to += 1;
+    }
+    if rows {
+        let copies = (from..to).filter_map(|row| table.node.child(row).cloned());
+        let at = table.start + table.row_start(to);
+        tr.insert(at, Fragment::from_nodes(copies.collect()))?;
+        return Ok(true);
+    }
+    let since = tr.steps().len();
+    for row in 0..map.height {
+        // Those that start in this row: the others are copied with theirs.
+        let mut cells: Vec<usize> = (from..to)
+            .filter_map(|col| map.at(row, col))
+            .filter(|pos| map.find(*pos).is_some_and(|rect| rect.top == row))
+            .collect();
+        cells.dedup();
+        let copies = cells.iter().map(|pos| table.cell(*pos).cloned());
+        let copies = copies.collect::<Result<Vec<_>, _>>()?;
+        let pos = map.position_at(row, to, &table.node);
+        let at = tr.mapped(since, table.start + pos);
+        tr.insert(at, Fragment::from_nodes(copies))?;
+    }
+    Ok(true)
+}
+
 /// Does a cell go over an edge of the rectangle?
 fn sticks_out(table: &Table, rect: Rect) -> bool {
     // Is the place before `edge` covered by the same cell as the one after?

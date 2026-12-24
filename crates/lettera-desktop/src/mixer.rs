@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Orientation, Role, ScrollHandle, SharedString,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Role, ScrollHandle, SharedString,
     Stateful, Subscription, Window, accesskit::Toggled, div, prelude::*, px, relative,
 };
 use lettera_config::Text;
@@ -18,7 +18,7 @@ use crate::menus::{FocusNext, FocusPrevious, RenameTab};
 use crate::palette::{Dismiss, field_style};
 use crate::settings_panel::change;
 use crate::sound::{self, Download, Sounds};
-use crate::ui::{Sights, Step, button, option, step_inside, steps, switch};
+use crate::ui::{Sights, Step, button, floating_panel, is_in_status_bar, option, outlined, step_inside, steps, switch};
 use crate::{Environment, LetteraWindow, Texts};
 
 /// The user is done with the panel.
@@ -127,7 +127,7 @@ fn percent(volume: f64) -> f64 {
 /// A volume that goes up and down of five in a hundred.
 fn volume(id: &'static str, label: SharedString, now: f64, set: fn(&mut App, f64), colors: &Palette) -> Stateful<Div> {
     let by = move |more: bool, now: f64| ((percent(now) + if more { 5. } else { -5. }) / 100.).clamp(0., 1.);
-    let step: Step = Rc::new(move |more, cx| set(cx, by(more, now)));
+    let step: Step = Rc::new(move |more, _, cx| set(cx, by(more, now)));
     steps(id, label, (percent(now), format!("{}%", percent(now)).into()), (0., 100.), step, colors)
 }
 
@@ -151,10 +151,6 @@ impl Mixer {
             scroll,
             _watching: cx.observe_global::<Sounds>(|_, cx| cx.notify()),
         }
-    }
-
-    fn outline(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
-        button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
     }
 
     // The name of a mix.
@@ -237,6 +233,8 @@ impl Mixer {
         self.said = cx.global::<Environment>().texts.with("ambient.mixDeleted", "name", &mix.name.lossy());
         change(cx, |settings| settings.ambient_mixes.retain(|other| other.id != mix.id));
         self.thrown = Some((mix, at));
+        // It can be the one that was getting a name.
+        self.name = None;
         // The button that had the keys is not there any more.
         window.focus(&self.play, cx);
         cx.notify();
@@ -277,8 +275,8 @@ impl Mixer {
             .items_center()
             .gap_1p5()
             .child(field)
-            .child(Self::outline("mix-save", save, colors).on_click(cx.listener(|this, _, window, cx| this.give_name(window, cx))))
-            .child(Self::outline("mix-cancel", cancel, colors).on_click(cx.listener(|this, _, window, cx| this.leave_name(window, cx))));
+            .child(outlined("mix-save", save, colors).on_click(cx.listener(|this, _, window, cx| this.give_name(window, cx))))
+            .child(outlined("mix-cancel", cancel, colors).on_click(cx.listener(|this, _, window, cx| this.leave_name(window, cx))));
         div().flex().flex_col().flex_1().gap_1().child(line).children(error)
     }
 
@@ -336,14 +334,14 @@ impl Mixer {
         let new = match (new, cannot_save(settings)) {
             (Some(name), _) => self.name_field(name, colors, cx).into_any_element(),
             (None, Some(why)) => div().text_size(px(12.)).text_color(color(colors.muted_foreground)).child(texts.get(why)).into_any_element(),
-            (None, None) => Self::outline("mix-new", texts.get("ambient.saveMix"), colors)
+            (None, None) => outlined("mix-new", texts.get("ambient.saveMix"), colors)
                 .debug_selector(|| "mix-new".into())
                 .on_click(cx.listener(|this, _, window, cx| this.ask_name(Naming::New, window, cx)))
                 .into_any_element(),
         };
         let back = self.thrown.is_some().then(|| {
             div().flex().items_center().gap_2().child(self.said.clone()).child(
-                Self::outline("mix-undo", texts.get("common.undo"), colors)
+                outlined("mix-undo", texts.get("common.undo"), colors)
                     .debug_selector(|| "mix-undo".into())
                     .on_click(cx.listener(|this, _, window, cx| this.bring_back(window, cx))),
             )
@@ -432,7 +430,7 @@ impl Mixer {
                 .gap_2()
                 .child(div().id((id, 3_usize)).role(Role::Alert).aria_label(format!("{name}: {text}")).text_color(color(colors.destructive)).child(text))
                 .child(
-                    Self::outline(again, retry, colors)
+                    outlined(again, retry, colors)
                         .debug_selector(|| again.to_owned())
                         .aria_description(name.clone())
                         .on_click(move |_, _, cx| sound::again(channel, cx)),
@@ -529,39 +527,19 @@ impl Render for Mixer {
         if !self.is_panel {
             return div().id("mixer").role(Role::Group).aria_label(title).track_focus(&self.focus).child(body).into_any_element();
         }
-        div()
-            .id("mixer")
+        floating_panel("mixer", title.clone(), px(360.), &colors)
             .key_context("Overlay Lettera")
-            .role(Role::Dialog)
-            .aria_label(title.clone())
-            .aria_orientation(Orientation::Vertical)
             .track_focus(&self.focus)
             .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Closed)))
             .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step(false, window, cx)))
             .on_mouse_down_out(cx.listener(|_, event: &gpui::MouseDownEvent, window, cx| {
-                // Its button is in the status bar, and closes it too.
-                if event.position.y < window.viewport_size().height - crate::modes::STATUS_HEIGHT {
+                if !is_in_status_bar(event, window) {
                     cx.emit(Closed);
                 }
             }))
-            .absolute()
-            .bottom(px(36.))
-            .right(px(12.))
-            .w(px(360.))
             .max_w(relative(0.96))
-            .max_h(relative(0.85))
-            .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .occlude()
-            .p_4()
-            .rounded_xl()
-            .shadow_xl()
-            .border_1()
-            .border_color(color(colors.border))
-            .bg(color(colors.background))
-            .text_color(color(colors.foreground))
-            .text_size(px(13.))
             .child(div().id("mixer-title").role(Role::Heading).aria_level(2).aria_label(title.clone()).mb_3().font_weight(FontWeight::MEDIUM).child(title))
             .child(body)
             .into_any_element()
@@ -576,6 +554,8 @@ impl LetteraWindow {
             // The button has them now, and the next thing is to write.
             return self.give_keys(window, cx);
         }
+        // They are in the same place.
+        self.close_pomodoro(window, cx);
         let mixer = cx.new(|cx| Mixer::new(true, ScrollHandle::new(), cx));
         let events = cx.subscribe_in(&mixer, window, |this, _, _: &Closed, window, cx| this.close_mixer(window, cx));
         window.focus(&mixer.focus_handle(cx), cx);
@@ -583,7 +563,7 @@ impl LetteraWindow {
         cx.notify();
     }
 
-    fn close_mixer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn close_mixer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((mixer, _)) = self.mixer.take() else { return };
         if mixer.read(cx).focus.contains_focused(window, cx) {
             self.give_keys(window, cx);

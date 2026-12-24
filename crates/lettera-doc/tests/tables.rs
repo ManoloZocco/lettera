@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use lettera_doc::commands::{self, keys};
-use lettera_doc::{Bias, History, Node, Recording, Selection, Slice, State, TableMap, Transaction};
+use lettera_doc::{Axis, Bias, History, Node, Recording, Selection, Slice, State, TableMap, Transaction};
 use lettera_model::{from_json, NodeType};
 
 /// A document from rows of cells: `ab` is a cell with that text, `ab:2x3` takes two columns and
@@ -334,4 +334,45 @@ fn a_selected_table_becomes_a_selection_of_its_cells() {
     let mut tr = state.transaction();
     tr.settle(&state).unwrap();
     assert_eq!(tr.selection().cells(tr.doc()).len(), 9);
+}
+
+#[test]
+fn a_copied_row_takes_with_it_those_that_a_merged_cell_ties() {
+    let copy = |state: State, axis| {
+        let after = run(&state, |tr| commands::duplicate_line(tr, axis));
+        rows(&after)
+    };
+    let state = || cursor(table(&["a b:1x2 c", "d e", "f g h"]), 1, 0);
+    assert_eq!(
+        copy(state(), Axis::Horizontal),
+        ["a b:1x2 c", "d e", "a b:1x2 c", "d e", "f g h"]
+    );
+    assert_eq!(
+        copy(state(), Axis::Vertical),
+        ["a a b:1x2 c", "d d e", "f f g h"]
+    );
+    let merged = || table(&["a b:2x1", "c:1x2 d e", "f g"]);
+    assert_eq!(
+        copy(cursor(merged(), 1, 1), Axis::Vertical),
+        ["a b:2x1 b:2x1", "c:1x2 d e d e", "f g f g"]
+    );
+    assert_eq!(
+        copy(cursor(merged(), 2, 1), Axis::Horizontal),
+        ["a b:2x1", "c:1x2 d e", "f g", "c:1x2 d e", "f g"]
+    );
+    // All that is selected, in its order.
+    let two = select(table(&["1 2 3"]), (0, 0), (0, 1));
+    assert_eq!(copy(two, Axis::Vertical), ["1 2 1 2 3"]);
+}
+
+#[test]
+fn a_whole_line_is_selected_also_where_a_merged_cell_ends() {
+    let state = cursor(table(&["a b:1x2", "c", "d e"]), 1, 0);
+    let row = run(&state, |tr| commands::select_line(tr, Axis::Horizontal));
+    assert!(matches!(row.selection(), Selection::Cells { .. }));
+    let column = run(&state, |tr| commands::select_line(tr, Axis::Vertical));
+    assert_eq!(
+        commands::selected_texts(&column.transaction()).unwrap(),
+        Some(texts(&[&["a"], &["c"], &["d"]]))
+    );
 }

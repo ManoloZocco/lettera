@@ -109,7 +109,7 @@ pub struct LetteraWindow {
     /// What the panel of the statistics shows.
     pub(crate) view: View,
     /// The panels and the views, for the arrows.
-    pub(crate) panel_focus: [FocusHandle; 4],
+    pub(crate) panel_focus: [FocusHandle; 5],
     pub(crate) view_focus: [FocusHandle; 4],
     pub(crate) search: Option<(Entity<SearchPanel>, Subscription)>,
     pub(crate) outline: Vec<Heading>,
@@ -322,6 +322,12 @@ impl LetteraWindow {
             let is_preview = self.panes.tab(*id).is_some_and(|tab| matches!(tab.kind, Kind::Preview(_)));
             shown.view.update(cx, |view, cx| self.modes.give(view, is_preview, cx));
         }
+    }
+
+    /// The editor of the tab in front.
+    pub(crate) fn active_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<EditorView>> {
+        let id = self.panes.active().map(Tab::id)?;
+        self.view(id, window, cx)
     }
 
     /// The editor of a tab, if it was made.
@@ -684,7 +690,10 @@ impl LetteraWindow {
         let active = self.panes.active();
         let rich = active.is_some_and(|tab| tab.kind == Kind::Rich);
         let texts = self.texts(cx);
-        let mut entries = palette::commands(rich, active.is_some(), self.panes.split().is_some(), self.panes.preview_status(), texts, window, cx);
+        let shown = active.and_then(|tab| self.shown.get(&tab.id()));
+        let in_table = rich && shown.is_some_and(|shown| crate::tables::table_of(shown.view.read(cx)).is_some());
+        let there = (active.is_some(), self.panes.split().is_some(), in_table);
+        let mut entries = palette::commands(rich, there, self.panes.preview_status(), texts, window, cx);
         let category = texts.get("start.recent");
         let file = |label: String, keywords: Vec<String>, choice| Entry {
             label: label.into(),

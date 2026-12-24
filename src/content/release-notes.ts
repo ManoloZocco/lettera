@@ -97,7 +97,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Il Pomodoro non si azzera più cambiando scheda",
         description:
-          "Passando a un file di codice o alla schermata iniziale il conto si perdeva. Ora va avanti, e la notifica arriva lo stesso. Dal pannello, poi, una sessione di più di 90 minuti non torna a 90.",
+          "Passando a un file di codice o alla schermata iniziale il conto si perdeva. Ora va avanti, e la notifica arriva lo stesso. Dal pannello, poi, una sessione di più di 90 minuti non torna a 90, e con una durata di zero nel file delle impostazioni le fasi non si susseguono senza sosta.",
       },
       {
         tag: "fixed",

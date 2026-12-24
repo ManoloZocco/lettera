@@ -41,6 +41,7 @@ mod snippets;
 mod sound;
 mod start_screen;
 mod synonyms;
+mod tables;
 #[cfg(test)]
 mod tests;
 mod texts;

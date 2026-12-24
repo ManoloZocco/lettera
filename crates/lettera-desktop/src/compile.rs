@@ -396,7 +396,7 @@ impl CompilePanel {
             rows.push(self.choices("compile.headingLevel", &style.level, |s, value| s.level = value, [(1, "H1"), (2, "H2"), (3, "H3")], colors, cx));
         }
         let this = cx.weak_entity();
-        let step = Rc::new(move |more: bool, cx: &mut App| {
+        let step = Rc::new(move |more: bool, _: &mut Window, cx: &mut App| {
             let size = |s: &mut Style| s.size = (s.size + if more { 1. } else { -1. }).clamp(8., 24.);
             this.update(cx, |this, cx| this.change(size, cx)).ok();
         });

@@ -24,7 +24,8 @@ impl Lengths {
             Phase::ShortBreak => self.short_break,
             Phase::LongBreak => self.long_break,
         };
-        (minutes.max(0.0) * 60_000.0) as i64
+        // From a file it can be anything: with nothing to count the phases would never stop changing.
+        (minutes.clamp(1.0, 1440.0) * 60_000.0) as i64
     }
 }
 
@@ -133,6 +134,14 @@ mod tests {
             (Phase::Work, 1, 25),
         ];
         assert_eq!(phases, expected);
+    }
+
+    #[test]
+    fn a_length_from_a_file_can_be_anything() {
+        for (work, minutes) in [(0.0, 1), (-3.0, 1), (0.5, 1), (1e300, 1440)] {
+            let timer = Pomodoro::start(&Lengths { work, ..LENGTHS }, 0);
+            assert_eq!(timer.ms_left(0), minutes * MINUTE, "{work}");
+        }
     }
 
     #[test]

@@ -217,7 +217,7 @@ function mapProse(markdown: string, change: (line: string) => string): string {
   return markdown
     .split("\n")
     .map((line) => {
-      const marker = /^[\s>]*(`{3,}|~{3,})(.*)$/.exec(line);
+      const marker = /^[\s>]*(`{3,}|~{3,})(.*?)\r?$/.exec(line);
       if (fence) {
         if (marker?.[1]!.startsWith(fence) && !marker[2]!.trim()) fence = "";
         return line;

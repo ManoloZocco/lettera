@@ -13,7 +13,7 @@ use crate::look::{self, color};
 use crate::menus::RenameTab;
 use crate::palette::{Dismiss, field_style};
 use crate::settings_panel::changed;
-use crate::ui::{Sights, button};
+use crate::ui::{Sights, button, outlined};
 use crate::Environment;
 
 /// What the editors put in place of the abbreviations.
@@ -33,9 +33,10 @@ fn change(cx: &mut App, change: impl FnOnce(&mut Vec<Snippet>)) {
     changed(false, saved.then_some(()).ok_or(SNIPPETS), cx);
 }
 
-/// A snippet that is being written: a new one, or the one at a place.
+/// A snippet that is being written.
 struct Form {
-    at: Option<usize>,
+    /// How it was, if it is not a new one. Not its place: another window can change that.
+    old: Option<Snippet>,
     trigger: Entity<EditorView>,
     label: Entity<EditorView>,
     content: Entity<EditorView>,
@@ -66,8 +67,8 @@ impl SnippetList {
         if self.is_full {
             return cx.notify();
         }
-        let old = at.and_then(|at| environment.snippets.get(at));
-        let first = old.map_or(["", "", ""], |old| [&old.trigger, old.label.as_deref().unwrap_or_default(), &old.content]);
+        let old = at.and_then(|at| environment.snippets.get(at)).cloned();
+        let first = old.as_ref().map_or(["", "", ""], |old| [&old.trigger, old.label.as_deref().unwrap_or_default(), &old.content]);
         let docs = first.map(lettera_doc::plain::document);
         let [Ok(trigger), Ok(label), Ok(content)] = docs else { return };
         let style = field_style(&look::palette(window, cx), px(12.), cx);
@@ -95,7 +96,7 @@ impl SnippetList {
         let (content, c) = field(content, "settings.snippets.content", "settings.snippets.contentPlaceholder", true);
         let opener = window.focused(cx);
         window.focus(&trigger.focus_handle(cx), cx);
-        self.form = Some(Form { at, trigger, label, content, error: None, opener, _events: [a, b, c] });
+        self.form = Some(Form { old, trigger, label, content, error: None, opener, _events: [a, b, c] });
         cx.notify();
     }
 
@@ -110,8 +111,9 @@ impl SnippetList {
         let [trigger, label, content] = [&form.trigger, &form.label, &form.content].map(|field| field.read(cx).text());
         let environment = cx.global::<Environment>();
         let mut others = environment.snippets.clone();
-        // By its place, and not by its name: one of a file can have none.
-        let old = form.at.filter(|at| *at < others.len()).map(|at| others.remove(at));
+        // By all that it is, and not by its name: one of a file can have none.
+        let at = form.old.as_ref().and_then(|old| others.iter().position(|other| other == old));
+        let old = at.map(|at| others.remove(at));
         let error = if !is_valid_trigger(&trigger) {
             Some(("settings.snippets.triggerInvalid", &form.trigger))
         } else if !is_trigger_unique(&trigger, &others, None) {
@@ -131,7 +133,7 @@ impl SnippetList {
             None => (Some(format!("snippet-{}", uuid::Uuid::new_v4())), Object::default()),
         };
         let label = Some(if label.is_empty() { trigger.clone() } else { label });
-        let (at, snippet) = (form.at, Snippet { id, trigger, content, label, extra });
+        let snippet = Snippet { id, trigger, content, label, extra };
         change(cx, |snippets| match at.and_then(|at| snippets.get_mut(at)) {
             Some(old) => *old = snippet,
             None => snippets.push(snippet),
@@ -153,14 +155,10 @@ impl SnippetList {
         cx.notify();
     }
 
-    fn outline(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
-        button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
-    }
-
     fn form(&self, form: &Form, colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
         let texts = &cx.global::<Environment>().texts;
-        let title = texts.get(if form.at.is_some() { "settings.snippets.editSnippet" } else { "settings.snippets.newSnippet" });
-        let save = texts.get(if form.at.is_some() { "common.save" } else { "common.add" });
+        let title = texts.get(if form.old.is_some() { "settings.snippets.editSnippet" } else { "settings.snippets.newSnippet" });
+        let save = texts.get(if form.old.is_some() { "common.save" } else { "common.add" });
         let field = |key: &str, field: &Entity<EditorView>, height: Pixels| {
             let frame = div().h(height).px_2().py(px(5.)).rounded_md().border_1().border_color(color(colors.border)).child(field.clone());
             div().flex().flex_col().gap_1().child(texts.get(key)).child(frame)
@@ -172,12 +170,12 @@ impl SnippetList {
             .flex()
             .gap_2()
             .child(
-                Self::outline("snippet-save", save, colors)
+                outlined("snippet-save", save, colors)
                     .debug_selector(|| "snippet-save".into())
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             )
             .child(
-                Self::outline("snippet-cancel", texts.get("common.cancel"), colors)
+                outlined("snippet-cancel", texts.get("common.cancel"), colors)
                     .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
             );
         div()
@@ -245,7 +243,7 @@ impl Render for SnippetList {
         let rows: Vec<_> = rows.collect();
         let last = match &self.form {
             Some(form) => self.form(form, &colors, cx).into_any_element(),
-            None => Self::outline("snippet-add", texts.get("settings.snippets.addSnippet"), &colors)
+            None => outlined("snippet-add", texts.get("settings.snippets.addSnippet"), &colors)
                 .debug_selector(|| "snippet-add".into())
                 .track_focus(&self.add)
                 .on_click(cx.listener(|this, _, window, cx| this.open(None, window, cx)))

@@ -153,4 +153,9 @@ describe("i capitoli in un solo file Markdown", () => {
       `${code}\n\ny[^2]`,
     ]);
   });
+
+  it("il codice resta com'è anche con gli a capo di Windows", () => {
+    const code = "```md\r\n[^1] ![](a.png)\r\n```\r\n";
+    expect(join(chapter("a.md", "x[^1]"), chapter("p/b.md", `${code}y[^1]`))[1]).toBe(`${code}y[^2]`);
+  });
 });

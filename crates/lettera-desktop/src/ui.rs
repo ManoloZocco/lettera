@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Render, Role, Toggled,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
     ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, WindowControlArea, canvas, div, prelude::*, px, relative, rgba,
 };
 use lettera_theme::Palette;
@@ -16,7 +16,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, EditLink, FocusFormatBar, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, EditLink, FocusFormatBar, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -25,6 +25,7 @@ use crate::pictures;
 use crate::settings_panel;
 use crate::side::Panel;
 use crate::sound;
+use crate::tables::{EditTable, InsertTable};
 use crate::window::LetteraWindow;
 
 /// The room for the three buttons of macOS.
@@ -99,7 +100,7 @@ pub(crate) fn option((id, ix): (&'static str, usize), label: SharedString, selec
 }
 
 /// What makes a number bigger, or smaller.
-pub(crate) type Step = Rc<dyn Fn(bool, &mut App)>;
+pub(crate) type Step = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// A number with its text, between two signs.
 pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, SharedString), range: (f64, f64), step: Step, colors: &Palette) -> Stateful<Div> {
@@ -117,11 +118,11 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
             .child(sign)
-            .on_click(move |_, _, cx| step(sign == "+", cx))
+            .on_click(move |_, window, cx| step(sign == "+", window, cx))
     };
     let by_voice = |more: bool| {
         let step = step.clone();
-        move |_: Option<&gpui::accesskit::ActionData>, _: &mut Window, cx: &mut App| step(more, cx)
+        move |_: Option<&gpui::accesskit::ActionData>, window: &mut Window, cx: &mut App| step(more, window, cx)
     };
     let (less, more, ring) = (sign("−"), sign("+"), color(colors.primary));
     div()
@@ -141,18 +142,52 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
         .border_1()
         .border_color(color(colors.border))
         .focus_visible(move |s| s.border_color(ring))
-        .on_key_down(move |event, _, cx| {
+        .on_key_down(move |event, window, cx| {
             let more = match event.keystroke.key.as_str() {
                 "left" | "down" => false,
                 "right" | "up" => true,
                 _ => return,
             };
             cx.stop_propagation();
-            step(more, cx);
+            step(more, window, cx);
         })
         .child(less)
         .child(div().min_w(px(56.)).flex().justify_center().child(text))
         .child(more)
+}
+
+/// A button with a border and its name in it.
+pub(crate) fn outlined(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
+}
+
+/// A panel of a button of the status bar, above it.
+pub(crate) fn floating_panel(id: &'static str, title: SharedString, width: Pixels, colors: &Palette) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Dialog)
+        .aria_label(title)
+        .aria_orientation(gpui::accesskit::Orientation::Vertical)
+        .absolute()
+        .bottom(px(36.))
+        .right(px(12.))
+        .w(width)
+        .max_h(relative(0.85))
+        .overflow_y_scroll()
+        .occlude()
+        .p_4()
+        .rounded_xl()
+        .shadow_xl()
+        .border_1()
+        .border_color(color(colors.border))
+        .bg(color(colors.background))
+        .text_color(color(colors.foreground))
+        .text_size(px(13.))
+}
+
+/// If a click is where the button of such a panel is: that closes it by itself.
+pub(crate) fn is_in_status_bar(event: &MouseDownEvent, window: &Window) -> bool {
+    event.position.y >= window.viewport_size().height - crate::modes::STATUS_HEIGHT
 }
 
 /// Parts of something that scrolls: the one that gets the keys comes in sight.
@@ -455,7 +490,10 @@ impl LetteraWindow {
             .when(pane == 1 && split == Some(Split::Vertical), |p| p.border_t_1().border_color(color(colors.border)))
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
             .children(bar)
-            .children(view.map(|view| div().relative().flex_1().min_h_0().child(view).children(follow)))
+            .children(view.map(|view| {
+                let menu = cx.listener(|this, event: &MouseDownEvent, window, cx| this.open_context(Some(event.position), window, cx));
+                div().relative().flex_1().min_h_0().on_mouse_down(MouseButton::Right, menu).child(view).children(follow)
+            }))
             .children(picture.map(|picture| div().flex_1().min_h_0().child(picture)))
             .into_any_element()
     }
@@ -571,7 +609,7 @@ impl LetteraWindow {
 
 impl Render for LetteraWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = self.panes.active().map(|tab| tab.id()).and_then(|id| self.view(id, window, cx));
+        let view = self.active_view(window, cx);
         self.format.update(cx, |bar, cx| bar.look_at(view, cx));
         let colors = palette(window, cx);
         let main = match MainView::new(self.panes.active().is_some(), self.restoring, true) {
@@ -638,7 +676,14 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ShowPomodoro, window, cx| this.toggle_pomodoro(window, cx)))
             .on_action(|_: &ToggleSounds, _, cx| settings_panel::change(cx, |s| s.ambient_playing = !s.ambient_playing))
             .on_action(cx.listener(|this, _: &Synonyms, window, cx| this.open_synonyms(window, cx)))
-            .on_action(cx.listener(|this, _: &EditLink, window, cx| this.format.update(cx, |bar, cx| bar.edit_link(window, cx))))
+            .on_action(cx.listener(|this, _: &EditLink, window, cx| {
+                if !this.is_covered() {
+                    this.format.update(cx, |bar, cx| bar.edit_link(window, cx));
+                }
+            }))
+            .on_action(cx.listener(|this, edit: &EditTable, window, cx| this.edit_table(edit.0, window, cx)))
+            .on_action(cx.listener(|this, size: &InsertTable, window, cx| this.insert_table(size, window, cx)))
+            .on_action(cx.listener(|this, _: &ContextMenu, window, cx| this.open_context(None, window, cx)))
             .on_action(cx.listener(|this, _: &FocusFormatBar, window, cx| this.format.update(cx, |bar, cx| bar.enter(window, cx))))
             .on_action(|_: &FocusNext, window, cx| window.focus_next(cx))
             .on_action(|_: &FocusPrevious, window, cx| window.focus_prev(cx))
