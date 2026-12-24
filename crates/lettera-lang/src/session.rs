@@ -55,8 +55,18 @@ impl Session {
         if !doc_changed {
             return;
         }
+        self.record_words(words_before, words_after);
+        self.record_activity(now);
+    }
+
+    /// The words of [`Session::record_update`] alone, for who counts them after the edits.
+    pub fn record_words(&mut self, before: usize, after: usize) {
         let signed = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
-        self.net_words = self.net_words.saturating_add(signed(words_after).saturating_sub(signed(words_before)));
+        self.net_words = self.net_words.saturating_add(signed(after).saturating_sub(signed(before)));
+    }
+
+    /// The time of [`Session::record_update`] alone.
+    pub fn record_activity(&mut self, now: i64) {
         let elapsed = now.saturating_sub(self.last_activity);
         if elapsed < IDLE_MS {
             self.active_ms = self.active_ms.saturating_add(elapsed);

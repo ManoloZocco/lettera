@@ -13,30 +13,17 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowStatistics, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
 use crate::palette::Dismiss;
 use crate::settings_panel;
+use crate::side::Panel;
 use crate::window::LetteraWindow;
 
 /// The room for the three buttons of macOS.
 const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { 78. } else { 8. };
-
-/// A number with a separator between the thousands, as the language of the app wants.
-fn number(value: usize, italian: bool) -> String {
-    let digits = value.to_string();
-    let mut out = String::new();
-    for (ix, digit) in digits.chars().enumerate() {
-        // Italian writes 1234, and 12.345.
-        if ix > 0 && (digits.len() - ix).is_multiple_of(3) && (!italian || digits.len() > 4) {
-            out.push(if italian { '.' } else { ',' });
-        }
-        out.push(digit);
-    }
-    out
-}
 
 pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     let hover = color(colors.muted);
@@ -271,9 +258,10 @@ impl LetteraWindow {
             .into_any_element()
     }
 
-    fn sidebar(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The files of the folder.
+    pub(crate) fn files_panel(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let texts = self.texts(cx);
-        let (label, open) = (texts.get("sidebar.landmark"), texts.get("start.openFolder"));
+        let open = texts.get("start.openFolder");
         let hint = texts.get(if self.folder.is_none() { "sidebar.openFolder" } else { "sidebar.emptyFolder" });
         let tree = texts.get("sidebar.treeLabel");
         let mut rows = Vec::new();
@@ -290,22 +278,12 @@ impl LetteraWindow {
                 shown.iter().map(|(level, file)| this.file_row(*level, file, &colors_, cx)).collect::<Vec<_>>()
             }),
         );
-        let width = cx.global::<crate::Environment>().settings.sidebar_width as f32;
         div()
-            .id("side")
-            .role(Role::Complementary)
-            .aria_label(label)
             .flex()
             .flex_col()
-            .flex_none()
-            .w(px(width))
-            .h_full()
-            .p_2()
+            .flex_1()
+            .min_h_0()
             .gap_1()
-            .bg(color(colors.sidebar))
-            .text_color(color(colors.sidebar_foreground))
-            .border_r_1()
-            .border_color(color(colors.border))
             .children(self.folder.as_deref().map(|folder| {
                 div().px_2().py_1().truncate().font_weight(FontWeight::SEMIBOLD).child(file_name(folder).to_owned())
             }))
@@ -351,7 +329,6 @@ impl LetteraWindow {
     fn status_bar(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let tab = self.panes.active()?;
         let texts = self.texts(cx);
-        let italian = cx.global::<crate::Environment>().settings.language == "it";
         let state = if self.saving > 0 {
             "statusBar.saving"
         } else if tab.unsaved {
@@ -362,8 +339,8 @@ impl LetteraWindow {
         let counts = self.status.counts.map(|counts| {
             let minutes = lettera_lang::count::reading_minutes(counts.words);
             [
-                format!("{} {}", number(counts.words, italian), texts.get("common.words")),
-                format!("{} {}", number(counts.characters, italian), texts.get("common.chars")),
+                format!("{} {}", texts.number(counts.words), texts.get("common.words")),
+                format!("{} {}", texts.number(counts.characters), texts.get("common.chars")),
                 format!("{minutes} {}", texts.get("status.minRead")),
             ]
         });
@@ -394,6 +371,7 @@ impl LetteraWindow {
                 .border_color(color(colors.border))
                 .children(code)
                 .children(counts.into_iter().flatten())
+                .children(self.goal(colors, cx))
                 .child(div().flex_1())
                 .child(place)
                 .when(tab.path.is_some() || tab.unsaved, |bar| bar.child(texts.get(state))),
@@ -463,6 +441,9 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowFiles, _, cx| this.open_panel(Panel::Files, cx)))
+            .on_action(cx.listener(|this, _: &ShowOutline, _, cx| this.open_panel(Panel::Outline, cx)))
+            .on_action(cx.listener(|this, _: &ShowStatistics, _, cx| this.open_panel(Panel::Statistics, cx)))
             .on_action(|_: &ZoomIn, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom + 0.05)))
             .on_action(|_: &ZoomOut, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(s.editor_zoom - 0.05)))
             .on_action(|_: &ZoomReset, _, cx| settings_panel::change(cx, |s| s.set_editor_zoom(1.)))
@@ -521,19 +502,5 @@ impl Render for LetteraWindow {
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::number;
-
-    #[test]
-    fn thousands_are_separated_as_the_language_wants() {
-        assert_eq!(number(999, true), "999");
-        assert_eq!(number(1234, true), "1234");
-        assert_eq!(number(12345, true), "12.345");
-        assert_eq!(number(1234, false), "1,234");
-        assert_eq!(number(1_234_567, false), "1,234,567");
     }
 }

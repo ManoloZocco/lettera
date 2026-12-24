@@ -18,6 +18,7 @@ mod palette;
 mod recent;
 mod recovery;
 mod settings_panel;
+mod side;
 mod start_screen;
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ mod time;
 mod ui;
 mod versions;
 mod window;
+mod writing;
 
 pub use environment::Environment;
 pub use texts::Texts;
@@ -51,6 +53,7 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     cx.set_global(environment);
     menus::install(cx);
     backup::schedule(cx);
+    writing::start(cx);
 }
 
 /// What is in a window that opens.

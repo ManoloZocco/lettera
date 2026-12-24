@@ -314,7 +314,7 @@ impl Builder<'_> {
             bytes: 0..content.len(),
             units: 0..0,
             look: shape.base.clone(),
-            atom: true,
+            atom: false,
         };
         let inline = Inline {
             text: content.into(),

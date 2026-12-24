@@ -162,6 +162,12 @@ impl Rows<'_> {
         let limit = self.now.recent_files_limit;
         let about = Some("settings.editor.recentFilesLimitDesc");
         self.steps("settings.editor.recentFilesLimit", about, (limit, 1.), (1., 20.), limit.to_string(), Settings::set_recent_files_limit);
+        let goal = self.now.daily_word_goal;
+        let text = format!("{goal} {}", self.texts.get("settings.statistics.wordsPerDay"));
+        let about = Some("settings.statistics.dailyGoalDesc");
+        self.steps("settings.statistics.dailyGoal", about, (goal, 100.), (0., 100_000.), text, |s, goal| {
+            s.daily_word_goal = goal.clamp(0., 100_000.);
+        });
     }
 
     fn appearance(&mut self) {

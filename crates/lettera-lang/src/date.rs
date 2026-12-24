@@ -8,6 +8,9 @@ const LIMIT: i64 = 100_000_000;
 pub struct Day(i64);
 
 impl Day {
+    /// 1970-01-01.
+    pub const EPOCH: Day = Day(0);
+
     /// The day of a year, a month (1 to 12) and a day of the month, or `None` if there is no such day.
     pub fn from_ymd(year: i64, month: u32, day: u32) -> Option<Self> {
         let exists = (-270_000..=270_000).contains(&year)
@@ -32,6 +35,12 @@ impl Day {
     #[must_use]
     pub fn plus(self, days: i64) -> Self {
         Day(self.0.saturating_add(days).clamp(-LIMIT, LIMIT))
+    }
+
+    /// The day of the week, from 0 for Monday.
+    pub fn weekday(self) -> usize {
+        // 1970-01-01 was a Thursday.
+        self.0.saturating_add(3).rem_euclid(7) as usize
     }
 
     /// The year, month and day of the month.

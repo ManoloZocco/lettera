@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use gpui::SharedString;
 use lettera_config::{Json, json};
+use lettera_lang::date::Day;
 use lettera_project::date::DateTime;
 
 const ENGLISH: &str = include_str!("../../../src/locales/en.json");
@@ -13,6 +14,10 @@ const ENGLISH_MONTHS: [&str; 12] =
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const ITALIAN_MONTHS: [&str; 12] =
     ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
+
+/// From Monday.
+const ENGLISH_DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const ITALIAN_DAYS: [&str; 7] = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
 
 pub struct Texts {
     texts: HashMap<String, SharedString>,
@@ -43,6 +48,10 @@ impl Texts {
         Self { texts, and: if italian { " e " } else { " and " }, italian }
     }
 
+    pub fn is_italian(&self) -> bool {
+        self.italian
+    }
+
     /// The text called `key`, or the key itself if there is none.
     pub fn get(&self, key: &str) -> SharedString {
         self.texts.get(key).cloned().unwrap_or_else(|| key.to_owned().into())
@@ -51,6 +60,35 @@ impl Texts {
     /// The same, with `value` in the place called `name`.
     pub fn with(&self, key: &str, name: &str, value: &str) -> SharedString {
         self.get(key).replace(&format!("{{{{{name}}}}}"), value).into()
+    }
+
+    /// The day of the week, in three letters.
+    pub fn weekday(&self, day: Day) -> &'static str {
+        if self.italian { ITALIAN_DAYS[day.weekday()] } else { ENGLISH_DAYS[day.weekday()] }
+    }
+
+    /// A day without its year.
+    pub fn day(&self, day: Day) -> String {
+        let (_, month, day) = day.ymd();
+        let index = (month as usize).saturating_sub(1).min(11);
+        match self.italian {
+            true => format!("{day} {}", ITALIAN_MONTHS[index]),
+            false => format!("{} {day}", ENGLISH_MONTHS[index]),
+        }
+    }
+
+    /// A number with a separator between the thousands.
+    pub fn number(&self, value: usize) -> String {
+        let digits = value.to_string();
+        let mut out = String::new();
+        for (ix, digit) in digits.chars().enumerate() {
+            // Italian writes 1234, and 12.345.
+            if ix > 0 && (digits.len() - ix).is_multiple_of(3) && (!self.italian || digits.len() > 4) {
+                out.push(if self.italian { '.' } else { ',' });
+            }
+            out.push(digit);
+        }
+        out
     }
 
     /// A moment, for people.
@@ -78,6 +116,7 @@ impl Texts {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -87,6 +126,16 @@ mod tests {
         assert_eq!(Texts::new("en").get("common.save"), "Save");
         assert_eq!(Texts::new("fr").get("common.save"), "Save");
         assert_eq!(Texts::new("it").get("no.such.key"), "no.such.key");
+    }
+
+    #[test]
+    fn days_and_numbers_are_as_the_language_wants() {
+        let (it, en) = (Texts::new("it"), Texts::new("en"));
+        let day = Day::parse("2026-12-24").unwrap();
+        assert_eq!((it.weekday(day), it.day(day)), ("gio", "24 dic".to_owned()));
+        assert_eq!((en.weekday(day), en.day(day)), ("Thu", "Dec 24".to_owned()));
+        assert_eq!([999, 1234, 12345].map(|n| it.number(n)), ["999", "1234", "12.345"]);
+        assert_eq!([1234, 1_234_567].map(|n| en.number(n)), ["1,234", "1,234,567"]);
     }
 
     #[test]

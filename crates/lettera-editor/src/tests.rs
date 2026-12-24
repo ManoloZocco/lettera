@@ -698,3 +698,14 @@ fn pasting_and_services(cx: &mut TestAppContext) {
         "**a** e $x$"
     );
 }
+
+#[gpui::test]
+fn a_long_text_for_a_picture_stays_under_it(cx: &mut TestAppContext) {
+    let long = "parola ".repeat(60);
+    let test = open(&format!("![{long}](manca.png)\n\nuno"), cx);
+    let lines = test.view.read_with(test.cx, |v, _| v.label_lines());
+    assert!(lines.len() > 2, "{lines:?}");
+    for (from, to, width) in &lines {
+        assert!(*from >= px(0.) && to < width && from < to, "{lines:?}");
+    }
+}

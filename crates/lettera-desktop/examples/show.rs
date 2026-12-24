@@ -1,6 +1,6 @@
 //! Opens some files and runs some commands, to look at what the app does without a hand on the keys:
 //! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
-//! the name of an action, a text to type after a `=`, or a key after a `~`, is done in order; the rest are files.
+//! the name of an action, a text to type after a `=`, a key after a `~`, or a click at `^x,y`, is done in order; the rest are files.
 #![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
@@ -9,7 +9,7 @@ use lettera_desktop::{Environment, Start, open_window, prepare};
 
 fn main() {
     let (steps, files): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~']));
+        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^']));
     gpui_platform::application().run(move |cx| {
         let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
         prepare(Environment::load(config.into()), cx);
@@ -23,6 +23,15 @@ fn main() {
                     if step.starts_with('~') {
                         let key = gpui::Keystroke::parse(String::leak(step)[1..].as_ref()).unwrap();
                         window.update(cx, |_, window, cx| window.dispatch_keystroke(key, cx)).unwrap();
+                        return;
+                    }
+                    if let Some((x, y)) = step.strip_prefix('^').and_then(|at| at.split_once(',')) {
+                        let position = gpui::point(gpui::px(x.parse().unwrap()), gpui::px(y.parse().unwrap()));
+                        let (button, click_count) = (gpui::MouseButton::Left, 1);
+                        let down = gpui::MouseDownEvent { position, button, click_count, ..Default::default() };
+                        let up = gpui::MouseUpEvent { position, button, click_count, ..Default::default() };
+                        window.update(cx, |_, window, cx| window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx)).unwrap();
+                        window.update(cx, |_, window, cx| window.dispatch_event(gpui::PlatformInput::MouseUp(up), cx)).unwrap();
                         return;
                     }
                     window.update(cx, |_, window, cx| match step.strip_prefix('=') {

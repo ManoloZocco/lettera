@@ -767,7 +767,12 @@ fn a_screen_reader_hears_the_tabs(cx: &mut TestAppContext) {
     for words in ["Documenti aperti", "uno, modifiche non salvate", "\"due\"", "\"TabList\""] {
         assert!(spoken.contains(words), "{words}: {spoken}");
     }
-    assert_eq!(spoken.matches("\"selected\": true").count(), 1);
+    let tree: serde_json::Value = serde_json::from_str(&spoken).unwrap();
+    let nodes = tree["nodes"].as_object().unwrap().values().map(|node| &node["aria"]);
+    let mut selected: Vec<_> = nodes.filter(|node| node["selected"] == true).filter_map(|node| node["label"].as_str()).collect();
+    selected.sort_unstable();
+    // The panel of the sidebar, and the document.
+    assert_eq!(selected, ["File", "due"]);
     assert!(!spoken.contains("Chiudi uno"), "{spoken}");
 }
 
@@ -1467,4 +1472,80 @@ fn settings_that_cannot_be_written_are_said(cx: &mut TestAppContext) {
     test.keys("mod-=");
     assert_eq!(test.notices().len(), 1);
     assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"version": 99}"#);
+}
+
+// The sidebar.
+
+impl Test<'_> {
+    /// The names of what the screen readers find with a role.
+    fn names(&mut self, role: &str) -> Vec<String> {
+        let tree: serde_json::Value = serde_json::from_str(&self.spoken()).unwrap();
+        let nodes = tree["nodes"].as_object().unwrap().values().map(|node| &node["aria"]);
+        let named = nodes.filter(|node| node["role"] == role).filter_map(|node| node["label"].as_str());
+        named.map(str::to_owned).collect()
+    }
+}
+
+#[gpui::test]
+fn the_words_of_today_are_counted_and_kept(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { daily_word_goal: 4., ..settings() }, cx);
+    test.put("uno.md", "queste parole non contano");
+    test.put("codice.rs", "fn a() {}");
+    test.open("uno.md").write("ma queste sì ").wait(1.);
+    // Neither the words of a file that opens nor those of the code.
+    test.open("codice.rs").write("let x = 1; ").wait(1.);
+    test.open("uno.md").click("sidebar.stats");
+    assert!(test.names("Label").contains(&"Parole oggi: 3".to_owned()), "{:?}", test.names("Label"));
+    // A word that is still being counted is not lost.
+    test.open("uno.md").write("adesso ").wait(61.);
+    let file = |test: &Test| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(test.path("config/writing-stats.json")).unwrap()).unwrap()
+    };
+    let written = file(&test);
+    assert_eq!((&written["daily"][0]["wordsWritten"], &written["longestStreak"]), (&4.into(), &1.into()));
+    assert_eq!(written["daily"][0]["filesWorkedOn"][0], test.path("uno.md"));
+    let device = std::fs::read_to_string(test.path("config/device-id")).unwrap();
+    assert_eq!(written["daily"][0]["byDevice"][&device]["words"], 4);
+    test.click("stats.week");
+    assert!(test.names("Label").contains(&"Attuale: 1".to_owned()));
+    test.click("clear-goal");
+    assert_eq!(test.settings_now().daily_word_goal, 0.);
+}
+
+#[gpui::test]
+fn statistics_that_cannot_be_read_stay_as_they_are(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join("config")).unwrap();
+    std::fs::write(folder.path().join("config/writing-stats.json"), "{rotto").unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-n").write("una parola").wait(61.);
+    assert_eq!(test.on_disk("config/writing-stats.json"), "{rotto");
+}
+
+#[gpui::test]
+fn the_statistics_are_read_out_loud(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-n").write("il lago e il lago").wait(1.).click("sidebar.stats").click("stats.week");
+    let days = test.names("ListItem");
+    assert_eq!(days.len(), 7);
+    assert!(days[6].ends_with(": 5 parole") && days[5].ends_with(": 0 parole"), "{days:?}");
+    test.keys("right");
+    assert_eq!(test.names("ListItem").len(), 30);
+    test.keys("right").wait(1.);
+    assert_eq!(test.names("ListItem"), ["lago: 2, 100,0%"]);
+}
+
+#[gpui::test]
+fn the_headings_lead_to_their_place(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "# Uno\n\nuna parola\n\n## Due\n\ntesto\n\n# Tre\n");
+    test.open("uno.md").wait(1.).click("sidebar.outline").click("heading-1").write("Il ");
+    assert_eq!(test.shown(0), "Unouna parolaIl DuetestoTre");
+    test.wait(1.);
+    assert!(test.names("Button").contains(&"Il Due, 3 parole".to_owned()), "{:?}", test.names("Button"));
+    test.click("fold-0");
+    assert!(!test.names("Button").iter().any(|name| name.starts_with("Il Due")));
 }

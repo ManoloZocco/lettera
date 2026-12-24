@@ -441,6 +441,19 @@ impl EditorView {
         self.starts.partition_point(|start| *start <= pos).max(1) - 1
     }
 
+    /// Where the lines of the texts that are not of the document are, and how wide they can be.
+    #[cfg(test)]
+    pub(crate) fn label_lines(&self) -> Vec<(Pixels, Pixels, Pixels)> {
+        let flows = self.blocks.iter().filter_map(|block| block.flow.as_ref());
+        let labels = flows.flat_map(|(_, flow)| flow.texts.iter().filter(|text| text.label));
+        labels
+            .flat_map(|label| {
+                let lines = label.text.paragraph.lines.iter();
+                lines.map(|line| (line.from(), line.to(), label.width))
+            })
+            .collect()
+    }
+
     /// The layout of a block.
     fn flow(&mut self, ix: usize, width: Pixels, window: &Window) -> Rc<Flow> {
         let above = ix.checked_sub(1).map(|ix| self.blocks[ix].node.clone());

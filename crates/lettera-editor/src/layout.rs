@@ -78,6 +78,17 @@ impl Line {
             .map_or(Pixels::ZERO, |s| s.x)
     }
 
+    /// Where the first and the last glyph start.
+    #[cfg(test)]
+    pub fn from(&self) -> Pixels {
+        self.glyphs.first().map_or(Pixels::ZERO, |glyph| glyph.at.x)
+    }
+
+    #[cfg(test)]
+    pub fn to(&self) -> Pixels {
+        self.glyphs.last().map_or(Pixels::ZERO, |glyph| glyph.at.x)
+    }
+
     pub fn bottom(&self) -> Pixels {
         self.top + self.height
     }

@@ -2,6 +2,7 @@
 
 use jiff::tz::{AmbiguousOffset, TimeZone};
 use jiff::{Timestamp, Zoned, civil};
+use lettera_lang::date::Day;
 use lettera_project::date::DateTime;
 
 /// A moment in local time.
@@ -28,6 +29,12 @@ pub fn epoch(at: &DateTime) -> Option<i64> {
         return None;
     }
     Some(at.compatible().ok()?.timestamp().as_millisecond())
+}
+
+/// The day of the calendar of the user.
+pub fn today() -> Day {
+    let now = local(&Zoned::now());
+    Day::from_ymd(now.year, now.month, now.day).unwrap_or(Day::EPOCH)
 }
 
 pub fn now_ms() -> i64 {

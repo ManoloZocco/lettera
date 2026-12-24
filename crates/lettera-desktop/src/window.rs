@@ -17,6 +17,7 @@ use lettera_doc::{Node, Typing};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::import::Warning;
 use lettera_lang::count::{self, Counts};
+use lettera_lang::frequency::{self, Frequency};
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
@@ -34,9 +35,15 @@ use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
 use crate::settings_panel::{Done, SettingsPanel};
+use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::texts::Texts;
-use crate::{Environment, Start};
+use crate::{Environment, Start, writing};
+
+/// The words before and after some edits.
+fn counted((before, after): &(Node, Node)) -> (usize, usize) {
+    (count::words(&before.to_model()), count::words(&after.to_model()))
+}
 
 /// Who writes without ever stopping is saved this often.
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
@@ -63,6 +70,7 @@ pub(crate) struct Status {
     pub counts: Option<Counts>,
     pub line: usize,
     pub column: usize,
+    pub cursor: usize,
 }
 
 pub struct LetteraWindow {
@@ -79,6 +87,18 @@ pub struct LetteraWindow {
     pub(crate) files: Vec<FileEntry>,
     pub(crate) expanded: HashSet<String>,
     pub(crate) sidebar_open: bool,
+    pub(crate) panel: Panel,
+    /// What the panel of the statistics shows.
+    pub(crate) view: View,
+    /// The panels and the views, for the arrows.
+    pub(crate) panel_focus: [FocusHandle; 3],
+    pub(crate) view_focus: [FocusHandle; 4],
+    pub(crate) outline: Vec<Heading>,
+    /// The headings whose parts are not shown.
+    pub(crate) collapsed: HashSet<String>,
+    pub(crate) frequency: Option<Frequency>,
+    /// The documents before the words that are not counted yet, and with them.
+    written: HashMap<TabId, (Node, Node)>,
     pub(crate) restoring: bool,
     pub(crate) status: Status,
     counting: Option<Task<()>>,
@@ -128,6 +148,7 @@ impl LetteraWindow {
                 this.look_at_the_disk(window, cx);
             } else {
                 this.save_shown(window, cx);
+                this.keep_statistics(cx);
             }
         });
         let light = cx.observe_window_appearance(window, |this, window, cx| this.restyle(window, cx));
@@ -151,6 +172,15 @@ impl LetteraWindow {
             }
         })
         .detach();
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(Duration::from_secs(60)).await;
+                if this.update(cx, |this, cx| this.keep_statistics(cx)).is_err() {
+                    return;
+                }
+            }
+        })
+        .detach();
         Self {
             panes: Panes::default(),
             shown: HashMap::new(),
@@ -163,6 +193,14 @@ impl LetteraWindow {
             files: Vec::new(),
             expanded: HashSet::new(),
             sidebar_open: true,
+            panel: Panel::Files,
+            view: View::Today,
+            panel_focus: std::array::from_fn(|_| cx.focus_handle()),
+            view_focus: std::array::from_fn(|_| cx.focus_handle()),
+            outline: Vec::new(),
+            collapsed: HashSet::new(),
+            frequency: None,
+            written: HashMap::new(),
             restoring: false,
             status: Status::default(),
             counting: None,
@@ -222,6 +260,10 @@ impl LetteraWindow {
 
     /// The user changed the document of a tab.
     fn changed(&mut self, id: TabId, doc: Node, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.panes.tab(id).filter(|tab| !tab.content.is_plain()) {
+            self.written.entry(id).or_insert_with(|| (tab.content.doc.clone(), doc.clone())).1 = doc.clone();
+            writing::active(cx);
+        }
         self.panes.update(id, true, |tab| {
             tab.content.doc = doc.clone();
             tab.unsaved = true;
@@ -390,6 +432,7 @@ impl LetteraWindow {
         self.unsaved_changed(window);
         self.save_forgotten(window, cx);
         self.status = Status::default();
+        (self.outline, self.frequency) = (Vec::new(), None);
         self.count(cx);
         self.place(cx);
     }
@@ -418,12 +461,12 @@ impl LetteraWindow {
         window.focus(&focus, cx);
     }
 
-    /// Opens the panel to find, or goes back to it.
     /// If there is a panel over the documents: what is typed is not for them.
     fn is_covered(&self) -> bool {
         self.settings.is_some() || self.versions.is_some()
     }
 
+    /// Opens the panel to find, or goes back to it.
     pub fn open_find(&mut self, replacing: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_covered() {
             return;
@@ -519,15 +562,38 @@ impl LetteraWindow {
     // The status bar.
 
     /// Counts the words, out of the way of who is typing.
-    fn count(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn count(&mut self, cx: &mut Context<Self>) {
         let Some(tab) = self.panes.active().filter(|tab| !tab.content.is_plain()) else { return };
         let (id, doc) = (tab.id(), tab.content.doc.clone());
         self.counting = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PAUSE).await;
-            let counts = cx.background_spawn(async move { count::document(&doc.to_model()) }).await;
+            let Ok((written, frequent)) = this.read_with(cx, |this, _| {
+                (this.written.clone(), this.sidebar_open && (this.panel, this.view) == (Panel::Statistics, View::Words))
+            }) else {
+                return;
+            };
+            let (counts, headings, frequency, words) = cx
+                .background_spawn(async move {
+                    let model = doc.to_model();
+                    let frequency = frequent.then(|| frequency::analyze(&frequency::plain_text(&model), 2));
+                    let words: Vec<_> = written.into_iter().map(|(id, pair)| (id, counted(&pair), pair.1)).collect();
+                    (count::document(&model), outline(&doc), frequency, words)
+                })
+                .await;
             this.update(cx, |this, cx| {
+                for (id, (before, after), doc) in words {
+                    writing::written(before, after, cx);
+                    // What came in the meantime is for the next time.
+                    if this.written.get_mut(&id).is_some_and(|pair| {
+                        pair.0 = doc;
+                        pair.0.is_same(&pair.1)
+                    }) {
+                        this.written.remove(&id);
+                    }
+                }
                 if this.panes.active().is_some_and(|tab| tab.id() == id) {
                     this.status.counts = Some(counts);
+                    (this.outline, this.frequency) = (headings, frequency);
                     cx.notify();
                 }
             })
@@ -535,12 +601,23 @@ impl LetteraWindow {
         }));
     }
 
+    /// Puts what was written in the statistics of the day, and in their file.
+    pub(crate) fn keep_statistics(&mut self, cx: &mut Context<Self>) {
+        for (_, pair) in self.written.drain() {
+            let (before, after) = counted(&pair);
+            writing::written(before, after, cx);
+        }
+        let file = self.panes.active().and_then(|tab| tab.path.clone());
+        writing::keep(file.as_deref(), cx);
+    }
+
     /// Finds the line and the column of the cursor.
     fn place(&mut self, cx: &mut Context<Self>) {
         let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
         if let Some(shown) = shown {
-            let (line, column) = shown.view.read(cx).editor().state().line_and_column();
-            (self.status.line, self.status.column) = (line, column);
+            let state = shown.view.read(cx).editor().state();
+            (self.status.line, self.status.column) = state.line_and_column();
+            self.status.cursor = state.selection().range(state.doc()).0;
         }
         cx.notify();
     }
@@ -1427,6 +1504,7 @@ impl LetteraWindow {
     /// puts aside the rest for the next time.
     pub(crate) fn rescue(&mut self, cx: &mut Context<Self>) {
         self.remember(cx);
+        self.keep_statistics(cx);
         cx.global_mut::<Environment>().save();
         if self.leaving {
             return;
