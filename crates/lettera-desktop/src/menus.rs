@@ -10,7 +10,7 @@ actions!(
     lettera,
     [
         New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
-        ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
+        ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
 
@@ -53,6 +53,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("alt-\\"), ToggleOrientation, None),
         KeyBinding::new(key!("alt-s"), SwapPanes, None),
         KeyBinding::new(key!("alt-p"), TogglePreview, None),
+        KeyBinding::new(key!("alt-t"), ToggleTypewriter, None),
+        KeyBinding::new(key!("alt-f"), ToggleFocus, None),
+        KeyBinding::new(key!("alt-d"), ToggleDialogue, None),
+        KeyBinding::new(key!("alt-enter"), TogglePage, None),
+        KeyBinding::new("escape", LeavePage, Some("Page")),
+        KeyBinding::new(key!("alt-="), PageLarger, Some("Page")),
+        KeyBinding::new(key!("alt-+"), PageLarger, Some("Page")),
+        KeyBinding::new(key!("alt--"), PageSmaller, Some("Page")),
+        KeyBinding::new(key!("alt-shift-="), PageWider, Some("Page")),
+        KeyBinding::new(key!("alt-shift-+"), PageWider, Some("Page")),
+        KeyBinding::new(key!("alt-shift--"), PageNarrower, Some("Page")),
         KeyBinding::new(key!("q"), Quit, None),
         // In today's app these keys are both "Save as" and "Strikethrough", and it depends on where
         // they arrive first. Every app saves with them: the text is struck with the X.
@@ -65,7 +76,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("ctrl-h", Replace, None)]);
     #[cfg(target_os = "macos")]
     cx.bind_keys([
-        KeyBinding::new("cmd-alt-f", Replace, None),
+        KeyBinding::new("cmd-alt-r", Replace, None),
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("cmd-alt-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
@@ -210,6 +221,11 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
             MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
             MenuItem::action(t("menu.view.markdownPreview"), TogglePreview),
+            separator(),
+            MenuItem::action(t("menu.view.typewriter"), ToggleTypewriter),
+            MenuItem::action(t("menu.view.focus"), ToggleFocus),
+            MenuItem::action(t("menu.view.dialogueFocus"), ToggleDialogue),
+            MenuItem::action(t("menu.view.distractionFree"), TogglePage),
             separator(),
             MenuItem::action(t("statusBar.zoomIn"), ZoomIn),
             MenuItem::action(t("statusBar.zoomOut"), ZoomOut),

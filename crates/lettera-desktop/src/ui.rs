@@ -1,7 +1,7 @@
 //! How a window looks.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
+    AnyElement, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, Render, Role,
     ExternalPaths, FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
 };
 use lettera_theme::Palette;
@@ -10,9 +10,10 @@ use lettera_workspace::MainView;
 use lettera_workspace::panes::{Kind, Split, TabId};
 
 use crate::divider::Edge;
-use crate::look::{color, palette};
+use crate::look::{self, color, palette};
+use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, TogglePreview, FollowSource,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -53,7 +54,7 @@ pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, 
         .aria_size_of_set(count)
         .tab_stop(false)
         .w_full()
-        .h(px(28.))
+        .h(STATUS_HEIGHT)
         .justify_start()
         .when(selected, |row| {
             row.aria_active_descendant().bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary))
@@ -260,7 +261,7 @@ impl LetteraWindow {
             .flex_none()
             .items_center()
             .gap_2()
-            .h(px(40.))
+            .h(TITLE_HEIGHT)
             .pl(px(TRAFFIC_LIGHTS))
             .pr_2()
             .bg(color(colors.sidebar))
@@ -286,6 +287,8 @@ impl LetteraWindow {
         let bar = split.is_some().then(|| {
             div().flex().flex_none().h(px(36.)).px_2().items_center().bg(color(colors.sidebar)).child(self.tab_bar(pane, colors, cx))
         });
+        let is_page = self.modes.is_page();
+        let bar = bar.map(|bar| if is_page && !self.modes.top { Self::hidden_bar(px(36.)) } else { bar });
         div()
             .debug_selector(|| format!("pane-{pane}"))
             .flex()
@@ -295,7 +298,7 @@ impl LetteraWindow {
             .flex_basis(relative(if split.is_some() { ratio } else { 1. }))
             .min_w_0()
             .min_h_0()
-            .bg(color(colors.background))
+            .when(!is_page, |pane| pane.bg(color(colors.background)))
             .when(pane == 1 && split == Some(Split::Horizontal), |p| p.border_l_1().border_color(color(colors.border)))
             .when(pane == 1 && split == Some(Split::Vertical), |p| p.border_t_1().border_color(color(colors.border)))
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
@@ -307,6 +310,7 @@ impl LetteraWindow {
 
     fn status_bar(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
         let tab = self.panes.active().filter(|tab| tab.kind != Kind::Image)?;
+        let mode = self.mode_button(colors, cx).into_any_element();
         let texts = self.texts(cx);
         let state = if self.saving > 0 {
             "statusBar.saving"
@@ -352,6 +356,7 @@ impl LetteraWindow {
                 .children(counts.into_iter().flatten())
                 .children(self.goal(colors, cx))
                 .child(div().flex_1())
+                .child(mode)
                 .child(place)
                 .when(tab.path.is_some() || tab.unsaved, |bar| bar.child(texts.get(state))),
         )
@@ -420,8 +425,26 @@ impl Render for LetteraWindow {
             MainView::Nothing => div().flex_1().into_any_element(),
         };
         let sidebar = self.sidebar_open.then(|| self.sidebar(&colors, window, cx).into_any_element());
+        let page = self.modes.is_page();
+        let title = if page && !self.modes.top {
+            Self::hidden_bar(TITLE_HEIGHT).into_any_element()
+        } else {
+            self.title_bar(&colors, cx).into_any_element()
+        };
+        let status = self.status_bar(&colors, cx).map(|bar| {
+            if page && !self.modes.bottom && self.modes.menu.is_none() {
+                Self::hidden_bar(STATUS_HEIGHT).into_any_element()
+            } else {
+                bar.into_any_element()
+            }
+        });
+        let background = if page {
+            look::page_background(&self.page_palette(window, cx), cx)
+        } else {
+            color(colors.background).into()
+        };
         div()
-            .key_context("Lettera")
+            .key_context(if page { "Lettera Page" } else { "Lettera" })
             .track_focus(&self.focus)
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
@@ -477,6 +500,15 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &SwapPanes, window, cx| this.swap_panes(window, cx)))
             .on_action(cx.listener(|this, _: &TogglePreview, window, cx| this.toggle_preview(window, cx)))
             .on_action(cx.listener(|this, _: &FollowSource, window, cx| this.toggle_following(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleTypewriter, window, cx| this.toggle_typewriter(window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleFocus, window, cx| this.toggle_mode(Mode::Focus, window, cx)))
+            .on_action(cx.listener(|this, _: &ToggleDialogue, window, cx| this.toggle_mode(Mode::Dialogue, window, cx)))
+            .on_action(cx.listener(|this, _: &TogglePage, window, cx| this.toggle_mode(Mode::Page, window, cx)))
+            .on_action(cx.listener(|this, _: &LeavePage, window, cx| this.leave_page(window, cx)))
+            .on_action(cx.listener(|this, _: &PageLarger, _, cx| this.change_page_text(2., cx)))
+            .on_action(cx.listener(|this, _: &PageSmaller, _, cx| this.change_page_text(-2., cx)))
+            .on_action(cx.listener(|this, _: &PageWider, _, cx| this.change_page_width(40., cx)))
+            .on_action(cx.listener(|this, _: &PageNarrower, _, cx| this.change_page_width(-40., cx)))
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &Zoom, window, _| window.zoom_window())
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
@@ -486,9 +518,10 @@ impl Render for LetteraWindow {
             .size_full()
             .font_family("Inter")
             .text_size(px(13.))
-            .bg(color(colors.background))
+            .bg(background)
             .text_color(color(colors.foreground))
-            .child(self.title_bar(&colors, cx))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| this.mouse_at(event, window, cx)))
+            .child(title)
             .child(
                 div()
                     .flex()
@@ -502,11 +535,12 @@ impl Render for LetteraWindow {
                     .children(sidebar)
                     .child(main),
             )
-            .children(self.status_bar(&colors, cx))
+            .children(status)
             .child(self.notices(&colors, cx))
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
+            .children(self.modes.menu.as_ref().map(|(menu, _)| menu.clone()))
     }
 }

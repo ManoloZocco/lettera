@@ -2147,6 +2147,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > the typewriter follows the keys, and a click only if asked"
+gruppo = "C"
+origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
+destinazione = "crates/lettera-editor/src/tests.rs#a_typewriter_keeps_the_line_where_it_is"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/editor/TipTapEditor.contentSync.test.tsx#TipTapEditor deferred content sync > while a document is being saved > a restored version goes to its file, not to the tab shown when it arrives"
 gruppo = "C"
 origine = "src/components/editor/TipTapEditor.contentSync.test.tsx"
@@ -2600,10 +2609,10 @@ classificato_da = "persona"
 id = "test:src/components/editor/extensions/DialogueFocus.test.ts#DialogueFocus > resta acceso mentre si scrive, e si spegne solo quando lo spegni"
 gruppo = "B"
 origine = "src/components/editor/extensions/DialogueFocus.test.ts"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-desktop/src/tests.rs#the_ways_of_writing"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/DialogueFocus.test.ts#dialogue detection in a document > a quote with italics inside is still one quote"

@@ -9,6 +9,7 @@ mod a11y;
 pub mod actions;
 mod clipboard;
 mod flow;
+mod focus;
 mod inline;
 mod layout;
 #[cfg(target_os = "macos")]
@@ -22,6 +23,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
+pub use focus::{Fade, FindAround, FindParts, Lit, Typewriter};
 pub use pictures::{FindPicture, is_picture};
 pub use style::{CodeColors, Colors, Style};
 pub use syntax::Token;

@@ -2,6 +2,8 @@
 //! Every character is as wide as the others, so the places are easy to work out.
 #![allow(clippy::unwrap_used)]
 
+use std::rc::Rc;
+
 use gpui::{
     Bounds, Entity, EntityInputHandler, Focusable, Modifiers, MouseButton, Pixels, Point,
     TestAppContext, VisualTestContext, point, px,
@@ -10,7 +12,10 @@ use lettera_doc::{Node, Selection, Typing};
 use lettera_formats::markdown;
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::{EditorView, Snippet, Style, actions::bind_keys, motion};
+use crate::{
+    EditorView, Fade, FindAround, FindParts, Lit, Snippet, Style, Typewriter, actions::bind_keys,
+    motion,
+};
 
 struct Test<'a> {
     view: Entity<EditorView>,
@@ -851,4 +856,116 @@ fn measure_the_colors() {
             println!("{language}: a block of 19 KB: {:?}", start.elapsed());
         }
     }
+}
+
+/// What does not fade: the blocks that do not, and in them the parts that do not.
+fn bright(t: &mut Test) -> Vec<String> {
+    t.input(|v, _, _| {
+        let mut all = Vec::new();
+        for ix in 0..v.blocks() {
+            if v.faded(ix).is_some() {
+                continue;
+            }
+            let block = v.editor().state().doc().child(ix).unwrap().clone();
+            let size = block.content().size();
+            match v.lit(ix) {
+                None => all.push(block.text_between(0, size, "|")),
+                Some(parts) => {
+                    // The start of the block is one before that of its content.
+                    let text = |r: &std::ops::Range<usize>| {
+                        block.text_between(r.start - 1, r.end - 1, "|")
+                    };
+                    all.extend(parts.iter().map(text));
+                }
+            }
+        }
+        all
+    })
+}
+
+fn fade(lit: Lit, t: &mut Test) {
+    let fade = Fade { lit, opacity: 0.25 };
+    t.input(|v, _, cx| v.set_fade(Some(fade), cx));
+}
+
+#[gpui::test]
+fn what_is_being_written_does_not_fade(cx: &mut TestAppContext) {
+    let source =
+        "Primo.\n\n> Dentro una citazione. E poi 3.14 volte?! Fine.\n\n- voce uno\n- voce due\n";
+    let mut t = open(source, cx);
+    assert_eq!(bright(&mut t).len(), 3);
+    fade(Lit::Block, &mut t);
+    let pos = t.position("volte");
+    t.select(Selection::cursor(pos));
+    assert_eq!(
+        bright(&mut t),
+        ["Dentro una citazione. E poi 3.14 volte?! Fine."]
+    );
+    // The word with the cursor: nothing, if it is after a space.
+    let find: FindAround = Rc::new(|node, at| {
+        let text = node.text_between(0, node.content().size(), "");
+        let start = text[..at].rfind(' ').map_or(0, |space| space + 1);
+        let end = text[at..].find(' ').map_or(text.len(), |space| at + space);
+        (start < end).then_some(start..end)
+    });
+    fade(Lit::Around(find), &mut t);
+    assert_eq!(bright(&mut t), ["volte?!"]);
+    let end = t.position("Fine") + 5;
+    t.select(Selection::cursor(end)).write(" ");
+    assert!(bright(&mut t).is_empty());
+    t.write("Ancora");
+    assert_eq!(bright(&mut t), ["Ancora"]);
+
+    // Some parts of all the texts, that follow what is written.
+    let find: FindParts = Rc::new(|node| {
+        let text = node.text_between(0, node.content().size(), "");
+        text.find("vo").map(|at| at..at + 2).into_iter().collect()
+    });
+    fade(Lit::Parts(find), &mut t);
+    assert_eq!(bright(&mut t), ["vo", "vo", "vo"]);
+    let pos = t.position("rimo");
+    t.select(Selection::cursor(pos)).write("vo");
+    assert_eq!(bright(&mut t), ["vo", "vo", "vo", "vo"]);
+    t.input(|v, _, cx| v.set_fade(None, cx));
+    // With the empty paragraph that a document has after a list, once it is changed.
+    let all = bright(&mut t);
+    assert_eq!((all.len(), all[3].as_str()), (4, ""));
+}
+
+#[gpui::test]
+fn a_typewriter_keeps_the_line_where_it_is(cx: &mut TestAppContext) {
+    let source: String = (0..80).map(|n| format!("Riga {n}\n\n")).collect();
+    let mut t = open(&source, cx);
+    let view = t.cx.update(|window, _| window.viewport_size());
+    let mut typewriter = Typewriter {
+        position: 0.5,
+        on_click: false,
+    };
+    t.input(|v, _, cx| v.set_typewriter(Some(typewriter), cx));
+    let middle = view.height * 0.5;
+    let near = |place: Bounds<Pixels>| (place.top() - middle).abs() < px(6.);
+    // The first line, one in the middle, and the last.
+    for text in ["Riga 0", "Riga 40", "Riga 79"] {
+        let pos = t.position(text);
+        t.select(Selection::cursor(pos));
+        let place = t.place(pos);
+        assert!(near(place), "{text}: {place:?}");
+    }
+    t.keys("enter").write("Altra");
+    let end = t.position("Altra");
+    let place = t.place(end);
+    assert!(near(place), "{place:?}");
+
+    // A click does not move the page under the mouse, unless it is asked.
+    let above = t.position("Riga 75");
+    let place = t.place(above);
+    t.click(place.center(), Modifiers::default());
+    assert_eq!(t.place(above).top(), place.top());
+    typewriter.on_click = true;
+    t.input(|v, _, cx| v.set_typewriter(Some(typewriter), cx));
+    let above = t.position("Riga 72");
+    let place = t.place(above);
+    t.click(place.center(), Modifiers::default());
+    let place = t.place(above);
+    assert!(near(place), "{place:?}");
 }

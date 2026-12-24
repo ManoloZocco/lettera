@@ -6,7 +6,7 @@
 use std::ops::Range;
 
 use gpui::{
-    App, Bounds, FontId, GlyphId, Pixels, Point, StrikethroughStyle, TextRun, UnderlineStyle,
+    Bounds, FontId, GlyphId, Hsla, Pixels, Point, StrikethroughStyle, TextRun, UnderlineStyle,
     Window, fill, point, px, size,
 };
 use unicode_linebreak::{BreakOpportunity, linebreaks};
@@ -39,6 +39,7 @@ pub(crate) struct Shape {
 
 #[derive(Debug)]
 struct Glyph {
+    byte: usize,
     /// From the left of the text, and from the baseline.
     at: Point<Pixels>,
     id: GlyphId,
@@ -67,6 +68,33 @@ pub(crate) struct Line {
     stops: Vec<Stop>,
     /// The pieces with the same look, from an x to another.
     spans: Vec<(usize, Pixels, Pixels)>,
+}
+
+impl Look {
+    /// The lines under and through a piece of text.
+    fn paint_lines(
+        &self,
+        baseline: Point<Pixels>,
+        (from, to): (Pixels, Pixels),
+        color: Hsla,
+        window: &mut Window,
+    ) {
+        let start = baseline + point(from, -self.raise);
+        let (color, thickness) = (Some(color), px(1.));
+        if self.underline {
+            let style = UnderlineStyle {
+                color,
+                thickness,
+                wavy: false,
+            };
+            window.paint_underline(start + point(px(0.), px(2.)), to - from, &style);
+        }
+        if self.strike {
+            let style = StrikethroughStyle { color, thickness };
+            let start = start - point(px(0.), self.size * 0.28);
+            window.paint_strikethrough(start, to - from, &style);
+        }
+    }
 }
 
 impl Line {
@@ -203,6 +231,7 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
                 shaped.glyphs.push((
                     byte,
                     Glyph {
+                        byte,
                         at: point(x + glyph.position.x, glyph.position.y - item.look.raise),
                         id: glyph.id,
                         font: run.font_id,
@@ -489,8 +518,14 @@ impl Paragraph {
         }
     }
 
-    /// Draws the text.
-    pub fn paint(&self, inline: &Inline, origin: Point<Pixels>, window: &mut Window, _: &mut App) {
+    /// Draws the text. What is out of the lit parts, if there are some, is as faded as it is told.
+    pub fn paint(
+        &self,
+        inline: &Inline,
+        origin: Point<Pixels>,
+        fade: Option<&(Vec<Range<usize>>, f32)>,
+        window: &mut Window,
+    ) {
         let visible = window.content_mask().bounds;
         for line in &self.lines {
             if origin.y + line.bottom() < visible.top() || origin.y + line.top > visible.bottom() {
@@ -499,36 +534,34 @@ impl Paragraph {
             let baseline = origin + point(Pixels::ZERO, line.top + line.baseline);
             for (item, from, to) in &line.spans {
                 let look = &inline.items[*item].look;
-                let start = baseline + point(*from, -look.raise);
-                let thickness = px(1.);
-                if look.underline {
-                    let style = UnderlineStyle {
-                        color: Some(look.color),
-                        thickness,
-                        wavy: false,
-                    };
-                    window.paint_underline(start + point(px(0.), px(2.)), *to - *from, &style);
-                }
-                if look.strike {
-                    let style = StrikethroughStyle {
-                        color: Some(look.color),
-                        thickness,
-                    };
-                    window.paint_strikethrough(
-                        start - point(px(0.), look.size * 0.28),
-                        *to - *from,
-                        &style,
-                    );
+                let Some((lit, opacity)) = fade else {
+                    look.paint_lines(baseline, (*from, *to), look.color, window);
+                    continue;
+                };
+                look.paint_lines(baseline, (*from, *to), look.color.opacity(*opacity), window);
+                for lit in lit {
+                    let (start, end) =
+                        (lit.start.max(line.bytes.start), lit.end.min(line.bytes.end));
+                    if start < end {
+                        let part = (line.x(start).max(*from), line.x(end).min(*to));
+                        look.paint_lines(baseline, part, look.color, window);
+                    }
                 }
             }
             for glyph in &line.glyphs {
                 let look = &inline.items[glyph.item].look;
                 let at = baseline + glyph.at;
+                let color = match fade {
+                    Some((lit, opacity)) if !lit.iter().any(|lit| lit.contains(&glyph.byte)) => {
+                        look.color.opacity(*opacity)
+                    }
+                    _ => look.color,
+                };
                 // A glyph that cannot be drawn leaves a hole: there is nothing better to do.
                 let _ = if glyph.emoji {
                     window.paint_emoji(at, glyph.font, glyph.id, look.size)
                 } else {
-                    window.paint_glyph(at, glyph.font, glyph.id, look.size, look.color)
+                    window.paint_glyph(at, glyph.font, glyph.id, look.size, color)
                 };
             }
         }

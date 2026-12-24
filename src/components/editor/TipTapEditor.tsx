@@ -1,7 +1,7 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import { CellSelection, selectedRect } from "@tiptap/pm/tables";
-import { EditorState, Selection } from "@tiptap/pm/state";
+import { EditorState, Selection, type Transaction } from "@tiptap/pm/state";
 import { DOMParser, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import "katex/dist/katex.min.css";
 import { createDocumentExtensions } from "./document-extensions";
@@ -830,7 +830,9 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
 
     let rafId: number | null = null;
 
-    const handleSelectionUpdate = () => {
+    const handleSelectionUpdate = (event?: { transaction: Transaction }) => {
+      // A click moves the page only if "Center on click" is on: the effect below does it.
+      if (event?.transaction.getMeta("pointer")) return;
       if (rafId !== null) return;
       rafId = requestAnimationFrame(() => {
         rafId = null;

@@ -6,11 +6,12 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use gpui::{Entity, TestAppContext, VisualTestContext};
-use lettera_config::settings::{FontFamily, Settings};
+use lettera_config::settings::{FocusScope, FontFamily, Settings};
 use lettera_workspace::panes::{Kind, Split, TabId};
 use tempfile::TempDir;
 
 use crate::export::Format;
+use crate::modes::Mode;
 use crate::{Environment, LetteraWindow, Start, prepare};
 
 struct Test<'a> {
@@ -473,7 +474,7 @@ fn replacing_one_or_all(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "due\n\ndue e due");
-    let keys = if cfg!(target_os = "macos") { "cmd-alt-f" } else { "ctrl-h" };
+    let keys = if cfg!(target_os = "macos") { "cmd-alt-r" } else { "ctrl-h" };
     test.open("uno.md").keys(keys).write("due").keys("enter tab").write("2").keys("enter").wait(2.1);
     assert_eq!((test.on_disk("uno.md"), test.place()), ("due\n\n2 e due".into(), (2, 2)));
     test.window.update_in(test.cx, |this, window, cx| {
@@ -1233,7 +1234,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     test.keys("mod-,");
     // Every section, as a screen reader has it: role, name and the rest.
     let mut sections = Vec::new();
-    for _ in 0..6 {
+    for _ in 0..7 {
         let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
         let nodes = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone());
         sections.push(nodes.collect::<Vec<_>>());
@@ -1245,7 +1246,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     };
     find(0, "Dialog", "Impostazioni");
     assert_eq!(find(0, "TabList", "Impostazioni")["orientation"], "Vertical");
-    for (ix, name) in ["Generali", "Aspetto", "Editor", "Vault e dati", "Lingua", "Esporta"].into_iter().enumerate() {
+    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Vault e dati", "Lingua", "Esporta"].into_iter().enumerate() {
         let tab = find(ix, "Tab", name);
         assert_eq!((&tab["selected"], &tab["position_in_set"]), (&true.into(), &(ix + 1).into()), "{name}");
         find(ix, "TabPanel", name);
@@ -1468,7 +1469,7 @@ fn without_a_vault_there_are_no_versions(cx: &mut TestAppContext) {
 fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
-    test.keys("mod-, down down down");
+    test.keys("mod-, down down down down");
     assert_eq!(test.rows(), ["Vault", "Backup", "Salvataggio automatico"]);
     let path = folder.path().to_owned();
     test.click("settings.vaultData.vault");
@@ -2285,4 +2286,78 @@ fn the_versions_of_a_source_are_its_text_as_it_is(cx: &mut TestAppContext) {
     test.keys("down").keys("enter").answer("Ripristina questa versione").wait(0.2);
     assert_eq!((test.shown(0), test.shown(1)), ("Titolo======* a".into(), "Titoloa".into()));
     assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno*".to_owned()], vec!["uno".to_owned()]));
+}
+
+#[gpui::test]
+fn the_ways_of_writing(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "Uno.\n\n«Ciao» disse. Poi uscì.");
+    test.put("due.rs", "fn main() {}");
+    test.open("due.rs").open("uno.md");
+    let now = |test: &mut Test| {
+        test.window.read_with(test.cx, |this, cx| {
+            let view = this.shown_view(this.panes.active().unwrap().id()).unwrap();
+            let view = view.read(cx);
+            (this.modes.mode, view.fade().map(|fade| format!("{:?}", fade.lit)), view.typewriter().is_some())
+        })
+    };
+    assert_eq!(now(&mut test), (Mode::Normal, None, false));
+    test.keys("mod-alt-f");
+    assert_eq!(now(&mut test), (Mode::Focus, Some("Block".into()), false));
+    // The typewriter goes with any of them; the others take the place of each other.
+    test.keys("mod-alt-t").keys("mod-alt-d");
+    assert_eq!(now(&mut test), (Mode::Dialogue, Some("Parts".into()), true));
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.focus_mode_scope = FocusScope::Sentence));
+    test.keys("mod-alt-f");
+    assert_eq!(now(&mut test), (Mode::Focus, Some("Around".into()), true));
+    // Another tab is written the same way, but not a file of code.
+    test.put("tre.md", "tre");
+    test.open("tre.md");
+    assert_eq!(now(&mut test).1.as_deref(), Some("Around"));
+    test.open("due.rs");
+    assert_eq!(now(&mut test), (Mode::Focus, None, false));
+    test.open("uno.md").keys("mod-alt-f mod-alt-t");
+    assert_eq!(now(&mut test), (Mode::Normal, None, false));
+
+    // From the status bar, and then one goes on writing.
+    test.click("mode");
+    test.keys("down down enter").write("x").wait(2.1);
+    assert_eq!(now(&mut test).0, Mode::Dialogue);
+    assert!(test.on_disk("uno.md").starts_with("xUno"));
+}
+
+#[gpui::test]
+fn only_the_page(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-alt-enter");
+    let bars = |test: &mut Test| {
+        (test.names("TabList").len(), test.names("Status").len())
+    };
+    // The bar with the way back is there for a while.
+    assert_eq!(bars(&mut test), (0, 1));
+    test.wait(3.1);
+    assert_eq!(bars(&mut test), (0, 0));
+    let size = test.cx.update(|window, _| window.viewport_size());
+    let at = |y: f32| gpui::point(gpui::px(300.), if y < 0. { size.height + gpui::px(y) } else { gpui::px(y) });
+    // They come back at the edges, and stay while the mouse is on them.
+    for (y, shown) in [(30., (0, 0)), (10., (1, 0)), (35., (1, 0)), (60., (0, 0)), (-26., (0, 0)), (-5., (0, 1)), (-26., (0, 1)), (-60., (0, 0))] {
+        test.cx.simulate_mouse_move(at(y), None, gpui::Modifiers::default());
+        assert_eq!(bars(&mut test), shown, "{y}");
+    }
+    test.keys("mod-alt-=").keys("mod-alt-shift--");
+    let settings = test.settings_now();
+    assert_eq!((settings.distraction_free_font_size, settings.distraction_free_width), (22., 680.));
+    assert_eq!(test.notices(), ["680 px"]);
+    // Escape closes what is open, and then it goes back.
+    test.keys("mod-f").keys("escape");
+    assert_eq!(bars(&mut test), (0, 0));
+    test.keys("mod-k").keys("escape");
+    assert_eq!(bars(&mut test), (0, 0));
+    test.keys("escape");
+    assert_eq!(bars(&mut test), (1, 1));
+    test.write("x").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "xuno");
 }

@@ -117,6 +117,10 @@ pub fn commands(rich: bool, text: bool, split: bool,
         add("command.insertImageFile", "block", &["picture", "photo", "foto", "figura"], Box::new(menus::InsertPictures));
     }
     add("command.toggleSidebar", "view", &[], Box::new(menus::ToggleSidebar));
+    add("command.toggleTypewriter", "view", &[], Box::new(menus::ToggleTypewriter));
+    add("command.toggleFocus", "view", &[], Box::new(menus::ToggleFocus));
+    add("command.toggleDistractionFree", "view", &[], Box::new(menus::TogglePage));
+    add("command.toggleDialogueFocus", "view", &["dialogo", "dialogue", "quotes", "virgolette"], Box::new(menus::ToggleDialogue));
     if split {
         let words = ["scambia", "swap", "riquadri", "panes", "sinistra", "destra", "anteprima", "preview"];
         add("keybindings.action.view.swapPanes", "view", &words, Box::new(menus::SwapPanes));

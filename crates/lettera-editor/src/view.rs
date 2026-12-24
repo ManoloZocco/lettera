@@ -22,6 +22,7 @@ use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::clipboard::Rich;
 use crate::flow::{Flow, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
+use crate::focus::{self, Fade, Lit, Typewriter};
 use crate::layout::Caret;
 use crate::motion::{self, Step};
 use crate::pictures::{self, FindPicture, Picture, Sizes};
@@ -85,6 +86,8 @@ struct Block {
     reading: Option<(Option<Rc<Flow>>, Rc<Reading>)>,
     /// The colours of a line of code, and where the grammar is at its end.
     code: Option<(Tokens, Rc<syntax::State>)>,
+    /// The parts that do not fade, when they do not depend on the cursor.
+    lit: Option<Rc<[Range<usize>]>>,
 }
 
 /// The unit of a selection made with the mouse.
@@ -155,6 +158,10 @@ pub struct EditorView {
     /// The colours of a file of code.
     code: Option<Progress>,
     loading: Option<Task<()>>,
+    fade: Option<Fade>,
+    typewriter: Option<Typewriter>,
+    /// The space above and below the document.
+    around: (Pixels, Pixels),
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -231,6 +238,7 @@ impl EditorView {
         .detach();
         cx.on_release(|this, cx| this.release_pictures(None, cx))
             .detach();
+        let around = (style.top, style.bottom);
         let mut view = EditorView {
             focus,
             field: None,
@@ -264,6 +272,9 @@ impl EditorView {
             read_only: None,
             code: None,
             loading: None,
+            fade: None,
+            typewriter: None,
+            around,
         };
         view.sync();
         view
@@ -289,6 +300,99 @@ impl EditorView {
             self.list.remeasure();
             cx.notify();
         }
+    }
+
+    /// Fades the document around what is being written, or stops.
+    pub fn set_fade(&mut self, fade: Option<Fade>, cx: &mut Context<Self>) {
+        self.fade = fade;
+        for block in &mut self.blocks {
+            block.lit = None;
+        }
+        cx.notify();
+    }
+
+    /// Keeps the line with the cursor at the same height, or stops.
+    pub fn set_typewriter(&mut self, typewriter: Option<Typewriter>, cx: &mut Context<Self>) {
+        if self.typewriter != typewriter {
+            self.typewriter = typewriter;
+            self.reveal = true;
+            cx.notify();
+        }
+    }
+
+    /// What fades, if something does.
+    pub fn fade(&self) -> Option<&Fade> {
+        self.fade.as_ref()
+    }
+
+    /// The typewriter, if it is on.
+    pub fn typewriter(&self) -> Option<Typewriter> {
+        self.typewriter
+    }
+
+    /// The first and the last line can be at the height of a typewriter, too.
+    fn make_space(&mut self, window: &Window) {
+        let mut around = (self.style.top, self.style.bottom);
+        if let Some(Typewriter { position, .. }) = self.typewriter {
+            let height = window.viewport_size().height;
+            around.0 = around.0.max(height * position);
+            around.1 = around.1.max(height * (1. - position));
+        }
+        if self.around != around {
+            self.around = around;
+            let count = self.blocks.len();
+            self.list.remeasure_items(0..1);
+            self.list.remeasure_items(count - 1..count);
+        }
+    }
+
+    /// The block with the cursor, or with the start of the selection.
+    fn active_block(&self) -> usize {
+        let (anchor, _) = self.editor.state().selection().anchor_head(self.doc());
+        self.starts
+            .partition_point(|start| *start <= anchor)
+            .saturating_sub(1)
+    }
+
+    /// How much is left of a block that fades as a whole.
+    pub(crate) fn faded(&self, ix: usize) -> Option<f32> {
+        let fade = self.fade.as_ref()?;
+        (!matches!(fade.lit, Lit::Parts(_)) && ix != self.active_block()).then_some(fade.opacity)
+    }
+
+    /// The parts of a block that do not fade, from its start, if the rest of it does.
+    pub(crate) fn lit(&mut self, ix: usize) -> Option<Rc<[Range<usize>]>> {
+        let lit = self.fade.as_ref()?.lit.clone();
+        let find = match lit {
+            Lit::Block => return None,
+            Lit::Parts(find) => {
+                let block = &mut self.blocks[ix];
+                let node = &block.node;
+                let lit = block
+                    .lit
+                    .get_or_insert_with(|| focus::parts(node, &find).into());
+                return Some(lit.clone());
+            }
+            Lit::Around(find) => find,
+        };
+        if ix != self.active_block() {
+            return None;
+        }
+        let (anchor, _) = self.editor.state().selection().anchor_head(self.doc());
+        let here = self.doc().resolve(anchor).ok()?;
+        // Not on a picture, or on a formula of its own.
+        if !here.parent().is_textblock() {
+            return None;
+        }
+        let start = here.start(here.depth());
+        let from = start - self.starts[ix];
+        let found = find(here.parent(), anchor - start);
+        Some(
+            found
+                .map(|r| from + r.start..from + r.end)
+                .into_iter()
+                .collect(),
+        )
     }
 
     /// Makes it a text that can be read, selected and copied, and not changed: only
@@ -615,6 +719,7 @@ impl EditorView {
                 let old = before.next();
                 Block {
                     code: None,
+                    lit: None,
                     id: old.as_ref().map(|b| b.id).unwrap_or_else(|| {
                         *last_block += 1;
                         *last_block
@@ -643,6 +748,9 @@ impl EditorView {
                     *width = None;
                 }
                 self.list.remeasure_items(new_end..new_end + 1);
+            } else if new_end > 0 {
+                // The space below the document is of the last one.
+                self.list.remeasure_items(new_end - 1..new_end);
             }
         }
         let mut pos = 0;
@@ -1598,11 +1706,7 @@ impl EditorView {
 
     /// The height of a block in the list, with the space that is only around the first one.
     fn block_height(&mut self, ix: usize, window: &Window) -> Pixels {
-        let top = if ix == 0 {
-            self.style.top
-        } else {
-            Pixels::ZERO
-        };
+        let top = if ix == 0 { self.around.0 } else { Pixels::ZERO };
         self.flow(ix, self.width, window).height + top
     }
 
@@ -1618,7 +1722,7 @@ impl EditorView {
             return;
         };
         let above = if block == 0 {
-            self.style.top
+            self.around.0
         } else {
             Pixels::ZERO
         };
@@ -1636,6 +1740,7 @@ impl EditorView {
             }
         }
         let place = match y {
+            _ if let Some(Typewriter { position, .. }) = self.typewriter => view * position,
             Some(y) if y + top >= margin && y + bottom <= view - margin => return,
             Some(y) if y + top >= margin => view - margin - caret.size.height,
             _ => margin,
@@ -1759,6 +1864,8 @@ impl EditorView {
         self.placed.insert(ix, (origin, flow.clone()));
         self.paint_pictures(&flow, origin, window, cx);
         let visible = window.content_mask().bounds;
+        let lit = self.lit(ix);
+        let opacity = self.fade.as_ref().map_or(1., |fade| fade.opacity);
         let colors = &self.style.colors;
         let state = self.editor.state();
         let base = self.starts[ix];
@@ -1856,7 +1963,18 @@ impl EditorView {
                     }
                 }
             }
-            paragraph.paint(inline, at, window, cx);
+            let fade = lit.as_ref().map(|lit| {
+                let start = text.start;
+                let parts = lit
+                    .iter()
+                    .filter(|r| !text.label && r.end > start && r.start < start + text.size())
+                    .map(|r| {
+                        inline.byte(r.start.max(start) - start)
+                            ..inline.byte(r.end.min(start + text.size()) - start)
+                    });
+                (parts.collect(), opacity)
+            });
+            paragraph.paint(inline, at, fade.as_ref(), window);
         }
         if let Some(cursor) = selection.cursor_pos()
             && self.cursor_on
@@ -2074,6 +2192,7 @@ macro_rules! listen {
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.color(window, cx);
+        self.make_space(window);
         self.reveal_cursor(window);
         // When a frame is asked for a screen reader, the places are those of the last one.
         let spoken = window
@@ -2083,6 +2202,7 @@ impl Render for EditorView {
         let (selected, replaced) = (view.clone(), view.clone());
         let (first, last) = (view.clone(), view.clone());
         let style = self.style.clone();
+        let around = self.around;
         let root = div()
             .id("document")
             .size_full()
@@ -2123,7 +2243,17 @@ impl Render for EditorView {
             .on_mouse_move(cx.listener(Self::mouse_move))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    let clicked = this.drag.take().is_some();
+                    if clicked
+                        && this
+                            .typewriter
+                            .is_some_and(|typewriter| typewriter.on_click)
+                    {
+                        this.reveal = true;
+                        cx.notify();
+                    }
+                }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
@@ -2254,7 +2384,7 @@ impl Render for EditorView {
         let placeholder = self.field.as_ref().filter(|_| empty).map(|field| {
             div()
                 .absolute()
-                .top(style.top)
+                .top(around.0)
                 .left(style.side)
                 .font_family(style.font.clone())
                 .text_size(style.size)
@@ -2275,7 +2405,8 @@ impl Render for EditorView {
                 width,
             )
         });
-        let blocks = list(self.list.clone(), move |ix, _, _| {
+        let blocks = list(self.list.clone(), move |ix, _, cx| {
+            let faded = view.read(cx).faded(ix);
             let block = BlockElement {
                 view: view.clone(),
                 ix,
@@ -2299,8 +2430,9 @@ impl Render for EditorView {
                 .flex()
                 .justify_center()
                 .px(style.side)
-                .when(ix == 0, |d| d.pt(style.top))
-                .when(ix + 1 == count, |d| d.pb(style.bottom))
+                .when_some(faded, |d, opacity| d.opacity(opacity))
+                .when(ix == 0, |d| d.pt(around.0))
+                .when(ix + 1 == count, |d| d.pb(around.1))
                 .children(number)
                 .child(div().flex_1().min_w_0().max_w(style.measure).child(block))
                 .into_any_element()

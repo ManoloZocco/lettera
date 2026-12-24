@@ -91,6 +91,11 @@ impl Tree {
         }
     }
 
+    /// There is something in it that Escape closes.
+    pub fn is_busy(&self) -> bool {
+        self.naming.is_some() || self.menu.is_some()
+    }
+
     #[cfg(test)]
     pub fn filter_focus(&self, cx: &App) -> Option<FocusHandle> {
         self.filter.as_ref().map(|(field, _)| field.focus_handle(cx))

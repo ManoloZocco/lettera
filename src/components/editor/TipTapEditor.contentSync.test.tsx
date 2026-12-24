@@ -104,6 +104,25 @@ describe("TipTapEditor deferred content sync", () => {
     container = null;
   });
 
+  it("the typewriter follows the keys, and a click only if asked", async () => {
+    const editor = await mount([{ tabs: [tab("a", "/doc/a.md", "<p>uno due</p>")], activeTabId: "a" }, { tabs: [], activeTabId: null }]);
+    const scrollBy = vi.fn();
+    Element.prototype.scrollBy = scrollBy;
+    vi.spyOn(editor.view, "coordsAtPos").mockReturnValue({ top: 300, bottom: 320, left: 0, right: 0 });
+    await act(async () => useAppStore.setState({ typewriterMode: true }));
+    await pause(50);
+    scrollBy.mockClear();
+    const moveTo = (pos: number, pointer: boolean) => {
+      const tr = editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos));
+      editor.view.dispatch(pointer ? tr.setMeta("pointer", true) : tr);
+      return pause(50);
+    };
+    await moveTo(3, true);
+    expect(scrollBy).not.toHaveBeenCalled();
+    await moveTo(5, false);
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+  });
+
   it("marks the tab unsaved at once and writes the HTML once typing pauses", async () => {
     const a = tab("a", "/doc/a.md", "<p>uno</p>");
     await mount([{ tabs: [a], activeTabId: "a" }, { tabs: [], activeTabId: null }]);

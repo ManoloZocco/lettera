@@ -237,6 +237,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           "Salvando un documento con una tabella dentro la cella di un'altra, come in certi file di Word, il testo della tabella interna finiva due volte nel file. Ora c'è una volta sola, una riga di testo per ogni riga della tabella.",
         tag: "fixed",
       },
+      {
+        tag: "fixed",
+        title: "Macchina da scrivere: il clic non sposta più la pagina",
+        description:
+          "Con «Centra al click» spento, la pagina si centrava lo stesso a ogni clic nel testo. Ora resta ferma, e torna alla sua altezza quando riprendi a scrivere.",
+      },
     ],
   },
   {

@@ -1,11 +1,12 @@
 //! How the settings and the theme become the look of the editor and of what is around it.
 
-use gpui::{App, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, px};
-use lettera_config::settings::{ParagraphIndent, Settings};
+use gpui::{App, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, linear_color_stop, linear_gradient, px};
+use lettera_config::settings::{Background, ParagraphIndent, Settings};
 use lettera_editor::{CodeColors, Colors, Style};
 use lettera_theme::{Color, Palette, Theme};
 
 use crate::Environment;
+use crate::modes::page_colors;
 
 pub fn color(color: Color) -> Hsla {
     let channel = |c: u8| f32::from(c) / 255.;
@@ -29,6 +30,40 @@ fn family(settings: &Settings, cx: &App) -> SharedString {
         name => names.iter().find(|n| n.as_str() == name).cloned(),
     });
     found.unwrap_or_else(|| "Literata".into()).into()
+}
+
+/// The colors of a page without distractions: those of the background that the user chose for it.
+pub fn page_palette(window: &Window, cx: &App) -> Palette {
+    let settings = &cx.global::<Environment>().settings;
+    let Some((from, _, text)) = page_colors(settings.distraction_free_background) else {
+        return palette(window, cx);
+    };
+    let hex = |hex: u32| Color::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8, 1.);
+    // What is not of the page, such as a table, has to go with it whatever the theme is.
+    let theme = if settings.distraction_free_background == Background::WarmPaper { Theme::Light } else { Theme::Dark };
+    Palette { background: hex(from), foreground: hex(text), ..theme.palette(settings.accent_color) }
+}
+
+/// The document without distractions, on a background that is behind it.
+pub fn page_style(palette: &Palette, cx: &App) -> Style {
+    let settings = &cx.global::<Environment>().settings;
+    let style = editor_style(palette, cx);
+    Style {
+        size: px((settings.distraction_free_font_size * settings.editor_zoom) as f32),
+        measure: px(settings.distraction_free_width as f32),
+        colors: Colors { background: gpui::transparent_black(), ..style.colors },
+        ..style
+    }
+}
+
+/// The background of a page without distractions.
+pub fn page_background(palette: &Palette, cx: &App) -> gpui::Background {
+    match page_colors(cx.global::<Environment>().settings.distraction_free_background) {
+        Some((from, to, _)) => {
+            linear_gradient(145., linear_color_stop(gpui::rgb(from), 0.), linear_color_stop(gpui::rgb(to), 1.))
+        }
+        None => color(palette.background).into(),
+    }
 }
 
 /// The look of a document, or of a file of code.

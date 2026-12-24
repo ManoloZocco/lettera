@@ -9,7 +9,7 @@ use gpui::{
     prelude::*, px, rgba, uniform_list,
 };
 use lettera_config::settings::{
-    AccentColor, DocxStyle, EditorWidth, FontFamily, ParagraphIndent, PdfLineSpacing, PdfMargins, Settings, Spacing,
+    AccentColor, Background, DocxStyle, EditorWidth, FocusScope, FontFamily, ParagraphIndent, PdfLineSpacing, PdfMargins, Settings, Spacing,
     ThemeMode,
 };
 use lettera_config::{Json, json};
@@ -67,6 +67,7 @@ pub enum Section {
     General,
     Appearance,
     Editor,
+    Writing,
     Data,
     Language,
     Export,
@@ -74,14 +75,15 @@ pub enum Section {
 }
 
 impl Section {
-    const ALL: [Self; 7] =
-        [Self::General, Self::Appearance, Self::Editor, Self::Data, Self::Language, Self::Export, Self::Shortcuts];
+    const ALL: [Self; 8] =
+        [Self::General, Self::Appearance, Self::Editor, Self::Writing, Self::Data, Self::Language, Self::Export, Self::Shortcuts];
 
     fn key(self) -> &'static str {
         match self {
             Self::General => "settings.tabs.general",
             Self::Appearance => "settings.tabs.appearance",
             Self::Editor => "settings.tabs.editor",
+            Self::Writing => "settings.tabs.writingModes",
             Self::Shortcuts => "settings.tabs.shortcuts",
             Self::Data => "settings.tabs.vaultData",
             Self::Language => "settings.tabs.language",
@@ -243,6 +245,48 @@ impl Rows<'_> {
         self.switch("settings.editor.autoCloseBrackets", None, |s| &mut s.auto_close_brackets);
     }
 
+    fn writing(&mut self) {
+        self.named("settings.editor.focusScope.title", |s| &mut s.focus_mode_scope, &[
+            (FocusScope::Sentence, "settings.editor.focusScope.sentence"),
+            (FocusScope::Paragraph, "settings.editor.focusScope.paragraph"),
+            (FocusScope::Line, "settings.editor.focusScope.line"),
+        ]);
+        let percent = (self.now.focus_mode_opacity * 100.).round();
+        let about = Some("settings.editor.focusOpacity.description");
+        self.steps("settings.editor.focusOpacity.label", about, (percent, 5.), (0., 80.), format!("{percent}%"), |s, percent| {
+            s.set_focus_mode_opacity(percent.clamp(0., 80.) / 100.);
+        });
+        let heights = [
+            (0.33, "settings.typewriter.positionTop"),
+            (0.5, "settings.typewriter.positionCenter"),
+            (0.66, "settings.typewriter.positionBottom"),
+        ];
+        let heights: Vec<_> = heights.iter().map(|(height, key)| (*height, self.texts.get(key))).collect();
+        let about = Some("settings.typewriter.positionDescription");
+        self.choices("settings.typewriter.positionLabel", about, |s| &mut s.typewriter_position, heights);
+        let about = Some("settings.typewriter.scrollOnClickDescription");
+        self.switch("settings.typewriter.scrollOnClickLabel", about, |s| &mut s.typewriter_scroll_on_click);
+        let (size, width) = (self.now.distraction_free_font_size, self.now.distraction_free_width);
+        let title = Some("settings.editor.distractionFree.title");
+        self.steps(
+            "settings.editor.distractionFree.fontSize", title, (size, 1.), (14., 36.), format!("{size} px"),
+            Settings::set_distraction_free_font_size,
+        );
+        self.steps(
+            "settings.editor.distractionFree.width", title, (width, 20.), (500., 1200.), format!("{width} px"),
+            Settings::set_distraction_free_width,
+        );
+        self.named("settings.experience.dfBackground", |s| &mut s.distraction_free_background, &[
+            (Background::Default, "settings.experience.dfBg.default"),
+            (Background::WarmPaper, "settings.experience.dfBg.warmPaper"),
+            (Background::CoolNight, "settings.experience.dfBg.coolNight"),
+            (Background::DeepOcean, "settings.experience.dfBg.deepOcean"),
+            (Background::ForestMist, "settings.experience.dfBg.forestMist"),
+            (Background::SunsetGlow, "settings.experience.dfBg.sunsetGlow"),
+            (Background::PureDark, "settings.experience.dfBg.pureDark"),
+        ]);
+    }
+
     fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
         let (none, clear) = (self.texts.get(none), self.texts.get(clear));
         self.add(id, Some(about), Control::Folder { path, none, clear, set });
@@ -307,6 +351,7 @@ impl Rows<'_> {
             Section::General => rows.general(),
             Section::Appearance => rows.appearance(),
             Section::Editor => rows.editor(),
+            Section::Writing => rows.writing(),
             Section::Shortcuts => rows.shortcuts(&environment.shortcuts),
             Section::Data => rows.data(),
             Section::Language => {

@@ -37,7 +37,8 @@ macro_rules! shortcuts {
     };
 }
 
-const REPLACE: &str = if cfg!(target_os = "macos") { "Mod+Alt+F" } else { "Mod+H" };
+/// On macOS ⌘H hides the app, and ⌥⌘F, that the others have for this, is the focus of today's app.
+const REPLACE: &str = if cfg!(target_os = "macos") { "Mod+Alt+R" } else { "Mod+H" };
 
 /// Those of today's app that this one has already. The others stay in the file.
 pub const ALL: &[Shortcut] = shortcuts! {
@@ -65,6 +66,10 @@ pub const ALL: &[Shortcut] = shortcuts! {
     "view.splitOrientation", "Mod+Alt+\\", menus::ToggleOrientation;
     "view.swapPanes", "Mod+Alt+S", menus::SwapPanes;
     "view.markdownPreview", "Mod+Alt+P", menus::TogglePreview;
+    "mode.typewriter", "Mod+Alt+T", menus::ToggleTypewriter;
+    "mode.focus", "Mod+Alt+F", menus::ToggleFocus;
+    "mode.distractionFree", "Mod+Alt+Enter", menus::TogglePage;
+    "mode.dialogueFocus", "Mod+Alt+D", menus::ToggleDialogue;
 };
 
 /// The other command that has the same keys.

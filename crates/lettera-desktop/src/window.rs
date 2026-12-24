@@ -32,6 +32,7 @@ use crate::export::{self, Format};
 use crate::files::Tree;
 use crate::find::{Closed, FindPanel};
 use crate::look;
+use crate::modes::Modes;
 use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
@@ -93,6 +94,7 @@ pub struct LetteraWindow {
     pub(crate) expanded: HashSet<String>,
     pub(crate) tree: Tree,
     pub(crate) sidebar_open: bool,
+    pub(crate) modes: Modes,
     /// The files of another program that are over the window.
     pub(crate) dragged: Option<gpui::ExternalPaths>,
     pub(crate) panel: Panel,
@@ -206,6 +208,7 @@ impl LetteraWindow {
             expanded: HashSet::new(),
             tree: Tree::new(cx),
             sidebar_open: true,
+            modes: Modes::default(),
             dragged: None,
             panel: Panel::Files,
             view: View::Today,
@@ -250,9 +253,10 @@ impl LetteraWindow {
         let tab = self.panes.tab(id).filter(|tab| tab.kind != Kind::Image)?;
         let (doc, folder) = (tab.content.doc.clone(), home(tab).map(str::to_owned));
         let plain = tab.content.is_plain();
-        let preview = matches!(tab.kind, Kind::Preview(_)).then(|| self.texts(cx).get("markdownPreview.label"));
+        let is_preview = matches!(tab.kind, Kind::Preview(_));
+        let preview = is_preview.then(|| self.texts(cx).get("markdownPreview.label"));
         let syntax = syntax(tab);
-        let style = look::style(plain, &look::palette(window, cx), cx);
+        let style = self.page_style(plain, window, cx);
         let typing = typing(&cx.global::<Environment>().settings);
         let view = cx.new(|cx| {
             if plain {
@@ -268,6 +272,7 @@ impl LetteraWindow {
             }
             view
         });
+        view.update(cx, |view, cx| self.modes.give(view, is_preview, cx));
         let events = cx.subscribe_in(&view, window, move |this, view, event, window, cx| match event {
             EditorEvent::Changed => {
                 let doc = view.read(cx).editor().state().doc().clone();
@@ -280,6 +285,18 @@ impl LetteraWindow {
         });
         self.shown.insert(id, Shown { view: view.clone(), _events: events });
         Some(view)
+    }
+
+    fn page_style(&self, plain: bool, window: &Window, cx: &gpui::App) -> lettera_editor::Style {
+        let colors = self.page_palette(window, cx);
+        if self.modes.is_page() && !plain { look::page_style(&colors, cx) } else { look::style(plain, &colors, cx) }
+    }
+
+    pub(crate) fn give_modes(&self, cx: &mut Context<Self>) {
+        for (id, shown) in &self.shown {
+            let is_preview = self.panes.tab(*id).is_some_and(|tab| matches!(tab.kind, Kind::Preview(_)));
+            shown.view.update(cx, |view, cx| self.modes.give(view, is_preview, cx));
+        }
     }
 
     /// The editor of a tab, if it was made.
@@ -315,9 +332,9 @@ impl LetteraWindow {
         }
     }
 
-    fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let colors = look::palette(window, cx);
-        let styles = [false, true].map(|plain| look::style(plain, &colors, cx));
+        let styles = [false, true].map(|plain| self.page_style(plain, window, cx));
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx));
         }
@@ -349,6 +366,7 @@ impl LetteraWindow {
         for shown in self.shown.values() {
             shown.view.update(cx, |view, _| view.set_typing(typing));
         }
+        self.give_modes(cx);
         self.restyle(window, cx);
         if let Some((panel, _)) = &self.settings {
             panel.update(cx, |panel, cx| panel.restyle(window, cx));
@@ -565,7 +583,7 @@ impl LetteraWindow {
     }
 
     /// The keys go to what is in front.
-    fn give_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn give_keys(&self, window: &mut Window, cx: &mut Context<Self>) {
         let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
         let focus = if let Some((palette, _)) = &self.palette {
             palette.focus_handle(cx)
