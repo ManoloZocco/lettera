@@ -67,7 +67,7 @@ type Rule = fn(&mut Transaction, &Line) -> Done;
 
 /// The shortcuts that come before the brackets.
 const FIRST: [Rule; 4] = [highlight, code_block, task, image];
-const LAST: [Rule; 8] = [
+const LAST: [Rule; 9] = [
     strike,
     ordered_list,
     italic,
@@ -75,7 +75,8 @@ const LAST: [Rule; 8] = [
     heading,
     code,
     bullet_list,
-    quote_or_bold,
+    quote,
+    bold,
 ];
 
 /// The spaces of JavaScript, as the rules of the app see them.
@@ -141,16 +142,23 @@ impl Line {
             End::Typed => self.text.strip_suffix(is_space),
         }
     }
+
+    /// The whole line, without the spaces at its start.
+    fn marker(&self) -> Option<&str> {
+        self.whole().map(|text| text.trim_start_matches(is_space))
+    }
 }
 
 /// Types a text in place of the selection.
 pub(crate) fn type_text(state: &State, text: &str, typing: Typing) -> Result<Typed, Error> {
-    let mut plain = state.transaction();
+    let plain = || {
+        let mut plain = state.transaction();
+        plain.insert_text(text).map(|_| plain)
+    };
     let (from, to) = state.selection().ends(state.doc())?;
     let in_text = matches!(state.selection(), Selection::Text { .. });
-    plain.insert_text(text)?;
     if !in_text || !from.parent().def().inline_content {
-        return Ok(Typed::plain(plain));
+        return Ok(Typed::plain(plain()?));
     }
     let mut at_range = state.transaction();
     at_range.insert_text_at(text, from.pos(), to.pos())?;
@@ -176,7 +184,7 @@ pub(crate) fn type_text(state: &State, text: &str, typing: Typing) -> Result<Typ
     }
     let within = conversion.is_some() || from.same_parent(&to);
     Ok(Typed {
-        text: if within { at_range } else { plain },
+        text: if within { at_range } else { plain()? },
         conversion,
     })
 }
@@ -190,26 +198,25 @@ pub(crate) fn convert_on_enter(state: &State) -> Result<Option<Transaction>, Err
         return Ok(None);
     }
     let line = Line::new(&cursor, End::Enter);
-    let block = [horizontal_rule, heading, bullet_list, quote_or_bold];
+    let block = [horizontal_rule, heading, bullet_list, quote];
     let mut rules: Vec<Rule> = vec![code_block];
     // In an item of a list Enter starts the next one, and comes before some of them.
     let item = cursor.depth().checked_sub(1).map(|d| cursor.node(d).def());
-    if let Some(item) =
-        item.filter(|def| def.kind == NodeType::TaskItem || def.kind == NodeType::ListItem)
-    {
-        if item.kind == NodeType::ListItem {
-            rules.extend([task as Rule, ordered_list]);
-        }
+    let item = item.filter(|def| matches!(def.kind, NodeType::TaskItem | NodeType::ListItem));
+    let lists: [Rule; 2] = [task, ordered_list];
+    let in_list_item = item.is_some_and(|def| def.kind == NodeType::ListItem);
+    if in_list_item {
+        rules.extend(lists);
+    }
+    if let Some(item) = item {
         let converted = first(state, &line, &rules)?;
         if converted.is_some() || split_list_item(&mut state.transaction(), item)? {
             return Ok(converted);
         }
         rules.clear();
-        if item.kind == NodeType::TaskItem {
-            rules.extend([task as Rule, ordered_list]);
-        }
-    } else {
-        rules.extend([task as Rule, ordered_list]);
+    }
+    if !in_list_item {
+        rules.extend(lists);
     }
     rules.extend(block);
     first(state, &line, &rules)
@@ -477,10 +484,14 @@ fn italic(tr: &mut Transaction, line: &Line) -> Done {
     Ok(signed(tr, line, "*", &MarkType::Italic)? || signed(tr, line, "_", &MarkType::Italic)?)
 }
 
-fn quote_or_bold(tr: &mut Transaction, line: &Line) -> Done {
-    if line.whole().map(|w| w.trim_start_matches(is_space)) == Some(">") {
-        return wrap(tr, line, NodeType::Blockquote, &Attrs::new(), |_| true);
+fn quote(tr: &mut Transaction, line: &Line) -> Done {
+    if line.marker() != Some(">") {
+        return Ok(false);
     }
+    wrap(tr, line, NodeType::Blockquote, &Attrs::new(), |_| true)
+}
+
+fn bold(tr: &mut Transaction, line: &Line) -> Done {
     Ok(signed(tr, line, "**", &MarkType::Bold)? || signed(tr, line, "__", &MarkType::Bold)?)
 }
 
@@ -597,7 +608,7 @@ fn wrap(
 }
 
 fn bullet_list(tr: &mut Transaction, line: &Line) -> Done {
-    match line.whole().map(|w| w.trim_start_matches(is_space)) {
+    match line.marker() {
         Some("-" | "+" | "*") => wrap(tr, line, NodeType::BulletList, &Attrs::new(), |_| true),
         _ => Ok(false),
     }
@@ -625,10 +636,7 @@ fn ordered_list(tr: &mut Transaction, line: &Line) -> Done {
 }
 
 fn task(tr: &mut Transaction, line: &Line) -> Done {
-    let whole = line
-        .whole()
-        .unwrap_or_default()
-        .trim_start_matches(is_space);
+    let whole = line.marker().unwrap_or_default();
     let inside = whole.strip_prefix('[').and_then(|w| w.strip_suffix(']'));
     let Some(inside @ ("" | " " | "x" | "(" | "|")) = inside else {
         return Ok(false);
@@ -685,7 +693,7 @@ fn image(tr: &mut Transaction, line: &Line) -> Done {
 /// The address of an image and its title, a single word between quotes.
 fn address(text: &str) -> Option<(&str, Option<&str>)> {
     let Some(end) = text.find(is_space) else {
-        return Some((text, None)).filter(|_| !text.is_empty());
+        return (!text.is_empty()).then_some((text, None));
     };
     let (src, rest) = text.split_at(end);
     let title = rest.trim_start_matches(is_space);

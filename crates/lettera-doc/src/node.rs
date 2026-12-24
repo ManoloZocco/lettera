@@ -252,8 +252,8 @@ impl Node {
         content::is_textblock(self.0.def)
     }
 
-    /// True if the two are the very same node in memory.
-    pub(crate) fn is_same(&self, other: &Node) -> bool {
+    /// True if the two are the very same node in memory. If not, they can still be equal.
+    pub fn is_same(&self, other: &Node) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 

@@ -124,6 +124,7 @@ fn markdown_makes_blocks() {
 fn a_shortcut_that_was_not_wanted_goes_back() {
     assert_eq!(typed("# ⌫"), "(# )");
     assert_eq!(typed("**a**⌫"), "(**a**)");
+    assert_eq!(typed("**a**⌫⏎b"), "(**a**) (b)");
     assert_eq!(typed("a -- ↶"), "(a --)");
     // Only right after.
     assert_eq!(typed("# a⌫"), "heading(a) ()");

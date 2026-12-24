@@ -203,10 +203,12 @@ impl Editor {
                         return Ok(true);
                     }
                     match taken_back {
-                        Some(change) => *tr = change,
-                        None => return keys::backspace(tr),
+                        Some(change) => {
+                            *tr = change;
+                            Ok(true)
+                        }
+                        None => keys::backspace(tr),
                     }
-                    Ok(true)
                 })
             }
             Key::Delete => self.run(time, keys::delete),

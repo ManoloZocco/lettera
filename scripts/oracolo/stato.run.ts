@@ -350,10 +350,10 @@ it("scrive i casi", () => {
         // Un comando che risponde di no può aver lasciato qualcosa a metà: qui conta la risposta.
         torna = !answer || sciolto || s.doc.content.size > 600;
         // Backspace dopo una scorciatoia riscrive il testo con i segni di ciò che ha intorno, non con i suoi.
-        convertitoDaInvio = op.name === "Enter" && cambi.some((tr) => tr.getMeta("inputRule"));
+        if (cambi.length) convertitoDaInvio = op.name === "Enter" && cambi.some((tr) => tr.getMeta("inputRule"));
         const riscritto = convertito && op.name === "Backspace" && cambi.length === 1 && convertito.textContent === s.doc.textContent;
         if (riscritto && !convertito!.eq(s.doc)) throw new Error("segni persi");
-        convertito = !torna && cambi.some((tr) => tr.getMeta("inputRule")) ? cambi[0].docs[0] && (cambi.length > 1 ? cambi[0].doc : inizio.doc) : null;
+        convertito = !torna && cambi.some((tr) => tr.getMeta("inputRule")) ? (cambi.length > 1 ? cambi[0].doc : inizio.doc) : null;
         out = {
           answer, doc: s.doc.toJSON(), selection: selezioneJson(s.selection), marks: segniJson(s.storedMarks),
           depths: [undoDepth(s), redoDepth(s)],
