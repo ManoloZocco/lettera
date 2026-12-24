@@ -68,10 +68,14 @@ impl Reading {
                 texts.find(|text| text.start == start && text.shows(node))
             });
             let inline = match placed {
-                Some(placed) => placed.text.inline.clone(),
-                None => Inline::new(node, &Look::text(style), style),
+                // A formula that is drawn is read as its source.
+                Some(placed) if placed.text.inline.formulas.is_empty() => {
+                    placed.text.inline.clone()
+                }
+                _ => Inline::new(node, &Look::text(style), style),
             };
-            self.text(start, inline, placed);
+            let same = placed.filter(|placed| placed.text.inline.formulas.is_empty());
+            self.text(start, inline, same);
         } else if node.is_leaf() || node.is_atom() {
             self.leaf(node, pos);
         } else {
@@ -94,11 +98,13 @@ impl Reading {
             bytes: 0..text.len(),
             units: 0..node.size(),
             look: Look::text(&Style::default()),
+            drawn: None,
             atom: true,
         };
         let inline = Inline {
             text: text.into(),
             items: vec![item],
+            formulas: Vec::new(),
         };
         self.text(pos, inline, None);
     }

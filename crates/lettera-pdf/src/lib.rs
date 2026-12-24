@@ -3,11 +3,14 @@
 //! The document becomes a source for Typst ([`source`]), with one of the looks in `src/looks`. No
 //! I/O: who calls gives the fonts and the pictures.
 
+mod formula;
 mod math;
 mod source;
 mod world;
 
 use std::collections::{HashMap, HashSet};
+
+pub use formula::{Drawing, Formulas};
 
 use lettera_model::{Node, NodeType};
 use typst::diag::SourceDiagnostic;

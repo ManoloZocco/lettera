@@ -179,12 +179,20 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
             }
             continue;
         }
+        if let Some(drawn) = item.drawn {
+            shaped.stops.push(Stop { byte: at, x });
+            x += drawn.size.width;
+            at = item.bytes.end;
+            first += 1;
+            continue;
+        }
         // The pieces with the same size are shaped together.
         let start = at;
         let first_item = first;
         let mut runs = Vec::new();
         while let Some(next) = inline.items.get(first) {
             if at >= piece.end
+                || next.drawn.is_some()
                 || next.look.size != item.look.size
                 || next.look.raise != item.look.raise
             {
@@ -343,7 +351,10 @@ impl Paragraph {
         let extents: Vec<_> = inline
             .items
             .iter()
-            .map(|item| extent(&item.look, how, window))
+            .map(|item| match item.drawn {
+                Some(drawn) => (drawn.baseline, drawn.size.height - drawn.baseline),
+                None => extent(&item.look, how, window),
+            })
             .collect();
         let mut start = 0;
         for part in text.split('\n') {
@@ -421,6 +432,14 @@ impl Paragraph {
             }
         }
         Paragraph { lines, height: top }
+    }
+
+    /// Where an item is, if it is whole on a line: its left end, on the line of the text.
+    pub fn origin_of(&self, item: usize) -> Option<Point<Pixels>> {
+        self.lines.iter().find_map(|line| {
+            let (_, from, _) = line.spans.iter().find(|(own, ..)| *own == item)?;
+            Some(point(*from, line.top + line.baseline))
+        })
     }
 
     /// The line where a cursor is.

@@ -3,8 +3,11 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeSet;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use gpui::App;
+use lettera_editor::{Formula, FormulaDrawing};
+use lettera_pdf::{Formulas, Picture};
 use resvg::usvg::fontdb;
 
 macro_rules! fonts {
@@ -47,6 +50,18 @@ fn of_the_system(family: &str) -> Vec<Vec<u8>> {
         })
         .collect();
     files.into_iter().filter_map(|file| std::fs::read(file).ok()).collect()
+}
+
+/// Draws the formulas for the editors, one at a time.
+pub fn draw_formulas(cx: &mut App) {
+    static FORMULAS_DRAWER: LazyLock<Mutex<Option<Formulas>>> = LazyLock::new(|| Mutex::new(Formulas::new(FORMULAS.to_vec()).ok()));
+    let draw = |formula: &Formula| {
+        let mut drawer = FORMULAS_DRAWER.lock().unwrap_or_else(PoisonError::into_inner);
+        let drawing = drawer.as_mut()?.draw(&formula.source, formula.block, f64::from(formula.size) / 100., formula.color).ok()?;
+        let Picture { width, height, pixels } = drawing.picture;
+        Some(FormulaDrawing { width, height, baseline: drawing.baseline, pixels })
+    };
+    lettera_editor::draw_formulas(Arc::new(draw), cx);
 }
 
 pub fn load(cx: &App) {

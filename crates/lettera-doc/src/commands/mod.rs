@@ -6,6 +6,7 @@
 
 mod blocks;
 mod format;
+mod formulas;
 pub mod keys;
 mod lists;
 mod marks;
@@ -32,6 +33,7 @@ pub use format::{
     set_text_align, toggle_block, toggle_callout, trigger_before_cursor, turn_into, BlockType,
     CurrentBlock,
 };
+pub use formulas::{drop_blank_formula, insert_formula, leave_formula, set_formula, turn_into_source};
 pub use lists::{lift_list_item, sink_list_item, split_list_item, toggle_list, wrap_in_list};
 pub use marks::{
     clear_formatting, extend_mark_range, is_mark_active, link, mark_range, set_link, set_mark,

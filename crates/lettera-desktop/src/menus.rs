@@ -10,7 +10,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -39,6 +39,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("shift-f"), ShowSearch, None),
         KeyBinding::new(key!("shift-t"), Synonyms, None),
         KeyBinding::new(key!("shift-k"), EditLink, None),
+        KeyBinding::new(key!("shift-m"), FormulaBlock, None),
         KeyBinding::new("alt-f10", FocusFormatBar, None),
         KeyBinding::new("shift-f10", ContextMenu, None),
         KeyBinding::new(key!("n"), New, None),
@@ -222,6 +223,9 @@ fn menus(cx: &App) -> Vec<Menu> {
             separator(),
             MenuItem::action(t("command.insertImageFile"), InsertPictures),
             MenuItem::action(t("toolbar.table"), InsertTable::default()),
+            MenuItem::action(t("command.mathInline"), InsertFormula),
+            MenuItem::action(t("command.mathBlock"), FormulaBlock),
+            MenuItem::action(t("command.mermaidDiagram"), Diagram),
         ]),
         Menu::new(t("menu.view.title")).items([
             MenuItem::action(t("keybindings.action.view.commandPalette"), CommandPalette),

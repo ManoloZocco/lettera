@@ -15,11 +15,47 @@ use gpui::{
 };
 use lettera_doc::Node;
 
+use crate::formula::{Drawer, Formula};
+
 /// Says where the picture of an `image` node is.
 pub type FindPicture = Rc<dyn Fn(&Node) -> Option<Resource>>;
 
-/// The size that each picture has by itself.
-pub(crate) type Sizes = HashMap<SharedString, Size<Pixels>>;
+/// Something that is drawn from a picture.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Name {
+    /// The address of a picture in the document.
+    Picture(SharedString),
+    Formula(Formula),
+}
+
+/// Where it comes from.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Origin {
+    Picture(Resource),
+    Formula(Formula),
+}
+
+/// The room that a picture takes by itself.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Extent {
+    pub size: Size<Pixels>,
+    /// For what is in a line of text, how far the line is from the top.
+    pub baseline: Pixels,
+}
+
+impl Extent {
+    /// Smaller, if it is wider than the column.
+    pub fn within(self, width: Pixels) -> Self {
+        let share = (width / self.size.width).min(1.);
+        Extent {
+            size: self.size.map(|side| side * share),
+            baseline: self.baseline * share,
+        }
+    }
+}
+
+/// The size that each one has by itself.
+pub(crate) type Sizes = HashMap<Name, Extent>;
 
 /// Larger than this, a picture is made smaller: a column of text is never wider, on any screen, and
 /// a graphics card does not take a picture that is much higher.
@@ -27,12 +63,12 @@ const LARGEST: (u32, u32) = (2048, 8192);
 
 /// How many editors show each picture: what is loaded is one for all of them.
 #[derive(Default)]
-struct Shown(HashMap<Resource, usize>);
+struct Shown(HashMap<Origin, usize>);
 
 impl gpui::Global for Shown {}
 
 /// An editor starts to show a picture.
-pub(crate) fn hold(resource: &Resource, cx: &mut App) {
+pub(crate) fn hold(resource: &Origin, cx: &mut App) {
     *cx.default_global::<Shown>()
         .0
         .entry(resource.clone())
@@ -40,7 +76,7 @@ pub(crate) fn hold(resource: &Resource, cx: &mut App) {
 }
 
 /// An editor does not show it any more: if it was the last one, the picture is forgotten.
-pub(crate) fn release(resource: &Resource, window: Option<&mut Window>, cx: &mut App) {
+pub(crate) fn release(resource: &Origin, window: Option<&mut Window>, cx: &mut App) {
     let shown = &mut cx.default_global::<Shown>().0;
     match shown.get_mut(resource) {
         Some(count) if *count > 1 => *count -= 1,
@@ -58,7 +94,7 @@ pub(crate) fn release(resource: &Resource, window: Option<&mut Window>, cx: &mut
 
 /// How many editors show a picture.
 #[cfg(test)]
-pub(crate) fn holders(resource: &Resource, cx: &mut App) -> usize {
+pub(crate) fn holders(resource: &Origin, cx: &mut App) -> usize {
     let shown = &cx.default_global::<Shown>().0;
     shown.get(resource).copied().unwrap_or(0)
 }
@@ -87,22 +123,34 @@ fn is_svg(resource: &Resource) -> bool {
 #[derive(Clone)]
 pub(crate) struct Picture {
     pub image: Arc<RenderImage>,
-    pub size: Size<Pixels>,
+    pub extent: Extent,
 }
 
 impl Asset for Picture {
-    type Source = Resource;
+    type Source = Origin;
     type Output = Result<Picture, SharedString>;
 
-    fn load(source: Resource, cx: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
-        // GPUI draws them larger than they are, so that they stay sharp.
-        let scale = if is_svg(&source) {
-            gpui::SMOOTH_SVG_SCALE_FACTOR
-        } else {
-            1.
+    fn load(source: Origin, cx: &mut App) -> impl Future<Output = Self::Output> + Send + 'static {
+        let (formula, file) = match source {
+            Origin::Formula(formula) => {
+                let draw = cx.try_global::<Drawer>().map(|drawer| drawer.0.clone());
+                (Some((formula, draw)), None)
+            }
+            Origin::Picture(file) => {
+                // GPUI draws them larger than they are, so that they stay sharp.
+                let scale = if is_svg(&file) {
+                    gpui::SMOOTH_SVG_SCALE_FACTOR
+                } else {
+                    1.
+                };
+                (None, Some((ImageAssetLoader::load(file, cx), scale)))
+            }
         };
-        let whole = ImageAssetLoader::load(source, cx);
         async move {
+            let Some((whole, scale)) = file else {
+                let drawn = formula.and_then(|(formula, draw)| formula.picture(draw?(&formula)?));
+                return drawn.ok_or_else(|| "this is not a formula".into());
+            };
             let image = whole.await.map_err(|e| SharedString::from(e.to_string()))?;
             let own = image.size(0);
             let size = size(px(own.width.0 as f32), px(own.height.0 as f32)) / scale;
@@ -111,7 +159,10 @@ impl Asset for Picture {
             }
             Ok(Picture {
                 image: smaller(&image).unwrap_or(image),
-                size,
+                extent: Extent {
+                    size,
+                    baseline: size.height,
+                },
             })
         }
     }

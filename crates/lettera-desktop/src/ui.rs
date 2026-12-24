@@ -7,6 +7,7 @@ use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
     ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, WindowControlArea, canvas, div, prelude::*, px, relative, rgba,
 };
+use lettera_model::NodeType;
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
@@ -16,7 +17,7 @@ use crate::divider::Edge;
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, EditLink, FocusFormatBar, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -693,6 +694,9 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx)))
             .on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx)))
             .on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx)))
+            .on_action(cx.listener(|this, _: &InsertFormula, window, cx| this.insert_formula(window, cx)))
+            .on_action(cx.listener(|this, _: &FormulaBlock, window, cx| this.turn_into_source(NodeType::MathBlock, window, cx)))
+            .on_action(cx.listener(|this, _: &Diagram, window, cx| this.turn_into_source(NodeType::MermaidDiagram, window, cx)))
             .on_action(cx.listener(|this, _: &InsertPictures, window, cx| this.ask_pictures(window, cx)))
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<ExternalPaths>, _, cx| this.dragged = Some(event.drag(cx).clone())))
             // GPUI does not see a drop when the last thing that the user did here was to write.

@@ -125,6 +125,11 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
         add("toolbar.blockquote", "block", turn, Box::new(editor::Quote));
         add("toolbar.callout", "block", &["note", "info"], Box::new(editor::Callout));
         add("toolbar.codeBlock", "block", turn, Box::new(editor::CodeBlock));
+        let math = ["latex", "math", "formula", "equazione", "equation"];
+        add("command.mathInline", "block", &math, Box::new(menus::InsertFormula));
+        add("command.mathBlock", "block", &math, Box::new(menus::FormulaBlock));
+        let words = ["mermaid", "diagramma", "diagram", "flowchart", "schema"];
+        add("command.mermaidDiagram", "block", &words, Box::new(menus::Diagram));
         add("command.insertImageFile", "block", &["picture", "photo", "foto", "figura"], Box::new(menus::InsertPictures));
     }
     if rich {

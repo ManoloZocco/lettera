@@ -13,6 +13,7 @@ use lettera_formats::markdown;
 use lettera_model::Value;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use crate::pictures::{Extent, Name, Origin};
 use crate::{
     EditorView, Fade, FindAround, FindParts, Lit, Snippet, Style, Typewriter, actions::bind_keys,
     motion,
@@ -619,7 +620,12 @@ fn the_size_of_a_picture(cx: &mut TestAppContext) {
     let mut t = open("prima\n\n![Un gatto](gatto.png)\n\ndopo", cx);
     let after = t.position("dopo");
     let frame = t.place(after).top();
-    t.input(|v, _, cx| v.picture_loaded(&"gatto.png".into(), gpui::size(px(100.), px(50.)), cx));
+    let name = Name::Picture("gatto.png".into());
+    let own = Extent {
+        size: gpui::size(px(100.), px(50.)),
+        baseline: px(50.),
+    };
+    t.input(|v, _, cx| v.picture_loaded(&name, own, cx));
     let small = t.place(after).top();
     assert!(small < frame, "as high as the picture");
     let picture = t.position("dopo") - 2;
@@ -699,7 +705,7 @@ fn a_picture_is_forgotten_when_no_editor_has_it(cx: &mut TestAppContext) {
     let mut t = open("![](gatto.png)\n\ndopo", cx);
     let holders = |t: &mut Test| {
         let resource = resource.clone();
-        t.cx.update(|_, cx| crate::pictures::holders(&resource, cx))
+        t.cx.update(|_, cx| crate::pictures::holders(&Origin::Picture(resource.clone()), cx))
     };
     let found = resource.clone();
     t.input(|v, _, cx| v.set_pictures(std::rc::Rc::new(move |_| Some(found.clone())), cx));
@@ -1043,4 +1049,85 @@ fn a_field_can_have_lines(cx: &mut TestAppContext) {
             (text, submitted)
         );
     }
+}
+
+/// Editors that draw each formula as a rectangle, as wide as its source: `!` cannot be drawn.
+fn with_formulas<'a>(markdown: &str, cx: &'a mut TestAppContext) -> Test<'a> {
+    cx.update(|cx| {
+        let draw = |formula: &crate::Formula| {
+            let (width, height) = (formula.source.len() as u32 * 20, formula.size / 50);
+            (!formula.source.contains('!')).then(|| crate::FormulaDrawing {
+                width,
+                height,
+                baseline: height as f32 * 0.75,
+                pixels: vec![255; (width * height * 4) as usize],
+            })
+        };
+        crate::draw_formulas(std::sync::Arc::new(draw), cx);
+    });
+    let mut t = open(markdown, cx);
+    t.settle();
+    t
+}
+
+impl Test<'_> {
+    /// Draws until the pictures that were asked for are there.
+    fn settle(&mut self) {
+        for _ in 0..4 {
+            self.cx.run_until_parked();
+            self.input(|_, _, cx| cx.notify());
+        }
+    }
+}
+
+#[gpui::test]
+fn a_formula_in_a_line_takes_the_room_of_its_picture(cx: &mut TestAppContext) {
+    let mut t = with_formulas("Vale $a+b$, qui.\n\nMale $x!$ fine", cx);
+    let start = t.position("Vale") + 5;
+    let (before, after) = (t.place(start), t.place(start + 5));
+    // Three letters of twenty pixels of a screen that has two in each one of the window.
+    assert_eq!(after.left() - before.left(), px(30.));
+    // The cursor passes over it, and what is wrong shows its source.
+    t.select(Selection::cursor(start)).keys("right");
+    assert_eq!(t.selection(), Selection::cursor(start + 5));
+    let wrong = t.position("Male") + 5;
+    assert!(t.place(wrong + 4).left() - t.place(wrong).left() < px(30.));
+    // A click on it asks to change it.
+    let asked = Rc::new(std::cell::Cell::new(None));
+    let heard = asked.clone();
+    let view = t.view.clone();
+    let _events = t.cx.update(|_, cx| {
+        cx.subscribe(&view, move |_, event, _| {
+            if let crate::EditorEvent::Formula(pos) = *event {
+                heard.set(Some(pos));
+            }
+        })
+    });
+    let middle = point(before.left() + px(15.), before.center().y);
+    t.click(middle, Modifiers::default());
+    assert_eq!(asked.get(), Some(start));
+}
+
+#[gpui::test]
+fn a_block_with_a_formula_shows_its_source_to_who_is_in_it(cx: &mut TestAppContext) {
+    let mut t = with_formulas("prima\n\n$$\na\nb\nc\nd\n$$\n\ndopo", cx);
+    let after = t.position("dopo");
+    let drawn = t.place(after).top();
+    t.keys("down");
+    t.settle();
+    let open = t.place(after).top();
+    assert!(
+        open > drawn + px(40.),
+        "four lines of source: {drawn:?} {open:?}"
+    );
+    t.write("x");
+    assert!(t.markdown().contains("$$\nxa\nb"), "{}", t.markdown());
+    t.keys("cmd-down");
+    t.settle();
+    assert_eq!(t.place(after + 1).top(), drawn);
+    // A click opens it again, and what is written goes in it.
+    let at = point(t.place(after + 1).left() + px(300.), drawn - px(40.));
+    t.click(at, Modifiers::default());
+    t.settle();
+    assert_eq!(t.place(after + 1).top(), open);
 }

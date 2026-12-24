@@ -7,6 +7,8 @@ use gpui::{Font, FontStyle, FontWeight, Hsla, Pixels, SharedString, font};
 use lettera_doc::Node;
 use lettera_model::{MarkType, NodeType, Value};
 
+use crate::formula::Formula;
+use crate::pictures::Extent;
 use crate::style::Style;
 use crate::syntax::Token;
 
@@ -138,7 +140,13 @@ pub(crate) struct Item {
     pub look: Look,
     /// It is a node: the cursor does not go inside.
     pub atom: bool,
+    /// The room that its picture takes, if it is a formula that is drawn.
+    pub drawn: Option<Extent>,
 }
+
+/// What is in the text where a formula is drawn, or has nothing in it. A line does not break between it
+/// and a comma, as it would with the sign of an object.
+const FORMULA: &str = "∑";
 
 /// What a leaf is in a plain text.
 pub(crate) fn leaf_text(node: &Node) -> String {
@@ -157,10 +165,37 @@ pub(crate) fn leaf_text(node: &Node) -> String {
 pub(crate) struct Inline {
     pub text: SharedString,
     pub items: Vec<Item>,
+    /// The formulas, by their item.
+    pub formulas: Vec<(usize, Formula)>,
 }
+
+/// How the formulas are found: which one it is, for a source and a look, and its size if it is known.
+pub(crate) type Draw<'a> = &'a dyn Fn(&str, &Look) -> Option<(Formula, Option<Extent>)>;
 
 impl Inline {
     pub fn new(block: &Node, look: &Look, style: &Style) -> Self {
+        Self::drawn(block, look, style, &|_, _| None)
+    }
+
+    /// A block that is a formula: a single thing, that is drawn.
+    pub fn formula(block: &Node, look: &Look, formula: Formula, extent: Extent) -> Self {
+        let text = SharedString::from(FORMULA);
+        Inline {
+            items: vec![Item {
+                bytes: 0..text.len(),
+                units: 0..block.content().size(),
+                look: look.clone(),
+                atom: true,
+                drawn: Some(extent),
+            }],
+            text,
+            formulas: vec![(0, formula)],
+        }
+    }
+
+    /// The same as [`Inline::new`], with the formulas drawn.
+    pub fn drawn(block: &Node, look: &Look, style: &Style, draw: Draw) -> Self {
+        let mut formulas = Vec::new();
         let mut text = String::new();
         let mut items = Vec::new();
         let mut unit = 0;
@@ -171,6 +206,7 @@ impl Inline {
                 own = own.with_mark(mark, style);
             }
             let start = text.len();
+            let mut drawn = None;
             match node.kind() {
                 NodeType::Text => text.push_str(node.text().unwrap_or_default()),
                 NodeType::HardBreak => text.push('\n'),
@@ -193,9 +229,19 @@ impl Inline {
                 NodeType::MathInline => {
                     // A line break in the source is a space, or the line would be cut in two.
                     let source = node.text_content().replace('\n', " ");
-                    text.push_str(if source.is_empty() { "∑" } else { &source });
-                    own.font.style = FontStyle::Italic;
-                    own.background = Some(style.colors.surface);
+                    if let Some((formula, extent)) = draw(&source, &own) {
+                        formulas.push((items.len(), formula));
+                        drawn = extent;
+                    }
+                    if drawn.is_some() || source.trim().is_empty() {
+                        text.push_str(FORMULA);
+                    } else {
+                        text.push_str(&source);
+                    }
+                    if drawn.is_none() {
+                        own.font.style = FontStyle::Italic;
+                        own.background = Some(style.colors.surface);
+                    }
                 }
                 _ => text.push('\u{fffc}'),
             }
@@ -206,12 +252,20 @@ impl Inline {
                 units,
                 look: own,
                 atom: !node.is_text(),
+                drawn,
             });
         }
         Inline {
             text: text.into(),
             items,
+            formulas,
         }
+    }
+
+    /// If no formula waits to be drawn.
+    pub fn has_all_drawn(&self) -> bool {
+        let is_drawn = |(item, _): &(usize, Formula)| self.items[*item].drawn.is_some();
+        self.formulas.iter().all(is_drawn)
     }
 
     /// Gives the words of the code their colours.
@@ -238,6 +292,7 @@ impl Inline {
                     units: start.1..start.1 + units,
                     look,
                     atom: false,
+                    drawn: None,
                 });
                 start = (to, start.1 + units);
             };

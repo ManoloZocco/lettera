@@ -2,16 +2,14 @@
 
 use std::rc::Rc;
 
-use gpui::{
-    Bounds, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, SharedString, Window, point, px,
-    size,
-};
+use gpui::{Bounds, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, Window, point, px, size};
 use lettera_doc::{Node, Rect, TableMap};
 use lettera_model::{NodeType, Value};
 
+use crate::formula::Formula;
 use crate::inline::{Inline, Item, Look, parse_color};
 use crate::layout::{Align, Paragraph, Shape};
-use crate::pictures::Sizes;
+use crate::pictures::{Extent, Name, Sizes};
 use crate::style::{Style, callout, heading};
 use crate::syntax::{self, Tokens};
 
@@ -104,6 +102,8 @@ pub(crate) struct Flow {
     pub quads: Vec<Quad>,
     /// The pictures.
     pub pictures: Vec<PlacedPicture>,
+    /// There is a formula that shows its source, because the cursor is in it.
+    pub open: bool,
     /// There is some code, and the grammars to colour it are not ready.
     pub uncolored: bool,
 }
@@ -149,8 +149,10 @@ const BORDER: &str = "#d0d0d0";
 #[derive(Debug)]
 pub(crate) struct PlacedPicture {
     pub bounds: Bounds<Pixels>,
-    pub src: SharedString,
+    pub name: Name,
     pub node: Node,
+    /// The position of the node, from the start of the block.
+    pub pos: usize,
 }
 
 /// The corners of a picture.
@@ -182,7 +184,17 @@ pub(crate) struct Builder<'a> {
     column: (Pixels, Pixels),
     /// The colours of the block, if it is a line of code.
     tokens: Option<&'a Tokens>,
+    formulas: Formulas,
     flow: Flow,
+}
+
+/// How to show the formulas of a block.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Formulas {
+    /// They are drawn, and not only their source.
+    pub drawn: bool,
+    /// The one that is being written, from the start of the block.
+    pub open: Option<usize>,
 }
 
 fn number(node: &Node, name: &str) -> Option<f32> {
@@ -217,7 +229,7 @@ pub(crate) fn lay_out(
     previous: Option<&Node>,
     width: Pixels,
     style: &Style,
-    sizes: &Sizes,
+    (sizes, formulas): (&Sizes, Formulas),
     old: Option<&Flow>,
     window: &Window,
 ) -> Flow {
@@ -229,6 +241,7 @@ pub(crate) fn lay_out(
         next_old: 0,
         column: (px(0.), width),
         tokens,
+        formulas,
         flow: Flow::default(),
     };
     let around = Around {
@@ -331,7 +344,10 @@ impl Builder<'_> {
         };
         let left = &self.old[self.next_old.min(self.old.len())..];
         let known = left.iter().position(|old| {
-            old.text.node.is_same(node) && old.text.shape == shape && old.text.painted == painted
+            old.text.node.is_same(node)
+                && old.text.shape == shape
+                && old.text.painted == painted
+                && old.text.inline.has_all_drawn()
         });
         let text = match known {
             Some(ix) => {
@@ -339,7 +355,9 @@ impl Builder<'_> {
                 left[ix].text.clone()
             }
             None => {
-                let mut inline = Inline::new(node, &shape.base, self.style);
+                let draw =
+                    |source: &str, look: &Look| self.formula(source, false, look, shape.width);
+                let mut inline = Inline::drawn(node, &shape.base, self.style, &draw);
                 let tokens = match &painted {
                     Painted::Not => None,
                     Painted::Line(tokens) => Some(tokens.clone()),
@@ -356,6 +374,41 @@ impl Builder<'_> {
         self.place(text, start, at, label)
     }
 
+    /// The formula of a block, unless its source is being written.
+    fn closed(
+        &mut self,
+        node: &Node,
+        pos: usize,
+        width: Pixels,
+        around: &Around,
+    ) -> Option<(Formula, Option<Extent>)> {
+        if node.kind() != &NodeType::MathBlock {
+            return None;
+        }
+        if self.formulas.open == Some(pos) {
+            self.flow.open = true;
+            return None;
+        }
+        self.formula(&node.text_content(), true, &around.look, width)
+    }
+
+    /// A formula with a look, and its size when it has been drawn.
+    fn formula(
+        &self,
+        source: &str,
+        block: bool,
+        look: &Look,
+        width: Pixels,
+    ) -> Option<(Formula, Option<Extent>)> {
+        if !self.formulas.drawn || source.trim().is_empty() {
+            return None;
+        }
+        let scale = self.window.scale_factor();
+        let formula = Formula::new(source, block, look.size, look.color, scale);
+        let extent = self.sizes.get(&Name::Formula(formula.clone()));
+        Some((formula, extent.map(|extent| extent.within(width))))
+    }
+
     fn make(&self, node: Node, inline: Inline, shape: Shape, painted: Painted) -> Text {
         let paragraph = Paragraph::new(&inline, &shape, self.window);
         Text {
@@ -370,6 +423,24 @@ impl Builder<'_> {
     fn place(&mut self, text: Rc<Text>, start: usize, at: Point<Pixels>, label: bool) -> Pixels {
         let bottom = at.y + text.paragraph.height;
         let width = text.shape.width;
+        for (item, formula) in &text.inline.formulas {
+            let item_ = &text.inline.items[*item];
+            let place = item_.drawn.zip(text.paragraph.origin_of(*item));
+            let bounds = match place {
+                Some((extent, origin)) => {
+                    let top = origin - point(Pixels::ZERO, extent.baseline);
+                    Bounds::new(at + top, extent.size)
+                }
+                // It is to be drawn when this is on the screen.
+                None => Bounds::new(at, size(width, text.paragraph.height)),
+            };
+            self.flow.pictures.push(PlacedPicture {
+                bounds,
+                name: Name::Formula(formula.clone()),
+                node: text.node.clone(),
+                pos: start + item_.units.start,
+            });
+        }
         self.flow.texts.push(PlacedText {
             at,
             width,
@@ -392,10 +463,12 @@ impl Builder<'_> {
             units: 0..0,
             look: shape.base.clone(),
             atom: false,
+            drawn: None,
         };
         let inline = Inline {
             text: content.into(),
             items: vec![item],
+            formulas: Vec::new(),
         };
         let text = Rc::new(self.make(node, inline, shape, Painted::Not));
         self.place(text, 0, at, true)
@@ -473,6 +546,15 @@ impl Builder<'_> {
                 shape.width -= indent;
                 self.text(node, pos + 1, point(at.x + indent, top), shape, false) + em * 0.45
             }
+            NodeType::MathBlock
+                if let Some((formula, Some(extent))) = self.closed(node, pos, width, around) =>
+            {
+                let mut shape = shape(around.look.clone());
+                (shape.align, shape.line_height) = (Align::Center, 1.);
+                let inline = Inline::formula(node, &shape.base, formula, extent);
+                let text = Rc::new(self.make(node.clone(), inline, shape, Painted::Not));
+                self.place(text, pos + 1, at, false)
+            }
             NodeType::CodeBlock | NodeType::MathBlock | NodeType::MermaidDiagram => {
                 let (x, y) = (em * 1.1, em * 0.9);
                 let quad = self.quad(Bounds::new(at, size(width, px(0.))), colors.surface);
@@ -488,6 +570,16 @@ impl Builder<'_> {
                 quad.border = colors.border;
                 quad.border_width = Edges::all(px(1.));
                 quad.radius = px(8.);
+                let bounds = quad.bounds;
+                // It will be drawn when it is on the screen.
+                if let Some((formula, None)) = self.closed(node, pos, width, around) {
+                    self.flow.pictures.push(PlacedPicture {
+                        bounds,
+                        name: Name::Formula(formula),
+                        node: node.clone(),
+                        pos,
+                    });
+                }
                 bottom
             }
             NodeType::Blockquote => {
@@ -567,8 +659,8 @@ impl Builder<'_> {
     ) -> Pixels {
         let em = self.style.size;
         let own = string(node, "src")
-            .and_then(|src| self.sizes.get(src))
-            .copied();
+            .and_then(|src| self.sizes.get(&Name::Picture(src.to_owned().into())))
+            .map(|own| own.size);
         // The width that someone chose is in hundredths of the column.
         let wide = match (string(node, "widthPreset"), number(node, "width")) {
             (Some("full"), _) => width,
@@ -591,8 +683,9 @@ impl Builder<'_> {
         if let Some(src) = string(node, "src") {
             self.flow.pictures.push(PlacedPicture {
                 bounds,
-                src: src.to_owned().into(),
+                name: Name::Picture(src.to_owned().into()),
                 node: node.clone(),
+                pos,
             });
         }
         let mut look = around.look.clone();

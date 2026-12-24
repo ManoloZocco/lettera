@@ -3550,3 +3550,56 @@ fn the_text_has_a_menu(cx: &mut TestAppContext) {
     test.keys("escape").open("codice.rs").keys("shift-f10");
     assert_eq!(test.names("MenuItem"), ["Incolla".to_owned()]);
 }
+
+#[gpui::test]
+fn a_formula_is_put_in_the_line_and_written_in_its_field(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "Vale a+b sempre");
+    test.put("due.md", "due");
+    test.open("uno.md").keys("right right right right right shift-right shift-right shift-right");
+    test.cx.dispatch_action(crate::menus::InsertFormula);
+    test.cx.run_until_parked();
+    assert!(test.names("TextInput").contains(&"Codice LaTeX della formula".to_owned()), "{:?}", test.names("TextInput"));
+    // The formula changes with what is written, and then one goes on after it.
+    test.write("=c").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "Vale $a+b=c$ sempre");
+    test.press("enter").write("!").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "Vale $a+b=c$! sempre");
+    // One with nothing in it does not stay.
+    test.cx.dispatch_action(crate::menus::InsertFormula);
+    test.cx.run_until_parked();
+    test.keys("escape").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "Vale $a+b=c$! sempre");
+    test.cx.dispatch_action(crate::menus::InsertFormula);
+    test.cx.run_until_parked();
+    test.open("due.md").open("uno.md").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "Vale $a+b=c$! sempre");
+    // What is undone in the field is undone in the text.
+    test.cx.dispatch_action(crate::menus::InsertFormula);
+    test.cx.run_until_parked();
+    test.write("y").wait(2.1).keys("mod-z enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "Vale $a+b=c$! sempre");
+    // From the keyboard, the one that is selected.
+    test.window.update_in(test.cx, |this, window, cx| {
+        let view = this.active_view(window, cx).unwrap();
+        view.update(cx, |view, cx| view.select(lettera_doc::Selection::Node(6), window, cx));
+        this.insert_formula(window, cx);
+    });
+    test.cx.run_until_parked();
+    test.keys("mod-a").write("x").keys("escape").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "Vale $x$! sempre");
+}
+
+#[gpui::test]
+fn a_block_becomes_a_formula_or_a_diagram(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "E = mc^2");
+    test.open("uno.md").keys("mod-shift-m").write("x").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "$$\nxE = mc^2\n$$");
+    test.keys("mod-z mod-z").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "E = mc^2");
+    test.keys("mod-a").write("graph TD").keys("mod-k").write("diagramma").keys("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "```mermaid\ngraph TD\n```");
+}

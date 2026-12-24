@@ -10,6 +10,7 @@ pub mod actions;
 mod clipboard;
 mod flow;
 mod focus;
+mod formula;
 mod inline;
 mod layout;
 #[cfg(target_os = "macos")]
@@ -24,6 +25,7 @@ mod view;
 mod tests;
 
 pub use focus::{Fade, FindAround, FindParts, Lit, Typewriter};
+pub use formula::{DrawFormula, Formula, FormulaDrawing, draw_formulas};
 pub use inline::parse_color;
 pub use pictures::{FindPicture, is_picture};
 pub use style::{CodeColors, Colors, Style};

@@ -11,8 +11,8 @@ use gpui::{
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment,
     ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    Resource, SharedString, Size, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list,
-    point, prelude::*, px, quad, size,
+    SharedString, Task, UTF16Selection, Window, accesskit, canvas, div, fill, list, point,
+    prelude::*, px, quad, size,
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
@@ -21,11 +21,12 @@ use lettera_model::{Attrs, MarkType, NodeType, Value};
 use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::clipboard::Rich;
-use crate::flow::{Flow, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
+use crate::flow::{Flow, Formulas, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
 use crate::focus::{self, Fade, Lit, Typewriter};
+use crate::formula::Drawer;
 use crate::layout::Caret;
 use crate::motion::{self, Step};
-use crate::pictures::{self, FindPicture, Picture, Sizes};
+use crate::pictures::{self, Extent, FindPicture, Name, Picture, Sizes};
 use crate::style::Style;
 use crate::syntax::{self, Progress, Tokens};
 
@@ -41,6 +42,8 @@ pub enum EditorEvent {
     Changed,
     /// The selection changed.
     Selected,
+    /// Someone clicked on the formula that is at this position, in a line of text.
+    Formula(usize),
     /// Someone wants to open a link.
     OpenLink(String),
     /// Enter, in a field.
@@ -148,9 +151,10 @@ pub struct EditorView {
     places: Vec<(Place, usize, usize)>,
     last_place: u64,
     /// The pictures that this editor holds, by their `src`.
-    loaded: HashMap<SharedString, Resource>,
+    loaded: HashMap<Name, pictures::Origin>,
     snippets: Rc<[Snippet]>,
     sizes: Sizes,
+    formulas: Formulas,
     last_block: u64,
     language: Option<String>,
     /// The nodes given to the screen reader.
@@ -280,6 +284,10 @@ impl EditorView {
             loaded: HashMap::new(),
             snippets: Rc::new([]),
             sizes: Sizes::new(),
+            formulas: Formulas {
+                drawn: cx.has_global::<Drawer>(),
+                open: None,
+            },
             last_block: 0,
             language: None,
             spoken: Rc::default(),
@@ -596,18 +604,13 @@ impl EditorView {
     }
 
     /// Now the size of a picture is known: the blocks that have it are laid out again.
-    pub(crate) fn picture_loaded(
-        &mut self,
-        src: &SharedString,
-        own: Size<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.sizes.insert(src.clone(), own);
+    pub(crate) fn picture_loaded(&mut self, name: &Name, own: Extent, cx: &mut Context<Self>) {
+        self.sizes.insert(name.clone(), own);
         for (ix, block) in self.blocks.iter_mut().enumerate() {
             let Some((width, flow)) = &mut block.flow else {
                 continue;
             };
-            if flow.pictures.iter().any(|picture| picture.src == *src) {
+            if flow.pictures.iter().any(|picture| picture.name == *name) {
                 *width = None;
                 self.list.remeasure_items(ix..ix + 1);
             }
@@ -620,14 +623,14 @@ impl EditorView {
         if self.loaded.is_empty() {
             return;
         }
-        let shown: HashSet<&SharedString> = self
+        let shown: HashSet<&Name> = self
             .blocks
             .iter()
             .filter(|_| window.is_some())
             .filter_map(|block| block.flow.as_ref())
-            .flat_map(|(_, flow)| flow.pictures.iter().map(|picture| &picture.src))
+            .flat_map(|(_, flow)| flow.pictures.iter().map(|picture| &picture.name))
             .collect();
-        let gone = |src: &SharedString, _: &mut Resource| !shown.contains(src);
+        let gone = |name: &Name, _: &mut pictures::Origin| !shown.contains(name);
         for (_, resource) in self.loaded.extract_if(gone) {
             pictures::release(&resource, window.as_deref_mut(), cx);
         }
@@ -641,33 +644,50 @@ impl EditorView {
         cx: &mut Context<Self>,
     ) {
         let visible = window.content_mask().bounds;
-        for PlacedPicture { bounds, src, node } in &flow.pictures {
+        for picture in &flow.pictures {
+            let PlacedPicture { bounds, name, .. } = picture;
             let bounds = *bounds + origin;
             if !bounds.intersects(&visible) {
                 continue;
             }
-            let resource = match self.loaded.get(src) {
+            let resource = match self.loaded.get(name) {
                 Some(resource) => resource.clone(),
                 None => {
-                    let Some(resource) = self.find_picture.as_ref().and_then(|find| find(node))
-                    else {
-                        continue;
+                    let resource = match name {
+                        Name::Formula(formula) => pictures::Origin::Formula(formula.clone()),
+                        Name::Picture(_) => {
+                            let find = self.find_picture.as_ref();
+                            let Some(found) = find.and_then(|find| find(&picture.node)) else {
+                                continue;
+                            };
+                            pictures::Origin::Picture(found)
+                        }
                     };
                     pictures::hold(&resource, cx);
-                    self.loaded.insert(src.clone(), resource.clone());
+                    self.loaded.insert(name.clone(), resource.clone());
                     resource
                 }
             };
             let Some(Ok(picture)) = window.use_asset::<Picture>(&resource, cx) else {
                 continue;
             };
-            if self.sizes.get(src) != Some(&picture.size) {
-                let src = src.clone();
+            if self.sizes.get(name) != Some(&picture.extent) {
+                let name = name.clone();
                 // Not while a frame is being drawn.
                 let view = cx.entity();
                 cx.defer(move |cx| {
-                    view.update(cx, |this, cx| this.picture_loaded(&src, picture.size, cx));
+                    view.update(cx, |this, cx| {
+                        this.picture_loaded(&name, picture.extent, cx)
+                    });
                 });
+                continue;
+            }
+            if matches!(name, Name::Formula(_)) {
+                // Not between two pixels, or it would not be sharp.
+                let bounds =
+                    Bounds::new(bounds.origin.map(|at| window.pixel_snap(at)), bounds.size);
+                let corners = gpui::Corners::default();
+                let _ = window.paint_image(bounds, bounds, corners, picture.image, 0, false);
                 continue;
             }
             let corners = gpui::Corners::all(PICTURE_RADIUS);
@@ -815,12 +835,17 @@ impl EditorView {
         }
         let old = block.flow.take().map(|(_, flow)| flow);
         let tokens = block.code.as_ref().map(|(tokens, _)| tokens);
+        let base = self.starts[ix];
+        let formulas = Formulas {
+            open: self.formulas.open.and_then(|open| open.checked_sub(base)),
+            ..self.formulas
+        };
         let flow = lay_out(
             (&block.node, tokens),
             above.as_ref(),
             width,
             &self.style,
-            &self.sizes,
+            (&self.sizes, formulas),
             old.as_deref(),
             window,
         );
@@ -1083,12 +1108,41 @@ impl EditorView {
             self.reveal = true;
             window.notify_text_selection_changed(&self.focus);
             cx.emit(EditorEvent::Selected);
+            self.open_formula();
         }
         if self.focus.is_focused(window) {
             self.blink(cx);
         }
         cx.notify();
         done
+    }
+
+    /// Shows the source of the block with a formula that the cursor is in, and draws again the one of
+    /// before.
+    fn open_formula(&mut self) {
+        let selection = self.editor.state().selection();
+        let (from, to) = selection.range(self.doc());
+        let around = self.doc().resolve(from).ok().filter(|at| {
+            matches!(selection, Selection::Text { .. })
+                && self.read_only.is_none()
+                && at.parent().kind() == &NodeType::MathBlock
+                && to <= at.end(at.depth())
+        });
+        let open = around.map(|at| at.before(at.depth()));
+        if open == self.formulas.open {
+            return;
+        }
+        self.formulas.open = open;
+        let now = open.map(|open| self.block_of(open));
+        for (ix, block) in self.blocks.iter_mut().enumerate() {
+            let was_open = block.flow.as_ref().is_some_and(|(_, flow)| flow.open);
+            if was_open || now == Some(ix) {
+                if let Some((width, _)) = &mut block.flow {
+                    *width = None;
+                }
+                self.list.remeasure_items(ix..ix + 1);
+            }
+        }
     }
 
     /// Shows where a search found something: the places, in order, and which one it is at.
@@ -1373,6 +1427,25 @@ impl EditorView {
         Some((self.starts.get(ix)? + part.pos, part.part.clone()))
     }
 
+    /// The formula of a line of text that is drawn at a point.
+    fn formula_at(&self, at: Point<Pixels>) -> Option<usize> {
+        let (ix, origin, flow) = self.block_at(at.y)?;
+        let formula = flow.pictures.iter().find(|picture| {
+            matches!(&picture.name, Name::Formula(formula) if !formula.block)
+                && picture.bounds.contains(&(at - origin))
+        })?;
+        Some(self.starts.get(ix)? + formula.pos)
+    }
+
+    /// The part of the window that something in a line of text takes, if it is on the screen.
+    pub fn atom_bounds(&mut self, pos: usize, window: &Window) -> Option<Bounds<Pixels>> {
+        let start = self.position_bounds(pos, false, window)?;
+        let end = self.position_bounds(pos + self.doc().node_at(pos)?.size(), true, window)?;
+        let shown = self.list.viewport_bounds();
+        let all = Bounds::from_corners(start.origin, end.bottom_right().max(&start.bottom_right()));
+        all.intersects(&shown).then_some(all)
+    }
+
     /// The link at a position.
     fn link_at(&self, pos: usize) -> Option<String> {
         let node = self.doc().node_at(pos)?;
@@ -1402,6 +1475,14 @@ impl EditorView {
                 return;
             }
             _ => {}
+        }
+        if ev.click_count == 1
+            && !ev.modifiers.shift
+            && self.can_write()
+            && let Some(pos) = self.formula_at(ev.position)
+        {
+            cx.emit(EditorEvent::Formula(pos));
+            return;
         }
         let Some((pos, upstream)) = self.hit(ev.position) else {
             return;
@@ -2083,6 +2164,20 @@ impl EditorView {
                         );
                         window.paint_quad(fill(line + at, colors.text));
                     }
+                }
+            }
+            if let Some(lit) = &lit {
+                // A picture has no colour to change: what is behind it goes over it.
+                let veil = colors.background.opacity(1. - opacity);
+                let inside = text.start..text.start + text.size() + 1;
+                let formulas = flow.pictures.iter().filter(|picture| {
+                    matches!(picture.name, Name::Formula(_))
+                        && !text.label
+                        && inside.contains(&picture.pos.max(text.start))
+                        && !lit.iter().any(|lit| lit.contains(&picture.pos))
+                });
+                for formula in formulas {
+                    window.paint_quad(fill(formula.bounds + origin, veil));
                 }
             }
             let fade = lit.as_ref().map(|lit| {

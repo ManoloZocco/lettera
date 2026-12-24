@@ -304,6 +304,13 @@ impl LetteraWindow {
                 this.changed(id, doc, window, cx);
             }
             EditorEvent::Selected => this.place(cx),
+            EditorEvent::Formula(pos) => {
+                let (pos, view) = (*pos, Some(view.clone()));
+                this.format.update(cx, |bar, cx| {
+                    bar.look_at(view, cx);
+                    bar.edit_formula(pos, window, cx);
+                });
+            }
             EditorEvent::OpenLink(link) => this.open_link(id, link, window, cx),
             EditorEvent::Pictures(pictures, place) => this.add_pictures(id, pictures.clone(), *place, window, cx),
             EditorEvent::Submitted => {}

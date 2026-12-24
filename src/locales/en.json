@@ -86,6 +86,8 @@
   "command.callout.caution": "Callout: caution",
   "command.callout.error": "Callout: error",
   "command.mathBlock": "Math block",
+  "command.mathInline": "Inline formula",
+  "command.mathSource": "LaTeX source of the formula",
   "command.mermaidDiagram": "Mermaid diagram",
   "toolbar.horizontalRule": "Horizontal Rule",
   "toolbar.codeBlock": "Code Block",

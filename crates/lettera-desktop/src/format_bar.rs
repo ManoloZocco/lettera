@@ -1,7 +1,7 @@
 //! The bar that appears by the selected text, with what can be done to it, and the field for the address
 //! of a link.
 
-use gpui::{
+use gpui::{AnyWindowHandle, 
     Action, Anchor, App, Bounds, Context, Entity, FocusHandle, Focusable, KeyDownEvent, MouseButton, Orientation, Pixels, Point, Role,
     SharedString, Subscription, Window, accesskit::Toggled, anchored, canvas, div, point, prelude::*, px,
 };
@@ -9,7 +9,7 @@ use lettera_doc::commands::{self, BlockType, CurrentBlock};
 use lettera_doc::{Selection, State};
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_lang::synonym;
-use lettera_model::{Attrs, MarkType, Value};
+use lettera_model::{NodeType, Attrs, MarkType, Value};
 use lettera_theme::Palette;
 
 use crate::icons::icon;
@@ -156,8 +156,12 @@ impl Known {
     }
 }
 
+/// What is written in the bar: the address of a link, or the source of a formula.
 struct Link {
     field: Entity<EditorView>,
+    /// Where the formula is, if it is for one.
+    formula: Option<usize>,
+    window: AnyWindowHandle,
     /// If what is written cannot be the address of a link.
     is_wrong: bool,
     _events: Subscription,
@@ -183,7 +187,8 @@ impl FormatBar {
         if self.view.as_ref().map(|(view, _)| view) == view.as_ref() {
             return;
         }
-        (self.known, self.link, self.menu) = (None, None, None);
+        self.close_link(cx);
+        (self.known, self.menu) = (None, None);
         self.view = view.map(|view| {
             let events = cx.subscribe(&view, |this, _, event, _| {
                 if matches!(event, EditorEvent::Changed | EditorEvent::Selected) {
@@ -195,8 +200,11 @@ impl FormatBar {
     }
 
     fn give_keys(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.link = None;
+        let formula = self.link.take().and_then(|link| link.formula);
         if let Some((view, _)) = &self.view {
+            if let Some(pos) = formula {
+                view.update(cx, |view, cx| view.run(window, cx, |tr| commands::leave_formula(tr, pos)));
+            }
             window.focus(&view.focus_handle(cx), cx);
         }
         cx.notify();
@@ -217,27 +225,67 @@ impl FormatBar {
         if !view.can_write() || view.editor().is_plain() {
             return;
         }
-        let Ok(doc) = lettera_doc::plain::document(&view.link().unwrap_or_default()) else { return };
-        let label = cx.global::<Environment>().texts.get("toolbar.linkUrl");
+        let address = view.link().unwrap_or_default();
+        self.ask(&address, ("toolbar.linkUrl", "https://…"), None, window, cx);
+    }
+
+    /// Asks for the source of the formula that is at a position in a line of text.
+    pub fn edit_formula(&mut self, mut pos: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((view, _)) = &self.view else { return };
+        // From the field of another one, that does not stay if it has nothing in it.
+        if let Some(other) = self.link.take().and_then(|link| link.formula).filter(|other| *other != pos) {
+            view.update(cx, |view, cx| {
+                let size = |view: &EditorView| view.editor().state().doc().content().size();
+                let before = size(view);
+                view.run(window, cx, |tr| commands::drop_blank_formula(tr, other));
+                if other < pos {
+                    pos -= before - size(view);
+                }
+            });
+        }
+        let node = view.read(cx).editor().state().doc().node_at(pos);
+        let Some(node) = node.filter(|node| node.kind() == &NodeType::MathInline) else { return };
+        let source = node.text_content();
+        self.ask(&source, ("command.mathSource", "x^2"), Some(pos), window, cx);
+    }
+
+    fn ask(&mut self, now: &str, (label, hint): (&str, &'static str), formula: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(doc) = lettera_doc::plain::document(now) else { return };
+        let label = cx.global::<Environment>().texts.get(label);
         let style = field_style(&look::palette(window, cx), px(12.), cx);
-        let field = cx.new(|cx| EditorView::field(doc, label, "https://…", style, window, cx));
+        let field = cx.new(|cx| {
+            let mut field = EditorView::field(doc, label, hint, style, window, cx);
+            // An address is replaced; a formula is gone on with.
+            if formula.is_some() {
+                field.go_to_end(window, cx);
+            }
+            field
+        });
         let events = cx.subscribe_in(&field, window, |this, _, event, window, cx| match event {
             EditorEvent::Submitted => this.set_link(window, cx),
             EditorEvent::Changed => {
                 if let Some(link) = &mut this.link {
                     link.is_wrong = false;
+                    // The formula is drawn while it is being written.
+                    if let (Some(pos), Some((view, _))) = (link.formula, &this.view) {
+                        let source = link.field.read(cx).text();
+                        view.update(cx, |view, cx| view.run(window, cx, |tr| commands::set_formula(tr, pos, &source)));
+                    }
                 }
                 cx.notify();
             }
             _ => {}
         });
         window.focus(&field.focus_handle(cx), cx);
-        self.link = Some(Link { field, is_wrong: false, _events: events });
+        self.link = Some(Link { field, formula, window: window.window_handle(), is_wrong: false, _events: events });
         cx.notify();
     }
 
     fn set_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(link), Some((view, _))) = (&mut self.link, &self.view) else { return };
+        if link.formula.is_some() {
+            return self.give_keys(window, cx);
+        }
         let address = link.field.read(cx).text().trim().to_owned();
         if !lettera_formats::is_allowed_uri(&address) {
             link.is_wrong = true;
@@ -358,14 +406,25 @@ impl FormatBar {
         cx.notify();
     }
 
+    /// Closes the field when the user is already elsewhere: a formula with nothing in it does not stay.
+    fn close_link(&mut self, cx: &mut Context<Self>) {
+        let (Some(link), Some((view, _))) = (self.link.take(), &self.view) else { return };
+        let (Some(pos), view, window) = (link.formula, view.clone(), link.window) else { return };
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                view.update(cx, |view, cx| view.run(window, cx, |tr| commands::drop_blank_formula(tr, pos)));
+            });
+        });
+    }
+
     /// If it has something to say now, and the user is there.
-    fn is_wanted(&mut self, window: &Window, cx: &App) -> bool {
-        let Some((view, _)) = &self.view else { return false };
-        let (focus, view) = (view.focus_handle(cx), view.read(cx));
+    fn is_wanted(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
         if self.link.as_ref().is_some_and(|link| !link.field.focus_handle(cx).is_focused(window)) {
             // The user went elsewhere.
-            self.link = None;
+            self.close_link(cx);
         }
+        let Some((view, _)) = &self.view else { return false };
+        let (focus, view) = (view.focus_handle(cx), view.read(cx));
         if !view.can_write() || view.editor().is_plain() || view.is_selecting() {
             return false;
         }
@@ -391,7 +450,11 @@ impl FormatBar {
         }
         // Who writes an address sees it, also if the text is far.
         let far = self.link.is_some().then(|| point(window.viewport_size().width / 2., px(80.)));
-        let [start, end] = view.update(cx, |view, _| view.selected_ends(window));
+        let formula = self.link.as_ref().and_then(|link| link.formula);
+        let [start, end] = view.update(cx, |view, _| match formula {
+            Some(pos) => [view.atom_bounds(pos, window); 2],
+            None => view.selected_ends(window),
+        });
         let most = window.viewport_size().height - crate::modes::STATUS_HEIGHT - HEIGHT;
         let under = end.map(|end| end.bottom() + GAP).filter(|top| *top < most);
         let above = start.map(|start| start.top() - GAP - HEIGHT).filter(|top| *top > px(0.));
@@ -503,5 +566,36 @@ impl LetteraWindow {
             bar.look_at(view, cx);
             bar.open_context(at, window, cx);
         });
+    }
+}
+
+impl LetteraWindow {
+    /// Puts a formula in the line, or changes the one that is selected.
+    pub(crate) fn insert_formula(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_view(window, cx).filter(|view| view.read(cx).can_write() && !view.read(cx).editor().is_plain()) else { return };
+        if self.is_covered() {
+            return;
+        }
+        let selected = |view: &EditorView| match view.editor().state().selection() {
+            Selection::Node(pos) => view.editor().state().doc().node_at(pos).filter(|node| node.kind() == &NodeType::MathInline).map(|_| pos),
+            _ => None,
+        };
+        if selected(view.read(cx)).is_none() {
+            view.update(cx, |view, cx| view.run(window, cx, commands::insert_formula));
+        }
+        if let Some(pos) = selected(view.read(cx)) {
+            self.format.update(cx, |bar, cx| {
+                bar.look_at(Some(view), cx);
+                bar.edit_formula(pos, window, cx);
+            });
+        }
+    }
+
+    /// Makes the block a formula or a diagram.
+    pub(crate) fn turn_into_source(&mut self, kind: NodeType, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.active_view(window, cx).filter(|view| !view.read(cx).editor().is_plain()) else { return };
+        if !self.is_covered() {
+            view.update(cx, |view, cx| view.run(window, cx, |tr| commands::turn_into_source(tr, &kind)));
+        }
     }
 }

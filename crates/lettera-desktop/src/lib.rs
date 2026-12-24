@@ -72,6 +72,7 @@ fn config_dir() -> PathBuf {
 /// Prepares an app for the windows of Lettera: the fonts, the keys, the menus, the settings.
 pub fn prepare(environment: Environment, cx: &mut App) {
     fonts::load(cx);
+    fonts::draw_formulas(cx);
     cx.set_global(environment);
     menus::install(cx);
     backup::schedule(cx);
