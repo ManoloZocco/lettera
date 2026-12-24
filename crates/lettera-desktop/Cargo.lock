@@ -3890,6 +3890,7 @@ dependencies = [
  "tempfile",
  "uuid",
  "wuff",
+ "zip",
 ]
 
 [[package]]

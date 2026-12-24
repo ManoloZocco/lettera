@@ -289,6 +289,30 @@ impl Document {
 mod tests {
     use super::*;
 
+    /// A pipe waits for who writes in it: what happens while a file is being read can be decided.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_changes_while_it_is_read_is_noticed_later() {
+        use std::time::{Duration, SystemTime};
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("uno.md");
+        assert!(std::process::Command::new("mkfifo").arg(&path).status().unwrap().success());
+        let before = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let writer = std::thread::spawn({
+            let path = path.clone();
+            move || {
+                // It opens only when someone reads.
+                let mut file = std::fs::File::options().write(true).open(&path).unwrap();
+                file.set_modified(SystemTime::now() + Duration::from_secs(60)).unwrap();
+                std::io::Write::write_all(&mut file, b"di fuori").unwrap();
+            }
+        });
+        let document = Document::read(&path.to_string_lossy()).unwrap();
+        writer.join().unwrap();
+        assert_eq!(document.modified, Some(before));
+        assert_ne!(modified(&path.to_string_lossy()), Some(before));
+    }
+
     #[test]
     fn a_document_is_blank_when_closing_it_loses_nothing() {
         let blank = |text: &str| Document::parse(text).unwrap().is_blank();

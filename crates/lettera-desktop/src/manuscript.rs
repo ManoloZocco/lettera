@@ -629,6 +629,16 @@ mod tests {
     }
 
     #[test]
+    fn each_chapter_has_its_page_in_word_and_the_pages_have_a_number() {
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(file(Format::Word))).unwrap();
+        let names: Vec<String> = zip.file_names().map(|name| name.unwrap().into_owned()).collect();
+        assert!(names.iter().any(|name| name.starts_with("word/footer")), "{names:?}");
+        let mut body = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("word/document.xml").unwrap(), &mut body).unwrap();
+        assert_eq!(body.matches("<w:pageBreakBefore").count(), 1);
+    }
+
+    #[test]
     fn each_chapter_has_its_page_in_the_pdf() {
         let (root, chapters, mut style) = project();
         let folder = root.path().join("libro");
@@ -639,6 +649,7 @@ mod tests {
             let file = bytes(&folder, &chapters, "Libro", &style, Format::Pdf, &Settings::default()).unwrap();
             let text = String::from_utf8_lossy(&file);
             assert!(text.contains(&format!("/Count {count}")), "{separator:?}");
+            assert!(text.contains("/Subtype /Image") || text.contains("/Subtype/Image"), "the picture is there");
         }
     }
 }

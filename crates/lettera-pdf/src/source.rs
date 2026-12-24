@@ -517,6 +517,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_list_starts_from_its_number() {
+        let doc = lettera_formats::markdown::read("7. a\n8. b\n", None).unwrap();
+        let source = source(
+            &doc,
+            &Options::default(),
+            &|_| false,
+            &HashMap::new(),
+            &HashSet::new(),
+        );
+        assert!(source.contains("#enum(start: 7)"), "{source}");
+    }
+
+    #[test]
     fn a_note_can_be_only_a_formula() {
         let doc =
             lettera_formats::markdown::read("Uno[^1] e due.\n\n[^1]: $E=mc^2$\n", None).unwrap();

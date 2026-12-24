@@ -2873,6 +2873,7 @@ impl Render for EditorView {
             // The number of a line.
             let number = numbers.as_ref().map(|(font, size, height, color, width)| {
                 div()
+                    .debug_selector(|| format!("line {}", ix + 1))
                     .flex_none()
                     .w(*width)
                     .pr(px(16.))

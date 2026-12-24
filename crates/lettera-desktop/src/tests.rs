@@ -4046,3 +4046,66 @@ fn a_wrong_word_is_corrected_from_the_menu_or_taught(cx: &mut TestAppContext) {
     test.cx.run_until_parked();
     assert_eq!(wrong(&mut test), [""; 0]);
 }
+
+#[gpui::test]
+fn a_save_that_waits_writes_what_is_there_when_its_turn_comes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "testo");
+    test.open("uno.md").write("vecchio ");
+    let turn = test.window.read_with(test.cx, |this, _| this.turn.clone());
+    let held = turn.try_lock().unwrap();
+    test.keys("mod-s").write("e nuovo ").keys("mod-s");
+    assert_eq!(test.on_disk("uno.md"), "testo");
+    drop(held);
+    test.cx.run_until_parked();
+    assert_eq!((test.on_disk("uno.md"), test.tabs(0)), ("vecchio e nuovo testo".into(), vec!["uno".to_owned()]));
+
+    // Closing writes also what is typed in the meantime.
+    test.write("prima ");
+    let held = turn.try_lock().unwrap();
+    test.close_window();
+    test.answer("Salva e chiudi").write("dopo ");
+    drop(held);
+    test.cx.run_until_parked();
+    assert!(!test.is_open());
+    assert_eq!(test.on_disk("uno.md"), "vecchio e nuovo prima dopo testo");
+}
+
+#[gpui::test]
+fn a_file_that_is_thrown_away_during_a_save_does_not_come_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("uno.md", "uno"), ("due.md", "due")], cx);
+    test.open("libro/uno.md").write("x ");
+    let turn = test.window.read_with(test.cx, |this, _| this.turn.clone());
+    let held = turn.try_lock().unwrap();
+    test.keys("mod-s");
+    test.choose("file-uno.md", "Elimina").answer("Sposta nel Cestino");
+    // Another one, after the trash.
+    test.window.update_in(test.cx, |this, window, cx| this.save_active(window, cx));
+    drop(held);
+    test.wait(60.);
+    assert!(!folder.path().join("libro/uno.md").exists());
+    assert_eq!(test.tabs(0), [""; 0]);
+}
+
+#[gpui::test]
+fn code_has_no_spelling(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = Settings { spellcheck: true, spellcheck_language: lettera_config::settings::SpellcheckLanguage::It, ..settings() };
+    let mut test = start(&folder, settings, cx);
+    test.put("uno.ini", "; caza\r\nk = propio");
+    test.open("uno.ini");
+    let [first, second, third] = ["line 1", "line 2", "line 3"].map(|line| test.cx.debug_bounds(line));
+    assert!(first.unwrap().top() < second.unwrap().top() && third.is_none());
+    for at in [3, 12] {
+        let wrong = test.window.update_in(test.cx, |this, window, cx| {
+            let view = this.active_view(window, cx).unwrap();
+            view.update(cx, |view, cx| {
+                view.select(lettera_doc::Selection::cursor(at), window, cx);
+                view.wrong_word(window)
+            })
+        });
+        assert_eq!(wrong, None);
+    }
+}
