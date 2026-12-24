@@ -127,8 +127,30 @@ fn operate(tr: &mut Transaction, op: &Value) -> Result<Done, Failure> {
             };
             c::set_cell_attribute(tr, name, &value)
         }
+        "turnInto" => c::turn_into(tr, block_type(op)?),
+        "toggleCallout" => c::toggle_callout(tr, text),
+        "setCalloutType" => c::set_callout_type(tr, text),
+        "insertPlainText" => c::insert_plain_text(tr, text),
+        "duplicateSelection" => c::duplicate_selection(tr),
+        "insertBlocks" => {
+            let (from, to) = (number(op, "from")?, number(op, "to")?);
+            c::insert_blocks(tr, from, to, &slice(&op["slice"])?.content, text)
+        }
         "pasteCells" => c::paste_cells(tr, &slice(&op["slice"])?),
         other => return Err(format!("unknown operation {other}")),
+    })
+}
+
+fn block_type(op: &Value) -> Result<c::BlockType, Failure> {
+    Ok(match op["kind"].as_str().unwrap_or_default() {
+        "paragraph" => c::BlockType::Paragraph,
+        "heading" => c::BlockType::Heading(op["level"].as_u64().ok_or("no level")? as u8),
+        "bulletList" => c::BlockType::BulletList,
+        "orderedList" => c::BlockType::OrderedList,
+        "taskList" => c::BlockType::TaskList,
+        "blockquote" => c::BlockType::Blockquote,
+        "codeBlock" => c::BlockType::CodeBlock,
+        other => return Err(format!("unknown block {other}")),
     })
 }
 

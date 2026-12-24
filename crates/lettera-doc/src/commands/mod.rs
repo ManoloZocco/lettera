@@ -5,6 +5,7 @@
 //! other until one answers true. To know if a command is possible, run it on a clone.
 
 mod blocks;
+mod format;
 pub mod keys;
 mod lists;
 mod marks;
@@ -25,6 +26,11 @@ pub use blocks::{
     select_node_backward, select_node_forward, select_parent_node, select_textblock_end,
     select_textblock_start, set_block_type, set_node, split_block, toggle_node, toggle_wrap,
     update_attributes, wrap_in,
+};
+pub use format::{
+    current_block, duplicate_selection, insert_blocks, insert_plain_text, set_callout_type,
+    set_text_align, toggle_block, toggle_callout, trigger_before_cursor, turn_into, BlockType,
+    CurrentBlock,
 };
 pub use lists::{lift_list_item, sink_list_item, split_list_item, toggle_list, wrap_in_list};
 pub use marks::{

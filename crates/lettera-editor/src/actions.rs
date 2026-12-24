@@ -46,7 +46,27 @@ actions!(
         Redo,
         Bold,
         Italic,
-        Underline
+        Underline,
+        Strike,
+        Code,
+        Highlight,
+        Superscript,
+        Subscript,
+        Paragraph,
+        Heading1,
+        Heading2,
+        Heading3,
+        BulletList,
+        OrderedList,
+        TaskList,
+        Quote,
+        CodeBlock,
+        Callout,
+        AlignLeft,
+        AlignCenter,
+        AlignRight,
+        Justify,
+        Duplicate
     ]
 );
 
@@ -70,10 +90,12 @@ pub fn bind_keys(cx: &mut App) {
     #[cfg(target_os = "macos")]
     bind! {
         "cmd-enter" => LeaveBlock, "cmd-a" => SelectAll, "cmd-c" => Copy, "cmd-x" => Cut, "cmd-v" => Paste, "cmd-shift-v" => PasteText, "cmd-z" => Undo, "cmd-shift-z" => Redo, "cmd-b" => Bold, "cmd-i" => Italic, "cmd-u" => Underline,
+        "cmd-shift-s" => Strike, "cmd-e" => Code, "cmd-shift-h" => Highlight, "cmd-." => Superscript, "cmd-," => Subscript, "cmd-alt-0" => Paragraph, "cmd-alt-1" => Heading1, "cmd-alt-2" => Heading2, "cmd-alt-3" => Heading3, "cmd-shift-7" => OrderedList, "cmd-shift-8" => BulletList, "cmd-shift-9" => TaskList, "cmd-shift-b" => Quote, "cmd-alt-c" => CodeBlock, "cmd-shift-c" => Callout, "cmd-shift-l" => AlignLeft, "cmd-shift-e" => AlignCenter, "cmd-shift-r" => AlignRight, "cmd-shift-j" => Justify, "cmd-shift-d" => Duplicate,
     }
     #[cfg(not(target_os = "macos"))]
     bind! {
         "ctrl-enter" => LeaveBlock, "ctrl-a" => SelectAll, "ctrl-c" => Copy, "ctrl-x" => Cut, "ctrl-v" => Paste, "ctrl-shift-v" => PasteText, "ctrl-z" => Undo, "ctrl-shift-z" => Redo, "ctrl-b" => Bold, "ctrl-i" => Italic, "ctrl-u" => Underline,
+        "ctrl-shift-s" => Strike, "ctrl-e" => Code, "ctrl-shift-h" => Highlight, "ctrl-." => Superscript, "ctrl-," => Subscript, "ctrl-alt-0" => Paragraph, "ctrl-alt-1" => Heading1, "ctrl-alt-2" => Heading2, "ctrl-alt-3" => Heading3, "ctrl-shift-7" => OrderedList, "ctrl-shift-8" => BulletList, "ctrl-shift-9" => TaskList, "ctrl-shift-b" => Quote, "ctrl-alt-c" => CodeBlock, "ctrl-shift-c" => Callout, "ctrl-shift-l" => AlignLeft, "ctrl-shift-e" => AlignCenter, "ctrl-shift-r" => AlignRight, "ctrl-shift-j" => Justify, "ctrl-shift-d" => Duplicate,
     }
     #[cfg(target_os = "macos")]
     bind! {

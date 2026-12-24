@@ -4,7 +4,7 @@
 
 use lettera_doc::commands::{self, keys};
 use lettera_doc::{History, Node, Recording, Selection, State, Transaction};
-use lettera_model::{from_json, NodeType};
+use lettera_model::{from_json, NodeType, Value};
 
 fn paragraph(text: &str) -> String {
     format!(r#"{{"type":"paragraph","content":[{{"type":"text","text":"{text}"}}]}}"#)
@@ -380,4 +380,240 @@ fn tab_nests_an_item_and_indents_code() {
     let code = r#"{"type":"codeBlock","content":[{"type":"text","text":"let a"}]}"#;
     let after = press(&state(&[code.to_owned()], "let"), keys::tab);
     assert_eq!(shape(after.doc()), r#"doc(codeBlock("    let a"))"#);
+}
+
+fn run(state: &State, command: impl FnOnce(&mut Transaction) -> commands::Done) -> Option<State> {
+    let mut tr = state.transaction();
+    command(&mut tr).unwrap().then(|| state.apply(&tr))
+}
+
+#[test]
+fn a_menu_shows_what_the_selected_blocks_are() {
+    use commands::{BlockType, CurrentBlock};
+    let heading = |n: u8, text: &str| {
+        paragraph(text).replace(
+            r#""type":"paragraph""#,
+            &format!(r#""type":"heading","attrs":{{"level":{n}}}"#),
+        )
+    };
+    let current = |state: &State| commands::current_block(&state.transaction());
+    let one = CurrentBlock::One;
+    let list = block("bulletList", &[item(&[paragraph("uno")])]);
+    assert_eq!(
+        current(&state(&[paragraph("uno")], "uno")),
+        one(BlockType::Paragraph)
+    );
+    assert_eq!(current(&state(&[list], "uno")), one(BlockType::BulletList));
+    assert_eq!(
+        current(&state(&[heading(2, "uno")], "uno")),
+        one(BlockType::Heading(2))
+    );
+    assert_eq!(
+        current(&state(&[heading(5, "uno")], "uno")),
+        CurrentBlock::Unknown
+    );
+    for other in [paragraph("due"), heading(2, "due")] {
+        let both = state(&[heading(1, "uno"), other], "uno");
+        let both = both
+            .with_selection(Selection::Text { anchor: 1, head: 8 })
+            .unwrap();
+        assert_eq!(current(&both), CurrentBlock::Mixed);
+    }
+}
+
+#[test]
+fn a_nested_item_stays_where_it_is_if_its_list_is_already_of_that_type() {
+    let before = nested(&[]);
+    let turn = |to| run(&before, |tr| commands::turn_into(tr, to));
+    assert!(turn(commands::BlockType::BulletList).is_none());
+    assert!(turn(commands::BlockType::TaskList).is_some());
+}
+
+#[test]
+fn the_lines_of_a_code_block_stay_lines() {
+    let code = block(
+        "codeBlock",
+        &[r#"{"type":"text","text":"a\nb"}"#.to_owned()],
+    );
+    let before = state(&[code], "a");
+    let turned = run(&before, |tr| {
+        commands::turn_into(tr, commands::BlockType::Paragraph)
+    });
+    assert_eq!(
+        shape(turned.unwrap().doc()),
+        r#"doc(paragraph("a" hardBreak() "b"))"#
+    );
+}
+
+#[test]
+fn an_abbreviation_is_a_whole_word_and_the_longest_wins() {
+    let find = |text: &str, triggers: &[&str]| {
+        let state = state(&[paragraph(text)], text);
+        let end = Selection::cursor(1 + text.encode_utf16().count());
+        let state = state.with_selection(end).unwrap();
+        commands::trigger_before_cursor(&state.transaction(), triggers).unwrap()
+    };
+    assert_eq!(find("ciao ;f", &[";x", ";f"]), Some(1));
+    assert_eq!(find(";f", &[";f", ";f"]), Some(0));
+    assert_eq!(find("a;f", &[";f"]), None);
+    assert_eq!(find("ciao firma", &["ma", "firma"]), Some(1));
+    assert_eq!(find("due parole", &["parole", "due parole"]), Some(1));
+    assert_eq!(find("ciao", &[""]), None);
+}
+
+fn bold(text: &str) -> String {
+    format!(
+        r#"{{"type":"paragraph","content":[{{"type":"text","marks":[{{"type":"bold"}}],"text":"{text}"}}]}}"#
+    )
+}
+
+fn select(state: State, anchor: usize, head: usize) -> State {
+    state
+        .with_selection(Selection::Text { anchor, head })
+        .unwrap()
+}
+
+#[test]
+fn blocks_turn_into_each_other() {
+    use commands::BlockType::*;
+    let one = select(state(&[bold("uno"), paragraph("due")], "uno"), 1, 4);
+    for (target, expected) in [
+        (Heading(2), r#"doc(heading("uno") paragraph("due"))"#),
+        (
+            BulletList,
+            r#"doc(bulletList(listItem(paragraph("uno"))) paragraph("due"))"#,
+        ),
+        (
+            TaskList,
+            r#"doc(taskList(taskItem(paragraph("uno"))) paragraph("due"))"#,
+        ),
+        (
+            Blockquote,
+            r#"doc(blockquote(paragraph("uno")) paragraph("due"))"#,
+        ),
+        (CodeBlock, r#"doc(codeBlock("uno") paragraph("due"))"#),
+    ] {
+        let turned = run(&one, |tr| commands::turn_into(tr, target)).unwrap();
+        assert_eq!(shape(turned.doc()), expected);
+        let marks = turned
+            .doc()
+            .slice(0, 6)
+            .unwrap()
+            .content
+            .first()
+            .cloned()
+            .unwrap();
+        let mut marked = false;
+        marks.descendants(|n, _| {
+            marked |= !n.marks().is_empty();
+            true
+        });
+        assert_eq!(marked, target != CodeBlock, "{target:?}");
+        // And back, or into something else.
+        let back = run(&turned, |tr| commands::turn_into(tr, Paragraph)).unwrap();
+        assert_eq!(
+            shape(back.doc()),
+            r#"doc(paragraph("uno") paragraph("due"))"#
+        );
+    }
+    let list = block(
+        "bulletList",
+        &[item(&[paragraph("uno")]), item(&[paragraph("due")])],
+    );
+    let both = select(state(&[list], "uno"), 3, 11);
+    let numbers = run(&both, |tr| commands::turn_into(tr, OrderedList)).unwrap();
+    assert_eq!(
+        shape(numbers.doc()),
+        r#"doc(orderedList(listItem(paragraph("uno")) listItem(paragraph("due"))))"#
+    );
+}
+
+#[test]
+fn a_callout_changes_type_and_goes_away_whatever_its_type() {
+    let kind = |state: &State| {
+        let first = state.doc().content().first().cloned().unwrap();
+        (first.def().name, first.attrs().get("type").cloned())
+    };
+    let before = state(&[paragraph("uno")], "uno");
+    let tip = run(&before, |tr| commands::set_callout_type(tr, "tip")).unwrap();
+    assert_eq!(kind(&tip), ("callout", Some(Value::String("tip".into()))));
+    let warning = run(&tip, |tr| commands::set_callout_type(tr, "warning")).unwrap();
+    assert_eq!(
+        kind(&warning),
+        ("callout", Some(Value::String("warning".into())))
+    );
+    assert_eq!(shape(warning.doc()), r#"doc(callout(paragraph("uno")))"#);
+    let out = run(&warning, |tr| commands::toggle_callout(tr, "info")).unwrap();
+    assert_eq!(shape(out.doc()), r#"doc(paragraph("uno"))"#);
+}
+
+#[test]
+fn plain_text_makes_a_paragraph_of_each_line() {
+    let insert = |state: &State, text: &str| {
+        let after = run(state, |tr| commands::insert_plain_text(tr, text));
+        shape(after.unwrap().doc())
+    };
+    let word = select(state(&[paragraph("ab")], "ab"), 2, 2);
+    assert_eq!(insert(&word, "XY"), r#"doc(paragraph("aXYb"))"#);
+    assert_eq!(insert(&word, "<b>x</b>"), r#"doc(paragraph("a<b>x</b>b"))"#);
+    assert_eq!(
+        insert(&word, "uno\r\ndue\n\ntre"),
+        r#"doc(paragraph("auno") paragraph("due") paragraph("treb"))"#
+    );
+    let code = block(
+        "codeBlock",
+        &[r#"{"type":"text","text":"let a;"}"#.to_owned()],
+    );
+    let code = select(state(&[code], "let"), 7, 7);
+    assert_eq!(
+        insert(&code, "\nlet b;\r\nlet c;"),
+        r#"doc(codeBlock("let a;\nlet b;\nlet c;"))"#
+    );
+}
+
+#[test]
+fn a_copy_goes_right_after_the_selection() {
+    let duplicate = |state: &State| run(state, commands::duplicate_selection);
+    let word = select(state(&[paragraph("xaby")], "xaby"), 2, 4);
+    assert_eq!(
+        shape(duplicate(&word).unwrap().doc()),
+        r#"doc(paragraph("xababy"))"#
+    );
+    let two = state(&[bold("uno"), paragraph("due")], "uno");
+    let all = two.with_selection(Selection::All).unwrap();
+    let twice = duplicate(&all).unwrap();
+    assert_eq!(
+        shape(twice.doc()),
+        r#"doc(paragraph("uno") paragraph("due") paragraph("uno") paragraph("due"))"#
+    );
+    assert!(duplicate(&state(&[paragraph("uno")], "uno")).is_none());
+}
+
+#[test]
+fn blocks_put_in_a_line_join_it_with_their_paragraphs() {
+    let heading = block("heading", &[r#"{"type":"text","text":"T"}"#.to_owned()]);
+    let line = select(state(&[paragraph("ciao ;f dopo")], "ciao"), 8, 8);
+    let insert = |blocks: &[String], then: &str| {
+        let json = block("doc", blocks);
+        let blocks = Node::from_model(&from_json(&json).unwrap()).unwrap();
+        let after = run(&line, |tr| {
+            commands::insert_blocks(tr, 6, 8, blocks.content(), then)
+        });
+        let after = after.unwrap();
+        // Where the cursor went.
+        let after = run(&after, |tr| tr.insert_text("^").map(|()| true)).unwrap();
+        shape(after.doc())
+    };
+    assert_eq!(
+        insert(&[paragraph("X")], " "),
+        r#"doc(paragraph("ciao X ^ dopo"))"#
+    );
+    assert_eq!(
+        insert(&[paragraph("X"), paragraph("Y")], ""),
+        r#"doc(paragraph("ciao X") paragraph("Y^ dopo"))"#
+    );
+    assert_eq!(
+        insert(&[heading], ""),
+        r#"doc(paragraph("ciao ") heading("T^") paragraph(" dopo"))"#
+    );
 }

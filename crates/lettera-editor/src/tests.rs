@@ -10,7 +10,7 @@ use lettera_doc::{Node, Selection, Typing};
 use lettera_formats::markdown;
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use crate::{EditorView, Style, actions::bind_keys, motion};
+use crate::{EditorView, Snippet, Style, actions::bind_keys, motion};
 
 struct Test<'a> {
     view: Entity<EditorView>,
@@ -578,4 +578,55 @@ fn the_size_of_a_picture(cx: &mut TestAppContext) {
         (grown - (measure / 2. - px(50.))).abs() < px(1.),
         "half the column, less what it was: {grown:?}"
     );
+}
+
+#[gpui::test]
+fn snippets_and_formats(cx: &mut TestAppContext) {
+    let snippet = |trigger: &str, text: &str| Snippet {
+        trigger: trigger.into(),
+        text: text.into(),
+        content: Node::from_model(&lettera_formats::markdown::read(text, None).unwrap()).unwrap(),
+    };
+    let snippets = vec![snippet(";f", "**Mario** Rossi"), snippet(";e", "- a\n- b")];
+    let set = |t: &mut Test| {
+        let snippets = snippets.clone();
+        t.input(|v, _, _| v.set_snippets(snippets));
+    };
+    let mut t = open("ciao dopo", cx);
+    set(&mut t);
+    let at = t.position("dopo");
+    t.select(Selection::cursor(at));
+    t.write(";f ");
+    t.write("e");
+    assert_eq!(t.markdown(), "ciao **Mario** Rossi edopo");
+    let mut t = open("ciao", cx);
+    set(&mut t);
+    t.keys("cmd-right enter");
+    t.write(";e");
+    t.keys("tab");
+    t.write("c");
+    assert_eq!(t.markdown(), "ciao\n\n-   a\n    \n-   bc");
+    let mut t = open("```\nx\n```", cx);
+    set(&mut t);
+    t.keys("cmd-right");
+    t.write(" ;f");
+    t.keys("tab");
+    assert_eq!(t.markdown(), "```\nx **Mario** Rossi\n```");
+
+    let mut t = open("uno", cx);
+    for (keys, expected) in [
+        ("cmd-alt-2", "## uno"),
+        ("cmd-alt-2", "uno"),
+        ("cmd-shift-8", "-   uno"),
+        ("cmd-shift-8", "uno"),
+        ("cmd-shift-b", "> uno"),
+        ("cmd-shift-b", "uno"),
+        ("cmd-shift-c", "> [!info]\n> uno"),
+        ("cmd-shift-c", "uno"),
+        ("cmd-right shift-left cmd-e", "un`o`"),
+        ("cmd-shift-d", "un`oo`"),
+    ] {
+        t.keys(keys);
+        assert_eq!(t.markdown(), expected, "{keys}");
+    }
 }

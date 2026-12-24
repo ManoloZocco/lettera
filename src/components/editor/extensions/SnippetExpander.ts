@@ -1,5 +1,6 @@
-import { Extension } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { createNodeFromContent, Extension } from "@tiptap/core";
+import { Fragment, Slice, type Node } from "@tiptap/pm/model";
+import { type EditorState, Plugin, PluginKey, Selection, type Transaction } from "@tiptap/pm/state";
 import { useAppStore } from "@/stores/app-store";
 import { markdownToHtml } from "@/lib/markdown";
 
@@ -15,8 +16,6 @@ export const SnippetExpander = Extension.create({
   name: "snippetExpander",
 
   addProseMirrorPlugins() {
-    const editor = this.editor;
-
     return [
       new Plugin({
         key: snippetExpanderKey,
@@ -63,21 +62,8 @@ export const SnippetExpander = Extension.create({
               const triggerStart = $from.pos - snippet.trigger.length;
               const triggerEnd = $from.pos;
 
-              // Convert snippet markdown content to HTML for insertion
-              const html = markdownToHtml(snippet.content);
-
-              // Delete trigger and insert expanded content
-              editor
-                .chain()
-                .focus()
-                .deleteRange({ from: triggerStart, to: triggerEnd })
-                .insertContent(html)
-                .run();
-
-              // If Space was pressed, insert a trailing space
-              if (event.key === " ") {
-                editor.chain().focus().insertContent(" ").run();
-              }
+              const suffix = event.key === " " ? " " : "";
+              view.dispatch(expandSnippet(state, triggerStart, triggerEnd, snippet.content, suffix));
 
               return true;
             }
@@ -89,3 +75,30 @@ export const SnippetExpander = Extension.create({
     ];
   },
 });
+
+/** Puts the content of a snippet, and then `suffix`, in place of its trigger. In a code block it stays as written. */
+function expandSnippet(state: EditorState, from: number, to: number, markdown: string, suffix: string): Transaction {
+  const { schema } = state;
+  if (state.doc.resolve(from).parent.type.spec.code) return state.tr.insertText(markdown + suffix, from, to).scrollIntoView();
+  const content = Fragment.from(
+    createNodeFromContent(markdownToHtml(markdown), schema, { parseOptions: { preserveWhitespace: "full" } }),
+  );
+  return insertBlocks(state, from, to, content, suffix);
+}
+
+/**
+ * Puts `content`, and then `suffix`, between two positions, and the cursor
+ * after them. Its first and last paragraphs join the line around it, as when
+ * pasting: a snippet of a few words stays inside the sentence.
+ */
+export function insertBlocks(state: EditorState, from: number, to: number, content: Fragment, suffix: string): Transaction {
+  const { schema, tr } = state;
+  const open = (node: Node | null) => (node?.type === schema.nodes.paragraph ? 1 : 0);
+  tr.replaceRange(from, to, new Slice(content, open(content.firstChild), open(content.lastChild)));
+  let $end = tr.doc.resolve(tr.mapping.map(to));
+  // After a list or a heading the rest of the line is a paragraph of its own: the cursor stays before it.
+  if ($end.parent.isTextblock && $end.parentOffset === 0) $end = tr.doc.resolve($end.before());
+  tr.setSelection(Selection.near($end, -1));
+  if (suffix) tr.insertText(suffix);
+  return tr.scrollIntoView();
+}

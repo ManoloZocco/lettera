@@ -524,11 +524,19 @@ fn close_node_start(node: &Node, open_start: usize, open_end: isize) -> Result<N
             let filled = content::completed(node.def(), node.content(), true);
             return Ok(node.copy(filled.ok_or(NO_FIT)?));
         }
+        // The same at the end, where the slice was cut right inside a container.
+        if let Some(last) = node.content().last() {
+            let whole = close_node_start(last, 0, open_end - 1)?;
+            if !whole.is_same(last) {
+                let content = node.content();
+                return Ok(node.copy(content.replace_child(content.len() - 1, whole)));
+            }
+        }
         return Ok(node.clone());
     }
     let mut content = node.content().clone();
-    if open_start > 1 {
-        let first = content.first().ok_or(NO_FIT)?;
+    // The first level that is not open can be a container that was left empty: see above.
+    if let Some(first) = content.first() {
         let open_end = if content.len() == 1 { open_end - 1 } else { 0 };
         let first = close_node_start(first, open_start - 1, open_end)?;
         content = content.replace_child(0, first);

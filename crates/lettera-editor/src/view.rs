@@ -92,6 +92,7 @@ pub struct EditorView {
     cursor_on: bool,
     blink: Option<Task<()>>,
     find_picture: Option<FindPicture>,
+    snippets: Rc<[Snippet]>,
     sizes: Sizes,
     last_block: u64,
     language: Option<String>,
@@ -135,6 +136,7 @@ impl EditorView {
             cursor_on: true,
             blink: None,
             find_picture: None,
+            snippets: Rc::new([]),
             sizes: Sizes::new(),
             last_block: 0,
             language: None,
@@ -175,6 +177,11 @@ impl EditorView {
     /// Changes what typing does by itself.
     pub fn set_typing(&mut self, typing: lettera_doc::Typing) {
         self.editor.typing = typing;
+    }
+
+    /// The snippets that Tab and the space put in place of their abbreviations.
+    pub fn set_snippets(&mut self, snippets: Vec<Snippet>) {
+        self.snippets = snippets.into();
     }
 
     /// How to find the pictures. Without it, they are shown as empty frames.
@@ -941,6 +948,11 @@ impl EditorView {
         let range = range.map(|r| r.start.min(end)..r.end.min(end).max(r.start.min(end)));
         if !compose && marked.is_none() {
             // Written with the keyboard.
+            let selected = self.editor.state().selection().range(self.doc());
+            let here = range.as_ref().is_none_or(|r| (r.start, r.end) == selected);
+            if text == " " && here && self.expand_snippet(" ", window, cx) {
+                return;
+            }
             self.edit(window, cx, |editor| {
                 if let Some(range) = range.filter(|r| {
                     (r.start, r.end) != editor.state().selection().range(editor.state().doc())
@@ -979,6 +991,26 @@ impl EditorView {
             let range = start..start + text.encode_utf16().count();
             self.marked = Some(Marked { range, id });
         }
+    }
+
+    /// If there is the abbreviation of a snippet before the cursor, puts the snippet, and then a
+    /// text, in its place.
+    fn expand_snippet(&mut self, then: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let snippets = self.snippets.clone();
+        self.run(window, cx, |tr| {
+            let triggers: Vec<&str> = snippets.iter().map(|s| s.trigger.as_str()).collect();
+            let Some(found) = commands::trigger_before_cursor(tr, &triggers)? else {
+                return Ok(false);
+            };
+            let snippet = &snippets[found];
+            let (_, to) = tr.selection().range(tr.doc());
+            let from = to - snippet.trigger.encode_utf16().count();
+            if tr.doc().resolve(to)?.parent().def().code {
+                tr.insert_text_at(&format!("{}{then}", snippet.text), from, to)?;
+                return Ok(true);
+            }
+            commands::insert_blocks(tr, from, to, snippet.content.content(), then)
+        })
     }
 
     fn finish_composition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1281,6 +1313,17 @@ impl EditorView {
     }
 }
 
+/// Some content that takes the place of an abbreviation.
+#[derive(Debug, Clone)]
+pub struct Snippet {
+    /// What to write to have it.
+    pub trigger: String,
+    /// The source, that goes as it is in a block of code.
+    pub text: String,
+    /// The same as a document.
+    pub content: Node,
+}
+
 fn picture_src(node: &Node) -> Option<SharedString> {
     match node.attrs().get("src") {
         Some(Value::String(src)) => Some(src.clone().into()),
@@ -1529,7 +1572,11 @@ impl Render for EditorView {
             Enter => |this, w, cx| this.press(Key::Enter, w, cx);
             LineBreak => |this, w, cx| this.press(Key::ShiftEnter, w, cx);
             LeaveBlock => |this, w, cx| this.press(Key::ModEnter, w, cx);
-            Tab => |this, w, cx| this.press(Key::Tab, w, cx);
+            Tab => |this, w, cx| {
+                if !this.expand_snippet("", w, cx) {
+                    this.press(Key::Tab, w, cx);
+                }
+            };
             BackTab => |this, w, cx| this.press(Key::ShiftTab, w, cx);
             Left => |this, w, cx| this.horizontal(false, Step::Character, false, w, cx);
             Right => |this, w, cx| this.horizontal(true, Step::Character, false, w, cx);
@@ -1555,6 +1602,26 @@ impl Render for EditorView {
             Bold => |this, w, cx| this.mark(MarkType::Bold, w, cx);
             Italic => |this, w, cx| this.mark(MarkType::Italic, w, cx);
             Underline => |this, w, cx| this.mark(MarkType::Underline, w, cx);
+            Strike => |this, w, cx| this.mark(MarkType::Strike, w, cx);
+            Code => |this, w, cx| this.mark(MarkType::Code, w, cx);
+            Highlight => |this, w, cx| this.mark(MarkType::Highlight, w, cx);
+            Superscript => |this, w, cx| this.mark(MarkType::Superscript, w, cx);
+            Subscript => |this, w, cx| this.mark(MarkType::Subscript, w, cx);
+            Paragraph => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Paragraph));
+            Heading1 => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(1)));
+            Heading2 => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(2)));
+            Heading3 => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Heading(3)));
+            BulletList => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::BulletList));
+            OrderedList => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::OrderedList));
+            TaskList => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::TaskList));
+            Quote => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::Blockquote));
+            CodeBlock => |this, w, cx| this.run(w, cx, |tr| commands::toggle_block(tr, commands::BlockType::CodeBlock));
+            Callout => |this, w, cx| this.run(w, cx, |tr| commands::toggle_callout(tr, "info"));
+            AlignLeft => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "left"));
+            AlignCenter => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "center"));
+            AlignRight => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "right"));
+            Justify => |this, w, cx| this.run(w, cx, |tr| commands::set_text_align(tr, "justify"));
+            Duplicate => |this, w, cx| this.run(w, cx, commands::duplicate_selection);
             Undo => |this, w, cx| {
                 let now = this.now();
                 this.edit(w, cx, |editor| editor.undo(now))

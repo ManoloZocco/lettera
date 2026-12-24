@@ -111,6 +111,12 @@ impl Line {
             }
             pos += node.size();
         }
+        // A line break of the file, kept in the text, is one too.
+        if let Some(end) = line.text.rfind('\n') {
+            line.start = line.at(end + 1);
+            line.lead = Some('\n');
+            line.text.drain(..=end);
+        }
         line
     }
 

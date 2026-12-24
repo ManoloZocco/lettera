@@ -15,7 +15,7 @@ use crate::step::Step;
 use crate::structure::{can_join, can_split, find_wrapping, lift_target, Markup};
 use crate::Error;
 
-fn is_list(node: &Node) -> bool {
+pub(super) fn is_list(node: &Node) -> bool {
     node.def().in_group("list")
 }
 

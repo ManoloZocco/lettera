@@ -86,6 +86,18 @@ describe("turnInto", () => {
     expect(html).toContain("Two");
   });
 
+  it("leaves a nested item where it is when its list already has that type", () => {
+    const e = makeEditor("<ul><li><p>One</p><ul><li><p>Two</p></li><li><p>Three</p></li></ul></li></ul>");
+    e.commands.setTextSelection(10); // in "Two"
+    const before = e.getHTML();
+
+    turnInto(e, { kind: "bulletList" });
+    expect(e.getHTML()).toBe(before);
+
+    turnInto(e, { kind: "taskList" });
+    expect(e.getHTML()).toContain('data-type="taskList"');
+  });
+
   it("converts multiple paragraphs to paragraphs (no-op preserves all)", () => {
     const e = makeEditor("<h1>A</h1><h1>B</h1><h1>C</h1>");
     selectAll(e);
@@ -116,6 +128,16 @@ describe("turnInto", () => {
 
     expect(e.getHTML()).toContain("<pre>");
     expect(e.getHTML()).toContain("<code>");
+  });
+
+  it("keeps the lines of a code block as lines", () => {
+    for (const [kind, html] of [["paragraph", "<p>a<br>b</p>"], ["bulletList", "<li><p>a<br>b</p></li>"]] as const) {
+      const e = makeEditor("<pre><code>a\nb</code></pre>");
+      e.commands.setTextSelection(2);
+      turnInto(e, { kind });
+      expect(e.getHTML()).toContain(html);
+      e.destroy();
+    }
   });
 
   it("applies to an explicit range, ignoring the current selection", () => {

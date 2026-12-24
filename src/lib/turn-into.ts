@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
+import type { Transaction } from "@tiptap/pm/state";
 
 export type TurnIntoTarget =
   | { kind: "paragraph" }
@@ -9,6 +10,8 @@ export type TurnIntoTarget =
   | { kind: "taskList" }
   | { kind: "blockquote" }
   | { kind: "codeBlock" };
+
+const LISTS = new Set(["bulletList", "orderedList", "taskList"]);
 
 export type CurrentBlockType = TurnIntoTarget | { kind: "mixed" } | { kind: "unknown" };
 
@@ -20,6 +23,9 @@ export type CurrentBlockType = TurnIntoTarget | { kind: "mixed" } | { kind: "unk
  * Strategy: clearNodes() first to unwrap any list/blockquote/codeBlock context,
  * then apply the target. This makes the operation idempotent: applying the same
  * target twice yields the same result regardless of starting state.
+ *
+ * Blocks already in a list of the target type stay as they are: taking an
+ * item out and putting it back would lose its nesting and split its list.
  */
 export interface TurnIntoOptions {
   /** Apply the conversion to this explicit range instead of the current
@@ -36,8 +42,10 @@ export function turnInto(
   target: TurnIntoTarget,
   options?: TurnIntoOptions,
 ): boolean {
+  if (alreadyInList(editor, target, options?.range)) return true;
   let chain = editor.chain();
   if (options?.range) chain = chain.setTextSelection(options.range);
+  if (target.kind !== "codeBlock") chain = chain.command(({ tr }) => codeToParagraphs(tr));
   chain = chain.clearNodes();
   switch (target.kind) {
     case "paragraph":   return chain.setParagraph().run();
@@ -48,6 +56,33 @@ export function turnInto(
     case "blockquote":  return chain.setBlockquote().run();
     case "codeBlock":   return chain.setCodeBlock().run();
   }
+}
+
+/**
+ * Turns the selected code into paragraphs, its line breaks into real ones.
+ * clearNodes() would leave them in the text as newlines, which a paragraph
+ * loses when the document is saved.
+ */
+function codeToParagraphs(tr: Transaction): boolean {
+  const paragraph = tr.doc.type.schema.nodes.paragraph!;
+  const steps = tr.steps.length;
+  for (const { $from, $to } of tr.selection.ranges) {
+    tr.doc.nodesBetween($from.pos, $to.pos, (node, pos) => {
+      if (!node.isTextblock || !node.type.spec.code) return;
+      const start = tr.mapping.slice(steps).map(pos + 1);
+      tr.setBlockType(start, start, paragraph);
+    });
+  }
+  return true;
+}
+
+/** Whether the innermost list around the whole range is of the target type. */
+function alreadyInList(editor: Editor, target: TurnIntoTarget, range?: { from: number; to: number }): boolean {
+  if (!LISTS.has(target.kind)) return false;
+  const { doc, selection } = editor.state;
+  const { from, to } = range ?? selection;
+  const list = doc.resolve(from).blockRange(doc.resolve(to), (node) => LISTS.has(node.type.name));
+  return list?.parent.type.name === target.kind;
 }
 
 /**

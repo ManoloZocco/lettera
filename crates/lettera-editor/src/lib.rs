@@ -23,4 +23,4 @@ mod tests;
 
 pub use pictures::FindPicture;
 pub use style::{Colors, Style};
-pub use view::{EditorEvent, EditorView};
+pub use view::{EditorEvent, EditorView, Snippet};

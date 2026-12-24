@@ -101,6 +101,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Gli snippet restano nella frase",
+        description:
+          "Uno snippet espanso a metà di una riga spezzava il paragrafo in due. Ora le sue parole entrano nella frase, e solo un titolo o un elenco vanno a capo. In un blocco di codice il testo resta com'è scritto.",
+      },
+      {
+        tag: "fixed",
+        title: "«Trasforma in» senza perdere righe",
+        description:
+          "Un blocco di codice trasformato in paragrafo o in elenco perdeva gli a capo al salvataggio: ora restano. E scegliere il tipo di elenco che c'è già non porta più una voce annidata fuori dal suo posto.",
+      },
+      {
+        tag: "fixed",
         title: "Virgolette giuste dopo un apostrofo o un trattino",
         description:
           "Scrivendo «l'\"arco\"» la prima virgoletta usciva chiusa invece che aperta. Succedeva anche dopo un trattino lungo, un asterisco o un a capo con Maiusc+Invio, dove non funzionavano nemmeno il grassetto e il corsivo scritti in Markdown.",

@@ -2,7 +2,7 @@
 /**
  * Entrata vitest dell'oracolo di stato, comandi e cronologia di `lettera-doc`: come `doc.run.ts`, ma
  * le operazioni le fa l'editor vero dell'app (TipTap con le sue estensioni), che scrive anche un
- * carattere alla volta. Restano fuori solo i link messi da soli e gli snippet.
+ * carattere alla volta. Restano fuori solo i link messi da soli e il riconoscimento degli snippet.
  *
  * Si lancia con `scripts/oracolo/doc.sh <seme> <documenti> stato`.
  */
@@ -15,6 +15,9 @@ import { AllSelection, EditorState, NodeSelection, Selection, TextSelection, typ
 import { CellSelection, fixTables, handlePaste } from "@tiptap/pm/tables";
 import { it } from "vitest";
 import { createDocumentExtensions } from "@/components/editor/document-extensions";
+import { insertBlocks } from "@/components/editor/extensions/SnippetExpander";
+import { duplicateSelection, insertPlainText } from "@/lib/format-actions";
+import { turnInto, type TurnIntoTarget } from "@/lib/turn-into";
 import { useAppStore } from "@/stores/app-store";
 import * as C from "./doc.casuali";
 
@@ -144,6 +147,43 @@ function operazioneTabella(r: C.Caso, editor: Editor): { op: Oggetto; fai: () =>
   return { op: { op: name }, fai: () => comandi[name]() };
 }
 
+const BLOCCHI: TurnIntoTarget[] = [
+  { kind: "paragraph" }, { kind: "heading", level: 2 }, { kind: "bulletList" }, { kind: "orderedList" }, { kind: "taskList" },
+  { kind: "blockquote" }, { kind: "codeBlock" },
+];
+
+/** I comandi dei menu che lavorano su interi blocchi. */
+function operazioneMenu(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknown } {
+  const text = C.uno(r, ["tip", "warning"] as const);
+  switch (C.intero(r, 7)) {
+    case 0: case 1: {
+      const target = C.uno(r, BLOCCHI);
+      return { op: { op: "turnInto", ...target }, fai: () => { const prima = editor.state.doc; turnInto(editor, target); return !editor.state.doc.eq(prima); } };
+    }
+    case 2: return { op: { op: "toggleCallout", text }, fai: () => editor.commands.toggleCallout({ type: text }) };
+    case 3: return { op: { op: "setCalloutType", text }, fai: () => editor.commands.setCalloutType(text) };
+    case 4: {
+      const testo = C.uno(r, ["uno", "uno\r\ndue\n\ntre", "\nuno\n", "<b>x</b>"]);
+      return { op: { op: "insertPlainText", text: testo }, fai: () => (insertPlainText(editor, testo), true) };
+    }
+    case 5: {
+      const { selection: s } = editor.state;
+      return { op: { op: "duplicateSelection" }, fai: () => (duplicateSelection(editor), !s.empty && !(s instanceof CellSelection)) };
+    }
+    default: {
+      const { doc, schema, selection } = editor.state;
+      const content = C.nodo(r, schema.topNodeType).content;
+      const to = selection.to, from = Math.max(selection.$to.start(), to - 2);
+      const spazio = C.uno(r, ["", " "]);
+      if (!doc.resolve(to).parent.inlineContent) return operazioneMenu(r, editor);
+      return {
+        op: { op: "insertBlocks", from, to, text: spazio, slice: { content: content.toJSON(), openStart: 0, openEnd: 0 } },
+        fai: () => (editor.view.dispatch(insertBlocks(editor.state, from, to, content, spazio)), true),
+      };
+    }
+  }
+}
+
 /** Un tasto o un carattere, come arrivano dal browser. */
 function scrivi(text: string, editor: Editor): { op: Oggetto; fai: () => unknown } {
   const tasto = { "⏎": "Enter", "⌫": "Backspace" }[text];
@@ -169,6 +209,7 @@ function operazione(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknow
   // Tab nelle tabelle passa da una cella all'altra.
   const inTabella = [$inizio, $fine].some(($p) => Array.from({ length: $p.depth + 1 }, (_, d) => $p.node(d).type.name).includes("tableRow"));
   if (r() < (inTabella ? 0.4 : 0.02)) return operazioneTabella(r, editor);
+  if (r() < 0.12) return operazioneMenu(r, editor);
   const caso = C.intero(r, 34);
   if (caso < 8) {
     const name = C.uno(r, TASTI);
@@ -306,7 +347,7 @@ it("scrive i casi", () => {
         if (op.op === "pasteCells" && answer && (unite(inizio.doc)
           || /"rowspan":(?!1\b)|"colspan":(?!1\b)\d+,"rowspan":\d+,"colwidth":\[/.test(JSON.stringify(op.slice)))) throw new Error("celle unite");
         const conCelle = inizio.selection instanceof CellSelection;
-        if (["setNode", "toggleNode"].includes(op.op as string)) {
+        if (["setNode", "toggleNode", "turnInto"].includes(op.op as string)) {
           // Con più celle selezionate ProseMirror cambia tipo ai blocchi senza tener conto di ciò che ha appena tolto, e
           // confronta gli attributi dei blocchi con quelli della cella.
           if (cambi.length && s.doc.eq(inizio.doc)) throw new Error("niente di fatto");
@@ -314,7 +355,7 @@ it("scrive i casi", () => {
           // Rifà uguali anche i blocchi che sono già del tipo giusto, e intanto converte gli a capo rimasti nel testo.
           let aCapo = false;
           inizio.doc.descendants((n, _, p) => { aCapo ||= !!n.text?.includes("\n") && !p?.type.spec.code; });
-          if (sciolto && aCapo) throw new Error("a capo nel testo");
+          if ((sciolto || op.op === "turnInto") && aCapo) throw new Error("a capo nel testo");
         }
         // Una voce annidata vuota seguita da altro nella stessa voce: ProseMirror confonde due indici e lascia un elenco vuoto in più.
         const { $from: qui } = inizio.selection;
