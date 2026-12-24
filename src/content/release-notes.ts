@@ -77,6 +77,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Il primo backup parte anche in una cartella appena scelta",
+        description:
+          "Se la cartella dei backup era lontana dal vault, per esempio su un altro disco, Lettera non riusciva a crearci il primo backup e avvisava che il backup era interrotto. Ora funziona con qualunque cartella: se avevi visto quell'avviso, controlla nelle impostazioni che i backup ora ci siano.",
+      },
+      {
+        tag: "fixed",
         title: "I backup di un vault non si svuotano più",
         description:
           "Quando due backup partivano nello stesso minuto, per esempio riaprendo subito Lettera o cambiando l'intervallo nelle impostazioni, i file non modificati restavano vuoti in quel backup e in quelli precedenti. Ora non succede, e i file rimasti vuoti tornano interi dal backup successivo. I backup più vecchi già svuotati non si possono recuperare: i file del vault non sono mai stati toccati. «Ripristina» si rifiuta di usarli, invece di mettere un file vuoto al posto di quello buono, e ora rimette a posto anche i testi con codifiche diverse da UTF-8 e i file salvati proprio durante il backup. Inoltre una cartella dei backup dentro il vault non finisce più nei backup stessi, e una sottocartella che Lettera non può leggere non ferma più il backup di tutto il resto.",

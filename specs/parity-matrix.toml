@@ -5576,6 +5576,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/hooks/useBackup.test.ts#useBackup > makes the first backup in a folder that was only just chosen"
+gruppo = "C"
+origine = "src/hooks/useBackup.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_vault_is_copied_and_never_emptied"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useBackup.test.ts#useBackup > says the size of the copy, also if the file was saved after it was listed"
 gruppo = "C"
 origine = "src/hooks/useBackup.test.ts"

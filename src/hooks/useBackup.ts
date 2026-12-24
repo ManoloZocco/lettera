@@ -100,6 +100,8 @@ export function useBackup() {
         const vault = settings.vaultFolder;
         const caseInsensitive = (await getDesktopPlatform().catch(() => "linux")) !== "linux";
 
+        // The first `backup` is made inside the folder itself, which nothing else opens.
+        await registerTrustedScope(folder);
         const backupDir = joinPath(folder, "backup");
         const timestamp = formatBackupTimestamp();
         const snapshotDir = joinPath(backupDir, timestamp);

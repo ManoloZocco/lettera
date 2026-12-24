@@ -14,13 +14,22 @@ const disk = vi.hoisted(() => ({
   written: [] as string[],
   saved: null as unknown,
   linkFails: false,
+  trusted: [] as string[],
 }));
 
 vi.mock("@/lib/platform", () => ({ getDesktopPlatform: async () => "macos" }));
 vi.mock("@/lib/tauri", async (original) => ({
   ...(await original<typeof import("@/lib/tauri")>()),
-  registerTrustedScope: async () => {},
-  createDirectory: async () => {},
+  registerTrustedScope: async (path: string) => {
+    disk.trusted.push(path);
+  },
+  // As the backend does: a new folder goes only inside one that is trusted and exists.
+  createDirectory: async (path: string) => {
+    const existing = disk.trusted.filter((scope) => ["/copie", "/casa/vault"].includes(scope));
+    if (!existing.some((scope) => path.startsWith(`${scope}/`))) {
+      throw new Error("Security Error");
+    }
+  },
   deletePathPermanently: async () => {},
   listVaultFiles: async () => disk.vault,
   readDirectory: async () => disk.snapshots.map((name) => ({ name, path: name, isDirectory: true })),
@@ -61,7 +70,7 @@ async function backUp(backupFolder: string) {
 describe("useBackup", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 24, 7, 30, 10) });
-    Object.assign(disk, { vault: [file("uno.md")], snapshots: [], manifest: null, copied: [], linked: [], written: [], linkFails: false });
+    Object.assign(disk, { vault: [file("uno.md")], snapshots: [], manifest: null, copied: [], linked: [], written: [], linkFails: false, trusted: [] });
   });
   afterEach(() => vi.useRealTimers());
 
@@ -70,6 +79,12 @@ describe("useBackup", () => {
     disk.manifest = { createdAt: "", files: [{ name: "uno.md", originalPath: "", ...file("uno.md") }] };
     await backUp("/copie");
     expect([disk.copied, disk.linked, disk.written]).toEqual([[], [], []]);
+  });
+
+  it("makes the first backup in a folder that was only just chosen", async () => {
+    await backUp("/copie");
+    expect(disk.copied).toHaveLength(1);
+    expect(disk.written).toHaveLength(1);
   });
 
   it("says the size of the copy, also if the file was saved after it was listed", async () => {

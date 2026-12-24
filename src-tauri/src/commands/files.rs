@@ -11,7 +11,12 @@ static TRUSTED_SCOPES: Lazy<Arc<Mutex<HashSet<PathBuf>>>> = Lazy::new(|| {
     Arc::new(Mutex::new(HashSet::new()))
 });
 
+/// Only a whole path is a scope: every path starts with an empty one, which would open the
+/// whole disk, and a relative one means the folder the app was started from.
 pub fn add_trusted_scope(path: PathBuf) {
+    if !path.is_absolute() {
+        return;
+    }
     if let Ok(mut scopes) = TRUSTED_SCOPES.lock() {
         if let Ok(canonical) = path.canonicalize() {
             scopes.insert(canonical);
@@ -753,6 +758,35 @@ mod tests {
         assert!(validate_write_path(target.to_str().unwrap()).is_ok());
         // Only that file: the rest of the folder stays closed.
         assert!(validate_write_path(sibling.to_str().unwrap()).is_err());
+    }
+
+    /// `Path::starts_with("")` is true for every path: an empty scope would open the whole disk.
+    #[test]
+    fn test_an_empty_scope_opens_nothing() {
+        let dir = tempdir().unwrap();
+        for nothing in ["", "relative", "relative/folder"] {
+            add_trusted_scope(PathBuf::from(nothing));
+        }
+        assert!(!is_path_trusted(dir.path()));
+    }
+
+    /// The first backup goes into a folder that is not there yet: the one the user chose
+    /// must be trusted, not only the `backup` folder inside it.
+    #[test]
+    fn test_a_new_folder_needs_a_trusted_one_that_exists() {
+        let dir = tempdir().unwrap();
+        let backup = dir.path().join("backup");
+        let make = || {
+            let snapshot = backup.join("2026-12-24_0841").to_string_lossy().into_owned();
+            tauri::async_runtime::block_on(create_directory(snapshot))
+        };
+
+        add_trusted_scope(backup.clone());
+        assert!(make().is_err());
+
+        add_trusted_scope(dir.path().to_path_buf());
+        make().unwrap();
+        assert!(backup.join("2026-12-24_0841").is_dir());
     }
 
     #[test]
