@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use gpui::{Bounds, FontStyle, FontWeight, Hsla, Pixels, Point, Window, point, px, size};
-use lettera_doc::{Node, TableMap};
+use lettera_doc::{Node, Rect, TableMap};
 use lettera_model::{NodeType, Value};
 
 use crate::inline::{Inline, Item, Look, parse_color};
@@ -24,6 +24,8 @@ pub(crate) struct Text {
 pub(crate) struct PlacedText {
     pub at: Point<Pixels>,
     pub width: Pixels,
+    /// The sides of the cell or of the column that it is in.
+    pub column: (Pixels, Pixels),
     /// Where its content starts, from the start of the block.
     pub start: usize,
     /// Text that is not of the document, such as the number of an item.
@@ -38,6 +40,11 @@ impl PlacedText {
 
     pub fn size(&self) -> usize {
         self.text.node.content().size()
+    }
+
+    /// Is it the text of this block, as it is now?
+    pub fn shows(&self, block: &Node) -> bool {
+        self.text.node.is_same(block)
     }
 }
 
@@ -103,6 +110,7 @@ pub(crate) struct Builder<'a> {
     /// The texts of the last time, to be used again if they did not change.
     old: &'a [PlacedText],
     next_old: usize,
+    column: (Pixels, Pixels),
     flow: Flow,
 }
 
@@ -145,6 +153,7 @@ pub(crate) fn lay_out(
         window,
         old: old.map_or(&[], |flow| &flow.texts),
         next_old: 0,
+        column: (px(0.), width),
         flow: Flow::default(),
     };
     let around = Around {
@@ -263,6 +272,7 @@ impl Builder<'_> {
         self.flow.texts.push(PlacedText {
             at,
             width,
+            column: self.column,
             start,
             label,
             text,
@@ -609,7 +619,9 @@ impl Builder<'_> {
         let (mut x, mut inner, mut bottom) = (at.x, pos + 1, at.y);
         for (column, share) in row.content().iter().zip(shares) {
             let wide = room * (share / total);
+            let outer = std::mem::replace(&mut self.column, (x, x + wide));
             bottom = bottom.max(self.children(column, inner + 1, point(x, at.y), wide, around));
+            self.column = outer;
             x += wide + gap;
             inner += column.size();
         }
@@ -642,19 +654,34 @@ impl Builder<'_> {
         let mut ys = vec![at.y];
         let mut open: Vec<(usize, usize, Pixels)> = Vec::new();
         let mut boxes = Vec::new();
+        let mut row_start = 0;
+        let mut cells = Vec::new();
+        for row in table.content().iter() {
+            let mut cell_start = row_start + 1;
+            for cell in row.content().iter() {
+                cells.push((cell_start, cell));
+                cell_start += cell.size();
+            }
+            row_start += row.size();
+        }
+        let mut cells = cells.into_iter().peekable();
         for row in 0..map.height {
             let top = ys[row];
             let mut bottom = top + padding * 2. + em * inner.line_height;
             for column in 0..map.width {
                 let cell = map.cells[row * map.width + column];
-                let Some(rect) = map
-                    .find(cell)
-                    .filter(|r| cell != 0 && r.top == row && r.left == column)
-                else {
+                // The cells begin in the same order in the map and in the document.
+                let Some((_, node)) = cells.next_if(|(pos, _)| *pos == cell) else {
                     continue;
                 };
-                let Some(node) = table.node_at(cell) else {
-                    continue;
+                let same = |row: usize, column: usize| {
+                    column < map.width && map.cells.get(row * map.width + column) == Some(&cell)
+                };
+                let rect = Rect {
+                    left: column,
+                    top: row,
+                    right: (column..).take_while(|c| same(row, *c)).count() + column,
+                    bottom: (row..).take_while(|r| same(*r, column)).count() + row,
                 };
                 let mut own = inner.clone();
                 own.align = align(string(node, "align")).unwrap_or(own.align);
@@ -667,6 +694,7 @@ impl Builder<'_> {
                 let quad = self.quad(Bounds::default(), fill.unwrap_or(gpui::transparent_black()));
                 let (left, right) = (at.x + xs[rect.left], at.x + xs[rect.right]);
                 let start = pos + 1 + cell;
+                let outer = std::mem::replace(&mut self.column, (left, right));
                 let end = self.children(
                     node,
                     start + 1,
@@ -674,6 +702,7 @@ impl Builder<'_> {
                     (right - left - padding * 2.).max(em),
                     &own,
                 ) + padding;
+                self.column = outer;
                 boxes.push((quad, rect, start, node.size()));
                 if rect.bottom == row + 1 {
                     bottom = bottom.max(end);

@@ -10,12 +10,13 @@ use gpui::{
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
     GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment, ListState,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Task,
-    UTF16Selection, Window, canvas, div, fill, list, point, prelude::*, px, quad, size,
+    UTF16Selection, Window, accesskit, canvas, div, fill, list, point, prelude::*, px, quad, size,
 };
 use lettera_doc::commands::{self, Done};
-use lettera_doc::{Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
-use lettera_model::{Attrs, MarkType, NodeType, Value};
+use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
+use lettera_model::{Attrs, MarkType, Value};
 
+use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::flow::{Flow, Part, PlacedText, lay_out};
 use crate::layout::Caret;
@@ -38,9 +39,13 @@ pub enum EditorEvent {
 
 /// A block of the document, the children of its root.
 struct Block {
+    /// The same as long as the block is there, even if its content changes.
+    id: u64,
     node: Node,
-    /// The layout, with the width and the kind of the block before, which it depends on.
-    flow: Option<(Pixels, Option<NodeType>, Rc<Flow>)>,
+    /// The layout, with the width that it was made for: no width if it is no longer good.
+    flow: Option<(Option<Pixels>, Rc<Flow>)>,
+    /// What a screen reader is told, with the layout that it comes from.
+    reading: Option<(Option<Rc<Flow>>, Rc<Reading>)>,
 }
 
 /// The unit of a selection made with the mouse.
@@ -83,6 +88,10 @@ pub struct EditorView {
     clock: Instant,
     cursor_on: bool,
     blink: Option<Task<()>>,
+    last_block: u64,
+    language: Option<String>,
+    /// The nodes given to the screen reader.
+    spoken: RunIds,
 }
 
 impl EventEmitter<EditorEvent> for EditorView {}
@@ -116,6 +125,9 @@ impl EditorView {
             clock: Instant::now(),
             cursor_on: true,
             blink: None,
+            last_block: 0,
+            language: None,
+            spoken: Rc::default(),
         };
         view.sync();
         view
@@ -154,6 +166,12 @@ impl EditorView {
         self.editor.typing = typing;
     }
 
+    /// The language of the document, for who reads it aloud: a tag such as `it` or `en-GB`.
+    pub fn set_language(&mut self, language: Option<String>, cx: &mut Context<Self>) {
+        self.language = language;
+        cx.notify();
+    }
+
     fn now(&self) -> u64 {
         self.clock.elapsed().as_millis() as u64
     }
@@ -186,19 +204,34 @@ impl EditorView {
                 .splice(first..old_end, [])
                 .collect::<Vec<_>>()
                 .into_iter();
-            let changed = new[first..new_end].iter().map(|node| Block {
-                node: node.clone(),
-                // The old layout still has the texts that did not change.
-                flow: before
-                    .next()
-                    .and_then(|b| b.flow)
-                    .map(|(_, kind, flow)| (px(-1.), kind, flow)),
+            let last_block = &mut self.last_block;
+            let changed = new[first..new_end].iter().map(|node| {
+                let old = before.next();
+                Block {
+                    id: old.as_ref().map(|b| b.id).unwrap_or_else(|| {
+                        *last_block += 1;
+                        *last_block
+                    }),
+                    node: node.clone(),
+                    // The old layout still has the texts that did not change.
+                    flow: old.and_then(|b| b.flow).map(|(_, flow)| (None, flow)),
+                    reading: None,
+                }
             });
             let changed: Vec<_> = changed.collect();
             self.blocks.splice(first..first, changed);
-            self.list.splice(first..old_end, new_end - first);
+            // The list keeps its place only if the blocks that changed are still there.
+            let kept = first + (old_end - first).min(new_end - first);
+            self.list.remeasure_items(first..kept);
+            if old_end != new_end {
+                self.list.splice(kept..old_end, new_end - kept);
+                self.placed.retain(|ix, _| *ix < kept);
+            }
             // The space above a block depends on the one before.
-            if new_end < self.blocks.len() {
+            if let Some(next) = self.blocks.get_mut(new_end) {
+                if let Some((width, _)) = &mut next.flow {
+                    *width = None;
+                }
                 self.list.remeasure_items(new_end..new_end + 1);
             }
         }
@@ -218,15 +251,13 @@ impl EditorView {
     /// The layout of a block.
     fn flow(&mut self, ix: usize, width: Pixels, window: &Window) -> Rc<Flow> {
         let above = ix.checked_sub(1).map(|ix| self.blocks[ix].node.clone());
-        let kind = above.as_ref().map(|n| n.kind().clone());
         let block = &mut self.blocks[ix];
-        if let Some((w, k, flow)) = &block.flow
-            && *w == width
-            && *k == kind
+        if let Some((made_for, flow)) = &block.flow
+            && *made_for == Some(width)
         {
             return flow.clone();
         }
-        let old = block.flow.take().map(|(_, _, flow)| flow);
+        let old = block.flow.take().map(|(_, flow)| flow);
         let flow = lay_out(
             &block.node,
             above.as_ref(),
@@ -236,7 +267,7 @@ impl EditorView {
             window,
         );
         let flow = Rc::new(flow);
-        block.flow = Some((width, kind, flow.clone()));
+        block.flow = Some((Some(width), flow.clone()));
         flow
     }
 
@@ -289,6 +320,8 @@ impl EditorView {
         let after = self.editor.state();
         let changed = !after.doc().is_same(before.doc());
         if changed {
+            // What was being composed is no longer where it was.
+            self.marked = None;
             self.sync();
             window.notify_text_input_changed(&self.focus);
             cx.emit(EditorEvent::Changed);
@@ -300,7 +333,9 @@ impl EditorView {
             window.notify_text_selection_changed(&self.focus);
             cx.emit(EditorEvent::Selected);
         }
-        self.blink(cx);
+        if self.focus.is_focused(window) {
+            self.blink(cx);
+        }
         cx.notify();
         done
     }
@@ -397,6 +432,17 @@ impl EditorView {
     fn vertical(&mut self, down: bool, extend: bool, window: &mut Window, cx: &mut Context<Self>) {
         let selection = self.editor.state().selection();
         let (_, head) = selection.anchor_head(self.doc());
+        if let Selection::Cells { head, .. } = selection {
+            let side = if down { Bias::After } else { Bias::Before };
+            if extend {
+                self.run(window, cx, |tr| {
+                    commands::extend_cells(tr, Axis::Vertical, side)
+                });
+            } else if let Ok(cell) = self.doc().resolve(head) {
+                self.select(Selection::near(&cell, side), window, cx);
+            }
+            return;
+        }
         let from = match selection {
             Selection::Node(pos) => self
                 .starts
@@ -537,7 +583,7 @@ impl EditorView {
             ay.cmp(&by).then(ax.cmp(&bx))
         })?;
         let caret = text.text.paragraph.hit(at - text.at);
-        let pos = self.starts[ix] + text.start + text.text.inline.unit(caret.byte);
+        let pos = self.starts.get(ix)? + text.start + text.text.inline.unit(caret.byte);
         Some((pos, caret.upstream))
     }
 
@@ -548,7 +594,7 @@ impl EditorView {
             .parts
             .iter()
             .find(|p| p.part != Part::Cell && p.bounds.contains(&(at - origin)))?;
-        Some((self.starts[ix] + part.pos, part.part.clone()))
+        Some((self.starts.get(ix)? + part.pos, part.part.clone()))
     }
 
     /// The link at a position.
@@ -570,6 +616,8 @@ impl EditorView {
                     tr.set_node_attribute(pos, "checked", Value::Bool(!done))
                         .map(|_| true)
                 });
+                // The cursor stays where it is, maybe far from here.
+                self.reveal = false;
                 return;
             }
             Some((pos, Part::Leaf)) => {
@@ -677,7 +725,13 @@ impl EditorView {
                     }
                     match node.text() {
                         Some(own) => text.push_str(own),
-                        None => text.push_str(&node.text_between(0, node.content().size(), "\n")),
+                        None if node.is_leaf() => text.push_str(&crate::inline::leaf_text(node)),
+                        None => text.push_str(&node.text_with_leaves(
+                            0,
+                            node.content().size(),
+                            "\n",
+                            &crate::inline::leaf_text,
+                        )),
                     }
                 }
                 text
@@ -768,6 +822,7 @@ impl EditorView {
         self.edit(window, cx, |editor| {
             let mut tr = editor.state().transaction();
             let selection = tr.selection();
+            start = range.as_ref().map(|r| r.start);
             let (from, to) = range.map_or(selection.range(tr.doc()), |r| (r.start, r.end));
             if matches!(selection, Selection::Text { .. }) {
                 tr.insert_text_at(text, from, to)?;
@@ -776,7 +831,7 @@ impl EditorView {
             }
             editor.apply_composed(&tr, Recording::Normal, now, Some(id))?;
             let (_, after) = editor.state().selection().range(editor.state().doc());
-            start = after.checked_sub(text.encode_utf16().count());
+            start = start.or(after.checked_sub(text.encode_utf16().count()));
             if !compose {
                 editor.end_composition(now)?;
             }
@@ -862,6 +917,85 @@ impl EditorView {
         });
     }
 
+    // Screen readers
+
+    /// The runs of a block, as it is laid out now if it is on the screen.
+    pub(crate) fn reading(&mut self, ix: usize) -> Rc<Reading> {
+        let flow = self.placed.get(&ix).map(|(_, flow)| flow.clone());
+        let block = &mut self.blocks[ix];
+        if let Some((from, reading)) = &block.reading {
+            let same = match (from, &flow) {
+                (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            };
+            if same {
+                return reading.clone();
+            }
+        }
+        let reading = Rc::new(Reading::new(&block.node, flow.as_deref(), &self.style));
+        block.reading = Some((flow, reading.clone()));
+        reading
+    }
+
+    #[cfg(test)]
+    pub(crate) fn blocks(&self) -> usize {
+        self.blocks.len()
+    }
+
+    /// The document and the selection for a screen reader.
+    pub(crate) fn speak(&mut self, scale: f32) -> Spoken {
+        let mut nodes = Vec::with_capacity(self.blocks.len());
+        for ix in 0..self.blocks.len() {
+            let reading = self.reading(ix);
+            let origin = self.placed.get(&ix).map(|(origin, _)| *origin);
+            let id = self.blocks[ix].id;
+            let runs = reading.nodes(origin, scale, self.language.as_deref());
+            nodes.extend(
+                runs.enumerate()
+                    .map(|(run, node)| ((id, run), reading.goes_on(run), node)),
+            );
+        }
+        let (anchor, head) = self.editor.state().selection().anchor_head(self.doc());
+        let selection = [anchor, head].map(|pos| {
+            let ix = self.block_of(pos);
+            let (run, characters) = self.reading(ix).place(pos - self.starts[ix]);
+            ((self.blocks[ix].id, run), characters)
+        });
+        Spoken {
+            nodes,
+            selection,
+            language: self.language.clone(),
+            ids: self.spoken.clone(),
+        }
+    }
+
+    /// The position of something that a screen reader names.
+    fn spoken_position(&mut self, at: &accesskit::TextPosition) -> Option<usize> {
+        let (id, run) = {
+            let ids = self.spoken.borrow();
+            ids.iter().find(|(node, _)| *node == at.node)?.1
+        };
+        let ix = self.blocks.iter().position(|block| block.id == id)?;
+        let pos = self.reading(ix).position((run, at.character_index))?;
+        Some(self.starts[ix] + pos)
+    }
+
+    fn select_spoken(
+        &mut self,
+        selection: &accesskit::TextSelection,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let anchor = self.spoken_position(&selection.anchor);
+        let head = self.spoken_position(&selection.focus);
+        if let (Some(anchor), Some(head)) = (anchor, head)
+            && let (Ok(from), Ok(to)) = (self.doc().resolve(anchor), self.doc().resolve(head))
+        {
+            self.select(Selection::between(&from, &to), window, cx);
+        }
+    }
+
     /// After a frame: the layouts of the blocks that were not drawn are not kept.
     fn forget_hidden(&mut self) {
         let (Some(first), Some(last)) = (self.placed.keys().min(), self.placed.keys().max()) else {
@@ -871,6 +1005,10 @@ impl EditorView {
         for (ix, block) in self.blocks.iter_mut().enumerate() {
             if !near.contains(&ix) {
                 block.flow = None;
+                // The one made from the layout would keep it.
+                if matches!(block.reading, Some((Some(_), _))) {
+                    block.reading = None;
+                }
             }
         }
     }
@@ -986,10 +1124,9 @@ fn nearest_line(
 ) -> Option<(usize, bool)> {
     let mut best: Option<(Pixels, Pixels, usize, Caret)> = None;
     for text in flow.texts.iter().filter(|t| !t.label) {
-        let bounds = text.bounds();
-        let aside = (bounds.left() - x)
-            .max(x - bounds.right())
-            .max(Pixels::ZERO);
+        // A cell or a column goes on below itself, whatever is beside it.
+        let (left, right) = text.column;
+        let aside = (left - x).max(x - right).max(Pixels::ZERO);
         for (ix, line) in text.text.paragraph.lines.iter().enumerate() {
             let (top, bottom) = (text.at.y + line.top, text.at.y + line.bottom());
             let middle = (top + bottom) / 2.;
@@ -1159,7 +1296,12 @@ macro_rules! listen {
 impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.reveal_cursor(window);
+        // When a frame is asked for a screen reader, the places are those of the last one.
+        let spoken = window
+            .is_a11y_active()
+            .then(|| self.speak(window.scale_factor()));
         let view = cx.entity();
+        let (selected, replaced) = (view.clone(), view.clone());
         let (first, last) = (view.clone(), view.clone());
         let style = self.style.clone();
         let root = div()
@@ -1168,6 +1310,26 @@ impl Render for EditorView {
             .bg(style.colors.background)
             .key_context("LetteraEditor")
             .track_focus(&self.focus)
+            .role(accesskit::Role::MultilineTextInput)
+            .when_some(spoken, |root, spoken| {
+                root.a11y_synthetic_children(move |builder| spoken.push(builder))
+            })
+            .on_a11y_action(
+                accesskit::Action::SetTextSelection,
+                move |data, window, cx| {
+                    if let Some(accesskit::ActionData::SetTextSelection(selection)) = data {
+                        selected.update(cx, |this, cx| this.select_spoken(selection, window, cx));
+                    }
+                },
+            )
+            .on_a11y_action(
+                accesskit::Action::ReplaceSelectedText,
+                move |data, window, cx| {
+                    if let Some(accesskit::ActionData::Value(text)) = data {
+                        replaced.update(cx, |this, cx| this.input(None, text, false, window, cx));
+                    }
+                },
+            )
             .cursor(CursorStyle::IBeam)
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .on_mouse_move(cx.listener(Self::mouse_move))

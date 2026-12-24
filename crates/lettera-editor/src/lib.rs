@@ -5,6 +5,7 @@
 
 #![warn(missing_docs)]
 
+mod a11y;
 pub mod actions;
 mod clipboard;
 mod flow;

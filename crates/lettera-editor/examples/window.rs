@@ -2,7 +2,8 @@
 //!
 //! `LETTERA_FONTS` is a folder of fonts. With `LETTERA_MEASURE=scroll` it scrolls by itself for
 //! ten seconds, with `LETTERA_MEASURE=type` it writes in the middle of the document, and then it
-//! says how long the frames took.
+//! says how long the frames took. With `LETTERA_MEASURE=read` it asks what a screen reader asks,
+//! and then scrolls with the accessibility on.
 #![allow(clippy::unwrap_used)]
 
 use std::borrow::Cow;
@@ -16,6 +17,84 @@ use lettera_doc::{Bias, Node, Selection, Typing};
 use lettera_editor::{EditorView, Style, actions::bind_keys};
 
 actions!(window, [Quit]);
+
+/// Asks what a screen reader asks, from inside the program: it needs no permission.
+#[cfg(target_os = "macos")]
+mod reader {
+    use std::time::Instant;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::{NSPoint, NSRange, NSRect, NSString};
+
+    fn timed<T>(name: &str, ask: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let answer = ask();
+        eprintln!("{name}: {:?}", start.elapsed());
+        answer
+    }
+
+    /// The first question only turns the accessibility on.
+    pub fn focused() -> Option<Retained<AnyObject>> {
+        // SAFETY: standard methods of NSApplication, called on the main thread.
+        unsafe {
+            let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+            let window: *mut AnyObject = msg_send![app, keyWindow];
+            let view: *mut AnyObject = msg_send![window, contentView];
+            let _: Option<Retained<AnyObject>> =
+                msg_send![view, accessibilityHitTest: NSPoint::new(0., 0.)];
+            msg_send![view, accessibilityFocusedUIElement]
+        }
+    }
+
+    pub fn ask() {
+        let Some(text) = focused() else {
+            eprintln!("nothing has the focus");
+            return;
+        };
+        // SAFETY: the methods of NSAccessibility, with the types that they declare.
+        unsafe {
+            let role: Option<Retained<NSString>> = msg_send![&*text, accessibilityRole];
+            let size: isize = timed("size", || {
+                msg_send![&*text, accessibilityNumberOfCharacters]
+            });
+            eprintln!("{role:?}, {size} characters");
+            for part in [0, size / 2, size - 2] {
+                let line: isize = timed(
+                    "line",
+                    || msg_send![&*text, accessibilityLineForIndex: part],
+                );
+                let range: NSRange = timed(
+                    "range",
+                    || msg_send![&*text, accessibilityRangeForLine: line],
+                );
+                let read: Option<Retained<NSString>> = timed(
+                    "text",
+                    || msg_send![&*text, accessibilityStringForRange: range],
+                );
+                let read = read.map(|r| r.to_string()).unwrap_or_default();
+                let frame: NSRect = msg_send![&*text, accessibilityFrameForRange: range];
+                eprintln!(
+                    "  {part}: line {line}, {range:?}, {:?}, {frame:?}",
+                    read.chars().take(70).collect::<String>()
+                );
+            }
+            let middle = NSRange::new(size as usize / 2, 4);
+            let _: () = msg_send![&*text, setAccessibilitySelectedTextRange: middle];
+        }
+    }
+
+    pub fn selection() {
+        let Some(text) = focused() else { return };
+        // SAFETY: as above.
+        unsafe {
+            let range: NSRange = msg_send![&*text, accessibilitySelectedTextRange];
+            let read: Option<Retained<NSString>> = msg_send![&*text, accessibilitySelectedText];
+            eprintln!("selected {range:?} {read:?}");
+        }
+    }
+}
 
 /// The editor, with a clock around each frame.
 struct Measured {
@@ -54,6 +133,28 @@ impl Measured {
         report("between frames", &mut self.gaps);
         report("work in a frame", &mut self.work);
         cx.quit();
+    }
+
+    #[cfg(target_os = "macos")]
+    fn ask(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let timer = cx.background_executor().clone();
+            let wait = |ms| timer.timer(Duration::from_millis(ms));
+            wait(1500).await;
+            reader::focused();
+            wait(1000).await;
+            reader::ask();
+            wait(1000).await;
+            reader::selection();
+            this.update(cx, |this, cx| {
+                this.work.clear();
+                this.mode = "scroll".into();
+                this.start = Instant::now();
+                cx.notify();
+            })
+            .unwrap();
+        })
+        .detach();
     }
 
     fn type_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -145,6 +246,7 @@ fn main() {
         cx.open_window(options, move |window, cx| {
             let editor = cx.new(|cx| {
                 let mut view = EditorView::new(doc, Style::default(), window, cx);
+                view.set_language(Some("it".into()), cx);
                 view.set_typing(Typing {
                     typography: true,
                     close_brackets: false,
@@ -164,6 +266,10 @@ fn main() {
                 };
                 if this.mode == "type" {
                     this.type_text(window, cx);
+                }
+                #[cfg(target_os = "macos")]
+                if this.mode == "read" {
+                    this.ask(cx);
                 }
                 this
             })

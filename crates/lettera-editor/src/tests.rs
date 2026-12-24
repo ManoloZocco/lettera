@@ -8,6 +8,7 @@ use gpui::{
 };
 use lettera_doc::{Node, Selection, Typing};
 use lettera_formats::markdown;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::{EditorView, Style, actions::bind_keys, motion};
 
@@ -319,6 +320,11 @@ fn composing(cx: &mut TestAppContext) {
         .input(|v, w, cx| v.text_for_range(0..100, &mut None, w, cx))
         .unwrap();
     assert_eq!(text, "\naèb\n");
+    // Undoing while a text is being composed, together with what was just typed: the next letter does not replace what is there.
+    assert!(compose(&mut t, "´").is_some());
+    t.keys("cmd-z");
+    t.input(|v, w, cx| v.replace_text_in_range(None, "u", w, cx));
+    assert_eq!(t.markdown(), "aub");
 }
 
 #[gpui::test]
@@ -375,4 +381,123 @@ fn the_reference_documents(cx: &mut TestAppContext) {
         }
         assert!(steps > 20, "{name}: stopped at {before:?}");
     }
+}
+
+#[gpui::test]
+fn a_screen_reader_has_the_whole_document(cx: &mut TestAppContext) {
+    let source = format!(
+        "# Titolo\n\n{LONG}\n\n- uno **due** $x+y$ 👨‍👩‍👧 è\n\n---\n\n![Un gatto](a.png)\n\n| a | b |\n| --- | --- |\n| c | d |\n\n{}",
+        format!("{LONG}\n\n").repeat(80)
+    );
+    let mut t = open(&source, cx);
+    t.input(|v, _, _| {
+        let texts: Vec<String> = (0..v.blocks())
+            .flat_map(|ix| {
+                v.reading(ix)
+                    .texts()
+                    .iter()
+                    .map(|t| t.to_string())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let text = texts.concat();
+        assert!(text.starts_with("Titolo\nNel mezzo"));
+        assert!(text.contains("la paura!\nuno due x+y 👨‍👩‍👧 è\n\nUn gatto\na\nb\nc\nd\nNel mezzo"));
+        assert_eq!(text.matches("la paura!\n").count(), 81);
+        assert!(
+            texts.iter().any(|t| t.ends_with(' ')),
+            "a line of the screen: {texts:?}"
+        );
+        // Every place goes to the reader and comes back.
+        let spoken = v.speak(2.);
+        assert_eq!(spoken.nodes.len(), texts.len());
+        for ix in 0..v.blocks() {
+            let reading = v.reading(ix);
+            for (run, text) in reading.texts().iter().enumerate() {
+                for character in 0..text.graphemes(true).count() {
+                    let pos = reading.position((run, character)).unwrap();
+                    let again = reading.position(reading.place(pos)).unwrap();
+                    assert_eq!(pos, again, "{text}: {character}");
+                }
+            }
+        }
+    });
+}
+
+#[gpui::test]
+fn a_change_does_not_move_what_is_shown(cx: &mut TestAppContext) {
+    // A block taller than the window, with its start above it.
+    let code = format!("```\n{}```\n\n- [ ] fare", "riga\n".repeat(200));
+    let mut t = open(&code, cx);
+    let middle = t.position("riga") + 5 * 120;
+    t.select(Selection::cursor(middle));
+    let before = t.place(middle).top();
+    t.write("x");
+    assert_eq!(t.place(middle).top(), before);
+    // The box of a task, with the cursor far away.
+    t.input(|v, _, cx| v.scroll_by(px(100_000.), cx));
+    let task = t.position("fare");
+    let place = t.place(task);
+    t.click(
+        point(place.left() - px(24.), place.center().y),
+        Modifiers::default(),
+    );
+    assert!(t.markdown().contains("- [x] fare"));
+    assert_eq!(t.place(task).top(), place.top());
+}
+
+#[gpui::test]
+fn down_goes_to_the_next_line_even_if_it_is_not_below(cx: &mut TestAppContext) {
+    let mut t = open("- uno\n    - due\n- tre\n\n> > cita\n\nfine", cx);
+    for word in ["due", "tre", "cita", "fine"] {
+        t.keys("down cmd-left").write("X");
+        assert!(
+            t.markdown().contains(&format!("X{word}")),
+            "{word}: {}",
+            t.markdown()
+        );
+        t.keys("cmd-left");
+    }
+    // The space above a block follows the level of the heading before it.
+    let mut t = open("# Titolo\n\ntesto", cx);
+    let testo = t.position("testo");
+    let high = t.place(testo).top();
+    t.input(|v, w, cx| {
+        v.run(w, cx, |tr| {
+            tr.set_node_attribute(0, "level", lettera_model::Value::Number(3.))
+                .map(|_| true)
+        })
+    });
+    let after = t.place(testo).top();
+    let mut fresh = open("### Titolo\n\ntesto", cx);
+    assert_eq!(fresh.place(testo).top(), after);
+    assert!(after < high);
+}
+
+#[gpui::test]
+fn cells_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut t = open("| a | b |\n| --- | --- |\n| c | d |\n| e | f |", cx);
+    let (a, c) = (t.position("a\n"), t.position("c\n"));
+    let (from, to) = (t.place(a).center(), t.place(c).center());
+    t.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    t.cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    t.cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    t.keys("shift-down cmd-c");
+    let copied = |t: &mut Test| t.cx.read_from_clipboard().and_then(|i| i.text()).unwrap();
+    assert_eq!(copied(&mut t), "a\nc\ne");
+    t.keys("up");
+    assert!(matches!(t.selection(), Selection::Text { .. }));
+}
+
+#[gpui::test]
+fn text_from_other_programs(cx: &mut TestAppContext) {
+    let mut t = open("", cx);
+    t.cx.write_to_clipboard(gpui::ClipboardItem::new_string("a\u{2028}b".into()));
+    t.keys("cmd-v");
+    let (a, b) = (t.position("a"), t.position("b"));
+    assert!(t.place(b).top() > t.place(a).top());
+    let mut t = open("prima\\\ndopo", cx);
+    t.keys("cmd-a cmd-c");
+    let copied = t.cx.read_from_clipboard().and_then(|i| i.text()).unwrap();
+    assert_eq!(copied, "prima\ndopo");
 }

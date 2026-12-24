@@ -256,7 +256,9 @@ fn break_lines(
         };
         (shape.width - indent).max(px(1.)) + px(0.5)
     };
-    if shaped.x(piece.end) <= room(0) {
+    // Other than the line break: those that come from other programs with a pasted text.
+    let forced = ['\u{b}', '\u{c}', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+    if shaped.x(piece.end) <= room(0) && !text[piece.clone()].contains(forced) {
         return vec![piece.end];
     }
     for (offset, kind) in linebreaks(&text[piece.clone()]) {
@@ -282,8 +284,9 @@ fn break_lines(
             }
         }
         fit = end;
-        if kind == BreakOpportunity::Mandatory {
-            break;
+        if kind == BreakOpportunity::Mandatory && end < piece.end {
+            ends.push(end);
+            start = end;
         }
     }
     ends.push(piece.end);
@@ -323,7 +326,11 @@ impl Paragraph {
                     Pixels::ZERO
                 };
                 let free = (how.width - indent - (shaped.x(ink) - origin)).max(Pixels::ZERO);
-                let spaces = text[bytes.start..ink].matches(' ').count();
+                let range = shaped.stop(bytes.start)..shaped.stop(bytes.end) + 1;
+                let mut stops = shaped.stops[range].to_vec();
+                // Not those inside a node, which stays as it is.
+                let is_space = |stop: &Stop| stop.byte < ink && text.as_bytes()[stop.byte] == b' ';
+                let spaces = stops.iter().filter(|stop| is_space(stop)).count();
                 let (left, stretch) = match how.align {
                     Align::Left => (indent, Pixels::ZERO),
                     Align::Center => (indent + free / 2., Pixels::ZERO),
@@ -333,12 +340,10 @@ impl Paragraph {
                     }
                     Align::Justify => (indent, Pixels::ZERO),
                 };
-                let range = shaped.stop(bytes.start)..shaped.stop(bytes.end) + 1;
-                let mut stops = shaped.stops[range].to_vec();
                 let mut passed = 0;
                 for stop in &mut stops {
                     stop.x += left - origin + stretch * passed as f32;
-                    if stop.byte < ink && text.as_bytes()[stop.byte] == b' ' {
+                    if is_space(stop) {
                         passed += 1;
                     }
                 }

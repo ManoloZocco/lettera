@@ -139,6 +139,18 @@ pub(crate) struct Item {
     pub atom: bool,
 }
 
+/// What a leaf is in a plain text.
+pub(crate) fn leaf_text(node: &Node) -> String {
+    match (node.kind(), node.attrs()) {
+        (NodeType::HardBreak, _) => "\n".into(),
+        (NodeType::Variable, attrs) => match attrs.get("key") {
+            Some(Value::String(key)) => format!("{{{{{key}}}}}"),
+            _ => String::new(),
+        },
+        _ => String::new(),
+    }
+}
+
 /// The text of a block.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Inline {
@@ -173,13 +185,7 @@ impl Inline {
                     own.font.weight = FontWeight::SEMIBOLD;
                 }
                 NodeType::Variable => {
-                    let key = match node.attrs().get("key") {
-                        Some(Value::String(key)) => key.as_str(),
-                        _ => "",
-                    };
-                    text.push_str("{{");
-                    text.push_str(key);
-                    text.push_str("}}");
+                    text.push_str(&leaf_text(node));
                     own.color = style.colors.accent;
                     own.background = Some(style.colors.surface);
                 }

@@ -23,6 +23,10 @@ gpui = { version = "=0.3.0", features = ["test-support"] }
 gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
 lettera-formats = { path = "../lettera-formats" }
 
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
 

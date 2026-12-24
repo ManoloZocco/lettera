@@ -416,8 +416,19 @@ impl Node {
 
     /// The text of a range, with `separator` between blocks. Leaves count as nothing.
     pub fn text_between(&self, from: usize, to: usize, separator: &str) -> String {
-        self.content()
-            .text_between(from, to, separator, &|_| String::new())
+        self.text_with_leaves(from, to, separator, &|_| String::new())
+    }
+
+    /// The text of a range, with `separator` between blocks and the text that `leaf` gives for
+    /// each leaf.
+    pub fn text_with_leaves(
+        &self,
+        from: usize,
+        to: usize,
+        separator: &str,
+        leaf: &dyn Fn(&Node) -> String,
+    ) -> String {
+        self.content().text_between(from, to, separator, leaf)
     }
 
     /// Visits all the nodes inside this one, with their positions. If `f` answers false, it does
