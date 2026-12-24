@@ -16,6 +16,7 @@ on:
       # le regole copiate in Rust si confrontano con l'originale
       - "src/lib/markdown.ts"
       - "src/lib/themes.ts"
+      - "src/locales/*.json"
       - "src-tauri/tauri.conf.json"
       - "src/styles/globals.css"
       - "public/sounds/**/manifest.json"
@@ -36,6 +37,7 @@ on:
       # le regole copiate in Rust si confrontano con l'originale
       - "src/lib/markdown.ts"
       - "src/lib/themes.ts"
+      - "src/locales/*.json"
       - "src-tauri/tauri.conf.json"
       - "src/styles/globals.css"
       - "public/sounds/**/manifest.json"
@@ -54,7 +56,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        crate: [lettera-editor, lettera-pdf]
+        crate: [lettera-editor, lettera-pdf, lettera-desktop]
 
     runs-on: macos-latest
 

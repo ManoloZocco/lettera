@@ -1,0 +1,157 @@
+//! The commands of the app, their keys and the menu bar.
+
+use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
+use lettera_editor::actions as editor;
+
+use crate::window::LetteraWindow;
+use crate::{Environment, open_window};
+
+actions!(
+    lettera,
+    [
+        New, NewWindow, Open, OpenFolder, Save, SaveAs, CloseTab, NextTab, PreviousTab, ToggleSidebar,
+        ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
+    ]
+);
+
+pub fn install(cx: &mut App) {
+    editor::bind_keys(cx);
+    macro_rules! key {
+        ($keys:literal) => {
+            if cfg!(target_os = "macos") { concat!("cmd-", $keys) } else { concat!("ctrl-", $keys) }
+        };
+    }
+    cx.bind_keys([
+        KeyBinding::new(key!("n"), New, None),
+        KeyBinding::new(key!("alt-n"), NewWindow, None),
+        KeyBinding::new(key!("o"), Open, None),
+        KeyBinding::new(key!("shift-o"), OpenFolder, None),
+        KeyBinding::new(key!("s"), Save, None),
+        KeyBinding::new(key!("w"), CloseTab, None),
+        KeyBinding::new("ctrl-tab", NextTab, None),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
+        KeyBinding::new(key!("\\"), ToggleSidebar, None),
+        KeyBinding::new(key!("shift-\\"), ToggleSplit, None),
+        KeyBinding::new(key!("alt-\\"), ToggleOrientation, None),
+        KeyBinding::new(key!("alt-s"), SwapPanes, None),
+        KeyBinding::new(key!("q"), Quit, None),
+        // In today's app these keys are both "Save as" and "Strikethrough", and it depends on where
+        // they arrive first. Every app saves with them: the text is struck with the X.
+        KeyBinding::new(key!("shift-s"), SaveAs, None),
+        KeyBinding::new(key!("shift-s"), SaveAs, Some("LetteraEditor")),
+        KeyBinding::new(key!("shift-x"), editor::Strike, Some("LetteraEditor")),
+    ]);
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-h", Hide, None),
+        KeyBinding::new("cmd-alt-h", HideOthers, None),
+        KeyBinding::new("cmd-m", Minimize, None),
+    ]);
+    cx.on_action(|_: &NewWindow, cx| open_window(Vec::new(), cx));
+    // With a window open it is the window that answers. On macOS the app can have none.
+    cx.on_action(|_: &New, cx| open_window(Vec::new(), cx));
+    cx.on_action(|_: &Open, cx| open_window(Vec::new(), cx));
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    cx.on_action(quit);
+    cx.on_window_closed(|cx, _| {
+        // As in the other apps of macOS, closing the last window does not end the app there.
+        if !cfg!(target_os = "macos") && cx.windows().is_empty() {
+            cx.quit();
+        }
+    })
+    .detach();
+    let menus = menus(cx);
+    cx.set_menus(menus);
+}
+
+/// Every window has its say before the app ends.
+fn quit(_: &Quit, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        for window in cx.update(|cx| cx.windows()) {
+            let Some(window) = window.downcast::<LetteraWindow>() else { continue };
+            let may_close = window.update(cx, |this, window, cx| {
+                if this.is_waiting() {
+                    window.activate_window();
+                }
+                this.may_close(window, cx)
+            });
+            if let Ok(may_close) = may_close
+                && !may_close.await
+            {
+                return;
+            }
+        }
+        cx.update(|cx| cx.quit());
+    })
+    .detach();
+}
+
+fn menus(cx: &App) -> Vec<Menu> {
+    let texts = &cx.global::<Environment>().texts;
+    let t = |key: &str| texts.get(key);
+    let separator = MenuItem::separator;
+    let mut menus = Vec::new();
+    if cfg!(target_os = "macos") {
+        menus.push(Menu::new("Lettera").items([
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            separator(),
+            MenuItem::action(t("menu.file.quit"), Quit),
+        ]));
+    }
+    let mut file = vec![
+        MenuItem::action(t("menu.file.new"), New),
+        MenuItem::action(t("menu.file.open"), Open),
+        MenuItem::action(t("menu.file.openFolder"), OpenFolder),
+        separator(),
+        MenuItem::action(t("menu.file.save"), Save),
+        MenuItem::action(t("menu.file.saveAs"), SaveAs),
+        separator(),
+        MenuItem::action(t("menu.file.close"), CloseTab),
+    ];
+    if !cfg!(target_os = "macos") {
+        file.extend([separator(), MenuItem::action(t("menu.file.quit"), Quit)]);
+    }
+    menus.extend([
+        Menu::new(t("menu.file.title")).items(file),
+        Menu::new(t("menu.edit.title")).items([
+            MenuItem::os_action(t("menu.edit.undo"), editor::Undo, OsAction::Undo),
+            MenuItem::os_action(t("menu.edit.redo"), editor::Redo, OsAction::Redo),
+            separator(),
+            MenuItem::os_action(t("menu.edit.cut"), editor::Cut, OsAction::Cut),
+            MenuItem::os_action(t("menu.edit.copy"), editor::Copy, OsAction::Copy),
+            MenuItem::os_action(t("menu.edit.paste"), editor::Paste, OsAction::Paste),
+            MenuItem::os_action(t("menu.edit.selectAll"), editor::SelectAll, OsAction::SelectAll),
+        ]),
+        Menu::new(t("shortcuts.formatting")).items([
+            MenuItem::action(t("toolbar.bold"), editor::Bold),
+            MenuItem::action(t("toolbar.italic"), editor::Italic),
+            MenuItem::action(t("toolbar.underline"), editor::Underline),
+            MenuItem::action(t("toolbar.strikethrough"), editor::Strike),
+            MenuItem::action(t("toolbar.code"), editor::Code),
+            MenuItem::action(t("toolbar.highlight"), editor::Highlight),
+            separator(),
+            MenuItem::action(t("toolbar.paragraph"), editor::Paragraph),
+            MenuItem::action(t("toolbar.h1"), editor::Heading1),
+            MenuItem::action(t("toolbar.h2"), editor::Heading2),
+            MenuItem::action(t("toolbar.h3"), editor::Heading3),
+            separator(),
+            MenuItem::action(t("toolbar.bulletList"), editor::BulletList),
+            MenuItem::action(t("toolbar.orderedList"), editor::OrderedList),
+            MenuItem::action(t("toolbar.taskList"), editor::TaskList),
+            MenuItem::action(t("toolbar.blockquote"), editor::Quote),
+            MenuItem::action(t("toolbar.callout"), editor::Callout),
+        ]),
+        Menu::new(t("menu.view.title")).items([
+            MenuItem::action(t("menu.view.toggleSidebar"), ToggleSidebar),
+            MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
+            MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
+        ]),
+        Menu::new(t("menu.window.title")).items([
+            MenuItem::action(t("menu.window.minimize"), Minimize),
+            MenuItem::action(t("menu.window.maximize"), Zoom),
+        ]),
+    ]);
+    menus
+}

@@ -2,7 +2,7 @@
 //! and the places where this crate does better on purpose.
 #![allow(clippy::unwrap_used)]
 
-use lettera_doc::{node_def, Bias, Error, Fragment, Mapping, Node, Selection, Slice, State, Transform};
+use lettera_doc::{node_def, Bias, Editor, Error, Fragment, Mapping, Node, Selection, Slice, State, Transform};
 use lettera_model::{from_json, NodeType};
 use proptest::prelude::*;
 
@@ -161,4 +161,41 @@ fn a_line_starts_with_a_block_and_after_a_line_break() {
         }
         true
     });
+}
+
+#[test]
+fn a_document_follows_another_view_of_it() {
+    let list = r#"{"type":"bulletList","content":[{"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"uno"}]}]}]}"#;
+    let documents = [
+        paragraph("aa"),
+        paragraph("aaa"),
+        paragraph("a😀"),
+        paragraph("a😀😀"),
+        paragraph("a😁"),
+        format!("{},{}", paragraph("uno"), paragraph("due")),
+        format!("{list},{}", paragraph("due")),
+        // A document that was edited has a paragraph after its last list.
+        format!(r#"{},{list},{{"type":"paragraph"}}"#, paragraph("uno")),
+        format!(r#"{list},{{"type":"paragraph"}}"#),
+        r#"{"type":"paragraph"}"#.to_owned(),
+    ];
+    for before in &documents {
+        for after in &documents {
+            let mut editor = Editor::new(State::new(doc(before)));
+            assert_eq!(editor.follow(&doc(after)).unwrap(), before != after);
+            assert!(editor.state().doc() == &doc(after), "from {before} to {after}");
+            assert!(!editor.undo(0).unwrap(), "it is undone where it was written");
+        }
+    }
+}
+
+#[test]
+fn what_another_view_writes_moves_the_cursor_and_the_history_of_this_one() {
+    let mut editor = Editor::new(State::new(doc(&paragraph("uno due"))));
+    editor.select(Selection::cursor(8)).unwrap();
+    editor.type_text(" tre", 0).unwrap();
+    editor.follow(&doc(&paragraph("zero uno due tre"))).unwrap();
+    assert_eq!(editor.state().selection(), Selection::cursor(17));
+    assert!(editor.undo(1).unwrap());
+    assert_eq!(editor.state().doc(), &doc(&paragraph("zero uno due")));
 }

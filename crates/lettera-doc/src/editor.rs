@@ -3,8 +3,9 @@
 use crate::autolink::link_addresses;
 use crate::commands::{keys, Done};
 use crate::history::{History, Recording};
-use crate::node::utf16_len;
+use crate::node::{utf16_len, Node};
 use crate::selection::Selection;
+use crate::slice::Slice;
 use crate::state::{State, Transaction};
 use crate::typing::{convert_composed, convert_on_enter, delete_pair, type_text, Typing};
 use crate::Error;
@@ -121,6 +122,29 @@ impl Editor {
         let mut change = self.state.transaction();
         change.set_selection(selection)?;
         self.apply(&change, Recording::Normal, 0)
+    }
+
+    /// Makes the document equal to `doc`, which was changed elsewhere: in another view of it, on the
+    /// disk. Only what differs is replaced, so the selection and the history stay with their text; and
+    /// it is not something to undo here. False if there was nothing to change.
+    pub fn follow(&mut self, doc: &Node) -> Done {
+        let mut change = self.state.transaction();
+        let (mine, its) = (self.state.doc().content(), doc.content());
+        let ends = (mine.size(), its.size());
+        let Some(from) = mine.diff_start(its, 0) else { return Ok(false) };
+        let (to, end) = mine.diff_end(its, ends.0, ends.1).unwrap_or(ends);
+        // The same letters can count from both sides: «aa» that becomes «aaa».
+        let overlap = from.saturating_sub(to.min(end));
+        let (to, end) = (to + overlap, end + overlap);
+        let slice = doc.slice(from, end);
+        let done = slice.and_then(|slice| change.replace(from, to, &slice));
+        if done.is_err() || change.doc() != doc {
+            // The ends of what differs are not at the same depth, or are inside a character.
+            change = self.state.transaction();
+            change.replace(0, ends.0, &Slice::closed(its.clone()))?;
+        }
+        self.apply(&change, Recording::Skip, 0)?;
+        Ok(true)
     }
 
     /// Runs a command. False if it had nothing to do.

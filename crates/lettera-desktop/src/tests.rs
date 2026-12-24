@@ -1,0 +1,525 @@
+//! The app in windows without a screen, with real files in a folder of their own: what is checked is
+//! what is on the disk and what the window shows after the keys and the answers of the user.
+#![allow(clippy::unwrap_used)]
+
+use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
+
+use gpui::{Entity, TestAppContext, VisualTestContext};
+use lettera_config::settings::Settings;
+use lettera_workspace::panes::{Kind, Split, TabId};
+use tempfile::TempDir;
+
+use crate::{Environment, LetteraWindow, prepare};
+
+struct Test<'a> {
+    window: Entity<LetteraWindow>,
+    cx: &'a mut VisualTestContext,
+    folder: &'a TempDir,
+}
+
+fn settings() -> Settings {
+    Settings { language: "it".into(), smart_typography: false, ..Settings::default() }
+}
+
+/// Opens a window. What the app keeps is in `folder/config`.
+fn start<'a>(folder: &'a TempDir, settings: Settings, cx: &'a mut TestAppContext) -> Test<'a> {
+    let config = folder.path().join("config");
+    cx.update(|cx| prepare(Environment::new(config, settings), cx));
+    let (window, cx) = cx.add_window_view(|window, cx| {
+        let mut this = LetteraWindow::new(window, cx);
+        this.restore(window, cx);
+        this
+    });
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    Test { window, cx, folder }
+}
+
+impl Test<'_> {
+    fn path(&self, name: &str) -> String {
+        self.folder.path().join(name).to_string_lossy().into_owned()
+    }
+
+    fn put(&self, name: &str, text: &str) -> String {
+        std::fs::write(self.path(name), text).unwrap();
+        self.path(name)
+    }
+
+    fn on_disk(&self, name: &str) -> String {
+        std::fs::read_to_string(self.path(name)).unwrap().trim_end().to_owned()
+    }
+
+    /// Writes a file as another app would, a while after.
+    fn put_from_outside(&self, name: &str, text: &str) {
+        let path = self.put(name, text);
+        let later = SystemTime::now() + Duration::from_secs(5);
+        std::fs::File::options().write(true).open(path).unwrap().set_modified(later).unwrap();
+    }
+
+    fn open(&mut self, name: &str) -> &mut Self {
+        let path = self.path(name);
+        self.window.update_in(self.cx, |this, window, cx| this.open(&path, None, window, cx).detach());
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn write(&mut self, text: &str) -> &mut Self {
+        self.cx.simulate_input(text);
+        self
+    }
+
+    /// Presses some keys; `mod` is the command key on macOS, and control elsewhere.
+    fn keys(&mut self, keys: &str) -> &mut Self {
+        let command = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+        self.cx.simulate_keystrokes(&keys.replace("mod", command));
+        self
+    }
+
+    fn wait(&mut self, seconds: f32) -> &mut Self {
+        self.cx.executor().advance_clock(Duration::from_secs_f32(seconds));
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn answer(&mut self, button: &str) -> &mut Self {
+        self.cx.simulate_prompt_answer(button);
+        self.cx.run_until_parked();
+        self
+    }
+
+    /// The tabs of a pane, with a star on what is not saved.
+    fn tabs(&mut self, pane: usize) -> Vec<String> {
+        self.window.read_with(self.cx, |this, _| {
+            let tabs = this.panes.panes()[pane].tabs().iter();
+            tabs.map(|tab| format!("{}{}", tab.title, if tab.unsaved { "*" } else { "" })).collect()
+        })
+    }
+
+    fn active(&mut self) -> TabId {
+        self.window.read_with(self.cx, |this, _| this.panes.active().unwrap().id())
+    }
+
+    /// The text that an editor shows.
+    fn shown(&mut self, pane: usize) -> String {
+        self.window.update_in(self.cx, |this, window, cx| {
+            let id = this.panes.panes()[pane].active().unwrap().id();
+            let view = this.view(id, window, cx).unwrap();
+            view.read(cx).editor().state().doc().text_content()
+        })
+    }
+
+    fn notices(&mut self) -> Vec<String> {
+        self.window.read_with(self.cx, |this, _| this.notices.iter().map(|n| n.text.to_string()).collect())
+    }
+
+    /// Clicks the button of the only notice that has one.
+    fn remedy(&mut self) {
+        self.window.update_in(self.cx, |this, window, cx| {
+            let found = this.notices.iter().find_map(|n| Some((n.key.clone(), n.button.clone()?.1)));
+            let (key, remedy) = found.unwrap();
+            this.remedy(&key, &remedy, window, cx);
+        });
+        self.cx.run_until_parked();
+    }
+
+    /// Clicks the red button. True if the window goes at once.
+    fn close_window(&mut self) -> bool {
+        let closed = self.cx.simulate_close();
+        self.cx.run_until_parked();
+        closed
+    }
+
+    fn is_open(&mut self) -> bool {
+        !self.cx.cx.update(|cx| cx.windows()).is_empty()
+    }
+
+    fn save_panel(&mut self, name: &str) {
+        let path = PathBuf::from(self.path(name));
+        self.cx.simulate_new_path_selection(|_| Some(path));
+        self.cx.run_until_parked();
+    }
+}
+
+// Writing and saving.
+
+#[gpui::test]
+fn what_is_written_is_saved_after_a_pause(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "---\ntitolo: Uno\n---\n\ndopo");
+    test.open("uno.md").write("prima ");
+    assert_eq!(test.tabs(0), ["uno*"]);
+    test.wait(1.5).write("e ").wait(1.5);
+    assert_eq!(test.tabs(0), ["uno*"], "the wait starts again at each key");
+    test.wait(0.6);
+    assert_eq!(test.tabs(0), ["uno"]);
+    assert_eq!(test.on_disk("uno.md"), "---\ntitolo: Uno\n---\n\nprima e dopo");
+}
+
+#[gpui::test]
+fn who_never_stops_writing_is_saved_anyway(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    test.open("uno.md");
+    for _ in 0..29 {
+        test.write("a").wait(1.);
+    }
+    assert_eq!(test.on_disk("uno.md"), "");
+    test.write("a").wait(1.1);
+    assert_eq!(test.on_disk("uno.md"), "a".repeat(30));
+}
+
+#[gpui::test]
+fn with_the_automatic_save_off_a_file_is_saved_by_hand_or_going_away(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { auto_save_interval: 0., ..settings() }, cx);
+    test.put("uno.md", "");
+    test.open("uno.md").write("ciao").wait(60.);
+    assert_eq!(test.on_disk("uno.md"), "");
+    test.keys("mod-s");
+    assert_eq!(test.on_disk("uno.md"), "ciao");
+    test.write("!");
+    test.cx.deactivate_window();
+    assert_eq!(test.on_disk("uno.md"), "ciao!");
+}
+
+#[gpui::test]
+fn keys_typed_during_the_write_stay_to_be_saved(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    test.open("uno.md").write("prima");
+    let id = test.active();
+    test.window.update_in(test.cx, |this, window, cx| this.save(id, window, cx).detach());
+    while test.window.read_with(test.cx, |this, _| this.saving == 0) {
+        assert!(test.cx.executor().tick(), "the save has to start");
+    }
+    test.window.update_in(test.cx, |this, window, cx| {
+        let view = this.view(id, window, cx).unwrap();
+        view.update(cx, |view, cx| view.run(window, cx, |tr| tr.insert_text(" e dopo").map(|()| true)));
+    });
+    test.cx.run_until_parked();
+    assert_eq!(test.on_disk("uno.md"), "prima");
+    assert_eq!(test.tabs(0), ["uno*"]);
+    test.wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "prima e dopo");
+    assert_eq!(test.tabs(0), ["uno"]);
+}
+
+#[gpui::test]
+fn each_file_keeps_its_own_text_when_the_tab_changes_before_the_save(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").write("1 ").open("due.md").write("2 ").keys("ctrl-tab").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), test.on_disk("due.md")), ("1 uno".into(), "2 due".into()));
+    assert_eq!(test.tabs(0), ["uno", "due"]);
+}
+
+#[gpui::test]
+fn coming_back_to_a_tab_finds_its_text_and_its_undo(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").write("1 ").open("due.md").write("2 ").keys("ctrl-tab");
+    assert_eq!(test.shown(0), "1 uno");
+    test.keys("mod-z");
+    assert_eq!(test.shown(0), "uno");
+    test.keys("ctrl-shift-tab");
+    assert_eq!(test.shown(0), "2 due");
+}
+
+#[gpui::test]
+fn a_new_document_asks_for_its_file(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-n").write("ciao").wait(60.);
+    assert_eq!(test.tabs(0), ["Senza titolo*"]);
+    test.keys("mod-s");
+    test.save_panel("nuovo");
+    assert_eq!(test.tabs(0), ["nuovo"]);
+    assert_eq!(test.on_disk("nuovo.md"), "ciao");
+    test.write("!").wait(2.1);
+    assert_eq!(test.on_disk("nuovo.md"), "ciao!");
+}
+
+#[gpui::test]
+fn a_name_without_extension_does_not_write_over_another_file(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("nota.md", "già qui");
+    test.keys("mod-n").write("ciao").keys("mod-s");
+    test.save_panel("nota");
+    assert_eq!((test.on_disk("nota.md"), test.on_disk("nota")), ("già qui".into(), "ciao".into()));
+}
+
+#[gpui::test]
+fn save_as_is_for_the_tab_it_was_asked_for(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("due.md").open("uno.md").write("1 ").keys("mod-shift-s ctrl-tab");
+    assert_eq!(test.shown(0), "due");
+    test.save_panel("copia.md");
+    assert_eq!((test.on_disk("copia.md"), test.on_disk("due.md")), ("1 uno".into(), "due".into()));
+    assert_eq!(test.tabs(0), ["due", "copia"]);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_read_only_file_says_so_and_keeps_the_changes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let path = test.put("uno.md", "uno");
+    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions).unwrap();
+    test.open("uno.md").write("1 ").wait(2.1);
+    assert_eq!(test.tabs(0), ["uno*"]);
+    assert!(test.notices()[0].contains("«uno.md»: è in sola lettura"), "{:?}", test.notices());
+    test.close_window();
+    test.answer("Salva e chiudi");
+    assert!(test.is_open());
+    assert_eq!(test.on_disk("uno.md"), "uno");
+}
+
+// Two panes.
+
+#[gpui::test]
+fn the_same_document_in_two_panes_is_one(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-shift-\\");
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno".to_owned()], vec!["uno".to_owned()]));
+    test.write("1 ");
+    assert_eq!((test.shown(0), test.shown(1)), ("1 uno".into(), "1 uno".into()));
+    test.window.update_in(test.cx, |this, window, cx| this.focus_pane(1, window, cx));
+    test.write("2 ");
+    assert_eq!(test.shown(0), "1 2 uno");
+    test.wait(2.1);
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno".to_owned()], vec!["uno".to_owned()]));
+    assert_eq!(test.on_disk("uno.md"), "1 2 uno");
+    test.write("3 ").keys("mod-shift-\\");
+    assert_eq!(test.shown(0), "1 2 3 uno", "closing the split keeps the last key");
+}
+
+#[gpui::test]
+fn a_file_with_changes_opens_in_the_other_pane_with_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("due.md").keys("mod-shift-\\").open("uno.md").write("1 ");
+    let path = test.path("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| this.open(&path, Some(1), window, cx).detach());
+    test.cx.run_until_parked();
+    assert_eq!(test.shown(1), "1 uno");
+    // It is in the other pane too: closing it loses nothing.
+    test.keys("mod-w");
+    assert!(!test.cx.has_pending_prompt());
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["due".to_owned(), "uno*".to_owned()], vec!["due".to_owned()]));
+}
+
+// Closing.
+
+#[gpui::test]
+fn closing_a_tab_asks_once_for_what_would_be_lost(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.keys("mod-n mod-w");
+    assert!(!test.cx.has_pending_prompt(), "a blank document is nothing to lose");
+    test.open("uno.md").write("1 ").keys("mod-w mod-w").answer("Annulla");
+    assert!(!test.cx.has_pending_prompt());
+    assert_eq!(test.tabs(0), ["uno*"]);
+    test.keys("mod-w").answer("Scarta");
+    assert_eq!(test.tabs(0), Vec::<String>::new());
+    assert_eq!(test.on_disk("uno.md"), "uno");
+    test.open("uno.md").write("2 ").keys("mod-w").answer("Salva");
+    assert_eq!(test.tabs(0), Vec::<String>::new());
+    assert_eq!(test.on_disk("uno.md"), "2 uno");
+}
+
+#[gpui::test]
+fn a_window_with_nothing_to_save_closes_at_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    assert!(test.close_window());
+}
+
+#[gpui::test]
+fn a_window_with_changes_asks_before_it_closes(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    // The changes are in a tab that is not the one in front.
+    test.open("uno.md").write("1 ").open("due.md");
+    assert!(!test.close_window());
+    test.answer("Annulla");
+    assert!(test.is_open());
+    assert_eq!((test.on_disk("uno.md"), test.tabs(0)), ("uno".into(), vec!["uno*".to_owned(), "due".to_owned()]));
+    assert!(!test.close_window());
+    test.answer("Salva e chiudi");
+    assert!(!test.is_open());
+    assert_eq!(test.on_disk("uno.md"), "1 uno");
+}
+
+#[gpui::test]
+fn changes_can_be_thrown_away_with_the_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ");
+    test.close_window();
+    test.answer("Scarta");
+    assert!(!test.is_open());
+    assert_eq!(test.on_disk("uno.md"), "uno");
+}
+
+#[gpui::test]
+fn a_document_without_a_file_keeps_the_window_open(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ").keys("mod-n").write("due");
+    for _ in 0..2 {
+        test.close_window();
+        test.answer("Salva e chiudi");
+        assert!(test.is_open());
+        assert_eq!(test.notices(), ["Salva o chiudi i fogli senza titolo: chiudendo Lettera andrebbero persi."]);
+    }
+    assert_eq!(test.on_disk("uno.md"), "1 uno", "the other files are saved anyway");
+}
+
+#[gpui::test]
+fn quitting_asks_as_closing_does(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ").keys("mod-q");
+    assert!(test.cx.has_pending_prompt());
+    test.answer("Annulla");
+    assert_eq!(test.tabs(0), ["uno*"]);
+}
+
+// Other apps.
+
+#[gpui::test]
+fn a_file_changed_by_another_app_is_read_again(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.cx.deactivate_window();
+    test.put_from_outside("uno.md", "altro");
+    test.cx.update(|window, _| window.activate_window());
+    test.cx.run_until_parked();
+    assert_eq!((test.shown(0), test.tabs(0)), ("altro".into(), vec!["uno".to_owned()]));
+    assert_eq!(test.notices(), ["Aggiornato dal disco"]);
+}
+
+#[gpui::test]
+fn changes_of_two_apps_are_for_the_user_to_choose(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("mio ");
+    test.put_from_outside("uno.md", "altro");
+    test.wait(2.1);
+    test.answer("Annulla");
+    assert_eq!((test.on_disk("uno.md"), test.shown(0)), ("altro".into(), "mio uno".into()));
+    assert_eq!(test.notices(), ["Mantengo la tua versione"]);
+    test.remedy();
+    assert_eq!((test.shown(0), test.tabs(0)), ("altro".into(), vec!["uno".to_owned()]));
+
+    test.keys("home").write("mio ");
+    test.put_from_outside("uno.md", "ancora un altro");
+    let path = test.path("uno.md");
+    let later = SystemTime::now() + Duration::from_secs(60);
+    std::fs::File::options().write(true).open(path).unwrap().set_modified(later).unwrap();
+    test.wait(2.1);
+    test.answer("Sovrascrivi");
+    assert_eq!((test.on_disk("uno.md"), test.tabs(0)), ("mio altro".into(), vec!["uno".to_owned()]));
+}
+
+// The session and the folder.
+
+#[gpui::test]
+fn the_next_window_finds_what_was_open(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    for name in ["uno", "due", "tre", "sparito"] {
+        test.put(&format!("{name}.md"), name);
+    }
+    test.open("uno.md").open("due.md").keys("mod-shift-\\ mod-alt-\\");
+    let sidebar = test.folder.path().to_string_lossy().into_owned();
+    test.window.update_in(test.cx, |this, window, cx| {
+        this.open_folder(sidebar, cx);
+        this.focus_pane(1, window, cx);
+        this.toggle_sidebar(cx);
+    });
+    test.open("sparito.md").open("tre.md").keys("mod-n");
+    assert!(test.close_window());
+    std::fs::remove_file(test.path("sparito.md")).unwrap();
+
+    let mut again = start(&folder, settings(), cx);
+    assert_eq!((again.tabs(0), again.tabs(1)), (vec!["uno".into(), "due".into()], vec!["due".to_owned(), "tre".into()]));
+    assert_eq!((again.shown(0), again.shown(1)), ("due".into(), "due".into()), "the front tab had no file");
+    again.window.read_with(again.cx, |this, _| {
+        assert_eq!(this.panes.split(), Some(Split::Vertical));
+        assert_eq!(this.panes.focused(), 1);
+        assert!(!this.sidebar_open);
+        assert!(this.files.iter().any(|file| file.name == "uno.md"));
+        assert_eq!(this.panes.active().unwrap().kind, Kind::Rich);
+    });
+}
+
+#[gpui::test]
+fn who_does_not_want_the_session_starts_from_nothing(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").wait(1.);
+    let mut again = start(&folder, Settings { restore_session: false, ..settings() }, cx);
+    assert_eq!(again.tabs(0), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn a_file_opens_with_a_click_in_the_folder(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("capitoli")).unwrap();
+    test.put("capitoli/uno.md", "uno");
+    let sidebar = folder.path().to_string_lossy().into_owned();
+    test.window.update_in(test.cx, |this, _, cx| this.open_folder(sidebar, cx));
+    test.cx.run_until_parked();
+    for row in ["file-capitoli", "file-uno.md"] {
+        let place = test.cx.debug_bounds(row).unwrap().center();
+        test.cx.simulate_click(place, Default::default());
+        test.cx.run_until_parked();
+    }
+    assert_eq!((test.tabs(0), test.shown(0)), (vec!["uno".to_owned()], "uno".into()));
+    test.write("1 ");
+    assert_eq!(test.shown(0), "1 uno", "the keys go to the document that was opened");
+}
+
+#[gpui::test]
+fn the_status_bar_counts_the_active_document(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "una riga\n\nun'altra riga");
+    test.open("uno.md").keys("down").write("e ").wait(1.);
+    test.window.read_with(test.cx, |this, _| {
+        assert_eq!(this.status.counts.unwrap().words, 5);
+        assert_eq!((this.status.line, this.status.column), (2, 3));
+    });
+}

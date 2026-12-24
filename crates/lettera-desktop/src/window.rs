@@ -1,0 +1,972 @@
+//! What a window does: its tabs, their files, the session. How it looks is in `ui.rs`.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use futures::lock::Mutex;
+use gpui::{
+    AsyncWindowContext, Context, Entity, FocusHandle, Focusable, PathPromptOptions, PromptButton,
+    PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*,
+};
+use lettera_disk::{FileEntry, READ_ONLY_FILE, read_folder};
+use lettera_doc::{Node, Typing};
+use lettera_editor::{EditorEvent, EditorView};
+use lettera_lang::count::{self, Counts};
+use lettera_model::Value;
+use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
+use lettera_workspace::files::{OpenKind, is_image, open_kind};
+use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
+use lettera_workspace::paths::{extension, file_name, folder};
+
+use crate::Environment;
+use crate::document::{Document, modified};
+use crate::look;
+use crate::notices::{self, Notice, Remedy};
+use crate::texts::Texts;
+
+/// Who writes without ever stopping is saved this often.
+const LONGEST_WAIT: Duration = Duration::from_secs(30);
+/// How long after a change the words are counted, and the session is written.
+const PAUSE: Duration = Duration::from_millis(300);
+/// How deep the folder of the sidebar is read.
+const LEVELS: usize = 3;
+
+/// The editor of a tab. The document is in the tab: an editor is made when the tab is shown.
+struct Shown {
+    view: Entity<EditorView>,
+    _events: Subscription,
+}
+
+/// A save that waits for a pause in the typing.
+struct Waiting {
+    since: Instant,
+    _save: Task<()>,
+}
+
+/// What the status bar says of the active document.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Status {
+    pub counts: Option<Counts>,
+    pub line: usize,
+    pub column: usize,
+}
+
+pub struct LetteraWindow {
+    pub(crate) panes: Panes<Document>,
+    shown: HashMap<TabId, Shown>,
+    waiting: HashMap<TabId, Waiting>,
+    /// One save at a time, so that the last text is the last to be written.
+    turn: Arc<Mutex<()>>,
+    pub(crate) saving: usize,
+    /// The questions that are on the screen: a key pressed twice does not ask twice.
+    asking: HashSet<Option<TabId>>,
+    pub(crate) notices: Vec<Notice>,
+    pub(crate) folder: Option<String>,
+    pub(crate) files: Vec<FileEntry>,
+    pub(crate) expanded: HashSet<String>,
+    pub(crate) sidebar_open: bool,
+    pub(crate) restoring: bool,
+    pub(crate) status: Status,
+    counting: Option<Task<()>>,
+    remembering: Option<Task<()>>,
+    /// Where the keys go when there is no document.
+    pub(crate) focus: FocusHandle,
+    _watching: [Subscription; 2],
+}
+
+/// The answer to «there are changes that are not in the file».
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Answer {
+    Save,
+    Discard,
+    Cancel,
+}
+
+impl Focusable for LetteraWindow {
+    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+impl LetteraWindow {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            this.update(cx, |this, cx| this.should_close(window, cx)).unwrap_or(true)
+        });
+        let active = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.look_at_the_disk(window, cx);
+            } else {
+                this.save_shown(window, cx);
+            }
+        });
+        let light = cx.observe_window_appearance(window, |this, window, cx| this.restyle(window, cx));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            panes: Panes::default(),
+            shown: HashMap::new(),
+            waiting: HashMap::new(),
+            turn: Arc::default(),
+            saving: 0,
+            asking: HashSet::new(),
+            notices: Vec::new(),
+            folder: None,
+            files: Vec::new(),
+            expanded: HashSet::new(),
+            sidebar_open: true,
+            restoring: false,
+            status: Status::default(),
+            counting: None,
+            remembering: None,
+            focus,
+            _watching: [active, light],
+        }
+    }
+
+    pub(crate) fn texts<'a>(&self, cx: &'a Context<Self>) -> &'a Texts {
+        &cx.global::<Environment>().texts
+    }
+
+    // The editors.
+
+    /// The editor of a tab, made now if it is the first time that it is shown.
+    pub(crate) fn view(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<EditorView>> {
+        if let Some(shown) = self.shown.get(&id) {
+            return Some(shown.view.clone());
+        }
+        let tab = self.panes.tab(id)?;
+        let (doc, path) = (tab.content.doc.clone(), tab.path.clone());
+        let style = look::editor_style(&look::palette(window, cx), cx);
+        let settings = &cx.global::<Environment>().settings;
+        let typing = Typing { typography: settings.smart_typography, close_brackets: settings.auto_close_brackets };
+        let view = cx.new(|cx| {
+            let mut view = EditorView::new(doc, style, window, cx);
+            view.set_typing(typing);
+            show_pictures(&mut view, path.as_deref(), cx);
+            view
+        });
+        let events = cx.subscribe_in(&view, window, move |this, view, event, window, cx| match event {
+            EditorEvent::Changed => {
+                let doc = view.read(cx).editor().state().doc().clone();
+                this.changed(id, doc, window, cx);
+            }
+            EditorEvent::Selected => this.place(cx),
+            EditorEvent::OpenLink(link) => this.open_link(id, link, window, cx),
+        });
+        self.shown.insert(id, Shown { view: view.clone(), _events: events });
+        Some(view)
+    }
+
+    /// The user changed the document of a tab.
+    fn changed(&mut self, id: TabId, doc: Node, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.update(id, true, |tab| {
+            tab.content.doc = doc.clone();
+            tab.unsaved = true;
+        });
+        self.follow(Some(id), window, cx);
+        self.save_later(id, window, cx);
+        self.count(cx);
+        self.place(cx);
+    }
+
+    /// Brings the editors up to date with the documents, except the one that is ahead.
+    fn follow(&mut self, ahead: Option<TabId>, window: &mut Window, cx: &mut Context<Self>) {
+        for (id, shown) in &self.shown {
+            let Some(tab) = self.panes.tab(*id).filter(|_| Some(*id) != ahead) else { continue };
+            if !shown.view.read(cx).editor().state().doc().is_same(&tab.content.doc) {
+                shown.view.update(cx, |view, cx| view.follow(&tab.content.doc, window, cx));
+            }
+        }
+    }
+
+    fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let style = look::editor_style(&look::palette(window, cx), cx);
+        for shown in self.shown.values() {
+            shown.view.update(cx, |view, cx| view.set_style(style.clone(), cx));
+        }
+        cx.notify();
+    }
+
+    /// After the tabs changed: forgets those that are gone, gives the keys to the active one.
+    fn tabs_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown.retain(|id, _| self.panes.tab(*id).is_some());
+        self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
+        let active = self.panes.active().map(Tab::id);
+        match active.and_then(|id| self.view(id, window, cx)) {
+            Some(view) => window.focus(&view.focus_handle(cx), cx),
+            None => window.focus(&self.focus, cx),
+        }
+        let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
+        window.set_window_title(&title);
+        window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
+        self.follow(None, window, cx);
+        self.unsaved_changed(window);
+        self.status = Status::default();
+        self.count(cx);
+        self.place(cx);
+        self.remember_later(cx);
+        cx.notify();
+    }
+
+    /// The dot in the red button of macOS.
+    fn unsaved_changed(&self, window: &mut Window) {
+        window.set_window_edited(!self.unsaved().is_empty());
+    }
+
+    fn all_tabs(&self) -> impl Iterator<Item = &Tab<Document>> {
+        [0, 1].into_iter().flat_map(|pane| self.panes.panes()[pane].tabs())
+    }
+
+    /// The tabs that closing would lose.
+    fn unsaved(&self) -> Vec<TabId> {
+        self.all_tabs().map(Tab::id).filter(|id| self.panes.needs_confirmation(*id)).collect()
+    }
+
+    // The status bar.
+
+    /// Counts the words, out of the way of who is typing.
+    fn count(&mut self, cx: &mut Context<Self>) {
+        let Some(tab) = self.panes.active() else { return };
+        let (id, doc) = (tab.id(), tab.content.doc.clone());
+        self.counting = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            let counts = cx.background_spawn(async move { count::document(&doc.to_model()) }).await;
+            this.update(cx, |this, cx| {
+                if this.panes.active().is_some_and(|tab| tab.id() == id) {
+                    this.status.counts = Some(counts);
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// Finds the line and the column of the cursor.
+    fn place(&mut self, cx: &mut Context<Self>) {
+        let shown = self.panes.active().and_then(|tab| self.shown.get(&tab.id()));
+        if let Some(shown) = shown {
+            let (line, column) = shown.view.read(cx).editor().state().line_and_column();
+            (self.status.line, self.status.column) = (line, column);
+        }
+        cx.notify();
+    }
+
+    // The messages.
+
+    pub(crate) fn notify(
+        &mut self,
+        key: &str,
+        text: SharedString,
+        detail: Option<SharedString>,
+        button: Option<(SharedString, Remedy)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.dismiss(key, cx);
+        let (name, wait) = (key.to_owned(), notices::duration(button.is_some()));
+        let end = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            this.update(cx, |this, cx| this.dismiss(&name, cx)).ok();
+        });
+        self.notices.push(Notice { key: key.to_owned(), text, detail, button, _end: end });
+    }
+
+    pub(crate) fn dismiss(&mut self, key: &str, cx: &mut Context<Self>) {
+        self.notices.retain(|notice| notice.key != key);
+        cx.notify();
+    }
+
+    pub(crate) fn remedy(&mut self, key: &str, remedy: &Remedy, window: &mut Window, cx: &mut Context<Self>) {
+        self.dismiss(key, cx);
+        match remedy {
+            Remedy::Reload(path) => self.reload(path.clone(), true, window, cx),
+        }
+    }
+
+    fn report(&mut self, error: &str, path: &str, cx: &mut Context<Self>) {
+        let key = match error {
+            READ_ONLY_FILE => "save.readOnly",
+            "UNMAPPABLE_CHARACTER" => "code.unmappableCharacter",
+            _ => "save.failed",
+        };
+        let text = self.texts(cx).with(key, "name", file_name(path));
+        self.notify(&format!("save:{path}"), text, None, None, cx);
+    }
+
+    // Opening.
+
+    pub fn new_document(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Ok(document) = Document::parse("") {
+            let title = self.texts(cx).get("editor.untitled");
+            self.panes.open_new(Some(&title), document);
+            self.tabs_changed(window, cx);
+        }
+    }
+
+    /// Opens a file in a pane, or in the one with the focus.
+    pub fn open(&mut self, path: &str, pane: Option<usize>, window: &mut Window, cx: &mut Context<Self>) -> Task<()> {
+        let pane = pane.unwrap_or(self.panes.focused());
+        if self.panes.show(pane, path).is_some() {
+            self.panes.focus(pane);
+            self.tabs_changed(window, cx);
+            return Task::ready(());
+        }
+        let path = path.to_owned();
+        if is_image(&path) || open_kind(&path) != OpenKind::Rich {
+            self.cannot_open(&path, cx);
+            return Task::ready(());
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let read = cx.background_spawn({
+                let path = path.clone();
+                async move { Document::read(&path) }
+            });
+            let read = read.await;
+            this.update_in(cx, |this, window, cx| match read {
+                Ok(document) => {
+                    this.panes.open(pane, &path, Kind::Rich, document);
+                    this.panes.focus(pane);
+                    this.tabs_changed(window, cx);
+                }
+                Err(_) => this.cannot_open(&path, cx),
+            })
+            .ok();
+        })
+    }
+
+    fn cannot_open(&mut self, path: &str, cx: &mut Context<Self>) {
+        let text = self.texts(cx).get("code.openFailed");
+        self.notify(&format!("open:{path}"), text, Some(file_name(path).to_owned().into()), None, cx);
+    }
+
+    pub fn ask_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions { files: true, directories: false, multiple: true, prompt: None });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            for path in paths {
+                let opened = this.update_in(cx, |this, window, cx| this.open(&path.to_string_lossy(), None, window, cx));
+                if let Ok(opened) = opened {
+                    opened.await;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn ask_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions { files: false, directories: true, multiple: false, prompt: None });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else { return };
+            let Some(folder) = paths.first().map(|path| path.to_string_lossy().into_owned()) else { return };
+            this.update(cx, |this, cx| {
+                this.sidebar_open = true;
+                this.open_folder(folder, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn open_folder(&mut self, folder: String, cx: &mut Context<Self>) {
+        if self.folder.as_ref() != Some(&folder) {
+            self.files.clear();
+            self.expanded.clear();
+        }
+        self.folder = Some(folder);
+        self.read_files(cx);
+        self.remember_later(cx);
+        cx.notify();
+    }
+
+    fn read_files(&mut self, cx: &mut Context<Self>) {
+        let Some(folder) = self.folder.clone() else { return };
+        cx.spawn(async move |this, cx| {
+            let path = folder.clone();
+            let files = cx.background_spawn(async move { read_folder(Path::new(&path), LEVELS) }).await;
+            this.update(cx, |this, cx| {
+                if this.folder == Some(folder) {
+                    this.files = files.unwrap_or_default();
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn open_link(&mut self, id: TabId, link: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if ["https:", "http:", "mailto:"].iter().any(|scheme| link.starts_with(scheme)) {
+            return cx.open_url(link);
+        }
+        // Another file, beside this one.
+        let from = self.panes.tab(id).and_then(|tab| tab.path.as_deref()).map(folder);
+        if let Some(path) = from.map(|from| Path::new(from).join(link)).filter(|path| path.is_file()) {
+            self.open(&path.to_string_lossy(), None, window, cx).detach();
+        }
+    }
+
+    // The tabs.
+
+    pub fn activate(&mut self, pane: usize, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.activate(id);
+        self.panes.focus(pane);
+        self.tabs_changed(window, cx);
+    }
+
+    /// The user went to a pane by clicking in it.
+    pub(crate) fn focus_pane(&mut self, pane: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panes.focused() != pane {
+            self.panes.focus(pane);
+            self.tabs_changed(window, cx);
+        }
+    }
+
+    /// Goes to the tab after the active one, or before it with -1.
+    pub fn step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
+        let pane = self.panes.focused();
+        let tabs = self.panes.panes()[pane].tabs();
+        let Some(at) = self.panes.active().and_then(|active| tabs.iter().position(|tab| tab.id() == active.id())) else {
+            return;
+        };
+        let next = (at as isize + by).rem_euclid(tabs.len() as isize) as usize;
+        self.activate(pane, tabs[next].id(), window, cx);
+    }
+
+    /// Closes a tab, after asking if something would be lost.
+    pub fn close(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        // What the other pane shows too is not lost.
+        let twin = self.panes.tab(id).is_some_and(|tab| self.all_tabs().any(|t| t.id() != id && t.is_twin(tab)));
+        if twin || !self.panes.needs_confirmation(id) {
+            self.panes.close(id);
+            return self.tabs_changed(window, cx);
+        }
+        if !self.asking.insert(Some(id)) {
+            return;
+        }
+        let answer = self.ask("tabs.unsavedClosePrompt", "common.save", "tabs.discard", window, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = answer.await;
+            this.update(cx, |this, _| this.asking.remove(&Some(id))).ok();
+            let go = match answer {
+                Answer::Cancel => false,
+                Answer::Discard => true,
+                Answer::Save => save_or_ask(&this, id, cx).await,
+            };
+            if go {
+                this.update_in(cx, |this, window, cx| {
+                    this.panes.close(id);
+                    this.tabs_changed(window, cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn ask(&self, message: &str, save: &str, discard: &str, window: &mut Window, cx: &mut Context<Self>) -> Task<Answer> {
+        let texts = self.texts(cx);
+        let (message, save, discard) = (texts.get(message), texts.get(save), texts.get(discard));
+        let buttons = [PromptButton::ok(save), PromptButton::new(discard), PromptButton::cancel(texts.get("common.cancel"))];
+        let answer = window.prompt(PromptLevel::Warning, &message, None, &buttons, cx);
+        cx.background_spawn(async move {
+            match answer.await {
+                Ok(0) => Answer::Save,
+                Ok(1) => Answer::Discard,
+                _ => Answer::Cancel,
+            }
+        })
+    }
+
+    pub fn toggle_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.toggle_split();
+        self.tabs_changed(window, cx);
+    }
+
+    pub fn toggle_orientation(&mut self, cx: &mut Context<Self>) {
+        self.panes.toggle_orientation();
+        self.remember_later(cx);
+        cx.notify();
+    }
+
+    pub fn swap_panes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.swap();
+        self.tabs_changed(window, cx);
+    }
+
+    pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_open = !self.sidebar_open;
+        self.remember_later(cx);
+        cx.notify();
+    }
+
+    // Saving.
+
+    /// Saves when the typing pauses, as the settings say, and anyway every now and then.
+    fn save_later(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        let interval = cx.global::<Environment>().settings.auto_save_interval;
+        let Some(tab) = self.panes.tab(id) else { return };
+        if interval <= 0. || tab.path.is_none() {
+            return;
+        }
+        let interval = Duration::from_millis(interval as u64);
+        let now = cx.background_executor().now();
+        let since = self.waiting.get(&id).map_or(now, |waiting| waiting.since);
+        let left = (since + LONGEST_WAIT.max(interval)).saturating_duration_since(now);
+        let save = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(interval.min(left)).await;
+            // The save goes on by itself: a key pressed now starts another wait, and must not stop it.
+            this.update_in(cx, |this, window, cx| {
+                this.waiting.remove(&id);
+                this.save(id, window, cx).detach();
+            })
+            .ok();
+        });
+        self.waiting.insert(id, Waiting { since, _save: save });
+    }
+
+    /// The user went to another app: what they see is saved.
+    fn save_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = [0, 1].map(|pane| self.panes.panes()[pane].active().map(Tab::id));
+        for id in shown.into_iter().flatten() {
+            self.save(id, window, cx).detach();
+        }
+    }
+
+    /// Writes a tab to its file. True if the file has all of the document then.
+    pub fn save(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let turn = self.turn.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let _turn = turn.lock().await;
+            let current = this.read_with(cx, |this, _| {
+                let tab = this.panes.tab(id)?;
+                Some((tab.path.clone()?, tab.content.clone(), tab.unsaved))
+            });
+            let Ok(Some((path, document, unsaved))) = current else { return false };
+            if !unsaved {
+                return true;
+            }
+            if is_newer(&path, &document, cx).await && !overwrite(&this, &path, cx).await {
+                return false;
+            }
+            this.update(cx, |this, cx| {
+                this.saving += 1;
+                cx.notify();
+            })
+            .ok();
+            let written = cx.background_spawn({
+                let (path, document) = (path.clone(), document.clone());
+                async move { document.write(&path) }
+            });
+            let written = written.await;
+            let saved = this.update_in(cx, |this, window, cx| {
+                this.saving -= 1;
+                cx.notify();
+                match written {
+                    Ok(modified) => this.saved(id, &path, &document, modified, window, cx),
+                    Err(error) => {
+                        this.report(&error, &path, cx);
+                        false
+                    }
+                }
+            });
+            saved.unwrap_or(false)
+        })
+    }
+
+    /// The file has `document` now. The tab may have gone on meanwhile.
+    fn saved(
+        &mut self,
+        id: TabId,
+        path: &str,
+        document: &Document,
+        modified: Option<std::time::SystemTime>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.panes.update(id, true, |tab| {
+            if tab.path.as_deref() == Some(path) {
+                tab.content.modified = modified;
+                tab.unsaved = !tab.content.doc.is_same(&document.doc);
+            }
+        });
+        self.dismiss(&format!("save:{path}"), cx);
+        self.unsaved_changed(window);
+        let unsaved = self.panes.tab(id).is_some_and(|tab| tab.unsaved);
+        if unsaved && !self.waiting.contains_key(&id) {
+            self.save_later(id, window, cx);
+        }
+        !unsaved
+    }
+
+    /// Asks where to save a tab, and writes it there: it is of that file from then on.
+    pub fn save_as(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        let Some(tab) = self.panes.tab(id) else { return Task::ready(false) };
+        let was_new = tab.path.is_none();
+        let directory = tab.path.as_deref().map(folder).or(self.folder.as_deref()).map(PathBuf::from);
+        let directory = directory.or_else(std::env::home_dir).unwrap_or_default();
+        let name = format!("{}.md", tab.title);
+        let (path, turn) = (cx.prompt_for_new_path(&directory, Some(&name)), self.turn.clone());
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = path.await else { return false };
+            let mut path = path.to_string_lossy().into_owned();
+            // With no extension it would not open as a document. The system asked about the name that
+            // was typed, though: a file that has the longer one is not written over.
+            if extension(&path).is_empty() && !Path::new(&format!("{path}.md")).exists() {
+                path.push_str(".md");
+            }
+            let _turn = turn.lock().await;
+            // As it is now, and not as it was when the panel opened.
+            let Ok(Some(document)) = this.read_with(cx, |this, _| this.panes.tab(id).map(|tab| tab.content.clone())) else {
+                return false;
+            };
+            let written = cx.background_spawn({
+                let (path, document) = (path.clone(), document.clone());
+                async move { document.write(&path) }
+            });
+            let written = written.await;
+            let saved = this.update_in(cx, |this, window, cx| {
+                if let Err(error) = written {
+                    this.report(&error, &path, cx);
+                    return false;
+                }
+                // A new document open in both panes becomes this file in both. One that had a file
+                // leaves its twin with it.
+                let title = lettera_workspace::paths::title_of(&path).to_owned();
+                this.panes.update(id, was_new, |tab| {
+                    tab.path = Some(path.clone());
+                    tab.title.clone_from(&title);
+                });
+                // Who had this file open already has what was written over it.
+                let current = this.panes.tab(id).map_or(document.doc.clone(), |tab| tab.content.doc.clone());
+                this.panes.update(id, true, |tab| tab.content.doc = current.clone());
+                for (id, shown) in &this.shown {
+                    let path = this.panes.tab(*id).and_then(|tab| tab.path.as_deref());
+                    shown.view.update(cx, |view, cx| show_pictures(view, path, cx));
+                }
+                let whole = this.saved(id, &path, &document, modified(&path), window, cx);
+                this.tabs_changed(window, cx);
+                this.read_files(cx);
+                whole
+            });
+            saved.unwrap_or(false)
+        })
+    }
+
+    /// ⌘S: a document that has no file yet asks for one.
+    pub fn save_active(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.panes.active() else { return };
+        let (id, has_file) = (tab.id(), tab.path.is_some());
+        let save = if has_file { self.save(id, window, cx) } else { self.save_as(id, window, cx) };
+        save.detach();
+    }
+
+    // Changes from elsewhere.
+
+    /// Looks if other apps changed the open files.
+    fn look_at_the_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.read_files(cx);
+        let mut seen = HashSet::new();
+        let open: Vec<(String, Document)> = self
+            .all_tabs()
+            .filter_map(|tab| Some((tab.path.clone()?, tab.content.clone())))
+            .filter(|(path, _)| seen.insert(path.clone()))
+            .collect();
+        for (path, document) in open {
+            cx.spawn_in(window, async move |this, cx| {
+                if is_newer(&path, &document, cx).await {
+                    this.update_in(cx, |this, window, cx| this.reload(path, false, window, cx)).ok();
+                }
+            })
+            .detach();
+        }
+    }
+
+    /// Takes a file as it is on the disk. Changes that are not saved go only if `forced`.
+    fn reload(&mut self, path: String, forced: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let turn = self.turn.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let _turn = turn.lock().await;
+            let read = cx.background_spawn({
+                let path = path.clone();
+                async move { Document::read(&path) }
+            });
+            let Ok(document) = read.await else { return };
+            this.update_in(cx, |this, window, cx| {
+                let tabs: Vec<(TabId, bool)> = this
+                    .all_tabs()
+                    .filter(|tab| tab.path.as_deref() == Some(path.as_str()))
+                    .map(|tab| (tab.id(), tab.unsaved))
+                    .collect();
+                if tabs.is_empty() {
+                    return;
+                }
+                let key = format!("disk:{path}");
+                if !forced && tabs.iter().any(|(_, unsaved)| *unsaved) {
+                    let texts = this.texts(cx);
+                    let name = file_name(&path);
+                    let (text, detail) = (texts.get("conflict.externalChange"), texts.with("conflict.externalChangeDesc", "name", name));
+                    let button = (texts.get("conflict.reload"), Remedy::Reload(path.clone()));
+                    return this.notify(&key, text, Some(detail), Some(button), cx);
+                }
+                for (id, _) in tabs {
+                    this.waiting.remove(&id);
+                    this.panes.update(id, false, |tab| {
+                        tab.content = document.clone();
+                        tab.unsaved = false;
+                    });
+                }
+                let text = this.texts(cx).get("conflict.reloaded");
+                this.notify(&key, text, Some(file_name(&path).to_owned().into()), None, cx);
+                this.tabs_changed(window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    // The session.
+
+    /// Opens again what was open the last time.
+    pub fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let environment = cx.global::<Environment>();
+        if !environment.settings.restore_session {
+            return;
+        }
+        let text = std::fs::read_to_string(environment.config_dir.join(session::FILE_NAME));
+        let Some(last) = text.ok().and_then(|text| session::parse(&text)) else { return };
+        self.sidebar_open = last.sidebar_open;
+        if let Some(folder) = last.current_folder.clone() {
+            self.open_folder(folder, cx);
+        }
+        if !last.has_content() {
+            return;
+        }
+        self.restoring = true;
+        cx.spawn_in(window, async move |this, cx| {
+            let paths: Vec<Vec<String>> = last.panes.iter().map(|pane| pane.paths.clone()).collect();
+            // What is not there any more, or cannot be read, is left out without a word.
+            let read = cx.background_spawn(async move {
+                let read = |path: String| Document::read(&path).ok().map(|document| (path, document));
+                paths.into_iter().map(|pane| pane.into_iter().filter_map(read).collect::<Vec<_>>()).collect::<Vec<_>>()
+            });
+            let read = read.await;
+            this.update_in(cx, |this, window, cx| {
+                this.restoring = false;
+                let split = !read.get(1).is_none_or(Vec::is_empty) && last.split_mode != SplitMode::None;
+                if split && this.panes.split().is_none() {
+                    this.panes.toggle_split();
+                    if last.split_mode == SplitMode::Vertical {
+                        this.panes.toggle_orientation();
+                    }
+                    this.panes.set_ratio(last.split_ratio.unwrap_or(0.5) as f32);
+                }
+                for (ix, documents) in read.into_iter().enumerate() {
+                    let pane = if split { ix } else { 0 };
+                    let wanted = last.panes[ix].active_path.as_deref();
+                    let mut front = None;
+                    for (path, document) in documents {
+                        let id = this.panes.open(pane, &path, Kind::Rich, document);
+                        if front.is_none() || Some(path.as_str()) == wanted {
+                            front = Some(id);
+                        }
+                    }
+                    if let Some(front) = front.filter(|_| split || ix == 0) {
+                        this.panes.activate(front);
+                    }
+                }
+                this.panes.focus(if split { last.active_pane } else { 0 });
+                this.tabs_changed(window, cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn session(&self) -> String {
+        let ids: Vec<Vec<String>> =
+            [0, 1].map(|pane| self.panes.panes()[pane].tabs().iter().map(|tab| format!("{:?}", tab.id())).collect()).into();
+        let panes = [0, 1].map(|ix| {
+            let pane = &self.panes.panes()[ix];
+            let tabs = pane.tabs().iter().zip(&ids[ix]).map(|(tab, id)| TabRef {
+                id,
+                path: tab.path.as_deref().unwrap_or(session::NEW_FILE),
+                preview: matches!(tab.kind, Kind::Preview(_)),
+            });
+            let active = pane.active().and_then(|active| pane.tabs().iter().position(|tab| tab.id() == active.id()));
+            PaneTabs { tabs: tabs.collect(), active_tab_id: active.map(|at| ids[ix][at].as_str()) }
+        });
+        let window = session::Window {
+            current_folder: self.folder.as_deref(),
+            sidebar_open: self.sidebar_open,
+            split_mode: match self.panes.split() {
+                None => SplitMode::None,
+                Some(Split::Horizontal) => SplitMode::Horizontal,
+                Some(Split::Vertical) => SplitMode::Vertical,
+            },
+            split_ratio: self.panes.ratio().into(),
+            active_pane: self.panes.focused(),
+        };
+        session::build(window, panes).to_json()
+    }
+
+    fn remember_later(&mut self, cx: &mut Context<Self>) {
+        self.remembering = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(PAUSE).await;
+            this.update(cx, |this, cx| this.remember(cx)).ok();
+        }));
+    }
+
+    /// Writes the session. Not while the last one is still being opened: it would be lost.
+    pub(crate) fn remember(&self, cx: &Context<Self>) {
+        if self.restoring {
+            return;
+        }
+        let folder = &cx.global::<Environment>().config_dir;
+        let path = folder.join(session::FILE_NAME);
+        let written = std::fs::create_dir_all(folder).map_err(|e| e.to_string());
+        if let Err(error) = written.and_then(|()| lettera_disk::atomic_write(&path, self.session().as_bytes())) {
+            eprintln!("the session was not saved: {error}");
+        }
+    }
+
+    // Leaving.
+
+    /// If something would be lost by closing now.
+    pub(crate) fn is_waiting(&self) -> bool {
+        !self.unsaved().is_empty()
+    }
+
+    /// If the window can go right away. If not it asks, and closes the window when it can.
+    fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.unsaved().is_empty() && self.saving == 0 {
+            self.remember(cx);
+            return true;
+        }
+        let may_close = self.may_close(window, cx);
+        cx.spawn_in(window, async move |_, cx| {
+            if may_close.await {
+                cx.update(|window, _| window.remove_window()).ok();
+            }
+        })
+        .detach();
+        false
+    }
+
+    /// Asks what to do with what is not saved, and does it. True if nothing would be lost then.
+    pub fn may_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        if !self.asking.insert(None) {
+            return Task::ready(false);
+        }
+        let answer = if self.unsaved().is_empty() {
+            None
+        } else {
+            Some(self.ask("closeGuard.message", "closeGuard.saveAndClose", "closeGuard.discard", window, cx))
+        };
+        let turn = self.turn.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = match answer {
+                Some(answer) => answer.await,
+                None => Answer::Save,
+            };
+            let go = match answer {
+                Answer::Cancel => false,
+                // A write that has started ends.
+                Answer::Discard => {
+                    drop(turn.lock().await);
+                    true
+                }
+                Answer::Save => save_all(&this, cx).await,
+            };
+            this.update(cx, |this, cx| {
+                this.asking.remove(&None);
+                if go {
+                    this.remember(cx);
+                }
+            })
+            .ok();
+            go
+        })
+    }
+}
+
+/// Shows the pictures of a document that is beside its file.
+fn show_pictures(view: &mut EditorView, path: Option<&str>, cx: &mut Context<EditorView>) {
+    let beside = path.map(|path| PathBuf::from(folder(path)));
+    let find = move |node: &Node| match node.attrs().get("src") {
+        Some(Value::String(src)) if src.starts_with("https://") || src.starts_with("http://") => {
+            Some(Resource::Uri(src.clone().into()))
+        }
+        Some(Value::String(src)) => Some(Resource::Path(beside.as_ref()?.join(src).into())),
+        _ => None,
+    };
+    view.set_pictures(Rc::new(find), cx);
+}
+
+/// If someone else wrote a file after this document was read from it.
+async fn is_newer(path: &str, document: &Document, cx: &AsyncWindowContext) -> bool {
+    let (path, known) = (path.to_owned(), document.modified);
+    let now = cx.background_spawn(async move { modified(&path) }).await;
+    matches!((now, known), (Some(now), Some(known)) if now > known)
+}
+
+/// Asks whether to write over what someone else wrote. If not, it does not ask again for that.
+async fn overwrite(this: &WeakEntity<LetteraWindow>, path: &str, cx: &mut AsyncWindowContext) -> bool {
+    let answer = this.update_in(cx, |this, window, cx| {
+        let texts = this.texts(cx);
+        let buttons = [PromptButton::ok(texts.get("conflict.overwrite")), PromptButton::cancel(texts.get("common.cancel"))];
+        let message = texts.get("conflict.overwritePrompt");
+        window.prompt(PromptLevel::Warning, &message, Some(path), &buttons, cx)
+    });
+    let Ok(answer) = answer else { return false };
+    if answer.await == Ok(0) {
+        return true;
+    }
+    this.update(cx, |this, cx| {
+        let now = modified(path);
+        let tabs: Vec<TabId> = this.all_tabs().filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect();
+        for id in tabs {
+            this.panes.update(id, false, |tab| tab.content.modified = now);
+        }
+        let texts = this.texts(cx);
+        let button = (texts.get("conflict.reload"), Remedy::Reload(path.to_owned()));
+        let (text, detail) = (texts.get("conflict.keptLocal"), texts.get("conflict.keptLocalDesc"));
+        this.notify(&format!("disk:{path}"), text, Some(detail), Some(button), cx);
+    })
+    .ok();
+    false
+}
+
+async fn save_or_ask(this: &WeakEntity<LetteraWindow>, id: TabId, cx: &mut AsyncWindowContext) -> bool {
+    let save = this.update_in(cx, |this, window, cx| {
+        let has_file = this.panes.tab(id).is_some_and(|tab| tab.path.is_some());
+        if has_file { this.save(id, window, cx) } else { this.save_as(id, window, cx) }
+    });
+    match save {
+        Ok(save) => save.await,
+        Err(_) => false,
+    }
+}
+
+/// Saves all that has a file. False if something is not on the disk: then a message says what.
+async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext) -> bool {
+    let Ok(unsaved) = this.read_with(cx, |this, _| this.unsaved()) else { return true };
+    for id in unsaved {
+        let save = this.update_in(cx, |this, window, cx| this.save(id, window, cx));
+        if let Ok(save) = save {
+            save.await;
+        }
+    }
+    let left = this.update(cx, |this, cx| {
+        let left = this.unsaved();
+        if left.iter().any(|id| this.panes.tab(*id).is_some_and(|tab| tab.path.is_none())) {
+            let text = this.texts(cx).get("closeGuard.untitledBlocks");
+            this.notify("close:untitled", text, None, None, cx);
+        }
+        left.len()
+    });
+    left.unwrap_or(0) == 0
+}

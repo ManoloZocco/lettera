@@ -431,6 +431,18 @@ impl EditorView {
         self.edit(window, cx, |editor| editor.run(now, command))
     }
 
+    /// Shows `doc`, changed elsewhere: see [`Editor::follow`]. It tells nobody, or two views of the
+    /// same document would answer each other for ever.
+    pub fn follow(&mut self, doc: &Node, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.follow(doc).unwrap_or(false) {
+            self.marked = None;
+            self.sync();
+            window.notify_text_input_changed(&self.focus);
+            window.notify_text_selection_changed(&self.focus);
+            cx.notify();
+        }
+    }
+
     /// Does something to the document, and shows what changed. An error leaves all as it was.
     fn edit(
         &mut self,

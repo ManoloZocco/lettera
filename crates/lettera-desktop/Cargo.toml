@@ -1,0 +1,38 @@
+[package]
+name = "lettera-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+description = "The native app of Lettera: windows, tabs, files, menus"
+publish = false
+
+# Outside the workspace of today's app, as lettera-editor: GPUI wants a newer Rust.
+[workspace]
+
+[dependencies]
+anyhow = "1"
+futures = "0.3"
+gpui = "=0.3.0"
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+lettera-config = { path = "../lettera-config" }
+lettera-disk = { path = "../lettera-disk" }
+lettera-doc = { path = "../lettera-doc" }
+lettera-editor = { path = "../lettera-editor" }
+lettera-formats = { path = "../lettera-formats" }
+lettera-lang = { path = "../lettera-lang" }
+lettera-model = { path = "../lettera-model" }
+lettera-project = { path = "../lettera-project" }
+lettera-theme = { path = "../lettera-theme" }
+lettera-workspace = { path = "../lettera-workspace" }
+wuff = "0.2.10"
+
+[dev-dependencies]
+gpui = { version = "=0.3.0", features = ["test-support"] }
+tempfile = "3.10"
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[lints.clippy]
+unwrap_used = "warn"
