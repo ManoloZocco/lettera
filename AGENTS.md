@@ -29,6 +29,14 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 | `crates/lettera-disk/` | I file sul disco, in comune fra la shell di oggi e quella nativa: scrittura atomica, lettura con tetto, codifiche del testo, contenuto di una cartella. |
 | `crates/lettera-desktop/` | La shell nativa (GPUI): finestre, schede e riquadri, salvataggio, chiusura protetta, sessione, cartella, barra di stato, menu. `src/window.rs` fa, `src/ui.rs` disegna; i testi vengono da `src/locales/`. Il documento sta nella scheda (`Panes<Document>`), gli editor lo seguono. **Fuori dal workspace** come `lettera-editor`. Finché non sostituisce l'app di oggi tiene impostazioni e sessione in una cartella sua (`com.lettera.editor.native`, o `LETTERA_CONFIG`). I documenti senza file che il sistema chiude senza domande tornano al prossimo avvio (`src/recovery.rs`). La tavolozza dei comandi è in `src/palette.rs`; `cargo run --example show` apre dei file ed esegue dei comandi, per guardare la finestra senza toccare la tastiera. Scenari del gruppo C in `src/tests.rs`, con file veri e finestre senza schermo: `cd crates/lettera-desktop && cargo test`. I caratteri in `fonts/` si rigenerano con `scripts/caratteri-nativi.py`. |
 | `crates/lettera-pdf/` | Prototipo: il documento in PDF con Typst, nei due aspetti classico e moderno (`src/looks/*.typ`), senza I/O (caratteri e immagini li dà chi chiama). Le formule passano da LaTeX a Typst con `tylax`; quelle che Typst rifiuta restano scritte com'erano. **Fuori dal workspace**, con il suo `Cargo.lock`: `cd crates/lettera-pdf && cargo test`. L'app non lo usa ancora. |
+| `crates/lettera-doc/` | Il documento che si modifica: albero immutabile, posizioni, passi, transazioni, selezione, annulla, comandi, testo semplice (`plain`). Porting di ProseMirror (`THIRD-PARTY-LICENSES.md`), senza I/O. Oracoli in `scripts/oracolo/`. |
+| `crates/lettera-disk/` | I file sul disco, per l'app di oggi e per la nativa: scrittura intera o niente, codifiche, cartelle, ricerca nei file, backup e ripristino, cestino. È il crate che fa I/O. |
+| `crates/lettera-workspace/` | Su che cosa lavora una finestra, senza I/O: percorsi e tipi di file, vault, riquadri e schede, anteprima accanto al sorgente. |
+| `crates/lettera-theme/` | Colori dei temi, accenti e misure del testo. `src/palettes_generated.rs` si rigenera con `bun run modello:temi`. |
+| `crates/lettera-sound/` | I campioni dei suoni di tastiera e dei rumori ambientali, senza scheda audio né orologio. |
+| `crates/lettera-editor/` | L'editor GPUI sopra `lettera-doc`: impaginazione, cursore, tastiera, accessibilità, colori della sintassi. Non conosce l'app. **Fuori dal workspace**, con il suo `Cargo.lock`, Rust 1.100 ed edition 2024; qui si usa `cargo fmt`. |
+| `crates/lettera-pdf/` | Il PDF con Typst, senza I/O (caratteri e immagini li dà chi chiama). **Fuori dal workspace.** |
+| `crates/lettera-desktop/` | L'app nativa: finestre, schede, menu, impostazioni, file. **Fuori dal workspace.** Configurazione in una cartella sua (`com.lettera.editor.native`, oppure `LETTERA_CONFIG`). Le prove della finestra stanno in `src/tests.rs`. |
 | `crates/sync-peer/` | Peer di prova senza interfaccia. **Fuori dal workspace**, con il suo `Cargo.lock`. |
 | `src/` | Frontend React/TipTap e logica TS, con i test vitest. |
 | `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |
@@ -62,7 +70,8 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 - **API pre-1.0** (GPUI e simili): si leggono nei sorgenti in `~/.cargo/registry/src/` alla
   versione del `Cargo.lock`, non a memoria. Cambiano spesso fra una versione e l'altra.
 - **Prima di finire:** `cargo clippy --workspace --all-targets -- -D warnings` e
-  `cargo test --workspace` (o `cargo nextest run --workspace`). La CI usa Rust stabile
+  `cargo test --workspace` (o `cargo nextest run --workspace`). Per i crate fuori dal workspace gli
+  stessi comandi si lanciano dalla loro cartella, con `--locked`, insieme a `cargo deny check`. La CI usa Rust stabile
   aggiornato, che può avere lint più nuovi di quello locale.
 
 ## Matrice di parità
