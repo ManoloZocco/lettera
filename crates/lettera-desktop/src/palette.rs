@@ -184,6 +184,9 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
     add("command.createProject", "file", &words, Box::new(menus::CreateProject));
     add("command.openSettings", "app", &["preferences", "preferenze", "impostazioni"], Box::new(menus::OpenSettings));
     add("help.whatsNew", "app", &["novità", "news", "release", "versione", "version"], Box::new(menus::ShowNews));
+    if crate::update::OFFERED {
+        add("about.checkForUpdates", "app", &["update", "aggiorna", "versione", "version"], Box::new(menus::CheckForUpdates));
+    }
     if text {
         add("versions.title", "file", &["history", "cronologia", "backup"], Box::new(menus::ShowVersions));
         add("command.find", "edit", &[], Box::new(menus::Find));

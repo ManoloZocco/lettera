@@ -28,6 +28,9 @@ mod modes;
 mod keys;
 mod news;
 mod welcome;
+mod web;
+mod install;
+mod update;
 mod notices;
 mod pages;
 mod palette;
@@ -84,7 +87,10 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     backup::schedule(cx);
     writing::start(cx);
     #[cfg(not(test))]
-    sound::start(cx);
+    {
+        sound::start(cx);
+        update::start(cx);
+    }
     #[cfg(test)]
     tests::sounds(cx);
 }

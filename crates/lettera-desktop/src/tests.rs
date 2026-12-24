@@ -4600,3 +4600,159 @@ fn the_news_are_shown_once_after_a_new_version(cx: &mut TestAppContext) {
     assert_eq!((test.names("Dialog").len(), test.shown(0)), (0, "uno".into()));
     assert!(!ask(&mut test));
 }
+
+/// How many times the app was opened again by an update.
+#[derive(Default)]
+struct Restarts(usize);
+impl gpui::Global for Restarts {}
+
+/// A server with a new version, `1.2.0`. `answers` changes what it gives; `installed` has what was installed.
+struct Server {
+    installed: Arc<std::sync::Mutex<Vec<usize>>>,
+    asked: Arc<std::sync::Mutex<Vec<String>>>,
+    app: Arc<std::sync::Mutex<Result<Vec<u8>, String>>>,
+}
+
+const UPDATE: &[u8] = include_bytes!("../../lettera-update/tests/data/app.tar.gz");
+
+impl Test<'_> {
+    fn serve(&mut self, current: &'static str) -> Server {
+        let server = Server { installed: Arc::default(), asked: Arc::default(), app: Arc::new(std::sync::Mutex::new(Ok(UPDATE.to_vec()))) };
+        let url = "https://github.com/ManoloZocco/lettera/releases/download/v1.2.0/app";
+        let signature = include_str!("../../lettera-update/tests/data/app.tar.gz.sig");
+        let manifest = serde_json::json!({ "version": "1.2.0", "platforms": { "qui": { "url": url, "signature": signature } } });
+        let (asked, app, installed) = (server.asked.clone(), server.app.clone(), server.installed.clone());
+        let source = crate::update::Source {
+            get: Arc::new(move |url, _, progress| {
+                asked.lock().unwrap().push(url.to_owned());
+                if url.ends_with("latest.json") {
+                    return Ok(manifest.to_string().into_bytes());
+                }
+                let app = app.lock().unwrap().clone()?;
+                progress(app.len() as u64, Some(app.len() as u64));
+                Ok(app)
+            }),
+            key: include_str!("../../lettera-update/tests/data/test.pub"),
+            current,
+            targets: Arc::new(|| vec!["qui".into()]),
+            install: Arc::new(move |bytes| {
+                installed.lock().unwrap().push(bytes.len());
+                Ok(None)
+            }),
+            restart: |_, cx| cx.default_global::<Restarts>().0 += 1,
+        };
+        self.cx.update(|_, cx| crate::update::follow(source, cx));
+        server
+    }
+
+    fn restarts(&mut self) -> usize {
+        self.cx.update(|_, cx| cx.default_global::<Restarts>().0)
+    }
+
+    fn banner(&mut self) -> bool {
+        self.cx.run_until_parked();
+        self.cx.debug_bounds("update").is_some()
+    }
+}
+
+#[gpui::test]
+fn a_new_version_is_offered_and_installed_after_saving(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let server = test.serve("1.1.0");
+    assert!(!test.banner());
+    test.wait(3.1);
+    assert!(test.banner());
+    // Nobody asked: nothing is said, and nothing is taken.
+    assert_eq!((test.notices().len(), server.installed.lock().unwrap().len()), (0, 0));
+
+    test.write("1 ").click("update-go");
+    assert_eq!(*server.installed.lock().unwrap(), [UPDATE.len()]);
+    // The app does not open again without a word about what is not saved.
+    assert_eq!(test.restarts(), 0);
+    test.answer("Annulla");
+    assert_eq!((test.restarts(), test.tabs(0)), (0, vec!["uno*".to_owned()]));
+    // The version is there already: this time it is only to open again.
+    test.click("update-go").answer("Salva e chiudi");
+    assert_eq!((test.restarts(), server.installed.lock().unwrap().len()), (1, 1));
+    assert_eq!(test.on_disk("uno.md"), "1 uno");
+}
+
+#[gpui::test]
+fn a_sheet_without_a_file_stops_the_restart(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.serve("1.1.0");
+    test.wait(3.1);
+    test.keys("mod-n").write("solo qui").click("update-go").answer("Salva e chiudi");
+    assert_eq!(test.restarts(), 0);
+    assert_eq!(test.notices().len(), 1);
+    assert_eq!(test.tabs(0).len(), 1);
+}
+
+#[gpui::test]
+fn an_update_that_goes_wrong_is_said_and_can_be_tried_again(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let server = test.serve("1.1.0");
+    test.wait(3.1);
+    *server.app.lock().unwrap() = Err("niente rete".into());
+    test.click("update-go");
+    assert!(test.spoken().contains("Aggiornamento non riuscito"));
+    // Something that we did not sign.
+    *server.app.lock().unwrap() = Ok(b"altro".to_vec());
+    test.click("update-go");
+    assert!(test.banner());
+    assert!(server.installed.lock().unwrap().is_empty());
+    assert_eq!(test.restarts(), 0);
+    *server.app.lock().unwrap() = Ok(UPDATE.to_vec());
+    test.click("update-go");
+    assert_eq!((test.restarts(), server.installed.lock().unwrap().len()), (1, 1));
+}
+
+#[gpui::test]
+fn who_looks_for_an_update_has_an_answer(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let server = test.serve("1.2.0");
+    test.wait(3.1);
+    assert_eq!((test.banner(), test.notices().len()), (false, 0));
+    test.cx.dispatch_action(crate::menus::CheckForUpdates);
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), ["Hai già la versione più recente."]);
+    assert_eq!(server.asked.lock().unwrap().len(), 2);
+    assert!(server.installed.lock().unwrap().is_empty());
+
+    // It can be put off, and looked for again.
+    test.serve("1.1.0");
+    test.wait(3.1);
+    test.click("update-close");
+    assert!(!test.banner());
+    test.cx.dispatch_action(crate::menus::CheckForUpdates);
+    assert!(test.banner());
+    assert!(test.notices()[0].starts_with("È disponibile Lettera 1.2.0"));
+}
+
+#[gpui::test]
+#[cfg(unix)]
+fn every_document_that_cannot_be_saved_stops_the_restart_by_name(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.serve("1.1.0");
+    test.wait(3.1);
+    for name in ["uno.md", "due.md"] {
+        test.put(name, "testo");
+        test.open(name);
+        let mut permissions = std::fs::metadata(test.path(name)).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(test.path(name), permissions).unwrap();
+        test.write("1 ");
+    }
+    test.click("update-go").answer("Salva e chiudi");
+    assert_eq!(test.restarts(), 0);
+    let notices = test.notices().join("\n");
+    assert!(notices.contains("uno") && notices.contains("due"), "{notices}");
+    assert_eq!(test.tabs(0), ["uno*", "due*"]);
+}

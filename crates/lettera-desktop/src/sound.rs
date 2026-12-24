@@ -135,33 +135,9 @@ fn recordings() -> PathBuf {
     caches.join("lettera").join("ambient")
 }
 
-/// The cryptography of the network: the same as today's app.
-#[allow(deprecated)] // Newer versions of rustls prefer another library, that needs CMake.
-fn install_cryptography() {
-    // An error is only that it is there already.
-    let _ = rustls::crypto::ring::default_provider().install_default();
-}
-
 /// From the page of the releases. Never more than what the catalog says.
 fn from_the_web(recording: &Recording, progress: &dyn Fn(u64)) -> Result<Vec<u8>, String> {
-    use std::io::Read;
-    install_cryptography();
-    let client = reqwest::blocking::Client::builder()
-        .user_agent("lettera")
-        .connect_timeout(Duration::from_secs(20))
-        .timeout(Duration::from_secs(600))
-        .build()
-        .map_err(|error| error.to_string())?;
-    let answer = client.get(&recording.url).send().and_then(|answer| answer.error_for_status());
-    let mut answer = answer.map_err(|error| error.to_string())?.take(recording.size + 1);
-    let (mut bytes, mut piece) = (Vec::new(), vec![0; 64 * 1024]);
-    loop {
-        match answer.read(&mut piece).map_err(|error| error.to_string())? {
-            0 => return Ok(bytes),
-            count => bytes.extend_from_slice(&piece[..count]),
-        }
-        progress(bytes.len() as u64);
-    }
+    crate::web::get(&recording.url, recording.size, &|done, _| progress(done))
 }
 
 /// Starts to follow the settings and the keys, with the sound card.

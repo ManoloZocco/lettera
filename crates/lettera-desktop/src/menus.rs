@@ -1,6 +1,6 @@
 //! The commands of the app, their keys and the menu bar.
 
-use gpui::{App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
+use gpui::{App, AsyncApp, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
 use lettera_editor::actions as editor;
 
 use crate::tables::InsertTable;
@@ -10,7 +10,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CheckForUpdates, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, ToggleCards, AddCard, MoveCardUp, MoveCardDown, DeleteCard, CopyCard, UndoCards, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -108,6 +108,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &CheckForUpdates, cx| crate::update::look(true, cx));
     cx.on_action(quit);
     cx.on_window_closed(|cx, _| {
         // As in the other apps of macOS, closing the last window does not end the app there.
@@ -124,27 +125,33 @@ pub fn in_the_menu_bar(cx: &mut App) {
     cx.set_menus(menus);
 }
 
-/// Every window has its say before the app ends.
+/// If the app may end: every window has its say. If one stays, they all do.
+pub(crate) async fn may_end(cx: &mut AsyncApp) -> bool {
+    let windows: Vec<_> = cx.update(|cx| cx.windows()).iter().filter_map(|w| w.downcast::<LetteraWindow>()).collect();
+    for window in &windows {
+        let may_close = window.update(cx, |this, window, cx| {
+            if this.is_waiting() {
+                window.activate_window();
+            }
+            this.may_close(window, cx)
+        });
+        if let Ok(may_close) = may_close
+            && !may_close.await
+        {
+            for window in &windows {
+                window.update(cx, |this, window, cx| this.stay(window, cx)).ok();
+            }
+            return false;
+        }
+    }
+    true
+}
+
 fn quit(_: &Quit, cx: &mut App) {
     cx.spawn(async move |cx| {
-        let windows: Vec<_> = cx.update(|cx| cx.windows()).iter().filter_map(|w| w.downcast::<LetteraWindow>()).collect();
-        for window in &windows {
-            let may_close = window.update(cx, |this, window, cx| {
-                if this.is_waiting() {
-                    window.activate_window();
-                }
-                this.may_close(window, cx)
-            });
-            if let Ok(may_close) = may_close
-                && !may_close.await
-            {
-                for window in &windows {
-                    window.update(cx, |this, window, cx| this.stay(window, cx)).ok();
-                }
-                return;
-            }
+        if may_end(cx).await {
+            cx.update(|cx| cx.quit());
         }
-        cx.update(|cx| cx.quit());
     })
     .detach();
 }
@@ -153,6 +160,10 @@ fn menus(cx: &App) -> Vec<Menu> {
     let texts = &cx.global::<Environment>().texts;
     let t = |key: &str| texts.get(key);
     let separator = MenuItem::separator;
+    let mut help = vec![MenuItem::action(t("menu.help.whatsNew"), ShowNews)];
+    if crate::update::OFFERED {
+        help.push(MenuItem::action(t("about.checkForUpdates"), CheckForUpdates));
+    }
     let mut menus = Vec::new();
     if cfg!(target_os = "macos") {
         menus.push(Menu::new("Lettera").items([
@@ -262,7 +273,7 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("menu.window.minimize"), Minimize),
             MenuItem::action(t("menu.window.maximize"), Zoom),
         ]),
-        Menu::new(t("menu.help.title")).items([MenuItem::action(t("menu.help.whatsNew"), ShowNews)]),
+        Menu::new(t("menu.help.title")).items(help),
     ]);
     menus
 }

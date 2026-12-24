@@ -11,7 +11,7 @@ use gpui::{
 };
 use lettera_config::settings::{
     AccentColor, Background, DocxStyle, EditorWidth, FocusScope, FontFamily, ParagraphIndent, PdfLineSpacing, PdfMargins, Settings, Spacing,
-    ThemeMode, TypingSound,
+    ThemeMode, TypingSound, UpdateChannel,
 };
 use lettera_config::{Json, json};
 use lettera_editor::{EditorEvent, EditorView, Style};
@@ -25,7 +25,7 @@ use crate::palette::{Dismiss, field_style};
 use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
 use crate::environment::MACHINE;
 use crate::keys::{self, Shortcut};
-use crate::{Environment, LetteraWindow, Texts, backup, pomodoro, sound};
+use crate::{Environment, LetteraWindow, Texts, backup, pomodoro, sound, update};
 
 /// The user is done.
 pub struct Done;
@@ -366,6 +366,14 @@ impl<'a> Rows<'a> {
     fn about(&mut self) {
         let version = format!("{} {} · {}", self.texts.get("about.version"), version(), *SYSTEM);
         self.rows.push(Row { id: "about", label: "Lettera".into(), about: Some(version.into()), control: Control::Page(None) });
+        if update::OFFERED {
+            self.named("about.channel", |s| &mut s.update_channel, &[
+                (UpdateChannel::Stable, "about.channel.stable"),
+                (UpdateChannel::Beta, "about.channel.beta"),
+                (UpdateChannel::Dev, "about.channel.dev"),
+            ]);
+            self.add("about.checkForUpdates", None, Control::Open(|_, cx| update::look(true, cx)));
+        }
         self.add("about.whatsNew", None, Control::Open(|window, cx| window.dispatch_action(Box::new(ShowNews), cx)));
         let about = Some("settings.experience.replayWelcomeDesc");
         self.add("settings.experience.replayWelcome", about, Control::Open(|window, cx| window.dispatch_action(Box::new(ShowWelcome), cx)));

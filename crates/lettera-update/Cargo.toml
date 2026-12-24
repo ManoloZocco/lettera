@@ -1,0 +1,17 @@
+[package]
+name = "lettera-update"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "GPL-3.0-or-later"
+description = "The updates of Lettera, without I/O: which one there is for this computer, and if it was us to sign it"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+minisign-verify = "0.3"
+semver = "1"
+serde_json = "1"
+
+[lints]
+workspace = true

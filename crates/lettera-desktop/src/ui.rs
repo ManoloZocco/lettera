@@ -783,6 +783,7 @@ impl Render for LetteraWindow {
                     .child(main),
             )
             .children(status)
+            .children(self.update_banner(&colors, window, cx))
             .child(self.notices(&colors, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).aria_label(self.said.clone()).absolute().size_0()))
             .child(self.format.clone())
