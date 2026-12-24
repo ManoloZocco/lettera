@@ -4,7 +4,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Orientation, Role, SharedString,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Orientation, Role, ScrollHandle, SharedString,
     Stateful, Subscription, Window, accesskit::Toggled, div, prelude::*, px, relative,
 };
 use lettera_config::Text;
@@ -18,7 +18,7 @@ use crate::menus::{FocusNext, FocusPrevious, RenameTab};
 use crate::palette::{Dismiss, field_style};
 use crate::settings_panel::change;
 use crate::sound::{self, Download, Sounds};
-use crate::ui::{Step, button, option, step_inside, steps, switch};
+use crate::ui::{Sights, Step, button, option, step_inside, steps, switch};
 use crate::{Environment, LetteraWindow, Texts};
 
 /// The user is done with the panel.
@@ -86,6 +86,9 @@ pub struct Mixer {
     thrown: Option<(SavedMix, usize)>,
     /// What a screen reader hears.
     said: SharedString,
+    /// The channels, and then the saved mixes.
+    sights: Sights,
+    scroll: ScrollHandle,
     _watching: Subscription,
 }
 
@@ -135,7 +138,8 @@ fn megabytes(texts: &Texts, bytes: u64) -> String {
 }
 
 impl Mixer {
-    pub fn new(is_panel: bool, cx: &mut Context<Self>) -> Self {
+    /// `scroll` is what it is in.
+    pub fn new(is_panel: bool, scroll: ScrollHandle, cx: &mut Context<Self>) -> Self {
         Self {
             is_panel,
             focus: cx.focus_handle(),
@@ -143,6 +147,8 @@ impl Mixer {
             name: None,
             thrown: None,
             said: SharedString::default(),
+            sights: Sights::new(scroll.clone()),
+            scroll,
             _watching: cx.observe_global::<Sounds>(|_, cx| cx.notify()),
         }
     }
@@ -283,7 +289,7 @@ impl Mixer {
         let mixes = settings.ambient_mixes.iter().enumerate().map(|(at, mix)| {
             let (name, id): (SharedString, _) = (mix.name.lossy().into_owned().into(), mix.id.clone());
             if let Some(field) = self.name.as_ref().filter(|name| name.naming == Naming::Again(mix.id.clone())) {
-                return self.name_field(field, colors, cx).w_full().into_any_element();
+                return self.sights.around(Channel::ALL.len() + at, self.name_field(field, colors, cx)).w_full().into_any_element();
             }
             let label = format!("{}: {name}", texts.get("ambient.recall")).into();
             let recall = option(("mix", at), label, active == Some(&mix.id), colors).child(div().truncate().child(name.clone())).on_click({
@@ -311,16 +317,15 @@ impl Mixer {
             let delete = action("mix-delete", "ambient.delete")
                 .text_color(color(colors.destructive))
                 .on_click(cx.listener(move |this, _, window, cx| this.throw_away(at, window, cx)));
-            div()
-                .w_full()
+            let line = div()
                 .flex()
                 .items_center()
                 .gap_1()
                 .on_action(cx.listener(move |this, _: &RenameTab, window, cx| this.ask_name(Naming::Again(id.clone()), window, cx)))
                 .child(div().flex().flex_1().min_w_0().child(recall))
                 .child(rename)
-                .child(delete)
-                .into_any_element()
+                .child(delete);
+            self.sights.around(Channel::ALL.len() + at, line).w_full().into_any_element()
         });
         let mixes: Vec<_> = mixes.collect();
         let none = mixes.is_empty().then(|| {
@@ -482,6 +487,8 @@ fn set_volume(channel: Channel) -> fn(&mut App, f64) {
 impl Render for Mixer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
+        let saved = cx.global::<Environment>().settings.ambient_mixes.len();
+        self.sights.prepare(Channel::ALL.len() + saved, window, cx);
         let environment = cx.global::<Environment>();
         let (texts, settings) = (&environment.texts, &environment.settings);
         let playing = settings.ambient_playing;
@@ -504,7 +511,7 @@ impl Render for Mixer {
             .child(div().flex_1().child(texts.get("ambient.masterVolume")))
             .child(volume("mixer-volume", texts.get("ambient.masterVolume"), settings.ambient_volume, |cx, to| change(cx, |s| s.ambient_volume = to), &colors));
         let (title, note) = (texts.get("ambient.title"), texts.get("ambient.note"));
-        let channels: Vec<_> = Channel::ALL.into_iter().map(|channel| self.channel(channel, &colors, cx)).collect();
+        let channels: Vec<_> = Channel::ALL.into_iter().enumerate().map(|(at, channel)| self.sights.around(at, self.channel(channel, &colors, cx))).collect();
         let said = (!self.said.is_empty()).then(|| div().id("mixer-said").role(Role::Status).aria_label(self.said.clone()));
         let body = div()
             .flex()
@@ -545,6 +552,7 @@ impl Render for Mixer {
             .max_w(relative(0.96))
             .max_h(relative(0.85))
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .occlude()
             .p_4()
             .rounded_xl()
@@ -568,7 +576,7 @@ impl LetteraWindow {
             // The button has them now, and the next thing is to write.
             return self.give_keys(window, cx);
         }
-        let mixer = cx.new(|cx| Mixer::new(true, cx));
+        let mixer = cx.new(|cx| Mixer::new(true, ScrollHandle::new(), cx));
         let events = cx.subscribe_in(&mixer, window, |this, _, _: &Closed, window, cx| this.close_mixer(window, cx));
         window.focus(&mixer.focus_handle(cx), cx);
         self.mixer = Some((mixer, events));

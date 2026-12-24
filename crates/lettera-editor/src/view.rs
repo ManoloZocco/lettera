@@ -111,6 +111,8 @@ struct Marked {
 struct Field {
     label: SharedString,
     placeholder: SharedString,
+    /// It has more than one line: Enter and the arrows are for it.
+    is_area: bool,
 }
 
 /// An editor.
@@ -200,11 +202,21 @@ impl EditorView {
         view.field = Some(Field {
             label: label.into(),
             placeholder: placeholder.into(),
+            is_area: false,
         });
         // Among the buttons around it: Tab arrives here, and goes on.
         view.focus = view.focus.clone().tab_index(0).tab_stop(true);
         view.select_text(window, cx);
         view
+    }
+
+    /// Lets a field have more than one line. Enter makes a new one, and with Cmd or Ctrl it is as
+    /// Enter in the others.
+    pub fn with_lines(mut self) -> Self {
+        if let Some(field) = &mut self.field {
+            field.is_area = true;
+        }
+        self
     }
 
     /// Selects the whole text of a field, if there is one: who writes replaces it.
@@ -1553,9 +1565,21 @@ impl EditorView {
         }
     }
 
-    /// If the keys that go from a line to another are for this editor. In a field they are not, and
-    /// go to what is around it.
+    fn is_one_line(&self) -> bool {
+        self.field.as_ref().is_some_and(|field| !field.is_area)
+    }
+
+    /// If the keys that go from a line to another are for this editor. In a field of one line they
+    /// are not, and go to what is around it.
     fn has_lines(&self, cx: &mut Context<Self>) -> bool {
+        if self.is_one_line() {
+            cx.propagate();
+        }
+        !self.is_one_line()
+    }
+
+    /// If Tab is for this editor. In a field it goes to the next one.
+    fn has_tabs(&self, cx: &mut Context<Self>) -> bool {
         if self.field.is_some() {
             cx.propagate();
         }
@@ -1564,7 +1588,7 @@ impl EditorView {
 
     fn paste_plain(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mut text = text.replace("\r\n", "\n").replace('\r', "\n");
-        if self.field.is_some() {
+        if self.is_one_line() {
             text = text.trim_end_matches('\n').replace('\n', " ");
         }
         self.run(window, cx, |tr| lettera_doc::plain::insert(tr, &text))
@@ -2230,7 +2254,8 @@ impl Render for EditorView {
             .key_context("LetteraEditor")
             .track_focus(&self.focus)
             .role(match (&self.field, &self.read_only) {
-                (Some(_), _) => accesskit::Role::TextInput,
+                (Some(_), _) if self.is_one_line() => accesskit::Role::TextInput,
+                (Some(_), _) => accesskit::Role::MultilineTextInput,
                 (_, Some(_)) => accesskit::Role::Document,
                 (_, None) => accesskit::Role::MultilineTextInput,
             })
@@ -2298,7 +2323,7 @@ impl Render for EditorView {
                     _ => this.delete_step(false, Step::Character, w, cx),
                 }
             };
-            Enter => |this, w, cx| if this.field.is_some() {
+            Enter => |this, w, cx| if this.is_one_line() {
                 cx.emit(EditorEvent::Submitted);
             } else {
                 this.press(Key::Enter, w, cx);
@@ -2306,19 +2331,21 @@ impl Render for EditorView {
             LineBreak => |this, w, cx| if this.has_lines(cx) {
                 this.press(Key::ShiftEnter, w, cx);
             };
-            LeaveBlock => |this, w, cx| if this.has_lines(cx) {
+            LeaveBlock => |this, w, cx| if this.field.is_some() {
+                cx.emit(EditorEvent::Submitted);
+            } else {
                 this.press(Key::ModEnter, w, cx);
             };
             Tab => |this, w, cx| if std::mem::take(&mut this.escaped) {
                 cx.propagate();
             } else {
-                if this.has_lines(cx) && !this.expand_snippet("", w, cx) {
+                if this.has_tabs(cx) && !this.expand_snippet("", w, cx) {
                     this.press(Key::Tab, w, cx);
                 }
             };
             BackTab => |this, w, cx| if std::mem::take(&mut this.escaped) {
                 cx.propagate();
-            } else if this.has_lines(cx) {
+            } else if this.has_tabs(cx) {
                 this.press(Key::ShiftTab, w, cx);
             };
             Left => |this, w, cx| this.horizontal(false, Step::Character, false, w, cx);

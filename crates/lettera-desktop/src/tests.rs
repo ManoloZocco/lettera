@@ -1186,6 +1186,8 @@ fn the_settings_open_change_and_close(cx: &mut TestAppContext) {
     test.keys("down");
     assert_eq!(test.rows()[0], "Tema");
     test.keys("up up");
+    assert_eq!(test.rows()[0], "Snippet");
+    test.keys("up");
     assert_eq!(test.rows()[0], "Nuovo documento");
     test.keys("up");
     assert_eq!(test.rows()[0], "Margini");
@@ -3120,4 +3122,73 @@ fn the_pomodoro_is_paused_and_stopped_from_its_panel(cx: &mut TestAppContext) {
     test.keys("escape").write("1 ");
     assert_eq!(test.shown(0), "1 uno");
     assert!(!test.names("Dialog").contains(&"Timer Pomodoro".to_owned()));
+}
+
+// The snippets.
+
+#[gpui::test]
+fn a_snippet_is_made_in_the_settings_and_written_in_the_document(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-,").click("settings.tabs.snippets").click("snippet-add");
+    // The fields are one after the other, and the last one has lines.
+    test.write(";s").keys("tab").write("Saluti").keys("tab").write("Cordiali **saluti**").keys("enter enter").write("Ada").keys("tab");
+    test.click("snippet-save");
+    let saved = std::fs::read_to_string(folder.path().join("config/snippets.json")).unwrap();
+    assert!(saved.contains(r#""content": "Cordiali **saluti**\n\nAda""#), "{saved}");
+    assert!(test.names("Button").contains(&"Modifica Saluti".to_owned()), "{:?}", test.names("Button"));
+    // The document that is open has it at once.
+    test.keys("escape");
+    assert!(!test.has_settings());
+    test.write(";s").keys("tab").write(" ").keys("mod-s");
+    assert_eq!(std::fs::read_to_string(folder.path().join("uno.md")).unwrap().trim_end(), "Cordiali **saluti**\n\nAda uno");
+    // And who starts the app again has it too.
+    let again = Environment::load(folder.path().join("config")).snippets;
+    assert_eq!((again.len(), again[0].trigger.as_str(), again[0].label.as_deref()), (1, ";s", Some("Saluti")));
+}
+
+#[gpui::test]
+fn a_snippet_is_changed_and_deleted(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("config")).unwrap();
+    let file = folder.path().join("config/snippets.json");
+    // The second one has something that this version does not know, and no name.
+    std::fs::write(&file, r#"[{"id":"a","trigger":";a","content":"alfa","label":"Alfa"},{"trigger":";b","content":"beta","x":1}]"#).unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let snippets = Environment::load(folder.path().join("config")).snippets;
+    test.cx.update(|_, cx| cx.global_mut::<Environment>().snippets = snippets);
+    test.keys("mod-,").click("settings.tabs.snippets").click("snippet-edit-1").write(";a").click("snippet-save");
+    assert!(test.names("Alert").contains(&"Questa attivazione è già in uso.".to_owned()), "{:?} {}", test.names("Alert"), std::fs::read_to_string(&file).unwrap());
+    test.write("due parole").click("snippet-save");
+    assert!(test.names("Alert").contains(&"L'attivazione deve avere 1-20 caratteri senza spazi.".to_owned()), "{:?}", test.names("Alert"));
+    // Escape is for what is being written, and not for the settings.
+    test.keys("escape");
+    assert!(test.has_settings());
+    test.click("snippet-edit-1").write(";c").keys("enter");
+    let read = || std::fs::read_to_string(&file).unwrap().split_whitespace().collect::<String>();
+    assert!(read().contains(r#"{"trigger":";c","content":"beta","label":";c","x":1}"#), "{}", read());
+    test.click("snippet-delete-0");
+    assert!(!read().contains("alfa") && read().contains("beta"), "{}", read());
+}
+
+#[gpui::test]
+fn what_has_the_keys_is_in_sight(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,").click("settings.tabs.sounds");
+    let height = test.cx.update(|window, _| window.viewport_size().height);
+    assert!(test.cx.debug_bounds("mixer-noise").unwrap().top() > height, "it is below");
+    // The switch of the last channel, with its key.
+    for _ in 0..60 {
+        test.press("tab");
+        let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
+        let focus = tree["gpui_focus"].to_string();
+        if tree["nodes"][focus.trim_matches('"')]["aria"]["label"] == "Rumore" {
+            let switch = test.cx.debug_bounds("mixer-noise").unwrap();
+            assert!(switch.top() > gpui::px(0.) && switch.bottom() < height, "{switch:?}");
+            return;
+        }
+    }
+    panic!("the keys do not arrive there: {}", &test.spoken()[..400]);
 }

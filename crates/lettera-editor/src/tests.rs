@@ -971,3 +971,38 @@ fn a_typewriter_keeps_the_line_where_it_is(cx: &mut TestAppContext) {
     let place = t.place(above);
     assert!(near(place), "{place:?}");
 }
+
+#[gpui::test]
+fn a_field_can_have_lines(cx: &mut TestAppContext) {
+    for (has_lines, text, submitted) in [(true, "a\nb c\nd", 1), (false, "ab c d", 2)] {
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let doc = lettera_doc::plain::document("").unwrap();
+            let field = EditorView::field(doc, "Testo", "", Style::default(), window, cx);
+            if has_lines { field.with_lines() } else { field }
+        });
+        let count = std::rc::Rc::new(std::cell::Cell::new(0));
+        let counted = count.clone();
+        cx.update(|window, cx| {
+            bind_keys(cx);
+            window.focus(&view.focus_handle(cx), cx);
+            cx.subscribe(&view, move |_, event, _| {
+                if matches!(event, crate::EditorEvent::Submitted) {
+                    counted.set(counted.get() + 1);
+                }
+            })
+            .detach();
+        });
+        cx.simulate_input("a");
+        cx.simulate_keystrokes("enter");
+        cx.simulate_input("b");
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(" c\nd".into()));
+        cx.simulate_keystrokes("cmd-v cmd-enter");
+        assert_eq!(
+            (
+                view.read_with(cx, |view, _| view.text()).as_str(),
+                count.get()
+            ),
+            (text, submitted)
+        );
+    }
+}

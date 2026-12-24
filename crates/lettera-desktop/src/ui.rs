@@ -1,10 +1,11 @@
 //! How a window looks.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Render, Role, Toggled,
-    ExternalPaths, FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Render, Role, Toggled,
+    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, WindowControlArea, canvas, div, prelude::*, px, relative, rgba,
 };
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
@@ -152,6 +153,52 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
         .child(less)
         .child(div().min_w(px(56.)).flex().justify_center().child(text))
         .child(more)
+}
+
+/// Parts of something that scrolls: the one that gets the keys comes in sight.
+pub(crate) struct Sights {
+    scroll: ScrollHandle,
+    parts: Vec<Sight>,
+}
+
+struct Sight {
+    focus: FocusHandle,
+    /// Where it was drawn.
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    _events: Subscription,
+}
+
+impl Sights {
+    pub fn new(scroll: ScrollHandle) -> Self {
+        Self { scroll, parts: Vec::new() }
+    }
+
+    /// Before drawing: there will be this many.
+    pub fn prepare<T: 'static>(&mut self, count: usize, window: &mut Window, cx: &mut Context<T>) {
+        while self.parts.len() < count {
+            let (focus, bounds, scroll) = (cx.focus_handle(), Rc::new(Cell::new(Bounds::default())), self.scroll.clone());
+            let events = cx.on_focus_in(&focus, window, {
+                let bounds = bounds.clone();
+                move |_, window, _| {
+                    let (part, view): (Bounds<Pixels>, _) = (bounds.get(), scroll.bounds());
+                    let (above, below) = (view.top() - part.top(), part.bottom() - view.bottom());
+                    let by = if above > px(0.) { above } else { -below.min(-above).max(px(0.)) };
+                    if by != px(0.) {
+                        scroll.set_offset(scroll.offset() + gpui::point(px(0.), by));
+                        window.refresh();
+                    }
+                }
+            });
+            self.parts.push(Sight { focus, bounds, _events: events });
+        }
+    }
+
+    pub fn around(&self, at: usize, part: impl IntoElement) -> Div {
+        let Some(Sight { focus, bounds, .. }) = self.parts.get(at) else { return div().child(part) };
+        let bounds = bounds.clone();
+        let look = canvas(move |now, _, _| bounds.set(now), |_, _, _, _| {}).absolute().size_full();
+        div().relative().track_focus(focus).child(look).child(part)
+    }
 }
 
 /// Gives the keys to what comes next in a panel, without going out of it. False if there is nothing.

@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::Global;
-use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, settings::Settings};
+use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, settings::Settings, snippets::{self, Snippet}};
 
 use crate::texts::Texts;
 
@@ -12,6 +12,8 @@ pub const MACHINE: &str = "lettera-settings.json";
 
 pub const SHORTCUTS: &str = "keybindings.json";
 
+pub const SNIPPETS: &str = "snippets.json";
+
 pub struct Environment {
     /// The folder of the app, with the session in it.
     pub config_dir: PathBuf,
@@ -19,6 +21,7 @@ pub struct Environment {
     pub texts: Texts,
     /// The keys that the user chose: the command and them, as in [`SHORTCUTS`].
     pub shortcuts: Vec<(String, String)>,
+    pub snippets: Vec<Snippet>,
     /// When the user chose the language of the text by hand.
     pub language_chosen: Option<i64>,
     /// The settings changed since they were written.
@@ -66,7 +69,7 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, shortcuts: Vec::new(), language_chosen: None, changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), language_chosen: None, changed: false }
     }
 
     /// Changes the settings. [`Environment::save`] writes them.
@@ -119,23 +122,38 @@ impl Environment {
         let config = read(Path::new(&folder), "settings.json");
         let (settings, _) = Settings::load(machine.as_ref(), config.as_ref(), &mut new_id);
         // Those of a vault are of today's app too: here they are only read, until the user changes them.
-        let text = |folder: &Path| std::fs::read_to_string(folder.join(SHORTCUTS)).ok();
-        let text = text(&config_dir).or_else(|| text(Path::new(&folder)));
+        let text = |name: &str| {
+            let text = |folder: &Path| std::fs::read_to_string(folder.join(name)).ok();
+            text(&config_dir).or_else(|| text(Path::new(&folder)))
+        };
+        let (shortcuts, snippets) = (text(SHORTCUTS), text(SNIPPETS));
         let mut environment = Self::new(config_dir, settings);
-        if let OpenedList::Read { entries, .. } = file::open_keybindings(text.as_deref(), &mut Names::default()) {
+        if let OpenedList::Read { entries, .. } = file::open_keybindings(shortcuts.as_deref(), &mut Names::default()) {
             environment.shortcuts = entries;
+        }
+        if let OpenedList::Read { entries, .. } = snippets::open(snippets.as_deref(), &mut Names::default()) {
+            environment.snippets = entries;
         }
         environment
     }
 
-    /// Writes the keys; false if it could not. A file that cannot be read whole is copied first.
+    /// Writes the keys; false if it could not.
     pub fn save_shortcuts(&self) -> bool {
-        let path = self.config_dir.join(SHORTCUTS);
+        self.save_list(SHORTCUTS, file::open_keybindings, &file::keybindings_to_json(&self.shortcuts))
+    }
+
+    /// Writes the snippets; false if it could not.
+    pub fn save_snippets(&self) -> bool {
+        self.save_list(SNIPPETS, snippets::open, &snippets::to_json(&self.snippets))
+    }
+
+    /// Writes a file that is a list. One that cannot be read whole is copied first.
+    fn save_list<T>(&self, name: &str, open: fn(Option<&str>, &mut Names) -> OpenedList<T>, text: &str) -> bool {
+        let path = self.config_dir.join(name);
         let save = || {
             let mut names = names_in(&self.config_dir);
             if let Ok(old) = std::fs::read(&path) {
-                let old = String::from_utf8_lossy(&old);
-                match file::open_keybindings(Some(&old), &mut names) {
+                match open(Some(&String::from_utf8_lossy(&old)), &mut names) {
                     OpenedList::Read { backup: Some(copy), .. } | OpenedList::Unreadable { aside: copy } => {
                         std::fs::copy(&path, self.config_dir.join(copy)).map_err(|error| error.to_string())?;
                     }
@@ -143,8 +161,8 @@ impl Environment {
                 }
             }
             std::fs::create_dir_all(&self.config_dir).map_err(|error| error.to_string())?;
-            lettera_disk::atomic_write(&path, file::keybindings_to_json(&self.shortcuts).as_bytes())
+            lettera_disk::atomic_write(&path, text.as_bytes())
         };
-        save().inspect_err(|error| eprintln!("{SHORTCUTS} was not saved: {error}")).is_ok()
+        save().inspect_err(|error| eprintln!("{name} was not saved: {error}")).is_ok()
     }
 }

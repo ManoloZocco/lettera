@@ -48,7 +48,7 @@ use crate::mixer::Mixer;
 use crate::pomodoro::PomodoroPanel;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
-use crate::{Environment, Start, print, sound, writing};
+use crate::{Environment, Start, print, snippets, sound, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -278,6 +278,7 @@ impl LetteraWindow {
         let syntax = syntax(tab);
         let style = self.page_style(plain, window, cx);
         let typing = typing(&cx.global::<Environment>().settings);
+        let snippets = if plain || is_preview { Vec::new() } else { snippets::for_the_editor(cx) };
         let view = cx.new(|cx| {
             if plain {
                 let mut view = EditorView::plain(doc, "  ", style, window, cx);
@@ -286,6 +287,7 @@ impl LetteraWindow {
             }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
+            view.set_snippets(snippets);
             show_pictures(&mut view, folder, cx);
             if let Some(label) = preview {
                 view.set_read_only(label);
@@ -386,8 +388,14 @@ impl LetteraWindow {
         self.waiting.clear();
         self.save_forgotten(window, cx);
         let typing = typing(&cx.global::<Environment>().settings);
+        let snippets = snippets::for_the_editor(cx);
         for shown in self.shown.values() {
-            shown.view.update(cx, |view, _| view.set_typing(typing));
+            shown.view.update(cx, |view, _| {
+                view.set_typing(typing);
+                if !view.editor().is_plain() {
+                    view.set_snippets(snippets.clone());
+                }
+            });
         }
         self.give_modes(cx);
         self.restyle(window, cx);

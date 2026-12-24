@@ -34,6 +34,7 @@ mod restore;
 mod search;
 mod settings_panel;
 mod side;
+mod snippets;
 mod sound;
 mod start_screen;
 mod synonyms;
