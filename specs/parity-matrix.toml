@@ -2627,46 +2627,46 @@ classificato_da = "import"
 id = "test:src/components/editor/extensions/EditorPreferences.test.ts#auto-close brackets setting > adds and steps over the closer"
 gruppo = "B"
 origine = "src/components/editor/extensions/EditorPreferences.test.ts"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::brackets_come_in_pairs"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/EditorPreferences.test.ts#auto-close brackets setting > does not pair before a word"
 gruppo = "B"
 origine = "src/components/editor/extensions/EditorPreferences.test.ts"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::brackets_come_in_pairs"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/EditorPreferences.test.ts#auto-close brackets setting > does nothing when off"
 gruppo = "B"
 origine = "src/components/editor/extensions/EditorPreferences.test.ts"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::signs_and_fractions"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/EditorPreferences.test.ts#smart typography setting > leaves the text alone when off"
 gruppo = "B"
 origine = "src/components/editor/extensions/EditorPreferences.test.ts"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::signs_and_fractions"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/EditorPreferences.test.ts#smart typography setting > turns -- into an em dash when on"
 gruppo = "B"
 origine = "src/components/editor/extensions/EditorPreferences.test.ts"
-destinazione = ""
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::signs_and_fractions"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/FocusScope.test.ts#FocusScope, sentence > keeps the sentence just finished lit, with the caret after its full stop"
@@ -2726,28 +2726,28 @@ classificato_da = "import"
 id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > gives every citation of the same note the same number"
 gruppo = "B"
 origine = "src/components/editor/extensions/Footnote.test.ts"
-destinazione = "Fase 1"
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::notes_are_numbered_in_the_order_of_their_references"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > numbers a new footnote after the notes already cited, not after every citation"
 gruppo = "B"
 origine = "src/components/editor/extensions/Footnote.test.ts"
-destinazione = "Fase 1"
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::notes_are_numbered_in_the_order_of_their_references"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > numbers notes in the order they are first cited"
 gruppo = "B"
 origine = "src/components/editor/extensions/Footnote.test.ts"
-destinazione = "Fase 1"
-stato = "aperta"
+destinazione = "crates/lettera-doc/tests/typing.rs::notes_are_numbered_in_the_order_of_their_references"
+stato = "portata"
 motivo = ""
-classificato_da = "import"
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/extensions/Layout.test.ts#TipTap Layout Extensions > should parse layout HTML nodes into Editor state correctly"
@@ -3261,6 +3261,132 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > curls the quotes of \"'ciao'\""
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > curls the quotes of \"l'\"arco"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > curls the quotes of \"no—\""
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > curls the quotes of l'\"arco\""
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > curls the quotes of «'a'»"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > curls the quotes of —\"ciao\""
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > does not make a mark across a line break"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::markdown_makes_marks"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > does not make tasks of the other items of a list"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::markdown_makes_blocks"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > makes a done task of - [x]"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::markdown_makes_blocks"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > makes a task of - [ ]"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::markdown_makes_blocks"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > makes marks after a line break"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::markdown_makes_marks"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > makes signs after a line break"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::signs_and_fractions"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > opens a quote after a line break"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::quotes_open_and_close"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/typing-rules.test.ts#what typing changes by itself > starts a new paragraph with Enter after a fraction"
+gruppo = "B"
+origine = "src/components/editor/extensions/typing-rules.test.ts"
+destinazione = "crates/lettera-doc/tests/typing.rs::signs_and_fractions"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > chosen from a file"

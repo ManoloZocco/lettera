@@ -1,8 +1,20 @@
-import type { AnyExtension, Node } from "@tiptap/core";
+import type { AnyExtension, Mark, Node } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Highlight from "@tiptap/extension-highlight";
 import { listKeymaps, ListLift } from "./ListKeys";
 import { keepTabsWhenRendered } from "./TabKey";
+import { afterLineBreaks } from "./after-line-breaks";
+
+/** The marks written with a sign on each side. */
+const SIGNED_MARKS = new Set(["bold", "italic", "strike"]);
+
+function withRulesAfterLineBreaks(mark: Mark): Mark {
+  return mark.extend({
+    addInputRules() {
+      return afterLineBreaks(this.parent?.());
+    },
+  });
+}
 
 /**
  * How inline marks nest. ProseMirror wraps marks in schema order, outermost
@@ -13,7 +25,12 @@ import { keepTabsWhenRendered } from "./TabKey";
  * highlighted phrase splits the <mark> in three, each piece with its own
  * padding and rounded corners, and the highlight shows gaps.
  */
-export const LetteraHighlight = Highlight.extend({ priority: 101 });
+export const LetteraHighlight = Highlight.extend({
+  priority: 101,
+  addInputRules() {
+    return afterLineBreaks(this.parent?.());
+  },
+});
 
 /**
  * Inline code keeps out the formatting marks, as before, but no longer the
@@ -30,6 +47,7 @@ export const LetteraStarterKit = StarterKit.extend({
     return (this.parent?.() ?? []).flatMap((extension): AnyExtension | AnyExtension[] => {
       if (extension.name === "listKeymap") return [...listKeymaps, ListLift];
       if (extension.name === "code") return extension.extend({ excludes: CODE_EXCLUDES });
+      if (SIGNED_MARKS.has(extension.name)) return withRulesAfterLineBreaks(extension as Mark);
       if (KEEPS_TABS.has(extension.name)) return keepTabsWhenRendered(extension as Node);
       return extension;
     });

@@ -201,7 +201,7 @@ fn exit_code_after_empty_lines(tr: &mut Transaction) -> Done {
 }
 
 /// Backspace in an empty block of code, or at the start of the document: back to a paragraph.
-fn clear_code_block(tr: &mut Transaction) -> Done {
+pub(crate) fn clear_code_block(tr: &mut Transaction) -> Done {
     let Some(cursor) = tr.cursor()? else {
         return Ok(false);
     };

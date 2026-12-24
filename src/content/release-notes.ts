@@ -101,6 +101,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Virgolette giuste dopo un apostrofo o un trattino",
+        description:
+          "Scrivendo «l'\"arco\"» la prima virgoletta usciva chiusa invece che aperta. Succedeva anche dopo un trattino lungo, un asterisco o un a capo con Maiusc+Invio, dove non funzionavano nemmeno il grassetto e il corsivo scritti in Markdown.",
+      },
+      {
+        tag: "improved",
+        title: "Un'attività si scrive anche con «- [ ]»",
+        description:
+          "È la forma del Markdown: prima restava un punto elenco con le parentesi quadre. Con «- [x]» l'attività nasce già completata.",
+      },
+      {
+        tag: "fixed",
         title: "Copia e incolla nelle tabelle con celle unite",
         description:
           "Se una cella ne univa due in verticale, i valori incollati finivano in quella accanto e la riga sotto poteva non selezionarsi. Incollando una colonna da un foglio di calcolo, una casella vuota non fa più salire quelle sotto.",

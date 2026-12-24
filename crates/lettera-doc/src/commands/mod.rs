@@ -8,6 +8,7 @@ mod blocks;
 pub mod keys;
 mod lists;
 mod marks;
+mod notes;
 mod tables;
 
 use lettera_model::{Attrs, NodeDef, Value};
@@ -30,7 +31,7 @@ pub use marks::{
     extend_mark_range, is_mark_active, mark_range, set_mark, toggle_mark, unset_all_marks,
     unset_mark,
 };
-
+pub use notes::add_footnote;
 pub use tables::{
     add_column, add_row, delete_cell_selection, delete_column, delete_row, delete_selected_table,
     delete_table, extend_cells, go_to_cell, go_to_next_cell_or_row, insert_table, merge_cells,
@@ -47,7 +48,7 @@ fn default_block(at: crate::ContentMatch) -> Option<&'static NodeDef> {
 }
 
 /// The depth of the innermost ancestor, the root excluded, that satisfies `accept`.
-fn find_ancestor(pos: &ResolvedPos, accept: impl Fn(&Node) -> bool) -> Option<usize> {
+pub(crate) fn find_ancestor(pos: &ResolvedPos, accept: impl Fn(&Node) -> bool) -> Option<usize> {
     (1..=pos.depth()).rev().find(|&d| accept(pos.node(d)))
 }
 

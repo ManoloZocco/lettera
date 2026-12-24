@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Entrata vitest dell'oracolo di stato, comandi e cronologia di `lettera-doc`: come `doc.run.ts`, ma
- * le operazioni le fa l'editor vero dell'app (TipTap con le sue estensioni). Restano fuori i plugin
- * che correggono il documento da soli (paragrafo finale, numeri delle note), tranne quello delle tabelle, e le
- * regole di digitazione (virgolette, scorciatoie Markdown, snippet): non sono comandi.
+ * le operazioni le fa l'editor vero dell'app (TipTap con le sue estensioni), che scrive anche un
+ * carattere alla volta. Restano fuori solo i link messi da soli e gli snippet.
  *
  * Si lancia con `scripts/oracolo/doc.sh <seme> <documenti> stato`.
  */
@@ -16,6 +15,7 @@ import { AllSelection, EditorState, NodeSelection, Selection, TextSelection, typ
 import { CellSelection, fixTables, handlePaste } from "@tiptap/pm/tables";
 import { it } from "vitest";
 import { createDocumentExtensions } from "@/components/editor/document-extensions";
+import { useAppStore } from "@/stores/app-store";
 import * as C from "./doc.casuali";
 
 type Oggetto = Record<string, unknown>;
@@ -28,6 +28,16 @@ const SEMPLICI = [
   "selectNodeBackward", "selectNodeForward", "selectParentNode", "selectTextblockStart", "selectTextblockEnd",
   "selectAll", "liftEmptyBlock", "newlineInCode", "exitCode", "createParagraphNear", "splitBlock",
   "clearNodes", "deleteCurrentNode", "unsetAllMarks", "exitBlock",
+];
+
+/** Testi che, scritti un carattere alla volta, cambiano da soli. ⏎ è Invio, ⌫ cancella. */
+const TESTI = [
+  "# T", "## ", "###### a", "####### a", "- a", "+ ", "* b", "- a⏎b", "1. uno⏎due", "3. ", "2. due", "> cit", "> - a", "[ ] f", "[x] f", "[] f",
+  "- [ ] f", "- [x] f⏎g", "- a⏎[ ] b", "1. [ ] f", "``` ", "```js a", "~~~⏎a", "```⏎", "---", "*** ", "___⏎", "- ---", "#⏎", "-⏎", ">⏎", "1.⏎", "[ ]⏎",
+  "**gr**", "a **gr** b", "__g__", "*c* d", "_c_", "~~b~~", "==e== ", "`c` d", "**a b**", "** **", "***a***", "a**b**", "**`c`**", "`**a**`",
+  "\"ciao\"", "l'\"arco\"", "\"'a'\"", "'a' ", "po' \"a\"", "—\"a\"", "a -- b", "a...", "---- ", "<- ->", "(c) (r)", "(tm)", "(sm)", "+/-", "!=", "<<a>>", "3x4", "3 * 45", "x^2", "y^3 ",
+  "1/2 ", "1/4⏎", "a 3/4 b", "11/2 ", "![a](b.png)", "a ![](b.png \"t\")", "![a b](c d)", "f(x)", "a[1]", "{b}", "(⌫", "([{⌫⌫⌫", "((a)", "(a(", "[a](b)",
+  "# ⌫", "- ⌫", "**a**⌫", "\"⌫", "1/2 ⌫", "--⌫⌫", "> ⌫⌫", "``` ⌫", "[ ] ⌫", "---⌫", "1. ⌫a", "- [ ] ⌫", "==a==⌫⌫", "😀\"a\"", "è--",
 ];
 
 /** I comandi delle tabelle senza argomenti. */
@@ -134,6 +144,21 @@ function operazioneTabella(r: C.Caso, editor: Editor): { op: Oggetto; fai: () =>
   return { op: { op: name }, fai: () => comandi[name]() };
 }
 
+/** Un tasto o un carattere, come arrivano dal browser. */
+function scrivi(text: string, editor: Editor): { op: Oggetto; fai: () => unknown } {
+  const tasto = { "⏎": "Enter", "⌫": "Backspace" }[text];
+  if (tasto) return { op: { op: "key", name: tasto }, fai: () => premi(editor, tasto) };
+  const fai = () => {
+    const { view } = editor;
+    const { selection: s } = view.state;
+    const { from, to } = s;
+    const scritto = () => (s instanceof TextSelection && s.$from.sameParent(s.$to) ? view.state.tr.insertText(text, from, to) : view.state.tr.insertText(text));
+    if (!view.someProp("handleTextInput", (f) => f(view, from, to, text, scritto))) view.dispatch(scritto());
+    return true;
+  };
+  return { op: { op: "type", text }, fai };
+}
+
 function operazione(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknown } {
   const { schema, doc } = editor.state;
   const comandi = editor.commands as unknown as Record<string, (...a: unknown[]) => boolean>;
@@ -223,9 +248,7 @@ function operazione(r: C.Caso, editor: Editor): { op: Oggetto; fai: () => unknow
 
 it("scrive i casi", () => {
   const editor = new Editor({ element: document.createElement("div"), extensions: createDocumentExtensions({ placeholder: "" }) });
-  const plugins = editor.state.plugins.filter((p) =>
-    (!p.spec.appendTransaction || chiave(p).startsWith("selectingCells$")) && !p.spec.filterTransaction && !p.spec.isInputRules
-    && !/^(autoCloseBrackets|snippetExpander)\$/.test(chiave(p)));
+  const plugins = editor.state.plugins.filter((p) => !/^(autolink|snippetExpander)\$/.test(chiave(p)));
   const cambi: Transaction[] = [];
   editor.on("transaction", ({ transaction }) => transaction.docChanged && cambi.push(transaction));
   const { schema } = editor;
@@ -238,13 +261,22 @@ it("scrive i casi", () => {
     const semplice = C.nodo(r, schema.topNodeType);
     const misto = i % 2 ? C.conTabella(r, semplice) : semplice;
     // Le tabelle del generatore possono avere righe vuote o storte: si parte da un documento in ordine.
-    const doc = fixTables(EditorState.create({ doc: misto }))?.doc ?? misto;
+    const inOrdine = fixTables(EditorState.create({ doc: misto }))?.doc ?? misto;
+    const { paragraph } = schema.nodes;
+    const doc = inOrdine.lastChild?.type === paragraph ? inOrdine : inOrdine.copy(inOrdine.content.addToEnd(paragraph.create()));
+    const typography = r() < 0.7, brackets = r() < 0.4;
+    useAppStore.setState((s) => ({ settings: { ...s.settings, smartTypography: typography, autoCloseBrackets: brackets } }));
+    let coda: string[] = [];
+    let convertito: Node | null = null;
+    let convertitoDaInvio = false;
     editor.view.updateState(EditorState.create({ doc, plugins }));
-    const caso = { doc: doc.toJSON(), ops: [] as unknown[] };
-    for (let j = 0; j < 16; j++) {
+    const caso = { doc: doc.toJSON(), typography, brackets, ops: [] as unknown[] };
+    for (let j = 0; j < 24; j++) {
       ora += r() < 0.6 ? 100 : 1000;
       const prima = editor.state;
-      let scelta = r() < 0.6 ? selezione(r, prima.doc) : null;
+      if (r() < 0.1) coda = [];
+      const scrive = coda.length > 0;
+      let scelta = !scrive && r() < 0.6 ? selezione(r, prima.doc) : null;
       if (scelta && stessaCella(scelta)) scelta = null;
       try {
         if (scelta) editor.view.dispatch(prima.tr.setSelection(scelta));
@@ -253,7 +285,10 @@ it("scrive i casi", () => {
         scelta = null;
       }
       const inizio = editor.state;
-      const { op, fai } = operazione(r, editor);
+      if (!scrive && inizio.selection instanceof TextSelection && inizio.selection.$from.parent.inlineContent && r() < 0.3) {
+        coda = [...C.uno(r, TESTI)];
+      }
+      const { op, fai } = coda.length ? scrivi(coda.shift()!, editor) : operazione(r, editor);
       if (scelta) op.select = selezioneJson(scelta);
       op.time = ora;
       let out: Oggetto;
@@ -263,7 +298,7 @@ it("scrive i casi", () => {
         const answer = fai();
         // Qui TipTap aggiunge alla cronologia qualcosa che non serve: passi che lasciano tutto com'era (un
         // blocco rifatto uguale), o un comando che ha detto di no a metà. Si confronta solo il documento.
-        const sciolto = !["undo", "redo"].includes(op.op as string)
+        const sciolto = !["undo", "redo", "type"].includes(op.op as string) && !(convertito && op.name === "Backspace")
           && (cambi.length > 1 || cambi.some((tr) => tr.doc.eq(tr.docs[0]) || tr.docs.some((d, n) => d.eq(tr.docs[n + 1] ?? tr.doc))));
         const s = editor.state;
         s.doc.check();
@@ -285,6 +320,14 @@ it("scrive i casi", () => {
         const { $from: qui } = inizio.selection;
         if (["splitListItem", "Enter"].includes((op.name ?? op.op) as string) && qui.depth >= 4 && !qui.parent.content.size
           && /Item$/.test(qui.node(-3).type.name) && qui.indexAfter(-3) < qui.node(-3).childCount) throw new Error("elenco in più");
+        // Dopo una scorciatoia completata da Invio, Backspace lascia nel testo un a capo grezzo.
+        if (convertitoDaInvio && op.name === "Backspace") throw new Error("a capo grezzo");
+        // La virgoletta dopo una formula guarda l'ultimo carattere della formula.
+        if (op.op === "type" && inizio.selection.$from.nodeBefore?.type.name === "mathInline") throw new Error("formula");
+        // La regola delle immagini non funziona dopo un a capo.
+        if (op.text === ")" && inizio.selection.$from.parent.textContent.includes("![") && inizio.selection.$from.parent.textContent !== inizio.selection.$from.parent.textBetween(0, inizio.selection.$from.parent.content.size, "", "\n")) throw new Error("immagine dopo a capo");
+        // ⌘Invio converte le scorciatoie come Invio: in Rust esce dal blocco e basta.
+        if (op.name === "Mod-Enter" && cambi.some((tr) => tr.getMeta("inputRule"))) throw new Error("scorciatoia con ⌘Invio");
         // Invio su una formula selezionata: un comando la cancella, dice di no, e il seguente lavora su ciò che resta.
         if (op.name === "Enter" && cambi.length > 1) throw new Error("comandi a metà");
         // Le celle selezionate in una tabella che la modifica ha lasciato storta, prima che venga corretta.
@@ -306,6 +349,11 @@ it("scrive i casi", () => {
         if (!s.doc.textBetween(0, s.doc.content.size, " ", " ").isWellFormed()) throw new Error("mezzo carattere");
         // Un comando che risponde di no può aver lasciato qualcosa a metà: qui conta la risposta.
         torna = !answer || sciolto || s.doc.content.size > 600;
+        // Backspace dopo una scorciatoia riscrive il testo con i segni di ciò che ha intorno, non con i suoi.
+        convertitoDaInvio = op.name === "Enter" && cambi.some((tr) => tr.getMeta("inputRule"));
+        const riscritto = convertito && op.name === "Backspace" && cambi.length === 1 && convertito.textContent === s.doc.textContent;
+        if (riscritto && !convertito!.eq(s.doc)) throw new Error("segni persi");
+        convertito = !torna && cambi.some((tr) => tr.getMeta("inputRule")) ? cambi[0].docs[0] && (cambi.length > 1 ? cambi[0].doc : inizio.doc) : null;
         out = {
           answer, doc: s.doc.toJSON(), selection: selezioneJson(s.selection), marks: segniJson(s.storedMarks),
           depths: [undoDepth(s), redoDepth(s)],

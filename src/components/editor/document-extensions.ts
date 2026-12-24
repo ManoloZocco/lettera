@@ -8,7 +8,7 @@ import Superscript from "@tiptap/extension-superscript";
 import Subscript from "@tiptap/extension-subscript";
 import TextAlign from "@tiptap/extension-text-align";
 import TaskList from "@tiptap/extension-task-list";
-import TaskItem from "@tiptap/extension-task-item";
+import { LetteraTaskItem } from "./extensions/TaskItem";
 import CharacterCount from "@tiptap/extension-character-count";
 import { TextStyle } from "@tiptap/extension-text-style";
 import { Color } from "@tiptap/extension-color";
@@ -130,7 +130,7 @@ export function createDocumentExtensions(options: {
     types: ["heading", "paragraph"],
   }),
   TaskList,
-  TaskItem.configure({ nested: true }),
+  LetteraTaskItem.configure({ nested: true }),
   ...(editing ? [CharacterCount] : []),
   TextStyle,
   Color,

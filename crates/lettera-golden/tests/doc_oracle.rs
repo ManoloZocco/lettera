@@ -23,5 +23,5 @@ fn the_changes_have_the_steps_of_prosemirror() {
 #[test]
 fn commands_keys_and_history_do_what_the_editor_does() {
     let cases = include_str!("cases/oracle-state.jsonl");
-    assert_eq!(replay(cases, state_oracle::check), 640);
+    assert_eq!(replay(cases, state_oracle::check), 960);
 }

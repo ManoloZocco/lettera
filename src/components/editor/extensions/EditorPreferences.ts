@@ -2,6 +2,32 @@ import { Extension, InputRule } from "@tiptap/core";
 import Typography from "@tiptap/extension-typography";
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { useAppStore } from "@/stores/app-store";
+import { afterLineBreaks } from "./after-line-breaks";
+
+/** After these a quote always opens. */
+const OPENS_AFTER = /(?:^|[\s{[(<'"\u2018\u201C«])$/;
+/** After these it opens only if none is open: l'"arco", but "'ciao'". */
+const MAY_OPEN_AFTER = /[\u2019*_~=/\u2014\u2013-]$/;
+
+/** The double quote to write after `before`, the text of the block up to the cursor. */
+export function doubleQuoteAfter(before: string): string {
+  if (OPENS_AFTER.test(before)) return "“";
+  if (!MAY_OPEN_AFTER.test(before)) return "”";
+  return before.split("“").length > before.split("”").length ? "”" : "“";
+}
+
+/**
+ * A quote becomes a curly one. The rules of Typography also take the character
+ * before it, and so never match after a line break (Shift+Enter).
+ */
+function quoteRule(quote: string, curly: (before: string) => string) {
+  return new InputRule({
+    find: (text) => (text.endsWith(quote) ? { index: text.length - 1, text: quote } : null),
+    handler: ({ state, range, match }) => {
+      state.tr.insertText(curly(match.input!.slice(0, -1)), range.from, range.to);
+    },
+  });
+}
 
 /**
  * Smart quotes, dashes and ellipses, switched by Settings → Editor → Smart
@@ -10,14 +36,32 @@ import { useAppStore } from "@/stores/app-store";
  * editor (and losing its undo history).
  */
 export const SmartTypography = Typography.extend({
+  addOptions() {
+    return {
+      ...this.parent!(),
+      openDoubleQuote: false,
+      closeDoubleQuote: false,
+      openSingleQuote: false,
+      closeSingleQuote: false,
+    };
+  },
+
   addInputRules() {
-    const rules = this.parent?.() ?? [];
+    const rules = [
+      quoteRule('"', doubleQuoteAfter),
+      quoteRule("'", (before) => (OPENS_AFTER.test(before) ? "‘" : "’")),
+      ...afterLineBreaks(this.parent?.()),
+    ];
     return rules.map(
       (rule) =>
         new InputRule({
           find: rule.find,
-          handler: (props) =>
-            useAppStore.getState().settings.smartTypography ? rule.handler(props) : null,
+          handler: (props) => {
+            // Enter also runs the rules: 1/2 would keep the line break in the
+            // paragraph instead of starting a new one.
+            if (props.match[0].endsWith("\n")) return null;
+            return useAppStore.getState().settings.smartTypography ? rule.handler(props) : null;
+          },
         }),
     );
   },

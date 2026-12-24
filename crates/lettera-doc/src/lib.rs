@@ -22,6 +22,7 @@
 
 pub mod commands;
 mod content;
+mod editor;
 mod error;
 mod fit;
 mod fragment;
@@ -31,14 +32,17 @@ mod mark;
 mod node;
 mod resolve;
 mod selection;
+mod settle;
 mod slice;
 mod state;
 mod step;
 mod structure;
 mod table;
 mod transform;
+mod typing;
 
 pub use content::ContentMatch;
+pub use editor::{Editor, Key};
 pub use error::Error;
 pub use fragment::Fragment;
 pub use history::{History, Recording};
@@ -55,3 +59,4 @@ pub use structure::{
 };
 pub use table::{Axis, Rect, TableMap};
 pub use transform::{MarkFilter, Transform};
+pub use typing::Typing;

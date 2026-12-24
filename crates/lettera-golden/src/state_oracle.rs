@@ -2,8 +2,8 @@
 //! editor of the app did (`scripts/oracolo/stato.run.ts`), and compares the answer of each
 //! command, the document, the selection, the marks for the next text and what can be undone.
 
-use lettera_doc::commands::{self as c, keys, Done};
-use lettera_doc::{Bias, Error, History, Node, Recording, Selection, State, Transaction};
+use lettera_doc::commands::{self as c, Done};
+use lettera_doc::{Bias, Editor, Error, Key, Recording, Selection, State, Transaction, Typing};
 use serde_json::{json, Value};
 
 use crate::doc_oracle::{
@@ -53,15 +53,6 @@ fn operate(tr: &mut Transaction, op: &Value) -> Result<Done, Failure> {
     let attrs = attrs(&op["attrs"])?.unwrap_or_default();
     let name = op["op"].as_str().unwrap_or_default();
     Ok(match name {
-        "key" => match op["name"].as_str().unwrap_or_default() {
-            "Enter" => keys::enter(tr),
-            "Mod-Enter" => keys::mod_enter(tr),
-            "Backspace" => keys::backspace(tr),
-            "Delete" => keys::delete(tr),
-            "Tab" => keys::tab(tr),
-            "Shift-Tab" => keys::shift_tab(tr),
-            other => return Err(format!("unknown key {other}")),
-        },
         "deleteSelection" => c::delete_selection(tr),
         "joinBackward" => c::join_backward(tr),
         "joinForward" => c::join_forward(tr),
@@ -137,87 +128,82 @@ fn operate(tr: &mut Transaction, op: &Value) -> Result<Done, Failure> {
             c::set_cell_attribute(tr, name, &value)
         }
         "pasteCells" => c::paste_cells(tr, &slice(&op["slice"])?),
-        "elsewhere" => yes(tr.delete(number(op, "from")?, number(op, "to")?)),
         other => return Err(format!("unknown operation {other}")),
     })
 }
 
-/// The state after the editor corrected what it does by itself, and how.
-fn settled(state: &State, before: &Node) -> Result<(State, Transaction), Error> {
-    let mut tr = state.transaction();
-    tr.settle(before)?;
-    Ok((state.apply(&tr), tr))
+fn key(name: &str) -> Option<Key> {
+    Some(match name {
+        "Enter" => Key::Enter,
+        "Mod-Enter" => Key::ModEnter,
+        "Backspace" => Key::Backspace,
+        "Delete" => Key::Delete,
+        "Tab" => Key::Tab,
+        "Shift-Tab" => Key::ShiftTab,
+        _ => return None,
+    })
 }
 
 /// Replays one case. The error says at which operation the two sides differ.
 pub fn check(case: &Value) -> Result<usize, Failure> {
-    let mut state = State::new(node(&case["doc"])?);
-    let mut history = History::new();
+    let mut editor = Editor::new(State::new(node(&case["doc"])?));
+    editor.typing = Typing {
+        typography: case["typography"] == json!(true),
+        close_brackets: case["brackets"] == json!(true),
+    };
     let ops = case["ops"].as_array().ok_or("no operations")?;
     for (i, step) in ops.iter().enumerate() {
         let (op, out) = (&step["op"], &step["out"]);
         if op["select"].is_object() {
-            let selection = selection(&op["select"])?;
-            state = state.with_selection(selection).map_err(failure)?;
-            state = settled(&state, state.doc()).map_err(failure)?.0;
+            editor.select(selection(&op["select"])?).map_err(failure)?;
         }
-        check_one(&mut state, &mut history, op, out).map_err(|e| {
-            let doc = node_json(state.doc()).unwrap_or_default();
-            let selection = selection_json(state.selection());
+        check_one(&mut editor, op, out).map_err(|e| {
+            let doc = node_json(editor.state().doc()).unwrap_or_default();
+            let selection = selection_json(editor.state().selection());
             format!("operation {i}: {op}\n  {e}\n  selection: {selection}\n  doc: {doc}")
         })?;
     }
     Ok(ops.len())
 }
 
-fn check_one(
-    state: &mut State,
-    history: &mut History,
-    op: &Value,
-    out: &Value,
-) -> Result<(), Failure> {
-    let mut after_history = history.clone();
+fn check_one(editor: &mut Editor, op: &Value, out: &Value) -> Result<(), Failure> {
     let time = op["time"].as_u64().ok_or("no time")?;
-    let name = op["op"].as_str().unwrap_or_default();
-    let mut tr = state.transaction();
-    let answer: Done = match name {
-        "undo" | "redo" => {
-            let done = if name == "undo" {
-                after_history.undo(state)
-            } else {
-                after_history.redo(state)
-            };
-            done.map(|done| done.map(|done| tr = done).is_some())
-        }
+    let text = |name: &str| op[name].as_str().unwrap_or_default();
+    let mut after = editor.clone();
+    let answer: Done = match text("op") {
+        "undo" => after.undo(time),
+        "redo" => after.redo(time),
         "closeGroup" => {
-            after_history.close_group();
+            after.close_group();
             Ok(true)
         }
-        _ => operate(&mut tr, op)?.and_then(|done| {
-            let how = if name == "elsewhere" {
-                Recording::Skip
-            } else {
-                Recording::Normal
-            };
-            if done {
-                after_history.record(state, &tr, how, time, None)?;
+        "type" => after.type_text(text("text"), time).map(|()| true),
+        "key" => match key(text("name")) {
+            Some(key) => after.press(key, time),
+            None => return Err(format!("unknown key {}", text("name"))),
+        },
+        "elsewhere" => {
+            let mut tr = after.state().transaction();
+            let (from, to) = (number(op, "from")?, number(op, "to")?);
+            let done = tr.delete(from, to);
+            done.and_then(|()| after.apply(&tr, Recording::Skip, time))
+                .map(|()| true)
+        }
+        _ => {
+            let mut broken = None;
+            let done = after.run(time, |tr| match operate(tr, op) {
+                Ok(done) => done,
+                Err(e) => {
+                    broken = Some(e);
+                    Ok(false)
+                }
+            });
+            if let Some(e) = broken {
+                return Err(e);
             }
-            Ok(done)
-        }),
+            done
+        }
     };
-    let mut after = state.apply(&tr);
-    // Only if the command did something: otherwise nothing changes.
-    if let Ok(true) = answer {
-        let (state, fixes) = settled(&after, state.doc()).map_err(failure)?;
-        // What corrects a change made elsewhere is not undone either.
-        let how = match name {
-            "elsewhere" => Recording::Skip,
-            _ => Recording::Continue,
-        };
-        let recorded = after_history.record(&after, &fixes, how, time, None);
-        recorded.map_err(failure)?;
-        after = state;
-    }
     // The editor of today failed, or left an invalid document: ours has to be valid all the same.
     let broken = out["broken"] == json!(true);
     let answer = match answer {
@@ -225,35 +211,36 @@ fn check_one(
         Err(e) => return Err(format!("Rust refuses: {e}\n    ts: {out}")),
         Ok(answer) => answer,
     };
-    if let Err(e) = lettera_model::validate(&after.doc().to_model()) {
-        return Err(format!("{e}: {}", node_json(after.doc())?));
+    let state = after.state();
+    if let Err(e) = lettera_model::validate(&state.doc().to_model()) {
+        return Err(format!("{e}: {}", node_json(state.doc())?));
     }
-    after.selection().ends(after.doc()).map_err(failure)?;
+    state.selection().ends(state.doc()).map_err(failure)?;
     if broken {
         return Ok(());
     }
     // The editor of today recorded something useless on the way: only the document counts.
     if out["loose"] == json!(true) {
         let expected = node_json(&node(&out["doc"])?)?;
-        return same("document", &node_json(after.doc())?, &expected);
+        return same("document", &node_json(state.doc())?, &expected);
     }
     same("answer", &json!(answer), &out["answer"])?;
     if !answer {
-        if after != *state {
+        if state != editor.state() {
             return Err("it answers no, but changed something".to_owned());
         }
         return Ok(());
     }
     let expected = node_json(&node(&out["doc"])?)?;
-    same("document", &node_json(after.doc())?, &expected)?;
-    let selection = selection_json(after.selection());
+    same("document", &node_json(state.doc())?, &expected)?;
+    let selection = selection_json(state.selection());
     same("selection", &selection, &out["selection"])?;
-    same("marks", &marks_json(&after)?, &out["marks"])?;
-    let depths = json!([after_history.undo_depth(), after_history.redo_depth()]);
+    same("marks", &marks_json(state)?, &out["marks"])?;
+    let history = after.history();
+    let depths = json!([history.undo_depth(), history.redo_depth()]);
     same("history", &depths, &out["depths"])?;
     if op["back"] != json!(true) {
-        *state = after;
-        *history = after_history;
+        *editor = after;
     }
     Ok(())
 }

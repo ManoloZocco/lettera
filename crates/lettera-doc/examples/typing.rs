@@ -3,13 +3,13 @@
 
 use std::time::Instant;
 
-use lettera_doc::commands::{self, keys};
-use lettera_doc::{History, Node, Recording, Selection, State, Transaction};
+use lettera_doc::commands;
+use lettera_doc::{Editor, Key, Node, Selection, State, Typing};
 use lettera_model::{from_json, MarkType};
 
 const PARAGRAPHS: usize = 8_000;
 
-type Command = fn(&mut Transaction) -> commands::Done;
+type Action = fn(&mut Editor) -> commands::Done;
 
 fn main() {
     let text = "Nel mezzo del cammin di nostra vita mi ritrovai per una selva oscura. ".repeat(2);
@@ -25,36 +25,38 @@ fn main() {
         doc.content().size()
     );
 
-    let cases: [(&str, usize, Command); 6] = [
-        ("a letter", 20, |tr| tr.insert_text("a").map(|()| true)),
-        ("enter", 20, keys::enter),
-        ("backspace at the start", 1, keys::backspace),
-        ("tab", 20, keys::tab),
-        ("bold", 20, |tr| {
-            commands::toggle_mark(tr, &MarkType::Bold, &Default::default())
+    let cases: [(&str, usize, Action); 6] = [
+        ("a letter", 20, |e| e.type_text("a", 0).map(|()| true)),
+        ("enter", 20, |e| e.press(Key::Enter, 0)),
+        ("backspace at the start", 1, |e| e.press(Key::Backspace, 0)),
+        ("tab", 20, |e| e.press(Key::Tab, 0)),
+        ("bold", 20, |e| {
+            e.run(0, |tr| {
+                commands::toggle_mark(tr, &MarkType::Bold, &Default::default())
+            })
         }),
-        ("everything bold", 0, |tr| {
-            commands::select_all(tr)?;
-            commands::toggle_mark(tr, &MarkType::Bold, &Default::default())
+        ("everything bold", 0, |e| {
+            e.select(Selection::All)?;
+            e.run(0, |tr| {
+                commands::toggle_mark(tr, &MarkType::Bold, &Default::default())
+            })
         }),
     ];
-    for (name, offset, command) in cases {
-        let start = State::new(doc.clone())
+    for (name, offset, action) in cases {
+        let state = State::new(doc.clone())
             .with_selection(Selection::cursor(middle + offset.max(1)))
             .unwrap();
+        let mut start = Editor::new(state);
+        start.typing = Typing {
+            typography: true,
+            close_brackets: true,
+        };
         let mut times: Vec<_> = (0..21)
             .map(|_| {
-                let mut history = History::new();
+                let mut editor = start.clone();
                 let clock = Instant::now();
-                let mut tr = start.transaction();
-                command(&mut tr).unwrap();
-                history
-                    .record(&start, &tr, Recording::Normal, 0, None)
-                    .unwrap();
-                let after = start.apply(&tr);
-                let time = clock.elapsed();
-                drop(after);
-                time
+                action(&mut editor).unwrap();
+                clock.elapsed()
             })
             .collect();
         times.sort();

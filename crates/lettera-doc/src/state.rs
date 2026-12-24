@@ -11,7 +11,6 @@ use crate::resolve::ResolvedPos;
 use crate::selection::{side_after, Selection};
 use crate::slice::Slice;
 use crate::step::Step;
-use crate::table::{fix_tables, normalized};
 use crate::transform::Transform;
 use crate::Error;
 
@@ -305,24 +304,6 @@ impl Transaction {
         if let Some(end) = end {
             let near = Selection::near(&self.doc().resolve(end)?, side);
             self.set_selection(near)?;
-        }
-        Ok(())
-    }
-
-    /// What the editor corrects by itself after each change: the tables that lost their shape, and
-    /// the selections that cut a table badly. `before` is the document before the change.
-    ///
-    /// Done in a transaction of its own, it goes in the history with [`Recording::Continue`], or
-    /// with [`Recording::Skip`] if the change did.
-    ///
-    /// [`Recording::Continue`]: crate::Recording::Continue
-    /// [`Recording::Skip`]: crate::Recording::Skip
-    pub fn settle(&mut self, before: &Node) -> Result<(), Error> {
-        fix_tables(self, Some(before))?;
-        let current = self.selection();
-        let selection = normalized(current, self.doc())?;
-        if selection != current {
-            self.set_selection(selection)?;
         }
         Ok(())
     }

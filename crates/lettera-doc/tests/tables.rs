@@ -88,7 +88,7 @@ fn cursor(state: State, row: usize, col: usize) -> State {
 fn run(state: &State, command: impl FnOnce(&mut Transaction) -> commands::Done) -> State {
     let mut tr = state.transaction();
     assert!(command(&mut tr).unwrap());
-    tr.settle(state.doc()).unwrap();
+    tr.settle(state).unwrap();
     let after = state.apply(&tr);
     lettera_model::validate(&after.doc().to_model()).unwrap();
     after
@@ -332,6 +332,6 @@ fn whole_rows_stay_whole_when_a_column_is_added() {
 fn a_selected_table_becomes_a_selection_of_its_cells() {
     let state = table(&THREE).with_selection(Selection::Node(0)).unwrap();
     let mut tr = state.transaction();
-    tr.settle(state.doc()).unwrap();
+    tr.settle(&state).unwrap();
     assert_eq!(tr.selection().cells(tr.doc()).len(), 9);
 }
