@@ -12,7 +12,7 @@ use gpui::{
     PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*, px,
 };
 use lettera_config::settings::Settings;
-use lettera_disk::{FileEntry, READ_ONLY_FILE, read_folder};
+use lettera_disk::{DAMAGED_COPY, FileEntry, READ_ONLY_FILE, read_folder};
 use lettera_doc::{Node, Selection, Typing};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::import::Warning;
@@ -34,6 +34,7 @@ use crate::notices::{self, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
+use crate::restore::{self, BackupsPanel};
 use crate::search::{Chosen as Place, SearchPanel};
 use crate::settings_panel::{Done, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
@@ -118,6 +119,7 @@ pub struct LetteraWindow {
     pub(crate) palette: Option<(Entity<CommandPalette>, Subscription)>,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
     pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
+    pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
     /// The colors on the screen: at the hours of the user they change by themselves.
     palette_now: Palette,
     /// Where the keys go when there is no document.
@@ -217,6 +219,7 @@ impl LetteraWindow {
             palette: None,
             settings: None,
             versions: None,
+            backups: None,
             palette_now: look::palette(window, cx),
             focus,
             _watching: [active, light, quit],
@@ -328,7 +331,7 @@ impl LetteraWindow {
 
     /// Opens the settings, or closes them.
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.versions) = (None, None);
+        (self.palette, self.versions, self.backups) = (None, None, None);
         if self.settings.take().is_none()
             && let Some(panel) = SettingsPanel::new(window, cx)
         {
@@ -345,7 +348,7 @@ impl LetteraWindow {
 
     /// Opens the versions of the active document, or closes them.
     pub fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings) = (None, None);
+        (self.palette, self.settings, self.backups) = (None, None, None);
         if self.versions.take().is_none() {
             let (id, file, document) = match self.panes.active() {
                 Some(tab) => (Some(tab.id()), tab.path.clone(), Some(tab.content.clone())),
@@ -364,6 +367,77 @@ impl LetteraWindow {
         }
         self.give_keys(window, cx);
         cx.notify();
+    }
+
+    /// Opens the backups, to take a file back.
+    pub fn show_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        (self.palette, self.settings, self.versions) = (None, None, None);
+        let panel = BackupsPanel::new(cx);
+        let events = cx.subscribe_in(&panel, window, |this, _, chosen: &restore::Chosen, window, cx| match chosen {
+            restore::Chosen::Nothing => {
+                this.backups = None;
+                this.give_keys(window, cx);
+                cx.notify();
+            }
+            // The panel stays, for another one.
+            restore::Chosen::File(file, date) => this.restore_file(file.clone(), date, window, cx),
+        });
+        self.backups = Some((panel, events));
+        self.give_keys(window, cx);
+        cx.notify();
+    }
+
+    /// Puts back a file from a backup, after asking. A document that had no file opens as a new one.
+    fn restore_file(&mut self, file: restore::File, date: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let texts = self.texts(cx);
+        let Some(path) = file.original else {
+            let read = std::fs::read_to_string(&file.copy).map_err(|error| error.to_string());
+            let text = match read.and_then(|text| Document::parse(&text)) {
+                Ok(document) => {
+                    let id = self.panes.open_new(Some(&file.title), document);
+                    self.panes.update(id, false, |tab| tab.unsaved = true);
+                    self.tabs_changed(window, cx);
+                    "settings.saving.scratchOpened"
+                }
+                Err(_) => "settings.saving.restoreFailed",
+            };
+            let text = self.texts(cx).get(text);
+            return self.notify("backups", text, Some(file.title.into()), None, cx);
+        };
+        let name = file_name(&path).to_owned();
+        let question = texts.with("settings.saving.restoreConfirm", "name", &name).replace("{{date}}", date);
+        let buttons = [PromptButton::ok(texts.get("settings.saving.restore")), PromptButton::cancel(texts.get("common.cancel"))];
+        let answer = window.prompt(PromptLevel::Warning, &question, None, &buttons, cx);
+        let turn = self.turn.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            if answer.await != Ok(0) {
+                return;
+            }
+            // Not while a save writes the same file.
+            let turn = turn.lock().await;
+            let restored = cx.background_spawn({
+                let path = path.clone();
+                async move { lettera_disk::restore(&file.copy, Path::new(&path), file.size) }
+            });
+            let restored = restored.await;
+            drop(turn);
+            this.update_in(cx, |this, window, cx| {
+                let texts = this.texts(cx);
+                let (text, detail) = match &restored {
+                    Ok(()) => ("settings.saving.restored", name.into()),
+                    Err(error) if error == DAMAGED_COPY => ("settings.saving.restoreFailed", texts.get("settings.saving.damagedCopy")),
+                    Err(_) => ("settings.saving.restoreFailed", name.into()),
+                };
+                let text = texts.get(text);
+                this.notify("backups", text, Some(detail), None, cx);
+                if restored.is_ok() {
+                    this.reload(path, true, window, cx);
+                    this.read_files(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Puts a version in the document of a tab, after asking. The text of now becomes a version too.
@@ -461,6 +535,8 @@ impl LetteraWindow {
             settings.focus_handle(cx)
         } else if let Some((versions, _)) = &self.versions {
             versions.focus_handle(cx)
+        } else if let Some((backups, _)) = &self.backups {
+            backups.focus_handle(cx)
         } else {
             shown.map_or_else(|| self.focus.clone(), |shown| shown.view.focus_handle(cx))
         };
@@ -469,7 +545,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.versions.is_some()
+        self.settings.is_some() || self.versions.is_some() || self.backups.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.

@@ -14,6 +14,15 @@ motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per se
 classificato_da = "persona"
 
 [[voce]]
+id = "backup:sfoglia-e-ripristina"
+gruppo = "C"
+origine = "BackupRestorePanel.tsx: i backup dal più recente, i loro file, ripristino al posto originale dopo una conferma, i documenti mai salvati si aprono come nuovi"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_is_taken_back_from_a_backup e crates/lettera-desktop/src/restore.rs"
+stato = "portata"
+motivo = "un pannello suo, aperto dalle impostazioni. I backup di prima del manifesto non dicono dove stava il file: oggi si può solo mostrarli nel Finder, la nativa non li elenca"
+classificato_da = "persona"
+
+[[voce]]
 id = "barra-laterale:cerca-nella-cartella"
 gruppo = "C"
 origine = "WorkspaceSearch.tsx e src-tauri/src/commands/search.rs: maiuscole, parola intera, regex, risultati per file, un clic porta al punto trovato"
@@ -3918,6 +3927,24 @@ destinazione = ""
 stato = "aperta"
 motivo = ""
 classificato_da = "import"
+
+[[voce]]
+id = "test:src/components/settings/sections/BackupRestorePanel.test.tsx#rimette il file com'è nel backup, dicendo quanto deve essere grande"
+gruppo = "C"
+origine = "src/components/settings/sections/BackupRestorePanel.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_is_taken_back_from_a_backup"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/settings/sections/BackupRestorePanel.test.tsx#spiega che una copia svuotata non ha toccato il file"
+gruppo = "C"
+origine = "src/components/settings/sections/BackupRestorePanel.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_is_taken_back_from_a_backup"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/settings/sections/ShortcutsSection.test.tsx#ShortcutsSection recording > cancels with Escape and gives focus back"

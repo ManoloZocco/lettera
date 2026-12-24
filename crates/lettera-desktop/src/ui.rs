@@ -2,7 +2,7 @@
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, IntoElement, KeyDownEvent, MouseButton, Render, Role,
-    SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, uniform_list,
+    FocusHandle, SharedString, Stateful, Window, WindowControlArea, div, prelude::*, px, relative, rgba, uniform_list,
 };
 use lettera_disk::FileEntry;
 use lettera_theme::Palette;
@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -41,6 +41,70 @@ pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
         .focus_visible(|s| s.border_1())
+}
+
+/// A row of a list where one is chosen, that has the keys of the list.
+pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    button((id, at), label, colors)
+        .debug_selector(|| format!("{id}-{at}"))
+        .role(Role::ListBoxOption)
+        .aria_selected(selected)
+        .aria_position_in_set(at + 1)
+        .aria_size_of_set(count)
+        .tab_stop(false)
+        .w_full()
+        .h(px(28.))
+        .justify_start()
+        .when(selected, |row| {
+            row.aria_active_descendant().bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary))
+        })
+}
+
+/// What Escape and Tab do in a panel.
+pub(crate) type Keys<T> = (fn(&mut Context<T>), fn(&mut T, &mut Window, &mut Context<T>));
+
+/// A panel over the documents. A click out of it, and Escape, are `cancel`; Tab, that must not leave it, is `step`. With `focus` it has the keys itself.
+pub(crate) fn dialog<T: 'static>(
+    (id, title): (&'static str, SharedString),
+    focus: Option<&FocusHandle>,
+    (cancel, step): Keys<T>,
+    colors: &Palette,
+    content: Vec<AnyElement>,
+    cx: &mut Context<T>,
+) -> impl IntoElement + use<T> {
+    let border = color(colors.border);
+    div()
+        .key_context("Overlay")
+        .on_action(cx.listener(move |_, _: &Dismiss, _, cx| cancel(cx)))
+        .on_action(cx.listener(move |this, _: &FocusNext, window, cx| step(this, window, cx)))
+        .on_action(cx.listener(move |this, _: &FocusPrevious, window, cx| step(this, window, cx)))
+        .absolute()
+        .inset_0()
+        .occlude()
+        .bg(rgba(0x00000033))
+        .flex()
+        .items_center()
+        .justify_center()
+        .on_mouse_down(MouseButton::Left, cx.listener(move |_, _, _, cx| cancel(cx)))
+        .child(
+            div()
+                .id(id)
+                .role(Role::Dialog)
+                .aria_label(title.clone())
+                .when_some(focus, |panel, focus| panel.track_focus(focus))
+                .occlude()
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .w(px(640.))
+                .max_w(relative(0.96))
+                .overflow_hidden()
+                .rounded_xl()
+                .shadow_xl()
+                .bg(color(colors.background))
+                .border_1()
+                .border_color(border)
+                .child(div().px_4().py_2p5().border_b_1().border_color(border).font_weight(FontWeight::MEDIUM).child(title))
+                .children(content),
+        )
 }
 
 /// A tab that the user is dragging, and how it looks under the pointer.
@@ -441,6 +505,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
             .on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx)))
             .on_action(cx.listener(|this, _: &ShowFiles, _, cx| this.open_panel(Panel::Files, cx)))
             .on_action(cx.listener(|this, _: &ShowSearch, window, cx| this.search_folder(window, cx)))
@@ -503,6 +568,7 @@ impl Render for LetteraWindow {
             .children(self.status_bar(&colors, cx))
             .child(self.notices(&colors, cx))
             .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
+            .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
     }

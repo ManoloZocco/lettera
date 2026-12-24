@@ -224,17 +224,22 @@ fn vault_name(key: &str) -> &str {
     lettera_workspace::paths::file_name(key)
 }
 
-fn folders(backups: &Path) -> Vec<String> {
+pub fn folders(backups: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(backups).into_iter().flatten().flatten();
     let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
     folders.map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
 }
 
+/// What is in a copy, if it can be read.
+pub fn manifest(copy: &Path) -> Option<Manifest> {
+    let text = std::fs::read_to_string(copy.join(MANIFEST_NAME)).ok()?;
+    parse_manifest(&text).ok().flatten()
+}
+
 /// The last copy, and what is in it if it can be read.
 fn previous(backups: &Path) -> Option<(String, Option<Manifest>)> {
     let last = folders(backups).into_iter().filter(|name| parse_snapshot_name(name).is_some()).max()?;
-    let text = std::fs::read_to_string(backups.join(&last).join(MANIFEST_NAME)).ok();
-    let manifest = text.and_then(|text| parse_manifest(&text).ok().flatten());
+    let manifest = manifest(&backups.join(&last));
     Some((last, manifest))
 }
 

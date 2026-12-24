@@ -223,6 +223,17 @@ export async function copyFile(source: string, destination: string): Promise<voi
   return invoke<void>("copy_file", { source, destination });
 }
 
+/** What `restoreFile` rejects with when the backup has not all the file. */
+export const DAMAGED_COPY = "DAMAGED_COPY";
+
+/**
+ * Puts a file back from a backup, byte for byte. `size` is the one in the
+ * manifest: up to 0.2.90 a copy could be emptied, and that one is refused.
+ */
+export async function restoreFile(source: string, destination: string, size?: number): Promise<void> {
+  return invoke<void>("restore_file", { source, destination, size });
+}
+
 /**
  * Hard-link a file, falling back to a copy. Returns true when the link was
  * actually made, which is what keeps an unchanged file from costing a

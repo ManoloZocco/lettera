@@ -268,6 +268,23 @@ pub fn link_or_copy(from: &Path, to: &Path, size: Option<u64>) -> Result<bool, S
     copy(from, to).map(|()| false)
 }
 
+/// The error of a backup that has not all the file.
+pub const DAMAGED_COPY: &str = "DAMAGED_COPY";
+
+/// Puts a file back as it is in a backup, byte for byte, with its folders if they are gone. `size` is what
+/// the backup says of it: up to version 0.2.90 a copy could be emptied, and it must not take the place of a
+/// good file.
+pub fn restore(from: &Path, to: &Path, size: Option<u64>) -> Result<(), String> {
+    let content = fs::read(from).map_err(|e| format!("Failed to read {}: {}", from.display(), e))?;
+    if size.is_some_and(|size| size != content.len() as u64) {
+        return Err(DAMAGED_COPY.to_owned());
+    }
+    if let Some(folder) = to.parent() {
+        fs::create_dir_all(folder).map_err(|e| format!("Failed to create directory: {e}"))?;
+    }
+    atomic_write(to, &content)
+}
+
 /// A file of a folder, by its path from there with forward slashes.
 #[derive(Debug, Serialize, Clone, PartialEq, Eq)]
 pub struct VaultFile {
@@ -326,6 +343,19 @@ pub fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_file_comes_back_from_a_backup_only_if_it_is_whole() {
+        let folder = tempfile::tempdir().unwrap();
+        let (copy, file) = (folder.path().join("copia.txt"), folder.path().join("libro/uno.txt"));
+        // Not UTF-8, and its folder is gone.
+        fs::write(&copy, b"perch\xe9").unwrap();
+        restore(&copy, &file, Some(6)).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), b"perch\xe9");
+        fs::write(&copy, "").unwrap();
+        assert_eq!(restore(&copy, &file, Some(6)), Err(DAMAGED_COPY.to_owned()));
+        assert_eq!(fs::read(&file).unwrap(), b"perch\xe9");
+    }
 
     #[test]
     fn a_copy_never_writes_through_a_file_that_is_there() {

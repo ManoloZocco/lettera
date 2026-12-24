@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, FontWeight, Global, KeyDownEvent, Role, ScrollStrategy, SharedString,
-    Task, UniformListScrollHandle, Window, div, prelude::*, px, rgba, uniform_list,
+    App, Context, EventEmitter, FocusHandle, Focusable, Global, KeyDownEvent, Role, ScrollStrategy, SharedString,
+    Task, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 use jiff::Zoned;
 use lettera_project::date::DateTime;
@@ -20,8 +20,7 @@ use lettera_workspace::vault;
 use crate::backup::IGNORE_CASE;
 use crate::document::Document;
 use crate::look::{self, color};
-use crate::palette::Dismiss;
-use crate::ui::button;
+use crate::ui::{button, choice, dialog};
 use crate::{Environment, time};
 
 #[derive(Default)]
@@ -203,8 +202,6 @@ impl VersionsPanel {
             "home" => self.select(0, cx),
             "end" => self.select(last, cx),
             "enter" => self.choose(cx),
-            // The keys stay here.
-            "tab" => {}
             _ => return,
         }
         cx.stop_propagation();
@@ -234,20 +231,7 @@ impl Render for VersionsPanel {
                     let row = |at: usize| {
                         let date = cx.global::<Environment>().texts.date(&this.versions[at].0);
                         let selected = at == this.selected;
-                        button(("version", at), date.clone(), &colors)
-                            .role(Role::ListBoxOption)
-                            .aria_selected(selected)
-                            .aria_position_in_set(at + 1)
-                            .aria_size_of_set(count)
-                            .tab_stop(false)
-                            .w_full()
-                            .h(px(28.))
-                            .justify_start()
-                            .when(selected, |row| {
-                                row.aria_active_descendant()
-                                    .bg(color(colors.primary.with_alpha(0.12)))
-                                    .text_color(color(colors.primary))
-                            })
+                        choice("version", at, count, selected, date.clone(), &colors)
                             .child(date)
                             .on_click(cx.listener(move |this, _, _, cx| this.select(at, cx)))
                     };
@@ -303,39 +287,9 @@ impl Render for VersionsPanel {
                 .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
             div().flex().justify_end().px_4().py_2().border_t_1().border_color(color(colors.border)).child(action)
         });
-        div()
-            .key_context("Overlay")
-            .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Chosen::Nothing)))
-            .absolute()
-            .inset_0()
-            .occlude()
-            .bg(rgba(0x00000033))
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(Chosen::Nothing)))
-            .child(
-                div()
-                    .id("versions")
-                    .role(Role::Dialog)
-                    .aria_label(title.clone())
-                    // With no version there is nothing else for the keys.
-                    .when(self.versions.is_empty(), |panel| panel.track_focus(&self.focus))
-                    .occlude()
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .w(px(640.))
-                    .max_w(gpui::relative(0.96))
-                    .overflow_hidden()
-                    .rounded_xl()
-                    .shadow_xl()
-                    .bg(color(colors.background))
-                    .border_1()
-                    .border_color(color(colors.border))
-                    .child(
-                        div().px_4().py_2p5().border_b_1().border_color(color(colors.border)).font_weight(FontWeight::MEDIUM).child(title),
-                    )
-                    .child(body)
-                    .children(foot),
-            )
+        // With no version there is nothing else for the keys.
+        let focus = self.versions.is_empty().then_some(&self.focus);
+        let content = [Some(body.into_any_element()), foot.map(IntoElement::into_any_element)].into_iter().flatten().collect();
+        dialog(("versions", title), focus, (|cx| cx.emit(Chosen::Nothing), |_, _, _| {}), &colors, content, cx)
     }
 }

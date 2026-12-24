@@ -1372,6 +1372,39 @@ fn the_vault_is_copied_and_never_emptied(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_file_is_taken_back_from_a_backup(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = with_vault(&folder);
+    let mut test = start(&folder, settings, cx);
+    test.put("vault/due.md", "due");
+    test.put("vault/uno.md", "prima");
+    test.keys("mod-n").write(&"parola ".repeat(20)).open("vault/uno.md").wait(5.1);
+    test.write("adesso ").wait(2.1).write("non salvato ");
+    assert_eq!(test.on_disk("vault/uno.md"), "adesso prima");
+    test.keys("mod-,");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
+        window.focus(&focus, cx);
+    });
+    test.write("sfoglia i").click("settings.saving.browseBackups");
+    assert_eq!(test.names("ListBox").len(), 2);
+    assert_eq!(test.names("ListBoxOption").len(), 4, "{:?}", test.names("ListBoxOption"));
+    test.keys("tab down enter").answer("Ripristina");
+    assert_eq!((test.shown(0), test.on_disk("vault/uno.md")), ("prima".into(), "prima".into()));
+    assert_eq!(test.notices(), ["File ripristinato", "Aggiornato dal disco"]);
+    // A copy that an older version emptied does not take the place of a good file.
+    let copy = std::fs::read_dir(folder.path().join("copie/backup")).unwrap().next().unwrap().unwrap().path();
+    std::fs::write(copy.join("due.md"), "").unwrap();
+    test.keys("up enter").answer("Ripristina");
+    assert_eq!(test.on_disk("vault/due.md"), "due");
+    assert_eq!(test.notices().last().unwrap(), "Impossibile ripristinare il file");
+    // The document without a file is another document.
+    test.keys("end enter escape");
+    assert_eq!(test.tabs(0), ["Senza titolo*", "uno", "Senza titolo*"]);
+    assert!(test.shown(0).starts_with("parola parola"));
+}
+
+#[gpui::test]
 fn a_folder_for_the_backups_that_goes_away_is_said_once(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let settings = with_vault(&folder);

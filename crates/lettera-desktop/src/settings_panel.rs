@@ -17,7 +17,7 @@ use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::{Color, Palette, Theme};
 
 use crate::look::{self, color};
-use crate::menus::{self, FocusNext, FocusPrevious};
+use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::button;
 use crate::environment::MACHINE;
@@ -43,6 +43,8 @@ enum Control {
     Steps { value: f64, range: (f64, f64), text: SharedString, less: Set, more: Set },
     /// A folder of the user, what to say without one and how to have none.
     Folder { path: String, none: SharedString, clear: SharedString, set: fn(&mut Settings, String) },
+    /// Something to open, in place of the settings.
+    Open(fn(&mut Window, &mut App)),
     /// The fonts of this computer, and how the text looks.
     Fonts,
 }
@@ -244,6 +246,8 @@ impl Rows<'_> {
                 (3_600_000., "settings.saving.everyHour"),
                 (86_400_000., "settings.saving.daily"),
             ]);
+            let open = |window: &mut Window, cx: &mut App| window.dispatch_action(Box::new(ShowBackups), cx);
+            self.add("settings.saving.browseBackups", None, Control::Open(open));
         }
         let options = [
             (0., "off"),
@@ -630,6 +634,16 @@ impl SettingsPanel {
                     .w(px(240.))
                     .child(div().w_full().truncate().text_color(color(colors.muted_foreground)).child(shown))
                     .child(div().flex().gap_1().children(clear).child(browse))
+                    .into_any_element()
+            }
+            Control::Open(open) => {
+                let (open, name) = (*open, cx.global::<Environment>().texts.get("settings.saving.open"));
+                button(row.id, row.label.clone(), colors)
+                    .debug_selector(|| row.id.to_owned())
+                    .border_1()
+                    .border_color(color(colors.border))
+                    .child(name)
+                    .on_click(move |_, window, cx| open(window, cx))
                     .into_any_element()
             }
             // They need a place of their own.

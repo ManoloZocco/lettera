@@ -79,7 +79,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "I backup di un vault non si svuotano più",
         description:
-          "Quando due backup partivano nello stesso minuto, per esempio riaprendo subito Lettera o cambiando l'intervallo nelle impostazioni, i file non modificati restavano vuoti in quel backup e in quelli precedenti. Ora non succede, e i file rimasti vuoti tornano interi dal backup successivo. I backup più vecchi già svuotati non si possono recuperare: i file del vault non sono mai stati toccati. Inoltre una cartella dei backup dentro il vault non finisce più nei backup stessi.",
+          "Quando due backup partivano nello stesso minuto, per esempio riaprendo subito Lettera o cambiando l'intervallo nelle impostazioni, i file non modificati restavano vuoti in quel backup e in quelli precedenti. Ora non succede, e i file rimasti vuoti tornano interi dal backup successivo. I backup più vecchi già svuotati non si possono recuperare: i file del vault non sono mai stati toccati. «Ripristina» si rifiuta di usarli, invece di mettere un file vuoto al posto di quello buono, e ora rimette a posto anche i testi con codifiche diverse da UTF-8. Inoltre una cartella dei backup dentro il vault non finisce più nei backup stessi.",
       },
       {
         tag: "fixed",

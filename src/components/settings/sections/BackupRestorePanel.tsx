@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "@/lib/motion";
 import { toast } from "sonner";
 import { ChevronRight, History, FolderOpen, RotateCcw, Loader2 } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
-import { readDirectory, readFile, atomicWriteFile, loadJsonFile, revealPath, registerTrustedScope } from "@/lib/tauri";
+import { readDirectory, readFile, restoreFile, DAMAGED_COPY, loadJsonFile, revealPath, registerTrustedScope } from "@/lib/tauri";
 import { joinPath, getFileName, getFolderPath } from "@/lib/path-utils";
 import { parseBackupTimestamp, readableManifest, SNAPSHOT_MANIFEST_NAME, type SnapshotManifest } from "@/lib/backup";
 import { cn } from "@/lib/utils";
@@ -104,7 +104,8 @@ export function BackupRestorePanel() {
   };
 
   const handleRestoreFile = async (snapshot: SnapshotInfo, fileName: string) => {
-    const originalPath = snapshot.manifest?.files.find((f) => f.name === fileName)?.originalPath;
+    const entry = snapshot.manifest?.files.find((f) => f.name === fileName);
+    const originalPath = entry?.originalPath;
     if (!originalPath) return;
 
     try {
@@ -126,9 +127,8 @@ export function BackupRestorePanel() {
 
       const key = `${snapshot.name}/${fileName}`;
       setRestoring(key);
-      const content = await readFile(joinPath(snapshot.path, fileName));
       await registerTrustedScope(getFolderPath(originalPath)).catch(() => {});
-      await atomicWriteFile(originalPath, content);
+      await restoreFile(joinPath(snapshot.path, fileName), originalPath, entry.size);
       // If the file is open in this window, refresh it. The main window picks
       // the change up via external-change detection on focus.
       await useAppStore.getState().reloadTabFromDisk(originalPath);
@@ -137,7 +137,9 @@ export function BackupRestorePanel() {
       });
     } catch (err) {
       console.error("Restore failed:", err);
-      toast.error(t("settings.saving.restoreFailed", "Could not restore the file"));
+      toast.error(t("settings.saving.restoreFailed", "Could not restore the file"), {
+        description: err === DAMAGED_COPY ? t("settings.saving.damagedCopy") : undefined,
+      });
     } finally {
       setRestoring(null);
     }

@@ -322,6 +322,7 @@ pub fn run() {
             markdown::document_to_markdown,
             markdown::markdown_to_document,
             files::copy_file,
+            files::restore_file,
             files::hard_link_file,
             settings::load_settings,
             settings::save_settings,

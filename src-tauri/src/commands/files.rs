@@ -596,6 +596,18 @@ pub async fn copy_file(source: String, destination: String) -> Result<(), String
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
+/// Puts a file back from a backup, byte for byte, unless the copy is not whole.
+#[tauri::command]
+pub async fn restore_file(source: String, destination: String, size: Option<u64>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let from = validate_path(&source)?;
+        let to = validate_new_path(&destination)?;
+        lettera_disk::restore(&from, &to, size)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
+}
+
 /// Hard-link a file, falling back to a copy when the filesystem refuses.
 ///
 /// This is what makes an incremental snapshot cheap: a file that has not

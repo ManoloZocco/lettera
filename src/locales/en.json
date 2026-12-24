@@ -461,6 +461,7 @@
   "settings.saving.restoreConfirm": "Overwrite “{{name}}” with the backup copy from {{date}}?",
   "settings.saving.restored": "File restored",
   "settings.saving.restoreFailed": "Could not restore the file",
+  "settings.saving.damagedCopy": "The copy in this backup is incomplete, so the file was left as it is. Try a backup from another time.",
   "settings.saving.scratchLabel": "Unsaved document",
   "settings.saving.scratchOpened": "Opened as new document",
   "settings.saving.open": "Open",
