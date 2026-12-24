@@ -5,13 +5,14 @@ use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton,
+    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Modifiers, MouseButton,
     MouseDownEvent, PathPromptOptions, Pixels, Point, PromptButton, PromptLevel, Role, ScrollStrategy, SharedString, Subscription,
     UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
 };
 use lettera_disk::{FileEntry, NO_TRASH, free_name, read_folder};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_theme::Palette;
+use lettera_workspace::files::renamed_in_tree;
 use lettera_workspace::paths::{self, file_name, folder};
 
 use crate::look::{self, color};
@@ -46,9 +47,13 @@ pub enum Act {
     Duplicate,
     Reveal,
     Pin,
+    /// All the chosen files.
+    PinChosen,
     Move,
     Rename,
     Trash,
+    /// All the chosen files.
+    TrashChosen,
     Sort(Sort),
 }
 
@@ -70,6 +75,9 @@ pub struct Tree {
     shown: Rc<Vec<FileEntry>>,
     /// The row that the keys are at.
     at: Option<String>,
+    /// The files that the user chose together, and the row where that began.
+    chosen: HashSet<String>,
+    anchor: Option<String>,
     pub(crate) focus: FocusHandle,
     scroll: UniformListScrollHandle,
     naming: Option<(Naming, Entity<EditorView>, [Subscription; 2])>,
@@ -84,6 +92,8 @@ impl Tree {
             wanted: String::new(),
             shown: Rc::default(),
             at: None,
+            chosen: HashSet::new(),
+            anchor: None,
             focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             naming: None,
@@ -253,8 +263,51 @@ impl LetteraWindow {
         cx.notify();
     }
 
+    /// The files chosen together with this one, if they are more than one. Only those that can be
+    /// seen: the user would not expect the others to go.
+    fn chosen_with(&self, path: &str) -> Vec<String> {
+        if self.tree.chosen.len() < 2 || !self.tree.chosen.contains(path) {
+            return Vec::new();
+        }
+        let files = self.tree_rows(&self.tree.shown).into_iter().filter_map(|(_, file)| file);
+        let chosen: Vec<String> = files.map(|file| &file.path).filter(|path| self.tree.chosen.contains(*path)).cloned().collect();
+        if chosen.len() > 1 { chosen } else { Vec::new() }
+    }
+
+    /// Chooses the files between the row where the choice began and this one.
+    fn choose_up_to(&mut self, path: &str, cx: &mut Context<Self>) {
+        let files = self.tree.shown.clone();
+        let rows: Vec<&FileEntry> = self.tree_rows(&files).into_iter().filter_map(|(_, file)| file).collect();
+        let place = |path: &str| rows.iter().position(|file| file.path == path);
+        let Some(to) = place(path) else { return };
+        let from = self.tree.anchor.as_deref().and_then(place).unwrap_or(to);
+        let between = rows[from.min(to)..=from.max(to)].iter().filter(|file| !file.is_directory);
+        self.tree.chosen = between.map(|file| file.path.clone()).collect();
+        self.tree.anchor = Some(rows[from].path.clone());
+        self.tree.at = Some(path.to_owned());
+        cx.notify();
+    }
+
+    fn click_row(&mut self, path: &str, is_folder: bool, modifiers: Modifiers, window: &mut Window, cx: &mut Context<Self>) {
+        if is_folder || !(modifiers.secondary(cx) || modifiers.shift) {
+            return self.open_row(path, is_folder, window, cx);
+        }
+        window.focus(&self.tree.focus, cx);
+        if !modifiers.secondary(cx) {
+            return self.choose_up_to(path, cx);
+        }
+        if !self.tree.chosen.remove(path) {
+            self.tree.chosen.insert(path.to_owned());
+        }
+        self.tree.anchor = Some(path.to_owned());
+        self.tree.at = Some(path.to_owned());
+        cx.notify();
+    }
+
     fn open_row(&mut self, path: &str, is_folder: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.tree.at = Some(path.to_owned());
+        self.tree.anchor = Some(path.to_owned());
+        self.tree.chosen = if is_folder { HashSet::new() } else { [path.to_owned()].into() };
         if !is_folder {
             return self.open(path, None, window, cx).detach();
         }
@@ -294,16 +347,27 @@ impl LetteraWindow {
                 now
             }
             "backspace" | "delete" if at.is_some() && (event.keystroke.key == "delete" || event.keystroke.modifiers.secondary(cx)) => {
-                self.act(Act::Trash, &path, is_folder, window, cx);
+                let act = if self.chosen_with(&path).is_empty() { Act::Trash } else { Act::TrashChosen };
+                self.act(act, &path, is_folder, window, cx);
                 now
             }
             "menu" | "f10" if at.is_some() && (event.keystroke.key == "menu" || event.keystroke.modifiers.shift) => {
-                self.open_menu(path, is_folder, point(px(40.), px(120.)), window, cx);
+                self.open_row_menu(path, is_folder, point(px(40.), px(120.)), window, cx);
                 now
             }
             _ => return,
         };
-        self.tree.at = Some(rows[to].1.path.clone());
+        let there = rows[to].1.path.clone();
+        if to != now && event.keystroke.modifiers.shift {
+            if self.tree.anchor.is_none() {
+                self.tree.anchor = Some(rows[now].1.path.clone());
+            }
+            self.choose_up_to(&there, cx);
+        } else if to != now {
+            self.tree.chosen.clear();
+            self.tree.anchor = None;
+        }
+        self.tree.at = Some(there);
         self.tree.scroll.scroll_to_item(to, ScrollStrategy::Nearest);
         cx.stop_propagation();
         cx.notify();
@@ -331,6 +395,22 @@ impl LetteraWindow {
         });
         self.tree.menu = Some((menu, events));
         cx.notify();
+    }
+
+    /// The menu of a row: of all the chosen files, if it is one of them.
+    fn open_row_menu(&mut self, path: String, is_folder: bool, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let count = self.chosen_with(&path).len();
+        if count == 0 {
+            return self.open_menu(path, is_folder, at, window, cx);
+        }
+        let texts = self.texts(cx);
+        let trash = format!("{} ({count})", texts.get("sidebar.contextMenu.delete")).into();
+        let items = vec![
+            Item { label: trash, does: Act::TrashChosen, on: None },
+            Item { label: texts.get("sidebar.contextMenu.pin"), does: Act::PinChosen, on: None },
+        ];
+        self.tree.at = Some(path.clone());
+        self.popup(items, at, (path, false), window, cx);
     }
 
     fn open_menu(&mut self, path: String, is_folder: bool, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -385,8 +465,23 @@ impl LetteraWindow {
                     None => pinned.push(path.to_owned()),
                 }
             }),
+            Act::PinChosen => {
+                let chosen = self.chosen_with(path);
+                cx.global_mut::<Environment>().change(|settings| {
+                    let pinned = &mut settings.pinned_files;
+                    let new: Vec<String> = chosen.into_iter().filter(|path| !pinned.contains(path)).collect();
+                    pinned.extend(new);
+                });
+            }
             Act::Move => self.ask_where(path.to_owned(), window, cx),
-            Act::Trash => self.throw_away(path.to_owned(), window, cx),
+            Act::Trash => self.throw_away(vec![path.to_owned()], window, cx),
+            Act::TrashChosen => {
+                let chosen = self.chosen_with(path);
+                // They may have gone while the menu was open.
+                if !chosen.is_empty() {
+                    self.throw_away(chosen, window, cx);
+                }
+            }
             Act::Sort(by) => {
                 self.tree.sort = by;
                 let mut files = self.files.to_vec();
@@ -487,60 +582,84 @@ impl LetteraWindow {
         .detach();
     }
 
-    /// Moves a file to the trash, after asking.
-    fn throw_away(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
-        let name = file_name(&path).to_owned();
-        let ask = |name: &str, key: &str, yes: &str, window: &mut Window, cx: &mut Context<Self>| {
+    /// Moves some files to the trash, after asking.
+    fn throw_away(&mut self, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let ask = |paths: &[String], [one, many]: [&str; 2], yes: &str, window: &mut Window, cx: &mut Context<Self>| {
             let texts = &cx.global::<Environment>().texts;
-            let question = texts.with(key, "name", name);
+            let question = match paths {
+                [path] => texts.with(one, "name", file_name(path)),
+                _ => texts.with(many, "count", &paths.len().to_string()),
+            };
             let buttons = [PromptButton::ok(texts.get(yes)), PromptButton::cancel(texts.get("common.cancel"))];
             window.prompt(PromptLevel::Warning, &question, None, &buttons, cx)
         };
-        let answer = ask(&name, "fileMenu.trashConfirm", "fileMenu.moveToTrash", window, cx);
+        let answer = ask(&paths, ["fileMenu.trashConfirm", "fileMenu.trashConfirmMulti"], "fileMenu.moveToTrash", window, cx);
         let turn = self.turn.clone();
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Ok(0) {
                 return;
             }
-            // A save that has started would make it again.
+            // A save that has started would make them again.
             let mut held = turn.lock().await;
             let background = cx.background_executor().clone();
-            let in_background = |run: fn(&Path) -> Result<(), String>| {
-                let path = path.clone();
-                background.spawn(async move { run(Path::new(&path)) })
+            let each = |paths: Vec<String>, run: fn(&Path) -> Result<(), String>| {
+                background.spawn(async move { paths.into_iter().map(|path| (run(Path::new(&path)), path)).collect::<Vec<_>>() })
             };
-            let mut done = in_background(move_to_trash).await;
-            let trashed = done.is_ok();
-            if done.as_ref().is_err_and(|error| error == NO_TRASH) {
+            let done = each(paths, move_to_trash).await;
+            let (without, mut done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(done, _)| done.as_ref().is_err_and(|error| error == NO_TRASH));
+            let without: Vec<String> = without.into_iter().map(|(_, path)| path).collect();
+            let trashed = done.iter().any(|(done, _)| done.is_ok());
+            // Before another question: a tab of a file that is gone would write it again.
+            this.update_in(cx, |this, window, cx| this.are_gone(&done, window, cx)).ok();
+            if !without.is_empty() {
                 // The other files are saved while the user thinks.
                 drop(held);
-                let answer = this.update_in(cx, |_, window, cx| ask(&name, "fileMenu.noTrashConfirm", "fileMenu.deleteForever", window, cx));
+                let keys = ["fileMenu.noTrashConfirm", "fileMenu.noTrashConfirmMulti"];
+                let answer = this.update_in(cx, |_, window, cx| ask(&without, keys, "fileMenu.deleteForever", window, cx));
                 let Ok(answer) = answer else { return };
-                if answer.await != Ok(0) {
-                    return;
-                }
+                let forever = answer.await == Ok(0);
                 held = turn.lock().await;
-                done = in_background(remove).await;
+                if forever {
+                    let removed = each(without, remove).await;
+                    this.update_in(cx, |this, window, cx| this.are_gone(&removed, window, cx)).ok();
+                    done.extend(removed);
+                }
             }
-            this.update_in(cx, |this, window, cx| {
-                if done.is_ok() {
-                    for id in this.panes.deleted(&path) {
-                        this.close(id, window, cx);
+            this.update_in(cx, |this, _, cx| {
+                let count = done.len();
+                let mut names = done.iter().map(|(_, path)| file_name(path).to_owned());
+                let only = names.next().filter(|_| count == 1);
+                let failed: Vec<_> = done.into_iter().filter_map(|(done, path)| Some((done.err()?, file_name(&path).to_owned()))).collect();
+                match (failed.as_slice(), only) {
+                    ([], only) if trashed => {
+                        let text = this.texts(cx).get("fileMenu.movedToTrash");
+                        this.notify("files", text, only.map(Into::into), None, cx);
                     }
-                    this.names_changed(window, cx);
+                    ([], _) => {}
+                    ([(error, name)], Some(_)) => this.failed(Err(error.clone()), "fileMenu.deleteFailed", name, cx),
+                    (failed, _) => {
+                        let text = this.texts(cx).with("fileMenu.deleteSomeFailed", "count", &failed.len().to_string());
+                        let names: Vec<&str> = failed.iter().map(|(_, name)| name.as_str()).collect();
+                        this.notify("files", text, Some(names.join(", ").into()), None, cx);
+                    }
                 }
-                if trashed {
-                    let text = this.texts(cx).get("fileMenu.movedToTrash");
-                    this.notify("files", text, Some(name.clone().into()), None, cx);
-                }
-                this.failed(done, "fileMenu.deleteFailed", &name, cx);
                 this.read_files(cx);
             })
             .ok();
-            // Until here: a save that waited must find the tabs without that file.
+            // Until here: a save that waited must find the tabs without those files.
             drop(held);
         })
         .detach();
+    }
+
+    /// Closes the tabs of the files that were thrown away.
+    fn are_gone(&mut self, done: &[(Result<(), String>, String)], window: &mut Window, cx: &mut Context<Self>) {
+        for (_, path) in done.iter().filter(|(done, _)| done.is_ok()) {
+            for id in self.panes.deleted(path) {
+                self.close(id, window, cx);
+            }
+        }
+        self.names_changed(window, cx);
     }
 
     // The names.
@@ -598,7 +717,7 @@ impl LetteraWindow {
                 let new = if is_folder {
                     Path::new(folder(&path)).join(&name).to_string_lossy().into_owned()
                 } else {
-                    paths::renamed(&path, &name)
+                    renamed_in_tree(&path, &name)
                 };
                 if new != path {
                     self.relocate(path, new, ("fileMenu.renameFailed", name), false, window, cx);
@@ -651,7 +770,11 @@ impl LetteraWindow {
         let open = self.is_open(file);
         let mark = if !file.is_directory { "" } else if open { "▾" } else { "▸" };
         let (path, is_folder, hover) = (file.path.clone(), file.is_directory, color(colors.sidebar_accent));
-        let selected = self.panes.active().and_then(|tab| tab.path.as_deref()) == Some(file.path.as_str());
+        let several = self.tree.chosen.len() > 1;
+        let selected = match several {
+            true => self.tree.chosen.contains(&file.path),
+            false => self.panes.active().and_then(|tab| tab.path.as_deref()) == Some(file.path.as_str()),
+        };
         let at = self.tree.focus.is_focused(window) && self.tree.at.as_ref() == Some(&file.path);
         let unsaved = self.panes.tabs().any(|tab| tab.unsaved && tab.path.as_deref() == Some(file.path.as_str()));
         let label = if unsaved { format!("{}, {}", file.name, self.texts(cx).get("tabs.unsaved")) } else { file.name.clone() };
@@ -693,10 +816,12 @@ impl LetteraWindow {
                 let path = path.clone();
                 move |this, event: &MouseDownEvent, window, cx| {
                     cx.stop_propagation();
-                    this.open_menu(path.clone(), is_folder, event.position, window, cx);
+                    this.open_row_menu(path.clone(), is_folder, event.position, window, cx);
                 }
             }))
-            .on_click(cx.listener(move |this, _, window, cx| this.open_row(&path, is_folder, window, cx)));
+            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                this.click_row(&path, is_folder, event.modifiers(), window, cx);
+            }));
         Some(row.into_any_element())
     }
 

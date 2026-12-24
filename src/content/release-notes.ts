@@ -60,6 +60,18 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.92",
+    date: "2026-12-24",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "«Metti in evidenza» su più file non toglie quelli già in evidenza",
+        description:
+          "Scegliendo più file nell'elenco, quelli che erano già in evidenza ne uscivano. Ora restano, e si aggiungono gli altri.",
+      },
+    ],
+  },
+  {
     version: "0.2.91",
     date: "2026-12-24",
     highlights: [

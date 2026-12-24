@@ -1762,6 +1762,15 @@ fn files_are_made_and_named_in_the_tree(cx: &mut TestAppContext) {
     test.open("libro/Parte 1.5/Cap. 1-2.md").write(" e altro").wait(2.1);
     assert_eq!(test.on_disk("libro/Parte 1.5/Cap. 1-2.md"), "testo e altro");
     assert_eq!(test.tree(), ["Parte 1.5", "Cap. 1-2.md", "uno.md", "due.md"]);
+    // A file keeps its extension, unless the name has another one.
+    test.put("libro/note.md", "note");
+    test.window.update_in(test.cx, |this, _, cx| this.read_files(cx));
+    test.choose("file-note.md", "Rinomina").write("Note 1.2").keys("enter");
+    test.choose("file-Note 1.2.md", "Rinomina").write("note.txt").keys("enter");
+    test.cx.run_until_parked();
+    assert_eq!(test.on_disk("libro/note.txt"), "note");
+    std::fs::remove_file(folder.path().join("libro/note.txt")).unwrap();
+    test.window.update_in(test.cx, |this, _, cx| this.read_files(cx));
     // The name of another file: nothing happens to it.
     test.choose("file-due.md", "Rinomina").write("tre").keys("escape");
     test.put("libro/tre.md", "tre");
@@ -1802,6 +1811,62 @@ fn files_are_copied_moved_and_thrown_away(cx: &mut TestAppContext) {
     assert_eq!(test.on_disk("libro/senza cestino.md"), "tre");
     test.choose("file-senza cestino.md", "Elimina").answer("Sposta nel Cestino").answer("Elimina per sempre");
     assert!(!folder.path().join("libro/senza cestino.md").exists());
+}
+
+impl Test<'_> {
+    /// Clicks a file with some keys held.
+    fn click_with(&mut self, file: &'static str, modifiers: gpui::Modifiers) -> &mut Self {
+        self.cx.run_until_parked();
+        let place = self.cx.debug_bounds(file).unwrap().center();
+        self.cx.simulate_click(place, modifiers);
+        self.cx.run_until_parked();
+        self
+    }
+
+    fn pinned(&mut self) -> Vec<String> {
+        let files = self.cx.update(|_, cx| cx.global::<Environment>().settings.pinned_files.clone());
+        files.iter().map(|path| path.rsplit('/').next().unwrap().to_owned()).collect()
+    }
+}
+
+#[gpui::test]
+fn several_files_are_chosen_and_thrown_away_together(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let files = [("a.md", "a"), ("b.md", "b"), ("c.md", "c"), ("d.md", "d"), ("parte/x.md", "x"), ("senza cestino.md", "s")];
+    let mut test = tree(&folder, &files, cx);
+    let (command, shift) = (test.cx.update(|_, cx| gpui::Modifiers::secondary_key(cx)), gpui::Modifiers::shift());
+    // Those already there stay.
+    test.choose("file-b.md", "Metti in evidenza");
+    test.click("file-a.md").click_with("file-c.md", shift).choose("file-c.md", "Metti in evidenza");
+    assert_eq!(test.pinned(), ["b.md", "a.md", "c.md"]);
+    // To choose is not to open.
+    assert_eq!(test.tabs(0), ["a"]);
+    test.click_with("file-b.md", command).choose("file-a.md", "Elimina (2)").answer("Annulla");
+    assert_eq!(test.tree().len(), 6);
+    test.choose("file-a.md", "Elimina (2)").answer("Sposta nel Cestino");
+    assert_eq!(test.tree(), ["parte", "b.md", "d.md", "senza cestino.md"]);
+    assert!(test.tabs(0).is_empty());
+    assert_eq!(test.notices(), ["Spostato nel Cestino"]);
+    // One of them has no trash: the user is asked only for that one.
+    test.click("file-b.md").write("altro ").click_with("file-senza cestino.md", command);
+    test.choose("file-b.md", "Elimina (2)").answer("Sposta nel Cestino").answer("Annulla").wait(3.);
+    assert_eq!(test.tree(), ["parte", "d.md", "senza cestino.md"]);
+    assert!(!folder.path().join("libro/b.md").exists());
+    // A file that is not one of them has its own menu.
+    test.click("file-d.md").click_with("file-senza cestino.md", command).click_with("file-d.md", command);
+    test.choose("file-d.md", "Elimina").answer("Sposta nel Cestino");
+    assert_eq!(test.tree(), ["parte", "senza cestino.md"]);
+}
+
+#[gpui::test]
+fn the_keys_choose_several_files(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("a.md", "a"), ("b.md", "b"), ("c.md", "c"), ("d.md", "d")], cx);
+    test.keys("down down shift-down shift-down shift-up delete").answer("Sposta nel Cestino");
+    assert_eq!(test.tree(), ["a.md", "d.md"]);
+    // The arrow alone begins again.
+    test.keys("home shift-down up delete").answer("Sposta nel Cestino");
+    assert_eq!(test.tree(), ["d.md"]);
 }
 
 #[gpui::test]

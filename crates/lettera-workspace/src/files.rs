@@ -1,6 +1,6 @@
 //! The kinds of files, from their names alone.
 
-use crate::paths::extension;
+use crate::paths::{extension, file_name, renamed, title_of};
 
 /// Markdown documents, for the rich-text editor. R Markdown and Org stay out: the editor would
 /// rewrite the syntax that it does not know.
@@ -21,6 +21,24 @@ pub const CODE: &[&str] = &[
 ];
 
 const IMAGES: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "bmp", "ico"];
+
+/// What else a file next to the documents may be.
+const OTHER: &[&str] =
+    &["org", "rmd", "qmd", "tex", "bib", "pdf", "epub", "doc", "xls", "xlsx", "heic", "tif", "tiff"];
+
+/// The path of a file after the user wrote another name in the tree, where the extension is not
+/// shown. «uno.txt» changes it; «Capitolo 1.2» has none, and the file keeps its own.
+pub fn renamed_in_tree(path: &str, name: &str) -> String {
+    let name = name.trim();
+    let extension = extension(name);
+    let known = [MARKDOWN, PROSE, IMPORTED, CODE, IMAGES, OTHER].iter().any(|list| list.contains(&extension.as_str()));
+    // The name of «main.rs.md» is «main.rs»: to leave it as it is changes nothing.
+    if !known || name == title_of(path) {
+        return renamed(path, name);
+    }
+    let folder = &path[..path.len() - file_name(path).len()];
+    format!("{folder}{}", name.replace(['/', '\\'], "-"))
+}
 
 /// How a file that is not a picture opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,6 +207,22 @@ mod tests {
         assert!(!is_prose("/p/x.py") && !is_prose("/p/x.md"));
         assert!(["a.md", "b.mdown", "c.MKD", "d.text"].into_iter().all(is_searched));
         assert!(!["e.py", "note.org", "Makefile"].into_iter().any(is_searched));
+    }
+
+    #[test]
+    fn a_name_in_the_tree_changes_the_extension_only_if_it_has_one() {
+        for (path, name, new) in [
+            ("/casa/uno.md", " Capitolo 1.2 ", "/casa/Capitolo 1.2.md"),
+            ("/casa/uno.md", "Lettera a Sig.Rossi", "/casa/Lettera a Sig.Rossi.md"),
+            ("/casa/uno.md", "uno", "/casa/uno.md"),
+            ("/casa/uno.md", "uno.TXT", "/casa/uno.TXT"),
+            ("/casa/uno.md", "a/b.txt", "/casa/a-b.txt"),
+            ("/casa/foto.jpeg", "foto.jpg", "/casa/foto.jpg"),
+            ("/casa/Makefile", "uno.md", "/casa/uno.md"),
+            ("/casa/main.rs.md", "main.rs", "/casa/main.rs.md"),
+        ] {
+            assert_eq!(renamed_in_tree(path, name), new);
+        }
     }
 
     #[test]

@@ -114,6 +114,17 @@ describe("il menu di un file", () => {
     await vi.waitFor(() => expect(disk.deletePathPermanently.mock.calls.flat()).toEqual(paths));
     expect(ask).toHaveBeenCalledTimes(2);
   });
+
+  it("mettendo in evidenza più file, quelli che lo erano già restano", async () => {
+    const settings = useAppStore.getState().settings;
+    useAppStore.setState({ settings: { ...settings, pinnedFiles: ["/libro/uno.md"] } });
+    const paths = ["/libro/uno.md", "/libro/due.md"];
+    await act(async () => root.render(<FileContextMenu x={0} y={0} targetPath={paths[0]!} isDirectory={false} multiPaths={paths} onClose={() => {}} />));
+    const button = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent?.includes("contextMenu.pin"));
+    await act(async () => button!.click());
+    expect(useAppStore.getState().settings.pinnedFiles).toEqual(paths);
+    useAppStore.setState({ settings });
+  });
 });
 
 describe("l'albero dei file", () => {

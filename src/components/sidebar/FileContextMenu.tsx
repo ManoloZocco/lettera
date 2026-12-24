@@ -117,10 +117,11 @@ export function FileContextMenu({
     onClose();
   };
 
-  const handleTogglePinMulti = () => {
+  const handlePinMulti = () => {
     if (!multiPaths) return;
-    const { togglePinnedFile } = useAppStore.getState();
-    for (const p of multiPaths) {
+    const { togglePinnedFile, settings } = useAppStore.getState();
+    // The menu says «pin»: those already pinned stay.
+    for (const p of multiPaths.filter((path) => !settings.pinnedFiles.includes(path))) {
       togglePinnedFile(p);
     }
     onClose();
@@ -365,7 +366,7 @@ export function FileContextMenu({
         key: "pin",
         label: t("sidebar.contextMenu.pin"),
         icon: <Pin size={13} aria-hidden="true" />,
-        onSelect: handleTogglePinMulti,
+        onSelect: handlePinMulti,
       },
     ];
   } else {
