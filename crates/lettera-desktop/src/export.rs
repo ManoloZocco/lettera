@@ -46,7 +46,7 @@ pub fn bytes(document: &Document, title: &str, home: Option<&str>, format: Forma
     match format {
         Format::Markdown => document.to_text().map(String::into_bytes),
         Format::Html => Ok(page(doc(), title, home, settings).into_bytes()),
-        Format::Pdf => pdf(&doc(), title, home, settings),
+        Format::Pdf => pdf(&doc(), title, home, settings, None),
         Format::Word => docx::write(&doc(), &options(&doc(), title, home, settings)).map_err(|e| e.to_string()),
         Format::Odt => odt::write(&doc(), &options(&doc(), title, home, settings)).map_err(|e| e.to_string()),
     }
@@ -162,7 +162,8 @@ fn options(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> 
     }
 }
 
-fn pdf(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> Result<Vec<u8>, String> {
+/// The pages. `paper` is how wide and high they are, in points; A4 if it is not known.
+pub fn pdf(doc: &Node, title: &str, home: Option<&str>, settings: &Settings, paper: Option<(f64, f64)>) -> Result<Vec<u8>, String> {
     let options = lettera_pdf::Options {
         look: Look::Classic,
         title: title.to_owned(),
@@ -179,6 +180,7 @@ fn pdf(doc: &Node, title: &str, home: Option<&str>, settings: &Settings) -> Resu
                 PdfMargins::Normal => 1.,
                 PdfMargins::Wide => 1.3,
             },
+        paper: paper.unwrap_or(lettera_pdf::A4),
         ..lettera_pdf::Options::default()
     };
     // Typst reads every format of the web, but not the bitmaps of Windows.

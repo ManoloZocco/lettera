@@ -1549,3 +1549,19 @@ fn the_headings_lead_to_their_place(cx: &mut TestAppContext) {
     test.click("fold-0");
     assert!(!test.names("Button").iter().any(|name| name.starts_with("Il Due")));
 }
+
+#[gpui::test]
+fn the_pages_go_to_the_printer_with_their_name(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("Capitolo.md", "# Uno\n\ntesto");
+    test.put("codice.rs", "fn a() {}");
+    test.open("codice.rs").keys("mod-p").open("Capitolo.md").write("Il ").keys("mod-p");
+    test.cx.run_until_parked();
+    let printed = test.cx.update(|_, cx| std::mem::take(&mut cx.default_global::<crate::print::Printed>().0));
+    assert_eq!(printed.len(), 1);
+    assert_eq!(printed[0].0, "Capitolo");
+    assert!(printed[0].1.starts_with(b"%PDF"));
+    // Printing does not save, nor changes the document.
+    assert_eq!(test.shown(0), "Il Unotesto");
+}

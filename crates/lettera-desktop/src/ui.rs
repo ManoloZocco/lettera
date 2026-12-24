@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::look::{color, palette};
 use crate::menus::{
-    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowStatistics, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
+    CloseTab, CommandPalette, CopyAsHtml, OpenSettings, ShowFiles, ShowOutline, ShowStatistics, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -457,6 +457,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ExportPdf, window, cx| this.export(Format::Pdf, window, cx)))
             .on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx)))
             .on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx)))
+            .on_action(cx.listener(|this, _: &Print, window, cx| this.print(window, cx)))
             .on_action(cx.listener(|this, _: &RenameTab, window, cx| this.start_rename(window, cx)))
             .on_action(cx.listener(|this, _: &GoToLine, window, cx| this.toggle_palette(":", window, cx)))
             .on_action(cx.listener(|this, _: &Open, window, cx| this.ask_file(window, cx)))

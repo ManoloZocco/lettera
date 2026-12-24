@@ -38,11 +38,16 @@ pub struct Options {
     pub line_height: f64,
     /// The margins, in points.
     pub margin: f64,
+    /// How wide and high the pages are, in points.
+    pub paper: (f64, f64),
     /// The numbers at the bottom of the pages.
     pub page_numbers: bool,
     /// What takes the place of the variables.
     pub variables: HashMap<String, String>,
 }
+
+/// The paper of most of the world, in points.
+pub const A4: (f64, f64) = (595.276, 841.89);
 
 impl Default for Options {
     fn default() -> Self {
@@ -53,6 +58,7 @@ impl Default for Options {
             size: 12.,
             line_height: 1.5,
             margin: 72.,
+            paper: A4,
             page_numbers: true,
             variables: HashMap::new(),
         }

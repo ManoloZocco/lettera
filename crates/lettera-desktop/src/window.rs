@@ -38,7 +38,7 @@ use crate::settings_panel::{Done, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::texts::Texts;
-use crate::{Environment, Start, writing};
+use crate::{Environment, Start, print, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -1262,6 +1262,32 @@ impl LetteraWindow {
                 this.read_files(cx);
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// The pages of the active document, for the printer.
+    pub fn print(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.panes.active().filter(|tab| tab.kind == Kind::Rich) else { return };
+        let (title, home) = (tab.title.clone(), home(tab).map(str::to_owned));
+        let (document, settings) = (tab.content.clone(), cx.global::<Environment>().settings.clone());
+        let paper = print::paper();
+        cx.spawn_in(window, async move |this, cx| {
+            let name = title.clone();
+            let pages = cx.background_spawn(async move {
+                export::pdf(&document.doc.to_model(), &name, home.as_deref(), &settings, paper)
+            });
+            let printed = match pages.await {
+                Ok(pages) => print::pages(pages, &title, cx),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = printed {
+                this.update(cx, |this, cx| {
+                    let text = this.texts(cx).get("print.failed");
+                    this.notify("export", text, Some(error.into()), None, cx);
+                })
+                .ok();
+            }
         })
         .detach();
     }

@@ -15,6 +15,7 @@ mod look;
 mod menus;
 mod notices;
 mod palette;
+mod print;
 mod recent;
 mod recovery;
 mod settings_panel;

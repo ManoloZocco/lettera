@@ -25,13 +25,15 @@ pub(crate) fn source(
     };
     let mut out = format!(
         "#let doc-title = {}\n#let doc-lang = {}\n#let doc-size = {}pt\n#let doc-line-height = {}\n\
-         #let doc-margin = {}pt\n#let doc-numbers = {}\n",
+         #let doc-margin = {}pt\n#let doc-numbers = {}\n#let doc-paper = ({}pt, {}pt)\n",
         quoted(&options.title),
         quoted(&options.language),
         options.size,
         options.line_height,
         options.margin,
         options.page_numbers,
+        options.paper.0,
+        options.paper.1,
     );
     out += &look.replace("#include-common\n", COMMON);
     let mut notes = HashMap::new();

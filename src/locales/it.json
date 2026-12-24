@@ -133,6 +133,7 @@
   "command.exportWord": "Esporta come Word",
   "command.exportODT": "Esporta come OpenDocument (ODT)",
   "export.failed": "Esportazione non riuscita",
+  "print.failed": "Stampa non riuscita",
   "table.addRow": "Aggiungi riga",
   "table.addColumn": "Aggiungi colonna",
   "table.expandBoth": "Aggiungi riga e colonna",

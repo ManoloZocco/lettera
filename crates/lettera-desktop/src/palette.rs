@@ -126,6 +126,7 @@ pub fn commands(rich: bool, text: bool, split: bool, texts: &Texts, window: &Win
         add("command.exportMarkdown", "export", &[], Box::new(menus::ExportMarkdown));
         add("command.exportHTML", "export", &[], Box::new(menus::ExportHtml));
         add("command.copyAsHtml", "edit", &[], Box::new(menus::CopyAsHtml));
+        add("command.print", "export", &["stampante", "printer"], Box::new(menus::Print));
         add("command.exportPDF", "export", &[], Box::new(menus::ExportPdf));
         add("command.exportWord", "export", &["docx"], Box::new(menus::ExportWord));
         add("command.exportODT", "export", &["odt"], Box::new(menus::ExportOdt));

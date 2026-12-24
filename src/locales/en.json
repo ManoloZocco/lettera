@@ -133,6 +133,7 @@
   "command.exportWord": "Export as Word",
   "command.exportODT": "Export as OpenDocument (ODT)",
   "export.failed": "Export failed",
+  "print.failed": "Printing failed",
   "table.addRow": "Add row",
   "table.addColumn": "Add column",
   "table.expandBoth": "Add row and column",

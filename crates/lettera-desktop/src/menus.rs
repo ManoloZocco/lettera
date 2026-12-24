@@ -9,7 +9,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowFiles, ShowOutline, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CommandPalette, OpenSettings, ShowVersions, ShowFiles, ShowOutline, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -38,6 +38,7 @@ pub fn install(cx: &mut App) {
         KeyBinding::new(key!("o"), Open, None),
         KeyBinding::new(key!("shift-o"), OpenFolder, None),
         KeyBinding::new(key!("s"), Save, None),
+        KeyBinding::new(key!("p"), Print, None),
         KeyBinding::new(key!("w"), CloseTab, None),
         KeyBinding::new("tab", FocusNext, Some("Lettera")),
         KeyBinding::new("shift-tab", FocusPrevious, Some("Lettera")),
@@ -142,6 +143,8 @@ fn menus(cx: &App) -> Vec<Menu> {
         MenuItem::action(t("command.exportODT"), ExportOdt),
         MenuItem::action(t("command.exportHTML"), ExportHtml),
         MenuItem::action(t("command.exportMarkdown"), ExportMarkdown),
+        separator(),
+        MenuItem::action(t("menu.file.print"), Print),
         separator(),
         MenuItem::action(t("menu.file.close"), CloseTab),
     ];
