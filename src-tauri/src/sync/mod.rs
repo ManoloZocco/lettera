@@ -121,6 +121,12 @@ pub fn sync_use_vault(folder: String) -> Result<(), String> {
     sync_core::store::use_vault(&folder)
 }
 
+/// If the vault is on this computer now: the empty place of a disk that is not there is not it.
+#[tauri::command(async)]
+pub fn sync_vault_is_there(folder: String) -> Result<bool, String> {
+    sync_core::store::vault_is_there(&folder)
+}
+
 /// Move a vault file's document to a new key, keeping its history.
 #[tauri::command(async)]
 pub fn sync_rename_file(from: String, to: String) -> Result<Option<DocumentMeta>, String> {

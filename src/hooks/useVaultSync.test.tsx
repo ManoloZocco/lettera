@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   moves: [] as [string, string][],
   readOnly: new Set<string>(),
   followed: [] as [string, string | null][],
+  isThere: true,
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -27,6 +28,7 @@ vi.mock("@tauri-apps/api/core", () => ({
       const displaced = mocks.displaced.has(args.key) && args.onDisk != null && args.onDisk !== content;
       return { id: args.key, content, displaced, merged: mocks.merged.has(args.key), heads: [] };
     }
+    if (command === "sync_vault_is_there") return mocks.isThere;
     if (command === "sync_pending_moves") return mocks.moves;
     if (command === "sync_file_moved") {
       mocks.moves = mocks.moves.filter(([from]) => from !== args.from);
@@ -98,6 +100,7 @@ describe("what another device does to the files of the vault", () => {
     [mocks.files, mocks.documents, mocks.listeners, mocks.displaced, mocks.merged, mocks.readOnly].forEach((all) => all.clear());
     mocks.moves = [];
     mocks.followed = [];
+    mocks.isThere = true;
     [mocks.propagated, mocks.calls, mocks.written].forEach((all) => (all.length = 0));
     keepVersion.mockClear();
     useAppStore.setState((s) => ({ settings: { ...s.settings, vaultFolder: "/vault" } }));
@@ -173,6 +176,29 @@ describe("what another device does to the files of the vault", () => {
     await vi.waitFor(() => expect(mocks.calls).toContain("sync_list_files"));
     expect([...mocks.documents.keys()]).toEqual(["due.md"]);
     expect(mocks.moves).toEqual([]);
+  });
+
+  it("keeps for later what comes while the vault is not there", async () => {
+    mocks.files.set("/vault/uno.md", "uno");
+    mocks.files.set("/vault/due.md", "due");
+    await act(async () => useSyncStore.setState({ status: { space_id: "x", peer_count: 0, running: true } }));
+    await vi.waitFor(() => expect(mocks.calls).toContain("sync_list_files"));
+    const away = new Map(mocks.files);
+    mocks.files.clear();
+    mocks.isThere = false;
+    mocks.documents.set("uno.md", "uno, di là");
+    mocks.documents.delete("due.md");
+    await act(async () => {
+      send("document-updated", { id: "1", path: "uno.md" });
+      send("document-deleted", { id: "2", path: "due.md" });
+    });
+    await vi.waitFor(() => expect(useSyncStore.getState().pauseReason).toBe("vault-missing"));
+    expect(onDisk()).toEqual({});
+    away.forEach((text, path) => mocks.files.set(path, text));
+    mocks.isThere = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    await vi.waitFor(() => expect(onDisk()).toEqual({ "/vault/uno.md": "uno, di là" }));
+    expect([...mocks.documents.keys()]).toEqual(["uno.md"]);
   });
 
   it("does not wait to move a file whose place was taken", async () => {

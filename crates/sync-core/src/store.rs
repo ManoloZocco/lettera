@@ -177,6 +177,11 @@ pub fn use_vault(folder: &str) -> Result<(), String> {
     with_store(|store| store.use_vault(folder))
 }
 
+/// See `DocumentStore::vault_is_there`.
+pub fn vault_is_there(folder: &str) -> Result<bool, String> {
+    with_store(|store| store.vault_is_there(folder))
+}
+
 /// See `DocumentStore::moves`.
 pub fn moves() -> Result<Vec<(String, String)>, String> {
     with_store(|store| store.moves())

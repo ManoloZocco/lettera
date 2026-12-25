@@ -95,6 +95,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Vault su un disco esterno scollegato",
+        description:
+          "Se il disco del vault mancava, le modifiche arrivate dagli altri dispositivi si vedevano solo dopo aver riavviato Lettera. Ora entrano nei file appena il disco torna, e la cartella vuota che a volte resta al suo posto non viene riempita.",
+      },
+      {
+        tag: "fixed",
         title: "Il progetto compilato in Markdown non diventa un capitolo",
         description:
           "Salvato nella cartella del progetto, il file compilato entrava fra i capitoli alla compilazione successiva. Ora Lettera propone di salvarlo accanto a quella cartella.",

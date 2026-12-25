@@ -170,6 +170,19 @@ async function receiveInTurn(vaultFolder: string, key: string, target: string): 
   return true;
 }
 
+/**
+ * Whether the vault is on this computer: the empty place of a disk that is not
+ * there is not it. Null when nobody knows.
+ *
+ * Unknown is not the same as missing: pausing on a check that failed would
+ * stop sync over a hiccup.
+ */
+const vaultIsThere = (vaultFolder: string): Promise<boolean | null> =>
+  invoke<boolean | null>("sync_vault_is_there", { folder: vaultFolder }).catch(() => null);
+
+/** How often a vault that is not there is looked for. */
+const LOOK_MS = 5000;
+
 /** Vault files read and pushed at once on the first pass after connecting. */
 const RECONCILE_BATCH = 8;
 
@@ -197,6 +210,8 @@ export function useVaultSync() {
   const applyRef = useRef<{
     update: (key: string) => Promise<void>;
     move: (from: string, to: string) => Promise<void>;
+    /** What came while the vault was not there. */
+    late: () => Promise<void>;
   } | null>(null);
   /** Which vault has already been reconciled in this session. */
   const reconciledRef = useRef<string | null>(null);
@@ -210,25 +225,20 @@ export function useVaultSync() {
         if (!cancelled) setPauseReason(syncPauseReason("", null));
         return;
       }
-      let exists: boolean | null = null;
-      try {
-        exists = await fileExists(vaultFolder);
-      } catch {
-        // The check itself failed: unknown is not the same as missing, and
-        // pausing on a failed stat would stop sync over a hiccup.
-        exists = null;
-      }
+      const exists = await vaultIsThere(vaultFolder);
       if (!cancelled) setPauseReason(syncPauseReason(vaultFolder, exists));
     };
 
     void check();
     const onFocus = () => void check();
     window.addEventListener("focus", onFocus);
+    const timer = vaultFolder && paused ? setInterval(onFocus, LOOK_MS) : undefined;
     return () => {
       cancelled = true;
+      clearInterval(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [vaultFolder, setPauseReason]);
+  }, [vaultFolder, paused, setPauseReason]);
 
   // ── Remote changes land on disk ────────────────────────
   useEffect(() => {
@@ -357,15 +367,26 @@ export function useVaultSync() {
       return last;
     };
 
+    // Without the vault its folder must not be made again: what comes waits.
+    const late: (() => Promise<void>)[] = [];
+    const inVault = (run: () => Promise<void>) =>
+      inTurn(async () => {
+        if ((await vaultIsThere(vaultFolder)) !== false) return run();
+        late.push(run);
+        if (!disposed) setPauseReason(syncPauseReason(vaultFolder, false));
+      });
+    const update = (meta: Pick<SyncDocumentMeta, "path">) =>
+      (meta.path && parseConfigKey(meta.path) ? inTurn : inVault)(() => applyUpdate(meta));
+
     const wire = async () => {
       const updated = await listen<SyncDocumentMeta>("sync://document-updated", (event) => {
-        inTurn(() => applyUpdate(event.payload));
+        void update(event.payload);
       });
       const deleted = await listen<SyncDocumentMeta>("sync://document-deleted", (event) => {
-        inTurn(() => applyDeletion(event.payload.path));
+        void inVault(() => applyDeletion(event.payload.path));
       });
       const moved = await listen<{ from: string; to: string }>("sync://document-moved", (event) => {
-        inTurn(() => applyMove(event.payload));
+        void inVault(() => applyMove(event.payload));
       });
       if (disposed) {
         updated();
@@ -378,8 +399,11 @@ export function useVaultSync() {
 
     void wire();
     applyRef.current = {
-      update: (key) => inTurn(() => applyUpdate({ path: key })),
-      move: (from, to) => inTurn(() => applyMove({ from, to })),
+      update: (key) => update({ path: key }),
+      move: (from, to) => inVault(() => applyMove({ from, to })),
+      late: async () => {
+        for (const run of late.splice(0)) await inVault(run);
+      },
     };
 
     return () => {
@@ -387,7 +411,7 @@ export function useVaultSync() {
       applyRef.current = null;
       unlisteners.forEach((fn) => fn());
     };
-  }, [vaultFolder, caseInsensitive]);
+  }, [vaultFolder, caseInsensitive, setPauseReason]);
 
   // ── First pass after connecting ────────────────────────
   useEffect(() => {
@@ -400,6 +424,7 @@ export function useVaultSync() {
     const reconcile = async () => {
       try {
         await registerTrustedScope(vaultFolder);
+        await applyRef.current?.late();
         await invoke("sync_use_vault", { folder: vaultFolder });
         // What was moved elsewhere goes there first: at the old place it would
         // be a new file for the other devices.
@@ -465,8 +490,9 @@ export function useVaultSync() {
     };
   }, [vaultFolder, running, paused, caseInsensitive]);
 
-  // A different vault (or none) means the next connection reconciles again.
+  // A different vault (or none) means the next connection reconciles again, and
+  // so does one that was away: what came meanwhile is not in its files.
   useEffect(() => {
-    if (!running) reconciledRef.current = null;
-  }, [running]);
+    if (!running || paused) reconciledRef.current = null;
+  }, [running, paused]);
 }

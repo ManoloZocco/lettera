@@ -254,10 +254,14 @@ impl DocumentStore {
 
     /// Read the document mirroring a vault file.
     pub fn get_by_path(&self, key: &str) -> Result<Option<DocumentData>, String> {
-        match self.find_id_by_path(key)? {
-            Some(id) => self.get_document(&id),
-            None => Ok(None),
+        let Some(id) = self.find_id_by_path(key)? else { return Ok(None) };
+        let mut data = self.get_document(&id)?;
+        if let Some(data) = data.as_mut().filter(|_| key.ends_with(".json")) {
+            if let Some(mended) = mended_json(&data.content) {
+                data.content = mended;
+            }
         }
+        Ok(data)
     }
 
     /// Create the document of a key, or replace what it has: for what is taken
@@ -409,6 +413,25 @@ impl DocumentStore {
             }
         }
         fs::write(path, folder).map_err(|e| format!("Failed to write the folder of the files: {}", e))
+    }
+
+    /// If the folder of the files is there with what was in it. The place of a disk that is not there can stay as an
+    /// empty folder: the files that were written in it are not deleted, and new ones are not to be put there.
+    pub fn vault_is_there(&self, folder: &str) -> Result<bool, String> {
+        let path = Path::new(folder);
+        if !path.is_dir() {
+            return Ok(false);
+        }
+        // One that cannot be read is not an empty one.
+        let is_empty = fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none());
+        if !is_empty || fs::read_to_string(self.base_dir.join("sync").join("vault")).ok().as_deref() != Some(folder) {
+            return Ok(true);
+        }
+        let docs = self.documents.read().map_err(|e| format!("Lock poisoned: {}", e))?;
+        // The files of the app itself can be elsewhere.
+        let is_of_the_user = |doc: &CrdtDocument| doc.path().is_some_and(|key| !key.starts_with(".lettera"));
+        let had_files = docs.values().any(|doc| doc.file != FileState::Never && is_of_the_user(doc));
+        Ok(!had_files)
     }
 
     /// The file of a document has what `mirror_by_path` gave with these heads.
@@ -656,6 +679,29 @@ impl DocumentStore {
             format!("# {}\n\n{}", title, content)
         }
     }
+}
+
+/// JSON whose last value was changed on two devices has two last lines, without a comma after the first. `None` if there
+/// is nothing to mend, or no way to.
+fn mended_json(text: &str) -> Option<String> {
+    let is_json = |text: &str| serde_json::from_str::<serde_json::Value>(text).is_ok();
+    if text.is_empty() || is_json(text) {
+        return None;
+    }
+    let mut mended = String::with_capacity(text.len() + 4);
+    let mut lines = text.lines().peekable();
+    while let Some(line) = lines.next() {
+        mended.push_str(line);
+        let next = lines.peek().map_or("", |next| next.trim_start());
+        let is_open = line.trim_end().ends_with([',', '{', '[', ':']);
+        if !is_open && !next.is_empty() && !next.starts_with(['}', ']']) {
+            mended.push(',');
+        }
+        if lines.peek().is_some() {
+            mended.push('\n');
+        }
+    }
+    is_json(&mended).then_some(mended)
 }
 
 /// What is written down of a file: see `FileState`, and the fields of `CrdtDocument`.
@@ -1158,6 +1204,53 @@ mod tests {
         sends(&a, "capo 1\n\nmezzo 2\n\nfine");
         let both = "capo 1\n\nmezzo 2\n\nfine";
         assert_eq!(a.mirror_by_path("uno.md", Some(&file.content), true).unwrap().unwrap().content, both);
+    }
+
+    #[test]
+    fn the_empty_place_of_a_disk_is_not_the_vault() {
+        let (dir, vault, away) = (tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap());
+        let folder = vault.path().to_str().unwrap();
+        let store = DocumentStore::new(dir.path()).unwrap();
+        store.use_vault(folder).unwrap();
+        // A new device has the settings, and what has come and was not written yet.
+        store.upsert_by_path(".lettera-config/settings.json", "{}").unwrap();
+        let other = DocumentStore::new(away.path()).unwrap();
+        let (_, bytes) = other.upsert_by_path("uno.md", "uno").unwrap().unwrap();
+        store.merge_remote(&bytes).unwrap();
+        assert!(store.vault_is_there(folder).unwrap());
+
+        let file = store.mirror_by_path("uno.md", None, false).unwrap().unwrap();
+        store.file_written(&file.id, &file.heads).unwrap();
+        assert!(!store.vault_is_there(folder).unwrap(), "its file was here");
+        // Also after a restart, but not for another folder.
+        let store = DocumentStore::new(dir.path()).unwrap();
+        assert!(!store.vault_is_there(folder).unwrap());
+        assert!(store.vault_is_there(tempdir().unwrap().path().to_str().unwrap()).unwrap());
+        fs::write(vault.path().join("due.md"), "due").unwrap();
+        assert!(store.vault_is_there(folder).unwrap());
+        fs::remove_file(vault.path().join("due.md")).unwrap();
+        // The last file was deleted by the user, in the app.
+        store.delete_by_path("uno.md").unwrap();
+        assert!(store.vault_is_there(folder).unwrap());
+        assert!(!store.vault_is_there("/there/is/no/such/folder").unwrap());
+    }
+
+    #[test]
+    fn the_last_setting_changed_on_two_devices_can_be_read() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = [0, 1].map(|n| DocumentStore::new(dirs[n].path()).unwrap());
+        let key = ".lettera-config/settings.json";
+        let settings = |size: u32| format!("{{\n  \"every\": 1,\n  \"size\": {size}\n}}");
+        let (_, bytes) = a.upsert_by_path(key, &settings(14)).unwrap().unwrap();
+        b.merge_remote(&bytes).unwrap();
+        let (_, from_a) = a.upsert_by_path(key, &settings(16)).unwrap().unwrap();
+        let (_, from_b) = b.upsert_by_path(key, &settings(18)).unwrap().unwrap();
+        a.merge_remote(&from_b).unwrap();
+        b.merge_remote(&from_a).unwrap();
+        let read = |store: &DocumentStore| store.get_by_path(key).unwrap().unwrap().content;
+        assert_eq!(read(&a), read(&b));
+        let both: serde_json::Value = serde_json::from_str(&read(&a)).unwrap();
+        assert!(both["size"] == 16 || both["size"] == 18, "{both}");
     }
 
     #[test]

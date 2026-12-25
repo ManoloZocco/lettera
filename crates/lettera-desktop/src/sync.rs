@@ -5,10 +5,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use futures::StreamExt;
+use futures::future::BoxFuture;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use futures::lock::OwnedMutexGuard;
+use futures::{FutureExt, StreamExt};
 use gpui::{App, AppContext as _, AsyncApp, Context, Global, SharedString, Window};
 use lettera_config::location::{self, ConfigFile, ConfigLocation};
 use lettera_config::{Names, file, presets, snippets};
@@ -43,12 +44,15 @@ pub enum Go {
 /// The documents that travel, and their network. All of it can take time: not where the windows are drawn.
 pub trait Backend: Send + std::marker::Sync + 'static {
     /// Gives the ticket of the space, if there is one after.
-    fn go(&self, what: Go, events: UnboundedSender<SyncEvent>) -> Result<Option<String>, String>;
+    /// It can take long, and what is written meanwhile does not wait for it.
+    fn go(&self, what: Go, events: UnboundedSender<SyncEvent>) -> BoxFuture<'static, Result<Option<String>, String>>;
     fn status(&self) -> Result<SyncStatus, String>;
     /// The settings and the like: all of a text, in the place of what there was.
     fn upsert(&self, key: &str, text: &str) -> Done;
     /// The files of the vault are in this folder. In another one they are not those that the documents had.
     fn use_vault(&self, folder: &str) -> Done;
+    /// If the vault is on this computer now.
+    fn is_there(&self, folder: &str) -> bool;
     /// Puts together what a file has now and its document. What comes of it goes to the file, and then to `written`.
     /// With `create`, a file without a document makes one.
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String>;
@@ -94,17 +98,18 @@ fn local<T>(run: impl FnOnce() -> Result<T, String>) -> Done {
 }
 
 impl Backend for Core {
-    fn go(&self, what: Go, events: UnboundedSender<SyncEvent>) -> Result<Option<String>, String> {
+    fn go(&self, what: Go, events: UnboundedSender<SyncEvent>) -> BoxFuture<'static, Result<Option<String>, String>> {
         use sync_core::network;
         let listener = Arc::new(Listener(events));
-        runtime()?.block_on(async {
+        let going = async {
             match what {
                 Go::Create => network::sync_start(listener).await.map(Some),
                 Go::Join(ticket) => network::sync_join(listener, ticket).await.map(Some),
                 Go::Rotate => network::sync_rotate_key(listener).await.map(Some),
                 Go::Stop => network::sync_stop(listener).await.map(|()| None),
             }
-        })
+        };
+        async { runtime()?.spawn(going).await.map_err(|error| error.to_string())? }.boxed()
     }
 
     fn status(&self) -> Result<SyncStatus, String> {
@@ -117,6 +122,10 @@ impl Backend for Core {
 
     fn use_vault(&self, folder: &str) -> Done {
         sync_core::store::use_vault(folder)
+    }
+
+    fn is_there(&self, folder: &str) -> bool {
+        sync_core::store::vault_is_there(folder).unwrap_or_else(|_| Path::new(folder).is_dir())
     }
 
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String> {
@@ -299,20 +308,23 @@ pub fn go(what: Go, cx: &mut App) {
         return;
     }
     (sync.busy, sync.error) = (true, None);
-    let (events, stops) = (sync.events.clone(), what == Go::Stop);
+    let (backend, events, stops) = (sync.backend.clone(), sync.events.clone(), what == Go::Stop);
     sync.starting = matches!(what, Go::Create | Go::Join(_));
     cx.refresh_windows();
-    let gone = ask(cx, move |backend| {
+    // What was done before goes with the network of before.
+    let done = ask(cx, |_| ());
+    let gone = cx.background_spawn(async move {
+        done.await.ok();
         if what == Go::Rotate {
             // Who changes it may not trust it any more: it must not be there at the next start, whatever happens now.
             keep_ticket(&folder, None).map_err(|error| error.to_string())?;
         }
-        let ticket = backend.go(what, events)?;
+        let ticket = backend.go(what, events).await?;
         let kept = keep_ticket(&folder, ticket.as_deref()).map_err(|error| error.to_string());
         Ok::<_, String>((backend.status()?, kept))
     });
     cx.spawn(async move |cx| {
-        let gone = gone.await.unwrap_or_else(|_| Err(String::new()));
+        let gone = gone.await;
         cx.update(|cx| {
             let sync = cx.global_mut::<Sync>();
             (sync.busy, sync.starting) = (false, false);
@@ -595,9 +607,10 @@ async fn hear(event: SyncEvent, cx: &mut AsyncApp) {
         return;
     }
     // A folder with its name must not be made: it could be the place of a disk that is not there.
+    let backend = cx.update(|cx| cx.global::<Sync>().backend.clone());
     let is_there = cx.background_spawn({
         let folder = folder.clone();
-        async move { Path::new(&folder).is_dir() }
+        async move { backend.is_there(&folder) }
     });
     if !is_there.await {
         return cx.update(|cx| {
@@ -811,7 +824,7 @@ async fn look(cx: &mut AsyncApp) {
     let Some((backend, folder)) = now else { return };
     let looked = cx.background_spawn({
         let folder = folder.clone();
-        async move { (backend.status(), Path::new(&folder).is_dir()) }
+        async move { (backend.status(), backend.is_there(&folder)) }
     });
     let (status, there) = looked.await;
     let late = cx.update(|cx| {

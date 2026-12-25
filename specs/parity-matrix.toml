@@ -428,6 +428,33 @@ motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza 
 classificato_da = "persona"
 
 [[voce]]
+id = "sincronizzazione:posto-vuoto-del-disco"
+gruppo = "C"
+origine = "crates/sync-core/src/storage.rs"
+destinazione = "crates/lettera-desktop/src/tests.rs#the_empty_place_of_a_disk_is_not_filled; crates/sync-core/src/storage.rs#the_empty_place_of_a_disk_is_not_the_vault"
+stato = "portata"
+motivo = "La cartella vuota rimasta al posto di un disco scollegato non è il vault: non si riempie e non si scambia per file eliminati."
+classificato_da = "persona"
+
+[[voce]]
+id = "sincronizzazione:ultima-impostazione"
+gruppo = "C"
+origine = "crates/sync-core/src/storage.rs"
+destinazione = "crates/sync-core/src/storage.rs#the_last_setting_changed_on_two_devices_can_be_read"
+stato = "portata"
+motivo = "Anche l'impostazione sull'ultima riga, cambiata su due dispositivi, lascia un file che si legge."
+classificato_da = "persona"
+
+[[voce]]
+id = "sincronizzazione:impostazioni-per-righe"
+gruppo = "C"
+origine = "crates/sync-core/src/document.rs"
+destinazione = "crates/sync-core/src/document.rs::the_same_setting_changed_on_two_devices_keeps_one_of_the_two_values"
+stato = "portata"
+motivo = "I file JSON si fondono per righe intere: la stessa impostazione cambiata su due dispositivi non mescola le cifre."
+classificato_da = "persona"
+
+[[voce]]
 id = "statistiche:identificativo-del-dispositivo"
 gruppo = "C"
 origine = "src/lib/device-id.ts: un identificativo casuale per installazione, in localStorage, mai nella configurazione sincronizzata; e config-sync.ts, che scrive su disco le statistiche unite e non quelle arrivate"
@@ -6170,15 +6197,6 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "sincronizzazione:impostazioni-per-righe"
-gruppo = "C"
-origine = "crates/sync-core/src/document.rs"
-destinazione = "crates/sync-core/src/document.rs::the_same_setting_changed_on_two_devices_keeps_one_of_the_two_values"
-stato = "portata"
-motivo = "I file JSON si fondono per righe intere: la stessa impostazione cambiata su due dispositivi non mescola le cifre."
-classificato_da = "persona"
-
-[[voce]]
 id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not write over a file that has the new name already"
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"
@@ -6201,6 +6219,15 @@ id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs::a_save_and_a_change_that_comes_are_both_kept e crates/lettera-desktop/src/tests.rs::a_vault_that_is_not_there_waits"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > keeps for later what comes while the vault is not there"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs#a_vault_that_is_not_there_waits"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

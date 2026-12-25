@@ -5136,21 +5136,20 @@ struct Swarm {
     there: sync_core::DocumentStore,
     events: std::sync::Mutex<Option<futures::channel::mpsc::UnboundedSender<sync_core::SyncEvent>>>,
     asked: std::sync::Mutex<Vec<crate::sync::Go>>,
+    /// What the next thing that is asked to the network waits for.
+    slow: std::sync::Mutex<Option<futures::channel::oneshot::Receiver<()>>>,
 }
 
 impl crate::sync::Backend for Arc<Swarm> {
-    fn go(&self, what: crate::sync::Go, events: futures::channel::mpsc::UnboundedSender<sync_core::SyncEvent>) -> Result<Option<String>, String> {
-        use crate::sync::Go;
+    fn go(&self, what: crate::sync::Go, events: futures::channel::mpsc::UnboundedSender<sync_core::SyncEvent>) -> futures::future::BoxFuture<'static, Result<Option<String>, String>> {
         self.asked.lock().unwrap().push(what.clone());
-        let ticket = match what {
-            Go::Join(ticket) if ticket == "storto" => return Err("invalid ticket".into()),
-            Go::Join(ticket) => Some(ticket),
-            Go::Create => Some("primo".into()),
-            Go::Rotate => Some("secondo".into()),
-            Go::Stop => None,
-        };
-        *self.events.lock().unwrap() = ticket.is_some().then_some(events);
-        Ok(ticket)
+        let (swarm, slow) = (self.clone(), self.slow.lock().unwrap().take());
+        Box::pin(async move {
+            if let Some(slow) = slow {
+                slow.await.ok();
+            }
+            swarm.goes(what, events)
+        })
     }
 
     fn status(&self) -> Result<sync_core::SyncStatus, String> {
@@ -5165,6 +5164,10 @@ impl crate::sync::Backend for Arc<Swarm> {
 
     fn use_vault(&self, folder: &str) -> Result<(), String> {
         self.here.use_vault(folder)
+    }
+
+    fn is_there(&self, folder: &str) -> bool {
+        self.here.vault_is_there(folder).unwrap()
     }
 
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<sync_core::Mirrored>, String> {
@@ -5215,7 +5218,20 @@ impl crate::sync::Backend for Arc<Swarm> {
 impl Swarm {
     fn new(folder: &TempDir) -> Arc<Self> {
         let store = |name: &str| sync_core::DocumentStore::new(&folder.path().join(name)).unwrap();
-        Arc::new(Self { here: store("here"), there: store("there"), events: Default::default(), asked: Default::default() })
+        Arc::new(Self { here: store("here"), there: store("there"), events: Default::default(), asked: Default::default(), slow: Default::default() })
+    }
+
+    fn goes(&self, what: crate::sync::Go, events: futures::channel::mpsc::UnboundedSender<sync_core::SyncEvent>) -> Result<Option<String>, String> {
+        use crate::sync::Go;
+        let ticket = match what {
+            Go::Join(ticket) if ticket == "storto" => return Err("invalid ticket".into()),
+            Go::Join(ticket) => Some(ticket),
+            Go::Create => Some("primo".into()),
+            Go::Rotate => Some("secondo".into()),
+            Go::Stop => None,
+        };
+        *self.events.lock().unwrap() = ticket.is_some().then_some(events);
+        Ok(ticket)
     }
 
     fn tell(&self, event: sync_core::SyncEvent) {
@@ -5362,6 +5378,42 @@ fn what_is_being_written_is_not_lost_for_another_device(cx: &mut TestAppContext)
     swarm.deletes("uno.md");
     test.cx.run_until_parked();
     assert_eq!((test.shown(0), test.tabs(0)), ("uno di làMio ".into(), vec!["uno*".to_owned()]));
+}
+
+#[gpui::test]
+fn what_comes_and_what_is_saved_do_not_wait_for_a_slow_network(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    test.open("vault/uno.md");
+    let (done, slow) = futures::channel::oneshot::channel();
+    *swarm.slow.lock().unwrap() = Some(slow);
+    test.cx.update(|_, cx| crate::sync::go(crate::sync::Go::Rotate, cx));
+    swarm.writes("a/due.md", "due, di là");
+    test.write("Ecco ").wait(3.);
+    assert_eq!((test.on_disk("vault/uno.md"), test.on_disk("vault/a/due.md")), ("Ecco uno".into(), "due, di là".into()));
+    assert!(test.cx.update(|_, cx| cx.global::<crate::sync::Sync>().busy));
+    done.send(()).unwrap();
+    test.wait(1.);
+    assert!(!test.cx.update(|_, cx| cx.global::<crate::sync::Sync>().busy));
+    assert_eq!(swarm.has(), files(&[("a/due.md", "due, di là"), ("uno.md", "Ecco uno")]));
+}
+
+#[gpui::test]
+fn the_empty_place_of_a_disk_is_not_filled(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    let (vault, away) = (folder.path().join("vault"), folder.path().join("via"));
+    std::fs::rename(&vault, &away).unwrap();
+    std::fs::create_dir(&vault).unwrap();
+    test.wait(6.);
+    swarm.writes("uno.md", "uno, di là");
+    test.wait(6.);
+    assert_eq!(std::fs::read_dir(&vault).unwrap().count(), 0);
+    assert_eq!(swarm.has(), files(&[("a/due.md", "due"), ("uno.md", "uno, di là")]));
+    std::fs::remove_dir(&vault).unwrap();
+    std::fs::rename(&away, &vault).unwrap();
+    test.wait(6.);
+    assert_eq!((test.on_disk("vault/uno.md"), test.on_disk("vault/a/due.md")), ("uno, di là".into(), "due".into()));
 }
 
 #[gpui::test]
