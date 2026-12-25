@@ -12,10 +12,9 @@ use super::document::{is_valid_document_id, is_valid_vault_key, CrdtDocument, Do
 /// Directory structure:
 /// ```text
 /// <data_dir>/sync/
-///   ├── documents/
-///   │   ├── <doc-id>.automerge   # CRDT binary (source of truth)
-///   │   └── <doc-id>.md          # materialized markdown (for compatibility)
-///   └── index.json               # document metadata index
+///   └── documents/
+///       ├── <doc-id>.automerge   # CRDT binary (source of truth)
+///       └── <doc-id>.md          # materialized markdown (for compatibility)
 /// ```
 pub struct DocumentStore {
     /// Base directory for sync data
@@ -66,11 +65,6 @@ impl DocumentStore {
             return Err(format!("Refusing to build a path for malformed ID: {doc_id}"));
         }
         Ok(dir.join(format!("{doc_id}.{extension}")))
-    }
-
-    /// Path to the index file.
-    fn index_path(&self) -> PathBuf {
-        self.base_dir.join("sync").join("index.json")
     }
 
     /// Load all documents from disk into memory.
@@ -126,10 +120,6 @@ impl DocumentStore {
         let mut docs = self.documents.write()
             .map_err(|e| format!("Lock poisoned: {}", e))?;
         docs.insert(doc.id().to_string(), doc);
-        drop(docs);
-
-        // Update index
-        self.update_index()?;
 
         Ok((meta, snapshot))
     }
@@ -176,8 +166,6 @@ impl DocumentStore {
             return Ok(None);
         }
         let snapshot = self.save_document_internal(doc)?;
-        drop(docs);
-        self.update_index()?;
 
         Ok(Some(snapshot))
     }
@@ -215,7 +203,6 @@ impl DocumentStore {
                 .map_err(|e| format!("Failed to remove .md file: {}", e))?;
         }
 
-        self.update_index()?;
         Ok(existed)
     }
 
@@ -306,8 +293,7 @@ impl DocumentStore {
 
                 let meta = doc.meta();
                 let snapshot = self.save_document_internal(doc)?;
-                drop(docs);
-                self.update_index()?;
+
                 Ok(Some((meta, snapshot)))
             }
             None => {
@@ -320,9 +306,7 @@ impl DocumentStore {
                     .write()
                     .map_err(|e| format!("Lock poisoned: {}", e))?;
                 docs.insert(doc.id().to_string(), doc);
-                drop(docs);
 
-                self.update_index()?;
                 Ok(Some((meta, snapshot)))
             }
         }
@@ -379,10 +363,7 @@ impl DocumentStore {
             change,
             id,
         };
-        drop(docs);
-        if changed {
-            self.update_index()?;
-        }
+
         Ok(Some(mirrored))
     }
 
@@ -464,8 +445,7 @@ impl DocumentStore {
             }
             moved.push((doc.meta(), self.save_document_internal(doc)?));
         }
-        drop(docs);
-        self.update_index()?;
+
         Ok(moved)
     }
 
@@ -594,8 +574,6 @@ impl DocumentStore {
         };
         let moved_from = old_path.filter(|old| meta.path.as_ref().is_some_and(|path| path != old) && !is_taken);
 
-        drop(docs);
-        self.update_index()?;
 
         Ok(Some((meta, moved_from)))
     }
@@ -677,26 +655,6 @@ impl DocumentStore {
         } else {
             format!("# {}\n\n{}", title, content)
         }
-    }
-
-    /// Update the index.json file with current document metadata.
-    fn update_index(&self) -> Result<(), String> {
-        let docs = self.documents.read()
-            .map_err(|e| format!("Lock poisoned: {}", e))?;
-
-        let metas: Vec<DocumentMeta> = docs.values().map(|d| d.meta()).collect();
-        let json = serde_json::to_string_pretty(&metas)
-            .map_err(|e| format!("Failed to serialize index: {}", e))?;
-
-        // Ensure sync directory exists
-        let sync_dir = self.base_dir.join("sync");
-        fs::create_dir_all(&sync_dir)
-            .map_err(|e| format!("Failed to create sync directory: {}", e))?;
-
-        fs::write(self.index_path(), json)
-            .map_err(|e| format!("Failed to write index: {}", e))?;
-
-        Ok(())
     }
 }
 
