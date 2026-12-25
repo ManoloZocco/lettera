@@ -42,22 +42,23 @@ fn open<'a>(source: &str, cx: &'a mut TestAppContext) -> Test<'a> {
 
 /// The keys of macOS as those that do the same on this system.
 fn here(keys: &str) -> String {
-    let key = |key: &str| {
-        let elsewhere = match key {
-            "cmd-up" => "ctrl-home",
-            "cmd-down" => "ctrl-end",
-            "cmd-left" => "home",
-            "cmd-right" => "end",
-            // There is no key for it elsewhere.
-            "cmd-backspace" => "shift-home backspace",
-            _ if key.starts_with("alt-") => return key.replacen("alt", "ctrl", 1),
-            _ => return key.replacen("cmd", "ctrl", 1),
-        };
-        elsewhere.to_owned()
-    };
     if cfg!(target_os = "macos") {
         return keys.to_owned();
     }
+    let key = |key: &str| match key {
+        // There is no key for it elsewhere.
+        "cmd-backspace" => "shift-home backspace".to_owned(),
+        _ if key.starts_with("alt-") => key.replacen("alt", "ctrl", 1),
+        _ => [
+            ("cmd-up", "ctrl-home"),
+            ("cmd-down", "ctrl-end"),
+            ("cmd-left", "home"),
+            ("cmd-right", "end"),
+            ("cmd", "ctrl"),
+        ]
+        .iter()
+        .fold(key.to_owned(), |key, (mac, other)| key.replace(mac, other)),
+    };
     keys.split(' ').map(key).collect::<Vec<_>>().join(" ")
 }
 
@@ -703,7 +704,7 @@ fn snippets_and_formats(cx: &mut TestAppContext) {
         ("cmd-alt-2", "uno"),
         ("cmd-shift-8", "-   uno"),
         ("cmd-shift-8", "uno"),
-        // What macOS says when that key is pressed.
+        // What the system says when that key is pressed.
         ("cmd-*", "-   uno"),
         ("cmd-*", "uno"),
         ("cmd-&", "1.  uno"),

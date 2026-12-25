@@ -131,15 +131,15 @@ pub fn bind_keys(cx: &mut App) {
         "ctrl-a" => LineStart, "ctrl-e" => LineEnd, "ctrl-b" => Left, "ctrl-f" => Right,
         "ctrl-p" => Up, "ctrl-n" => Down, "ctrl-h" => Backspace, "ctrl-d" => Delete,
     }
-    // With shift, macOS gives the sign that is on the key: where it is depends on the keyboard.
-    #[cfg(target_os = "macos")]
+    // With shift, a system gives the sign that is on the key: where it is depends on the keyboard.
+    // GPUI finds the same key on macOS and on Windows; on Linux these are the signs of an American one.
     {
         let context = gpui::KeyBindingContextPredicate::parse("LetteraEditor").ok();
         let context = context.map(std::rc::Rc::new);
         let signs: [(&str, Box<dyn gpui::Action>); 3] = [
-            ("cmd-&", Box::new(OrderedList)),
-            ("cmd-*", Box::new(BulletList)),
-            ("cmd-(", Box::new(TaskList)),
+            ("secondary-&", Box::new(OrderedList)),
+            ("secondary-*", Box::new(BulletList)),
+            ("secondary-(", Box::new(TaskList)),
         ];
         let bindings: Vec<_> = signs
             .into_iter()
