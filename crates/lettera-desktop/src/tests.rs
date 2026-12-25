@@ -761,6 +761,18 @@ fn a_backup_of_a_deck_without_a_file_opens_as_a_deck(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_menu_says_which_version_this_is(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,").click("settings-search").write("wikizionario");
+    for _ in 0..2 {
+        test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowAbout), cx));
+        test.cx.run_until_parked();
+        assert!(test.spoken().contains(crate::settings_panel::version()));
+    }
+}
+
+#[gpui::test]
 fn the_first_window_has_the_settings_and_a_sheet_to_try_them_on(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);

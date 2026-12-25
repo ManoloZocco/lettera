@@ -358,7 +358,8 @@ impl LetteraWindow {
             .text_size(px(12.))
             .child(boxed("image.altLabel", &fields.alt))
             .child(boxed("image.captionLabel", &fields.caption))
-            .child(div().flex().items_center().justify_between().gap_2().child(head(label)).child(width))
+            // On two lines when the bar is narrow.
+            .child(div().flex().flex_wrap().items_center().justify_between().gap_2().child(head(label)).child(width.flex_none()))
             .child(div().flex().flex_wrap().gap_1().children(presets).child(own))
             .child(div().flex().flex_col().gap_1().children(acts))
             .into_any_element()

@@ -11,7 +11,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CheckForUpdates, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CheckForUpdates, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowAbout, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, ToggleCards, AddCard, MoveCardUp, MoveCardDown, DeleteCard, CopyCard, UndoCards, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -168,6 +168,8 @@ fn menus(cx: &App) -> Vec<Menu> {
     let mut menus = Vec::new();
     if cfg!(target_os = "macos") {
         menus.push(Menu::new("Lettera").items([
+            MenuItem::action(t("menu.help.about"), ShowAbout),
+            separator(),
             MenuItem::action(t("titlebar.settings"), OpenSettings),
             separator(),
             MenuItem::os_submenu(t("menu.app.services"), SystemMenuType::Services),

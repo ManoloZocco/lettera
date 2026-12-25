@@ -209,7 +209,7 @@ impl Welcome {
     fn settings(&self, rows: Rows, colors: &Palette, cx: &App) -> Vec<AnyElement> {
         let rows = rows.rows.iter().map(|row| {
             let about = row.about.clone().map(|about| quiet(about, colors));
-            named(row.label.clone()).child(control(row, colors, cx)).children(about).into_any_element()
+            named(row.label.clone()).child(div().flex().child(control(row, colors, cx))).children(about).into_any_element()
         });
         rows.collect()
     }

@@ -787,7 +787,7 @@ impl SettingsPanel {
         Section::ALL.into_iter().filter(found).collect()
     }
 
-    fn show(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
         self.section = section;
         self.waiting = None;
         self.scroll.set_offset(gpui::Point::default());
@@ -1028,9 +1028,16 @@ impl SettingsPanel {
 
     fn row(&self, row: Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let quiet = color(colors.muted_foreground);
+        // What nothing else says to a screen reader: a control has its name, and a switch also its explanation.
+        let said = match (&row.control, &row.about) {
+            (Control::Switch(..), _) | (_, None) => None,
+            (Control::Page(None), Some(about)) => Some(format!("{}. {about}", row.label).into()),
+            (_, Some(about)) => Some(about.clone()),
+        };
         let words = div()
             .flex_1()
             .min_w(px(140.))
+            .children(said.map(|said: SharedString| div().id((row.id, 100usize)).role(Role::Label).aria_label(said).absolute().size_0()))
             .child(row.label.clone())
             .children(row.about.clone().map(|about| div().mt_0p5().text_size(px(12.)).text_color(quiet).child(about)));
         let line = div().flex().items_start().gap_4().child(words);

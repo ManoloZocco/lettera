@@ -44,7 +44,7 @@ use crate::recovery::{self, Kept};
 use crate::compile::CompilePanel;
 use crate::restore::{self, BackupsPanel};
 use crate::search::{Chosen as Place, SearchPanel};
-use crate::settings_panel::{Done, SettingsPanel};
+use crate::settings_panel::{Done, Section, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::mixer::Mixer;
@@ -541,6 +541,16 @@ impl LetteraWindow {
         }
         self.give_keys(window, cx);
         cx.notify();
+    }
+
+    /// Opens the settings where they say which version this is.
+    pub fn show_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Also if they are open on what the user is looking for.
+        self.settings = None;
+        self.toggle_settings(window, cx);
+        if let Some((panel, _)) = &self.settings {
+            panel.clone().update(cx, |panel, cx| panel.show(Section::About, window, cx));
+        }
     }
 
     /// Opens the versions of the active document, or closes them.
