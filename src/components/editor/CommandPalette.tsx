@@ -33,6 +33,7 @@ import {
   buildCardDocumentFromHtmlByParagraphs,
   othersOfFrontmatter,
   serializeCardDocument,
+  tabWithCards,
 } from "@/components/card-mode/useCardDocument";
 import { buildCrashReport, formatCrashReportForClipboard } from "@/lib/crash-reporter";
 import { tabLabel } from "@/lib/path-utils";
@@ -184,7 +185,7 @@ const COMMANDS_DEF = [
     store.setActiveCardSettings(doc.settings);
     useAppStore.setState((s) => ({
       tabs: s.tabs.map((t) =>
-        t.id === activeTabId ? { ...t, content: raw, isCardMode: true } : t
+        t.id === activeTabId ? { ...t, ...tabWithCards(t, html, raw) } : t
       ),
     }));
   }},

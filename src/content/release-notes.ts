@@ -64,6 +64,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     date: "2026-12-25",
     highlights: [
       {
+        tag: "improved",
+        title: "Guardare un documento come card non lo cambia più",
+        description:
+          "Se entri nella Modalità Card e ne esci senza modificare niente, ritrovi il documento com'era. Prima restavano nel testo le righe di divisione fra una card e l'altra, e il file andava salvato di nuovo. Se invece lavori sulle card, le divisioni restano.",
+      },
+      {
         tag: "fixed",
         title: "La sincronizzazione non fa più perdere testo",
         description:

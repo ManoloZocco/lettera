@@ -8,6 +8,7 @@ import {
   DEFAULT_CARD_SETTINGS,
 } from "./types";
 import type { ExportOptions, WatermarkOptions } from "./types";
+import type { Tab } from "@/stores/app-store";
 
 // --- Export options hydration (back-compat with older docs) ---
 
@@ -629,4 +630,27 @@ export function adjustSlidesFontSizeForLayout(
         })();
     return { ...slide, overrides: newOverrides };
   });
+}
+
+/** What of the cards stays in the document they become: their texts and where they end, and the look that was chosen. */
+function textsAndLook(raw: string): string {
+  const { settings, slides } = parseCardDocument(raw);
+  return JSON.stringify([settings, cardSlidesToHtml(slides)]);
+}
+
+/** The change that makes cards of a tab, whose text is now `html`. */
+export function tabWithCards(tab: Tab, html: string, cards: string): Partial<Tab> {
+  return {
+    content: cards,
+    isCardMode: true,
+    beforeCards: { content: html, frontmatter: tab.frontmatter, isUnsaved: tab.isUnsaved, cards },
+  };
+}
+
+/** The change that gives a tab the document its cards were made of, if nobody changed them. */
+export function documentBeforeCards(tab: Tab): Partial<Tab> | null {
+  if (!tab.beforeCards) return null;
+  const { cards, ...before } = tab.beforeCards;
+  if (cards !== tab.content && textsAndLook(cards) !== textsAndLook(tab.content)) return null;
+  return { ...before, isUnsaved: before.isUnsaved || tab.isUnsaved, isCardMode: false, beforeCards: undefined };
 }

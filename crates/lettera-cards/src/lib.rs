@@ -241,6 +241,17 @@ impl Deck {
         Some(self)
     }
 
+    /// If they have the same look and the same texts in the same cards. The empty paragraphs do not count, nor
+    /// what each card has of its own, as the size of its letters: no document has them.
+    pub fn says_the_same(&self, other: &Self) -> bool {
+        fn blocks(card: &Card) -> impl Iterator<Item = &Node> {
+            card.doc.content().iter().filter(|block| !is_blank(block))
+        }
+        self.settings == other.settings
+            && self.cards.len() == other.cards.len()
+            && self.cards.iter().zip(&other.cards).all(|(card, other)| blocks(card).eq(blocks(other)))
+    }
+
     /// The texts of the cards again in as many as they need.
     pub fn repaginate(&mut self, mut fits: impl FnMut(&Node) -> bool) {
         let blocks: Vec<Node> = self.cards.iter().flat_map(|card| card.doc.content().iter()).filter(|block| !is_blank(block)).cloned().collect();

@@ -1,4 +1,5 @@
 import { act } from "react";
+import i18n from "i18next";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -18,10 +19,13 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}), e
 /** What the user types in the first card reaches the view through this. */
 let typeInCard: (html: string) => void = () => {};
 let shownInCard = "";
+/** The texts of all the cards, as they are shown. */
+const shownInCards: string[] = [];
 vi.mock("./CardSlide", () => ({
-  CardSlide: (props: { slide: { id: string; content: string }; onContentChange: (id: string, html: string) => void }) => {
+  CardSlide: (props: { index: number; slide: { id: string; content: string }; onContentChange: (id: string, html: string) => void }) => {
     shownInCard = props.slide.content;
-    typeInCard = (html) => props.onContentChange(props.slide.id, html);
+    shownInCards[props.index] = props.slide.content;
+    if (props.index === 0) typeInCard = (html) => props.onContentChange(props.slide.id, html);
     return null;
   },
 }));
@@ -43,6 +47,8 @@ const lastWritten = () => written().slice(-1)[0];
 
 describe("Card Mode writes in its own tab", () => {
   let root: Root | null = null;
+  let view: HTMLElement;
+  const exitButton = () => view.querySelector<HTMLButtonElement>(`[title="${i18n.t("cardMode.exit", "Exit Card Mode")}"]`)!;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -57,7 +63,8 @@ describe("Card Mode writes in its own tab", () => {
   });
 
   async function mount(tab: Tab) {
-    root = createRoot(document.createElement("div"));
+    view = document.createElement("div");
+    root = createRoot(view);
     await act(async () => root!.render(<CardModeView tabId={tab.id} content={tab.content} />));
   }
 
@@ -205,6 +212,67 @@ describe("Card Mode writes in its own tab", () => {
       await vi.dynamicImportSettled();
     });
     expect(tabOf("carte").content).toMatch(/title: Diario\ntags:/);
+  });
+
+  describe("who leaves the cards of a document", () => {
+    const html = `<h1>Titolo</h1>${`<p>${"parola ".repeat(120).trim()}</p>`.repeat(3)}`;
+    // jsdom lays nothing out: a text is as high as it is long, or it would all be in one card.
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+        return this.textContent!.length;
+      });
+    });
+    afterEach(() => vi.restoreAllMocks());
+    const toggle = () =>
+      act(async () => {
+        useAppStore.getState().toggleCardMode();
+        await vi.dynamicImportSettled();
+      });
+    const enter = async (isUnsaved = false) => {
+      seed({ tabs: [{ ...sheet("carte", "/doc/carte.md", html), frontmatter: "---\ntitle:   Diario\n---", isUnsaved }], activeTabId: "carte" });
+      await toggle();
+      // The frontmatter and four cards.
+      expect(tabOf("carte").content.split("\n---\n")).toHaveLength(5);
+      await mount(tabOf("carte"));
+      await wait(2500);
+    };
+
+    it("finds it as it was, if they changed nothing", async () => {
+      await enter();
+      await toggle();
+      expect(tabOf("carte")).toMatchObject({ content: html, frontmatter: "---\ntitle:   Diario\n---", isCardMode: false, isUnsaved: false });
+      expect(tabOf("carte").beforeCards).toBeUndefined();
+      expect(written()).toEqual([]);
+    });
+
+    it("finds it as it was with the button too, still to be saved if it was", async () => {
+      await enter(true);
+      await act(async () => exitButton().click());
+      expect(tabOf("carte")).toMatchObject({ content: html, isCardMode: false, isUnsaved: true });
+    });
+
+    it("saves it again if its file has the cards", async () => {
+      await enter();
+      const first = shownInCards[0]!;
+      await type("<p>altro</p>");
+      await wait(2500);
+      expect(lastWritten()).toContain("cardMode: true");
+      await type(first);
+      await wait(2500);
+      expect(tabOf("carte").isUnsaved).toBe(false);
+      await toggle();
+      expect(tabOf("carte")).toMatchObject({ content: html, isCardMode: false, isUnsaved: true });
+    });
+
+    it("keeps the lines between the cards, if they worked on them", async () => {
+      await enter();
+      await type("<p>nuova</p>");
+      await toggle();
+      expect(tabOf("carte")).toMatchObject({ isCardMode: false, isUnsaved: true });
+      expect(tabOf("carte").content).toContain("nuova");
+      expect(tabOf("carte").content).toContain("<hr");
+      expect(tabOf("carte").beforeCards).toBeUndefined();
+    });
   });
 
   it("does not turn into cards a document whose frontmatter cannot be read", async () => {

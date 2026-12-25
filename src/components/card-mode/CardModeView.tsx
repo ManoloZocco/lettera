@@ -37,7 +37,7 @@ import { dateToWriteOver } from "@/lib/conflict";
 import { open } from "@tauri-apps/plugin-dialog";
 import { join } from "@tauri-apps/api/path";
 import { writeBinaryFile, pickSavePath, registerTrustedScope } from "@/lib/tauri";
-import { parseCardDocument, serializeCardDocument, cardSlidesToHtml, repaginateSlides } from "./useCardDocument";
+import { parseCardDocument, serializeCardDocument, cardSlidesToHtml, documentBeforeCards, repaginateSlides } from "./useCardDocument";
 import { CardSlide } from "./CardSlide";
 import { CardPanorama } from "./CardPanorama";
 import { CardDeck } from "./CardDeck";
@@ -259,6 +259,9 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
         const known = await dateToWriteOver(findTab(tabId) ?? tab);
         if (known === undefined) return;
         setSaveState("saving");
+        // From now on the file may have the cards: the document they were made of is to be saved again.
+        const before = findTab(tabId)?.beforeCards;
+        if (before) updateTab(tabId, { beforeCards: { ...before, isUnsaved: true } });
         written = await saveText(path, raw, known);
       }
       // Cards edited during the write are not on disk: the tab stays unsaved, and their own save is due.
@@ -500,11 +503,18 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   // ── Exit card mode ────────────────────────────────────
 
   const exitCardMode = useCallback(() => {
+    syncTab();
+    const tab = findTab(tabId);
+    const before = tab && documentBeforeCards(tab);
+    if (before) {
+      useAppStore.getState().updateTab(tabId, before);
+      return;
+    }
     const currentSlides = slidesRef.current;
     const html = cardSlidesToHtml(currentSlides);
 
-    useAppStore.getState().updateTab(tabId, { content: html, isCardMode: false, isUnsaved: true });
-  }, [tabId]);
+    useAppStore.getState().updateTab(tabId, { content: html, isCardMode: false, beforeCards: undefined, isUnsaved: true });
+  }, [syncTab, tabId]);
 
   // ── Export ───────────────────────────────────────────────
 

@@ -271,6 +271,7 @@ gruppo = "C"
 origine = "Barra superiore e barra di stato: semafori e controlli sullo stesso asse, contenuto a --chrome-inset dai bordi, --chrome-gap tra i gruppi, separatori disegnati (0.2.84)"
 destinazione = "guardato nell'app nuova aperta dal pacchetto, tema chiaro, 1200×800 (25/12/2026)"
 stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -283,11 +284,21 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "interfaccia:file-dal-finder"
+gruppo = "C"
+origine = "src-tauri/src/lib.rs, src/App.tsx (un file aperto dal Finder o da «Apri con» si aggiunge alla sessione, anche quando è lui ad avviare l'app)"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_of_the_finder_opens_beside_what_was_there"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "interfaccia:finestra-foglio-unico"
 gruppo = "C"
 origine = "Barra superiore, barra di stato e barra laterale del colore della pagina; filo della barra laterale sfumato agli estremi; testo che sfuma sopra la barra di stato (0.2.85)"
 destinazione = "guardato nell'app nuova aperta dal pacchetto, tema chiaro, 1200×800 (25/12/2026)"
 stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -297,14 +308,6 @@ origine = "src/components/editor/BlockHandle.tsx (la maniglia accanto al blocco 
 destinazione = "crates/lettera-desktop/src/tests.rs::the_grip_of_a_block_opens_what_it_can_become"
 stato = "portata"
 motivo = ""
-classificato_da = "persona"
-
-[[voce]]
-id = "interfaccia:file-dal-finder"
-gruppo = "C"
-origine = "src-tauri/src/lib.rs, src/App.tsx (un file aperto dal Finder o da «Apri con» si aggiunge alla sessione, anche quando è lui ad avviare l'app)"
-destinazione = "crates/lettera-desktop/src/tests.rs::a_file_of_the_finder_opens_beside_what_was_there"
-stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
@@ -906,6 +909,42 @@ id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in it
 gruppo = "C"
 origine = "src/components/card-mode/CardModeView.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs::a_document_becomes_cards_and_comes_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > who leaves the cards of a document > finds it as it was with the button too, still to be saved if it was"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::who_only_looks_at_the_cards_finds_the_document_as_it_was, a_document_becomes_cards_and_comes_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > who leaves the cards of a document > finds it as it was, if they changed nothing"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::who_only_looks_at_the_cards_finds_the_document_as_it_was, a_document_becomes_cards_and_comes_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > who leaves the cards of a document > keeps the lines between the cards, if they worked on them"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::who_only_looks_at_the_cards_finds_the_document_as_it_was, a_document_becomes_cards_and_comes_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > who leaves the cards of a document > saves it again if its file has the cards"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::who_only_looks_at_the_cards_finds_the_document_as_it_was, a_document_becomes_cards_and_comes_back"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -17633,6 +17672,15 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "webview:appunti-formattati-windows-linux"
+gruppo = "W"
+origine = "WebView di sistema"
+destinazione = "crates/lettera-editor/src/exchange.rs (a_text_goes_out_with_its_format_and_comes_back, sugli appunti veri della CI)"
+stato = "portata"
+motivo = "Fra i programmi passa l'HTML; un programma che copia solo in RTF, come WordPad, dà il testo semplice."
+classificato_da = ""
+
+[[voce]]
 id = "webview:emoji-dettatura"
 gruppo = "W"
 origine = "Selettore emoji, dettatura"
@@ -17683,6 +17731,7 @@ gruppo = "W"
 origine = "Correttore del sistema: le parole che l'utente ha insegnato a macOS da un'altra app sono giuste anche qui"
 destinazione = "crates/lettera-desktop/src/tests.rs::a_word_that_the_system_was_taught_is_right_here_too (il correttore del sistema come opzione non serve: i dizionari inclusi coprono tutte le lingue dell'app)"
 stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -17691,6 +17740,7 @@ gruppo = "W"
 origine = "Servizi di macOS"
 destinazione = "crates/lettera-editor/src/tests.rs::pasting_and_services; crates/lettera-editor/src/macos.rs::a_text_goes_out_with_its_formats"
 stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -17737,14 +17787,6 @@ destinazione = "Fase 2"
 stato = "aperta"
 motivo = "tutto il documento è esposto riga per riga (a_screen_reader_has_the_whole_document); da ascoltare con VoiceOver nell'app nuova"
 classificato_da = "persona"
-
-[[voce]]
-id = "webview:appunti-formattati-windows-linux"
-gruppo = "W"
-origine = "WebView di sistema"
-destinazione = "crates/lettera-editor/src/exchange.rs (a_text_goes_out_with_its_format_and_comes_back, sugli appunti veri della CI)"
-stato = "portata"
-motivo = "Fra i programmi passa l'HTML; un programma che copia solo in RTF, come WordPad, dà il testo semplice."
 
 [[voce]]
 id = "webview:windows-linux"

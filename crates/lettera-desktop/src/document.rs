@@ -67,6 +67,19 @@ pub struct Document {
     pub picture: Option<Details>,
     /// If it is a deck of cards. The document has the texts of them all.
     pub deck: Option<Arc<Deck>>,
+    /// What the deck was made of, if it was made here.
+    before: Option<Arc<Before>>,
+}
+
+/// A document that became a deck of cards.
+#[derive(Debug)]
+struct Before {
+    doc: Node,
+    frontmatter: Option<String>,
+    modified: Option<SystemTime>,
+    unsaved: bool,
+    /// The deck as it was made.
+    deck: Arc<Deck>,
 }
 
 impl Content for Document {
@@ -149,6 +162,7 @@ impl Document {
             home: None,
             picture: None,
             deck: None,
+            before: None,
         })
     }
 
@@ -166,6 +180,7 @@ impl Document {
             home: None,
             picture: None,
             deck: None,
+            before: None,
         })
     }
 
@@ -198,10 +213,26 @@ impl Document {
         Self { doc: deck.document(), frontmatter: None, deck: Some(deck), ..self.clone() }
     }
 
-    /// The document that a deck was made of, or that it would be.
-    pub fn without_deck(&self) -> Self {
+    /// The deck made of this document, that is `unsaved` or not. The document is kept.
+    pub fn become_deck(&self, deck: Deck, unsaved: bool) -> Self {
+        let deck = Arc::new(deck);
+        let before = Before { doc: self.doc.clone(), frontmatter: self.frontmatter.clone(), modified: self.modified, unsaved, deck: deck.clone() };
+        Self { before: Some(Arc::new(before)), ..self.with_deck(deck) }
+    }
+
+    /// The document that a deck was made of, if nobody changed the cards; if not, the one with their
+    /// texts and a line between them. And if it is to be saved.
+    pub fn without_deck(&self) -> (Self, bool) {
+        if let (Some(deck), Some(before)) = (&self.deck, &self.before) {
+            let is_made = Arc::ptr_eq(deck, &before.deck);
+            if is_made || deck.says_the_same(&before.deck) {
+                let unsaved = !is_made || before.unsaved || self.modified != before.modified;
+                let (doc, frontmatter) = (before.doc.clone(), before.frontmatter.clone());
+                return (Self { doc, frontmatter, deck: None, before: None, ..self.clone() }, unsaved);
+            }
+        }
         let frontmatter = self.deck.as_ref().and_then(|deck| deck.frontmatter());
-        Self { frontmatter, deck: None, ..self.clone() }
+        (Self { frontmatter, deck: None, before: None, ..self.clone() }, true)
     }
 
     /// If two of them have the same text. The look of the cards is a part of theirs.
@@ -298,7 +329,7 @@ impl Document {
     pub fn with_text_of(&self, other: &Self) -> Self {
         // A source has its own ends of the lines; what becomes one, or is one no more, has those of the other.
         let line_end = other.line_end.map(|end| self.line_end.unwrap_or(end));
-        Self { doc: other.doc.clone(), frontmatter: other.frontmatter.clone(), deck: other.deck.clone(), line_end, ..self.clone() }
+        Self { doc: other.doc.clone(), frontmatter: other.frontmatter.clone(), deck: other.deck.clone(), before: other.before.clone(), line_end, ..self.clone() }
     }
 
     /// The text of the file.

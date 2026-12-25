@@ -421,14 +421,45 @@ fn a_document_becomes_cards_and_comes_back(cx: &mut TestAppContext) {
     test.put("a.md", &text);
     test.open("a.md");
     test.window.update_in(test.cx, |this, window, cx| this.toggle_cards(window, cx));
-    test.wait(3.);
+    test.write("Il ").wait(3.);
     let cards = test.cards();
-    assert!(cards.len() > 1 && cards[0].starts_with("Titolo"), "{}", cards.len());
+    assert!(cards.len() > 1 && cards[0].starts_with("Il Titolo"), "{}", cards.len());
     assert!(test.on_disk("a.md").contains("cardMode: true") && test.on_disk("a.md").contains("title: Diario"));
     test.click("cards-leave");
     test.wait(3.);
     let back = test.on_disk("a.md");
-    assert!(!back.contains("cardMode") && back.starts_with("---\ntitle: Diario\n---\n\n# Titolo"), "{back}");
+    assert!(!back.contains("cardMode") && back.starts_with("---\ntitle: Diario\n---\n\n# Il Titolo"), "{back}");
+    assert!(back.contains("\n---\n\nparola"), "{back}");
+}
+
+#[gpui::test]
+fn who_only_looks_at_the_cards_finds_the_document_as_it_was(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let paragraph = "parola ".repeat(120);
+    // Not as the app writes it: the file must not be written again.
+    let text = format!("---\ntitle:   Diario\n---\n\nTitolo\n===\n\n{0}\n\n{0}\n\n* uno\n\n{0}\n", paragraph.trim());
+    test.put("a.md", &text);
+    test.open("a.md");
+    let toggle = |test: &mut Test| {
+        test.window.update_in(test.cx, |this, window, cx| this.toggle_cards(window, cx));
+        test.wait(3.);
+    };
+    let unsaved = |test: &mut Test| test.window.read_with(test.cx, |this, _| this.panes.active().unwrap().unsaved);
+    toggle(&mut test);
+    assert!(test.cards().len() > 1 && !unsaved(&mut test));
+    toggle(&mut test);
+    assert!(test.cards().is_empty() && !unsaved(&mut test));
+    assert_eq!(std::fs::read_to_string(test.path("a.md")).unwrap(), text);
+
+    // The cards were saved, and then are as they were made: the file has the document again.
+    toggle(&mut test);
+    test.write("x").wait(3.);
+    assert!(test.on_disk("a.md").contains("cardMode: true"));
+    test.keys("backspace").wait(3.);
+    toggle(&mut test);
+    let back = test.on_disk("a.md");
+    assert!(back.starts_with("---\ntitle:   Diario\n---\n\n# Titolo\n\nparola") && !back.contains("\n---\n\nparola"), "{back}");
 }
 
 #[gpui::test]

@@ -259,6 +259,11 @@ export interface Tab {
   title: string;       // display title (filename without extension)
   isUnsaved: boolean;
   isCardMode?: boolean; // true if file has cardMode: true in frontmatter
+  /**
+   * The document that the cards were made of, while they are shown, and the cards as they were made:
+   * who leaves them as they are finds it again, without the lines between a card and the next.
+   */
+  beforeCards?: Pick<Tab, "content" | "frontmatter" | "isUnsaved"> & { cards: string };
   frontmatter?: string; // raw YAML frontmatter block (--- ... ---), stripped before parsing and re-prepended on save
   /**
    * The document as ProseMirror JSON, kept after the first parse for a fast
@@ -2579,9 +2584,15 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       if (!tab) return;
 
       if (tab.isCardMode) {
+        const before = cards.documentBeforeCards(tab);
+        if (before) {
+          get().updateTab(tabId, before);
+          if (get().activeTabId === tabId) set({ activeCardSettings: null });
+          return;
+        }
         const { slides, others } = cards.parseCardDocument(tab.content);
         const frontmatter = tab.frontmatter || cards.frontmatterOfOthers(others);
-        get().updateTab(tabId, { content: cards.cardSlidesToHtml(slides), isCardMode: false, isUnsaved: true, ...(frontmatter ? { frontmatter } : {}) });
+        get().updateTab(tabId, { content: cards.cardSlidesToHtml(slides), isCardMode: false, beforeCards: undefined, isUnsaved: true, ...(frontmatter ? { frontmatter } : {}) });
         if (get().activeTabId === tabId) set({ activeCardSettings: null });
         return;
       }
@@ -2596,7 +2607,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const currentSettings = get().activeCardSettings ?? DEFAULT_CARD_SETTINGS;
       // Smart split by paragraphs based on card space (font size is never reduced)
       const doc = cards.buildCardDocumentFromHtmlByParagraphs(liveTabText(tab), currentSettings);
-      get().updateTab(tabId, { content: cards.serializeCardDocument({ ...doc, others }), isCardMode: true });
+      get().updateTab(tabId, cards.tabWithCards(tab, liveTabText(tab), cards.serializeCardDocument({ ...doc, others })));
       if (get().activeTabId === tabId) set({ activeCardSettings: currentSettings });
     });
   },

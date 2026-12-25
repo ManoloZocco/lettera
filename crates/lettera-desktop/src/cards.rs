@@ -837,9 +837,12 @@ impl LetteraWindow {
     /// Makes cards of the active document, or a document of its cards.
     pub(crate) fn toggle_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.panes.active().filter(|tab| matches!(tab.kind, Kind::Rich | Kind::Cards)) else { return };
-        let (id, content) = (tab.id(), &tab.content);
-        let document = match tab.kind {
-            Kind::Cards => content.without_deck(),
+        let (id, content, unsaved) = (tab.id(), &tab.content, tab.unsaved);
+        let (document, unsaved) = match tab.kind {
+            Kind::Cards => {
+                let (document, changed) = content.without_deck();
+                (document, unsaved || changed)
+            }
             _ => {
                 let settings = Settings::default();
                 let deck = Deck::of(&content.doc, settings.clone(), fits(&settings, window, cx));
@@ -847,21 +850,24 @@ impl LetteraWindow {
                     let text = self.texts(cx).get("cardMode.brokenFrontmatter");
                     return self.notify("cards", text, None, None, cx);
                 };
-                content.with_deck(Arc::new(deck))
+                // Who only looks at the cards leaves the file as it is.
+                (content.become_deck(deck, unsaved), unsaved)
             }
         };
-        self.become_document(id, &document, window, cx);
+        self.become_document(id, &document, unsaved, window, cx);
     }
 
-    /// A tab has another document, that can be of another kind. It is to be saved.
-    pub(crate) fn become_document(&mut self, id: TabId, document: &Document, window: &mut Window, cx: &mut Context<Self>) {
+    /// A tab has another document, that can be of another kind. It is to be saved if it is `unsaved`.
+    pub(crate) fn become_document(&mut self, id: TabId, document: &Document, unsaved: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.shown.remove(&id);
         let change = |tab: &mut Tab<Document>| {
-            (tab.kind, tab.unsaved) = (document.kind(), true);
+            (tab.kind, tab.unsaved) = (document.kind(), unsaved);
             tab.content = tab.content.with_text_of(document);
         };
         self.panes.update(id, true, change);
         self.tabs_changed(window, cx);
-        self.save_later(id, window, cx);
+        if unsaved {
+            self.save_later(id, window, cx);
+        }
     }
 }

@@ -720,7 +720,7 @@ impl LetteraWindow {
     /// Puts another text in a tab, as the user could: it can be undone, and is to be saved.
     pub(crate) fn put(&mut self, id: TabId, document: &Document, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if document.deck.is_some() || self.panes.tab(id).is_some_and(|tab| tab.content.deck.is_some()) {
-            self.become_document(id, document, window, cx);
+            self.become_document(id, document, true, window, cx);
             return true;
         }
         let Some(view) = self.view(id, window, cx) else { return false };
