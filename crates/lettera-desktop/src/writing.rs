@@ -9,7 +9,7 @@ use lettera_lang::stats::{self, DeviceCount, WritingStats, apply_retention, upse
 
 use crate::{Environment, time};
 
-const FILE: &str = "writing-stats.json";
+pub const FILE: &str = "writing-stats.json";
 /// Who counts, among the devices of the user. Not in the settings, which can travel.
 const DEVICE: &str = "device-id";
 

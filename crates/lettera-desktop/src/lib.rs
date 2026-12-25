@@ -71,17 +71,29 @@ pub use window::LetteraWindow;
 /// What the system knows this app by. It is not that of today's app: the two can be installed together.
 const IDENTITY: &str = "com.lettera.editor.native";
 
+/// The folder of today's app, as in `app_config_dir` of `src-tauri`.
+const TODAY: &str = "lettera";
+
 /// Where this app keeps its settings. Not where today's app does, until it takes its place: what is
 /// not finished here must not touch the files of who writes there.
 fn config_dir() -> PathBuf {
     if let Some(folder) = std::env::var_os("LETTERA_CONFIG") {
         return folder.into();
     }
+    let folder = folder_of(IDENTITY);
+    if let Err(error) = environment::take_over(&folder_of(TODAY), &folder) {
+        eprintln!("the settings of today's app were not taken: {error}");
+    }
+    folder
+}
+
+/// Where the system keeps the settings of an app.
+fn folder_of(app: &str) -> PathBuf {
     let home = PathBuf::from(std::env::var_os("HOME").or(std::env::var_os("USERPROFILE")).unwrap_or_default());
     match std::env::consts::OS {
-        "macos" => home.join("Library/Application Support").join(IDENTITY),
-        "windows" => home.join("AppData/Roaming").join(IDENTITY),
-        _ => home.join(".config").join(IDENTITY),
+        "macos" => home.join("Library/Application Support").join(app),
+        "windows" => home.join("AppData/Roaming").join(app),
+        _ => std::env::var_os("XDG_CONFIG_HOME").map_or_else(|| home.join(".config"), PathBuf::from).join(app),
     }
 }
 

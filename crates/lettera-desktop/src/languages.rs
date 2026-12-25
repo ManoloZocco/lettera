@@ -6,6 +6,8 @@ use std::path::Path;
 
 use lettera_config::{Json, json};
 
+pub const FOLDER: &str = "locales";
+
 pub struct Language {
     /// As the name of its file: `de`, `pt-BR`.
     pub code: String,
@@ -80,7 +82,7 @@ fn read(path: &Path) -> Option<Language> {
 /// Those that there are, by name. The ones of the vault win over the others of the same language.
 pub fn find(config_dir: &Path, vault: &str) -> Vec<Language> {
     let vault = vault.trim();
-    let folders = [Some(config_dir.join("locales")), (!vault.is_empty()).then(|| Path::new(vault).join(".lettera").join("locales"))];
+    let folders = [Some(config_dir.join(FOLDER)), (!vault.is_empty()).then(|| Path::new(vault).join(".lettera").join(FOLDER))];
     let mut found = BTreeMap::new();
     for folder in folders.into_iter().flatten() {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {

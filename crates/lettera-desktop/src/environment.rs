@@ -8,6 +8,7 @@ use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, loca
 
 use crate::languages::{self, Language};
 use crate::texts::Texts;
+use crate::writing;
 
 /// The settings of this computer.
 pub const MACHINE: &str = "lettera-settings.json";
@@ -55,6 +56,30 @@ fn names_in(folder: &Path) -> Names {
         names.take(&entry.file_name().to_string_lossy());
     }
     names
+}
+
+/// Gives a new folder the settings of today's app, that keeps its own. Only the first time: from then on the two are on
+/// their own. What a vault has is there for both already.
+pub fn take_over(today: &Path, folder: &Path) -> std::io::Result<()> {
+    if folder.join(MACHINE).exists() || !today.join(MACHINE).is_file() {
+        return Ok(());
+    }
+    let is_there = |entry: &std::fs::DirEntry| entry.file_type().is_ok_and(|kind| kind.is_file());
+    let languages = std::fs::read_dir(today.join(languages::FOLDER)).into_iter().flatten().flatten().filter(is_there);
+    let languages = languages.map(|entry| Path::new(languages::FOLDER).join(entry.file_name()));
+    let files = [SHORTCUTS, SNIPPETS, PRESETS, writing::FILE, "settings.json"].map(PathBuf::from);
+    // The last one says that all of it was done.
+    for name in languages.chain(files).chain([PathBuf::from(MACHINE)]) {
+        let (from, to) = (today.join(&name), folder.join(&name));
+        if from.is_file() && !to.exists() {
+            std::fs::create_dir_all(to.parent().unwrap_or(folder))?;
+            // One that was copied only in part would be taken for whole at the next start.
+            let half = to.with_extension("part");
+            std::fs::copy(from, &half)?;
+            std::fs::rename(half, to)?;
+        }
+    }
+    Ok(())
 }
 
 fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {

@@ -5625,3 +5625,35 @@ fn what_is_overwritten_can_be_had_back(cx: &mut TestAppContext) {
     let kept: Vec<_> = kept.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap()).collect();
     assert!(kept.contains(&"uno, di là".to_owned()), "{kept:?}");
 }
+
+#[test]
+fn the_settings_of_todays_app_are_taken_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let (today, new) = (folder.path().join("oggi"), folder.path().join("nuova"));
+    let take = || crate::environment::take_over(&today, &new).unwrap();
+    take();
+    assert!(!new.exists(), "there is nothing to take");
+    std::fs::create_dir_all(today.join("locales")).unwrap();
+    let files = [
+        ("lettera-settings.json", r#"{"vaultFolder": "/vault", "dailyWordGoal": 700}"#),
+        ("snippets.json", r#"[{"id": "1", "trigger": ";c", "content": "ciao"}]"#),
+        ("locales/sc.json", "{}"),
+        ("session.json", "{}"),
+    ];
+    for (name, text) in files {
+        std::fs::write(today.join(name), text).unwrap();
+    }
+    take();
+    for (name, text) in &files[..3] {
+        assert_eq!(std::fs::read_to_string(new.join(name)).unwrap(), *text);
+        assert!(today.join(name).exists());
+    }
+    assert!(!new.join("session.json").exists());
+    let environment = crate::Environment::load(new.clone());
+    assert_eq!((environment.settings.daily_word_goal, environment.snippets.len()), (700., 1));
+    // From here on each has its own.
+    std::fs::write(today.join("snippets.json"), "[]").unwrap();
+    std::fs::remove_file(new.join("snippets.json")).unwrap();
+    take();
+    assert!(!new.join("snippets.json").exists());
+}
