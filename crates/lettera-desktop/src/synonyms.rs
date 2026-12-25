@@ -14,7 +14,7 @@ use lettera_thesaurus::{Form, Item, Lookup, lookup_in};
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::Dismiss;
-use crate::ui::{option, step_inside};
+use crate::ui::{option, plain, step_inside};
 use crate::{Environment, LetteraWindow, Texts, resources};
 
 const WIDTH: Pixels = px(340.);
@@ -362,7 +362,7 @@ impl Render for SynonymsPanel {
                 }))
         }).collect();
         let body = if self.rows.is_empty() {
-            let hint = empty.map(|hint| div().mt_1().child(hint));
+            let hint = empty.map(|hint| plain(hint).mt_1());
             div().px_4().py_6().text_size(px(12.)).text_color(quiet).child(state.clone()).children(hint).into_any_element()
         } else {
             self.list(&colors, cx)
@@ -428,7 +428,7 @@ impl Render for SynonymsPanel {
                     .border_color(border)
                     .text_size(px(11.))
                     .text_color(quiet)
-                    .children(notes.into_iter().flatten().map(|note| div().child(note))),
+                    .children(notes.into_iter().flatten().map(plain)),
             );
         // A page that scrolls leaves the word behind.
         div().id("synonyms-page").absolute().inset_0().on_scroll(cx.listener(|_, _, _, cx| cx.emit(Outcome::Closed))).child(panel)

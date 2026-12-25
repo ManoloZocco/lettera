@@ -23,7 +23,7 @@ use crate::snippets::SnippetList;
 use crate::sync_panel::SyncPanel;
 use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups, ShowNews, ShowWelcome};
 use crate::palette::{Dismiss, field_style};
-use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
+use crate::ui::{Step, button, choice, option, plain, step_inside, steps, switch};
 use crate::environment::MACHINE;
 use crate::keys::{self, Shortcut};
 use crate::{Environment, LetteraWindow, Texts, backup, pomodoro, sound, update};
@@ -1028,18 +1028,18 @@ impl SettingsPanel {
 
     fn row(&self, row: Row, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let quiet = color(colors.muted_foreground);
-        // What nothing else says to a screen reader: a control has its name, and a switch also its explanation.
-        let said = match (&row.control, &row.about) {
-            (Control::Switch(..), _) | (_, None) => None,
-            (Control::Page(None), Some(about)) => Some(format!("{}. {about}", row.label).into()),
-            (_, Some(about)) => Some(about.clone()),
-        };
+        // A control says its name, and a switch also its explanation: the others are texts to read.
+        let is_text = matches!(row.control, Control::Page(None));
+        let about = row.about.clone().map(|about| match row.control {
+            Control::Switch(..) => div().child(about).into_any_element(),
+            // Two of them may say the same.
+            _ => plain(about).id((row.id, 100usize)).into_any_element(),
+        });
         let words = div()
             .flex_1()
             .min_w(px(140.))
-            .children(said.map(|said: SharedString| div().id((row.id, 100usize)).role(Role::Label).aria_label(said).absolute().size_0()))
-            .child(row.label.clone())
-            .children(row.about.clone().map(|about| div().mt_0p5().text_size(px(12.)).text_color(quiet).child(about)));
+            .child(if is_text { plain(row.label.clone()).into_any_element() } else { row.label.clone().into_any_element() })
+            .children(about.map(|about| div().mt_0p5().text_size(px(12.)).text_color(quiet).child(about)));
         let line = div().flex().items_start().gap_4().child(words);
         if matches!(row.control, Control::Fonts) {
             let list = self.font_list(&row, colors, cx);

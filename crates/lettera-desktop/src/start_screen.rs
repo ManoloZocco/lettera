@@ -11,7 +11,7 @@ use lettera_workspace::paths::{extension, file_name, title_of};
 
 use crate::look::{self, color};
 use crate::palette::field_style;
-use crate::ui::button;
+use crate::ui::{button, plain};
 use crate::settings_panel::{change, choose_folder};
 use crate::{Environment, menus, recent};
 
@@ -281,7 +281,7 @@ impl Render for StartScreen {
                                 .line_height(px(58.))
                                 .child("Lettera"),
                         )
-                        .child(div().text_color(color(colors.muted_foreground)).child(texts.get("start.subtitle"))),
+                        .child(plain(texts.get("start.subtitle")).text_color(color(colors.muted_foreground))),
                 )
                 .child(
                     div()

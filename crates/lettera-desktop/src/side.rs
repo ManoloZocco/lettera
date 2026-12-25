@@ -13,7 +13,7 @@ use lettera_workspace::paths::file_name;
 
 use crate::divider::Edge;
 use crate::look::color;
-use crate::ui::button;
+use crate::ui::{button, plain};
 use crate::window::LetteraWindow;
 use crate::writing::Writing;
 use crate::{Environment, settings_panel, tables, time};
@@ -348,7 +348,7 @@ impl LetteraWindow {
             View::Today => {
                 let record = today_record(stats, time::today());
                 let files = record.map(|record| record.files_worked_on.as_slice()).unwrap_or_default();
-                let names = files.iter().map(|file| div().truncate().child(file_name(file).to_owned()));
+                let names = files.iter().enumerate().map(|(ix, file)| plain(file_name(file).to_owned()).id(ix).truncate());
                 let words = writing.words_today();
                 div()
                     .flex()
@@ -359,11 +359,11 @@ impl LetteraWindow {
                         let label = texts.with("stats.goalLabel", "count", &number(goal));
                         let reached = (words as f64 >= goal).then(|| texts.get("stats.goalReached"));
                         body.child(self.progress(words, goal, colors, cx).w_full())
-                            .child(div().flex().justify_end().gap_1().text_size(px(11.)).children(reached).child(label))
+                            .child(div().flex().justify_end().gap_1().text_size(px(11.)).children(reached.map(plain)).child(plain(label)))
                     })
                     .child(row(texts.get("stats.activeTime"), format_duration(record.map_or(0., |record| record.active_seconds)), colors))
                     .when(!files.is_empty(), |body| {
-                        body.child(div().text_color(color(colors.muted_foreground)).child(texts.get("stats.files"))).children(names)
+                        body.child(plain(texts.get("stats.files")).text_color(color(colors.muted_foreground))).children(names)
                     })
             }
             View::Week | View::Month => {
@@ -408,7 +408,7 @@ impl LetteraWindow {
                 div().flex().flex_col().gap_3().child(row(name, total, colors)).child(if week { days } else { days.flex_wrap() })
             }
             View::Words => match self.frequency.as_ref().filter(|frequency| !frequency.entries.is_empty()) {
-                None => div().text_color(color(colors.muted_foreground)).child(texts.get("stats.freqEmpty")),
+                None => div().child(plain(texts.get("stats.freqEmpty")).text_color(color(colors.muted_foreground))),
                 Some(frequency) => {
                     let figures = [
                         (frequency.total_words, "stats.freqTotal"),
@@ -452,7 +452,7 @@ impl LetteraWindow {
                 .pt_2()
                 .border_t_1()
                 .border_color(color(colors.border))
-                .child(texts.get("stats.streaks"))
+                .child(plain(texts.get("stats.streaks")))
                 .child(
                     div()
                         .flex()

@@ -19,7 +19,7 @@ use crate::Environment;
 use crate::compile::field;
 use crate::look::{self, color};
 use crate::pictures::{self, New};
-use crate::ui::{Keys, Step, button, dialog, option, outlined, step_inside, steps};
+use crate::ui::{Keys, Step, button, dialog, option, outlined, plain, step_inside, steps};
 use crate::{export, recent, web};
 
 /// The sizes to choose from, with their names.
@@ -344,7 +344,7 @@ impl PictureDialog {
             .gap_2()
             .child(div().h(px(30.)).px_2().py_1().rounded_md().border_1().border_color(edge).child(address.clone()))
             .children(ways)
-            .children(hint.map(|hint| div().text_size(px(12.)).text_color(color(colors.muted_foreground)).child(hint)))
+            .children(hint.map(|hint| plain(hint).text_size(px(12.)).text_color(color(colors.muted_foreground))))
             .into_any_element()
     }
 

@@ -13,7 +13,7 @@ use crate::look::{self, color};
 use crate::menus::RenameTab;
 use crate::palette::{Dismiss, field_style};
 use crate::settings_panel::changed;
-use crate::ui::{Sights, button, outlined};
+use crate::ui::{Sights, button, outlined, plain};
 use crate::Environment;
 
 /// What the editors put in place of the abbreviations.
@@ -209,7 +209,7 @@ impl Render for SnippetList {
         let texts = &environment.texts;
         let quiet = color(colors.muted_foreground);
         let none = (environment.snippets.is_empty() && self.form.is_none())
-            .then(|| div().text_color(quiet).child(texts.get("settings.snippets.empty")));
+            .then(|| plain(texts.get("settings.snippets.empty")).text_color(quiet));
         let rows = environment.snippets.iter().enumerate().map(|(at, snippet)| {
             let label: SharedString = snippet.label.clone().unwrap_or_else(|| snippet.trigger.clone()).into();
             let action = |what: &'static str, shown: &str, key: &str| {

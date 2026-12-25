@@ -181,6 +181,12 @@ fn divided(groups: Vec<AnyElement>, colors: &Palette) -> impl Iterator<Item = An
     })
 }
 
+/// A text to read, that a screen reader finds too: gpui gives it only what has a role and a name.
+pub(crate) fn plain(text: impl Into<SharedString>) -> Stateful<Div> {
+    let text = text.into();
+    div().id(text.clone()).role(Role::Label).aria_label(text.clone()).child(text)
+}
+
 /// A button with a border and its name in it.
 pub(crate) fn outlined(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
@@ -557,7 +563,7 @@ impl LetteraWindow {
             [
                 one("words", counts.words, "common.words", words, "statusBar.selectedWords"),
                 one("characters", counts.characters, "common.chars", characters, "statusBar.selectedChars"),
-                div().child(format!("{minutes} {}", texts.get("status.minRead"))).into_any_element(),
+                plain(format!("{minutes} {}", texts.get("status.minRead"))).into_any_element(),
             ]
         });
         let place = format!(
@@ -571,7 +577,7 @@ impl LetteraWindow {
         let code = tab.content.is_plain().then(|| {
             let language = tab.path.as_deref().and_then(Language::of).map(Language::label);
             let language = language.map_or_else(|| texts.get("code.language.plain"), SharedString::from);
-            div().flex().gap_4().child(language).children(tab.content.old_encoding())
+            div().flex().gap_4().child(plain(language)).children(tab.content.old_encoding())
         });
         let sync = sync::state(cx).map(|(said, is_paused, count)| {
             let tint = color(if is_paused { colors.destructive } else { colors.muted_foreground });

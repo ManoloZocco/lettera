@@ -773,6 +773,27 @@ fn the_menu_says_which_version_this_is(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn what_is_written_in_the_panels_is_read_out_loud(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { daily_word_goal: 100., ..settings() }, cx);
+    let says = |test: &mut Test, key: &str| {
+        let text = test.cx.update(|_, cx| cx.global::<Environment>().texts.get(key));
+        assert!(test.names("Label").iter().any(|name| *name == *text), "{key}");
+    };
+    says(&mut test, "start.subtitle");
+    test.put("uno.md", "uno");
+    test.open("uno.md").wait(1.);
+    assert!(test.names("Label").contains(&"1 min lettura".to_owned()));
+    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowStatistics), cx));
+    says(&mut test, "stats.streaks");
+    test.keys("mod-,");
+    says(&mut test, "settings.editor.recentFilesLimitDesc");
+    test.window.update_in(test.cx, |this, window, cx| this.show_welcome(window, cx));
+    test.cx.run_until_parked();
+    says(&mut test, "welcome.hello.subtitle");
+}
+
+#[gpui::test]
 fn the_first_window_has_the_settings_and_a_sheet_to_try_them_on(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);

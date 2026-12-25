@@ -269,7 +269,7 @@ impl LetteraWindow {
         // A screen reader hears the steps, and not each percent.
         let spoken = if done.is_some() { texts.with("updateBanner.available", "version", &update.version) } else { text.clone() };
         let quiet = color(colors.muted_foreground);
-        let words = div().flex_1().min_w_0().child(text).children(detail.map(|detail| div().text_size(px(12.)).text_color(quiet).child(detail)));
+        let words = div().flex_1().min_w_0().child(text).children(detail.map(|detail| crate::ui::plain(detail).text_size(px(12.)).text_color(quiet)));
         let actions = (!working).then(|| {
             let go = button("update-go", label.clone(), colors).debug_selector(|| "update-go".into()).text_color(color(colors.primary)).child(label);
             let close = button("update-close", close, colors).debug_selector(|| "update-close".into()).child("×");

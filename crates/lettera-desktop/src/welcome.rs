@@ -16,7 +16,7 @@ use crate::menus::{FocusNext, FocusPrevious};
 use crate::modes::{Mode, Modes};
 use crate::palette::Dismiss;
 use crate::settings_panel::{self, Rows, control, languages, own_fonts};
-use crate::ui::{button, option, outlined, step_inside, switch};
+use crate::ui::{button, option, outlined, plain, step_inside, switch};
 use crate::{Environment, Texts, keys};
 
 /// The user is done.
@@ -208,7 +208,7 @@ impl Welcome {
     /// Some settings, one below the other.
     fn settings(&self, rows: Rows, colors: &Palette, cx: &App) -> Vec<AnyElement> {
         let rows = rows.rows.iter().map(|row| {
-            let about = row.about.clone().map(|about| quiet(about, colors));
+            let about = row.about.clone().map(|about| quiet(about, colors).id((row.id, 100usize)));
             named(row.label.clone()).child(div().flex().child(control(row, colors, cx))).children(about).into_any_element()
         });
         rows.collect()
@@ -310,8 +310,8 @@ impl Welcome {
                 }
                 this.show_modes(window, cx);
             });
-            let switch = switch(id, title.clone(), on, colors).aria_description(body.clone());
-            let words = div().flex_1().min_w_0().child(heading(title, keys, colors)).child(quiet(body, colors));
+            let switch = switch(id, title.clone(), on, colors);
+            let words = div().flex_1().min_w_0().child(heading(div().child(title), keys, colors)).child(quiet(body, colors));
             let row = div().flex().items_start().gap_3().child(words).child(if is_off { switch.opacity(0.5) } else { switch.on_click(change) });
             parts.push(row.into_any_element());
         }
@@ -396,8 +396,8 @@ impl Welcome {
     }
 }
 
-fn quiet(text: SharedString, colors: &Palette) -> gpui::Div {
-    div().text_size(px(12.)).text_color(color(colors.muted_foreground)).child(text)
+fn quiet(text: SharedString, colors: &Palette) -> gpui::Stateful<gpui::Div> {
+    plain(text).text_size(px(12.)).text_color(color(colors.muted_foreground))
 }
 
 fn named(name: SharedString) -> gpui::Div {
@@ -408,16 +408,15 @@ fn key_cap(keys: SharedString, colors: &Palette) -> gpui::Div {
     div().px_1p5().rounded_md().border_1().border_color(color(colors.border)).text_size(px(11.)).text_color(color(colors.muted_foreground)).child(keys)
 }
 
-fn heading(title: SharedString, keys: Option<SharedString>, colors: &Palette) -> gpui::Div {
-    let title = div().font_weight(FontWeight::MEDIUM).child(title);
-    div().flex().items_center().gap_2().child(title).children(keys.map(|keys| key_cap(keys, colors)))
+fn heading(title: impl Styled + IntoElement, keys: Option<SharedString>, colors: &Palette) -> gpui::Div {
+    div().flex().items_center().gap_2().child(title.font_weight(FontWeight::MEDIUM)).children(keys.map(|keys| key_cap(keys, colors)))
 }
 
 /// Something that the app does, and its keys.
 fn feature(step: &str, point: &str, keys: Option<SharedString>, colors: &Palette, texts: &Texts) -> AnyElement {
     let text = |part| texts.get(&format!("welcome.{step}.{point}.{part}"));
     let body = text("body").replace("{{shortcut}}", keys.as_deref().unwrap_or_default());
-    div().child(heading(text("title"), keys, colors)).child(quiet(body.into(), colors)).into_any_element()
+    div().child(heading(plain(text("title")), keys, colors)).child(quiet(body.into(), colors)).into_any_element()
 }
 
 impl Render for Welcome {
@@ -437,8 +436,8 @@ impl Render for Welcome {
             .flex_col()
             .gap_1()
             .child(div().text_size(px(12.)).text_color(primary).child(format!("{:02}  {eyebrow}", self.step as usize + 1)))
-            .child(div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD).child(title.clone()))
-            .child(div().text_color(color(colors.muted_foreground)).child(about));
+            .child(plain(title.clone()).role(Role::Heading).aria_level(1).text_size(px(24.)).font_weight(FontWeight::SEMIBOLD))
+            .child(plain(about).text_color(color(colors.muted_foreground)));
         let skip = button("welcome-skip", skip.clone(), &colors)
             .debug_selector(|| "welcome-skip".into())
             .child(skip)

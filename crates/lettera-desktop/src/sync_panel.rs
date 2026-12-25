@@ -7,7 +7,7 @@ use crate::Environment;
 use crate::look::{self, color};
 use crate::palette::field_style;
 use crate::sync::{self, Go, Sync};
-use crate::ui::{Sights, outlined};
+use crate::ui::{Sights, outlined, plain};
 
 pub struct SyncPanel {
     ticket: Entity<EditorView>,
@@ -83,7 +83,7 @@ impl Render for SyncPanel {
             let name = texts.get(if sync.busy { "common.loading" } else { key });
             outlined(id, name, &colors).debug_selector(|| id.into())
         };
-        let about = |key: &str| div().text_size(px(12.)).text_color(quiet).child(texts.get(key));
+        let about = |key: &str| plain(texts.get(key)).text_size(px(12.)).text_color(quiet);
         let alert = |id: &'static str, text: SharedString| {
             div().id(id).role(Role::Alert).aria_label(text.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(text)
         };

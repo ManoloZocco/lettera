@@ -18,7 +18,7 @@ use crate::menus::{FocusNext, FocusPrevious, RenameTab};
 use crate::palette::{Dismiss, field_style};
 use crate::settings_panel::change;
 use crate::sound::{self, Download, Sounds};
-use crate::ui::{Sights, Step, button, floating_panel, is_in_status_bar, option, outlined, step_inside, steps, switch};
+use crate::ui::{Sights, Step, button, floating_panel, is_in_status_bar, option, outlined, plain, step_inside, steps, switch};
 use crate::{Environment, LetteraWindow, Texts};
 
 /// The user is done with the panel.
@@ -328,12 +328,12 @@ impl Mixer {
         let mixes: Vec<_> = mixes.collect();
         let none = mixes.is_empty().then(|| {
             let none = texts.get(if self.is_panel { "ambient.noSavedMixesInMenu" } else { "ambient.noSavedMixes" });
-            div().text_color(color(colors.muted_foreground)).child(none)
+            plain(none).text_color(color(colors.muted_foreground))
         });
         let new = self.name.as_ref().filter(|name| name.naming == Naming::New);
         let new = match (new, cannot_save(settings)) {
             (Some(name), _) => self.name_field(name, colors, cx).into_any_element(),
-            (None, Some(why)) => div().text_size(px(12.)).text_color(color(colors.muted_foreground)).child(texts.get(why)).into_any_element(),
+            (None, Some(why)) => plain(texts.get(why)).text_size(px(12.)).text_color(color(colors.muted_foreground)).into_any_element(),
             (None, None) => outlined("mix-new", texts.get("ambient.saveMix"), colors)
                 .debug_selector(|| "mix-new".into())
                 .on_click(cx.listener(|this, _, window, cx| this.ask_name(Naming::New, window, cx)))
