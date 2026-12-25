@@ -51,21 +51,36 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # L'editor nativo e il PDF, fuori dal workspace: per ora solo macOS, come il cancello della Fase 2.
+  # L'editor nativo, il PDF e l'app nuova, fuori dal workspace.
   fuori-dal-workspace:
     strategy:
       fail-fast: false
       matrix:
         crate: [lettera-editor, lettera-pdf, lettera-desktop]
+        platform: [macos-latest, windows-latest, ubuntu-latest]
 
-    runs-on: macos-latest
+    runs-on: ${{ matrix.platform }}
 
     defaults:
       run:
+        shell: bash
         working-directory: crates/${{ matrix.crate }}
 
     steps:
       - uses: actions/checkout@v4
+
+      # GPUI (Wayland, X11, caratteri) e i suoni (ALSA).
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev \
+            libfontconfig-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxkbcommon-x11-dev \
+            libssl-dev
 
       # Il toolchain è quello del rust-toolchain.toml del crate.
       - name: Install Rust
@@ -75,7 +90,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "crates/${{ matrix.crate }} -> target"
-          key: ${{ matrix.crate }}
+          key: ${{ matrix.crate }}-${{ matrix.platform }}
 
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
