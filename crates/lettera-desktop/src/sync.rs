@@ -50,10 +50,13 @@ pub trait Backend: Send + std::marker::Sync + 'static {
     /// The files of the vault are in this folder. In another one they are not those that the documents had.
     fn use_vault(&self, folder: &str) -> Done;
     /// Puts together what a file has now and its document. What comes of it goes to the file, and then to `written`.
-    fn mirror(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String>;
+    /// With `create`, a file without a document makes one.
+    fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String>;
     fn written(&self, file: &Mirrored) -> Done;
-    /// The file at this key does not go with its document, that has another key now.
-    fn leave(&self, key: &str) -> Done;
+    /// The files that are not yet where their documents are, and where they have to go.
+    fn moves(&self) -> Result<Vec<(String, String)>, String>;
+    /// A file went after its document.
+    fn followed(&self, from: &str, to: &str) -> Done;
     fn rename(&self, from: &str, to: &str) -> Done;
     fn delete(&self, key: &str) -> Done;
     fn rename_folder(&self, from: &str, to: &str) -> Done;
@@ -116,17 +119,21 @@ impl Backend for Core {
         sync_core::store::use_vault(folder)
     }
 
-    fn mirror(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+    fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String> {
         let _inside = runtime()?.enter();
-        sync_core::store::mirror_file(key, on_disk)
+        sync_core::store::mirror_file(key, on_disk, create)
     }
 
     fn written(&self, file: &Mirrored) -> Done {
         sync_core::store::file_written(&file.id, &file.heads)
     }
 
-    fn leave(&self, key: &str) -> Done {
-        sync_core::store::leave_file(key)
+    fn moves(&self) -> Result<Vec<(String, String)>, String> {
+        sync_core::store::moves()
+    }
+
+    fn followed(&self, from: &str, to: &str) -> Done {
+        sync_core::store::file_moved(from, to)
     }
 
     fn rename(&self, from: &str, to: &str) -> Done {
@@ -336,11 +343,10 @@ fn read(path: &Path) -> Result<String, String> {
 /// everywhere.
 fn compare(backend: &dyn Backend, folder: &str) -> Result<Vec<String>, String> {
     let files = lettera_disk::readable_files(Path::new(folder))?;
-    backend.use_vault(folder)?;
     let mut behind = Vec::new();
     for file in files {
         let Some(path) = place(folder, &file.key) else { continue };
-        let mirrored = read(&path).and_then(|text| Ok(backend.mirror(&file.key, Some(&text))?.is_some_and(|now| now.content != text)));
+        let mirrored = read(&path).and_then(|text| Ok(backend.mirror(&file.key, Some(&text), true)?.is_some_and(|now| now.content != text)));
         match mirrored {
             Ok(true) => behind.push(file.key),
             Ok(false) => {}
@@ -364,6 +370,16 @@ fn place(folder: &str, key: &str) -> Option<PathBuf> {
     let inside = path.ancestors().skip(1).take_while(|above| *above != Path::new(folder) && above.starts_with(folder));
     let is_link = |above: &Path| std::fs::symlink_metadata(above).is_ok_and(|found| found.file_type().is_symlink());
     (!inside.into_iter().any(is_link)).then_some(path)
+}
+
+/// If what is at a path has just that name. Where a disk makes no difference between some letters, the file of another
+/// document can answer to this name: its text is not to be taken for the one of this.
+fn has_that_name(folder: &str, path: &Path) -> bool {
+    let above = path.ancestors().take_while(|above| *above != Path::new(folder));
+    above.into_iter().all(|path| {
+        let entries = path.parent().and_then(|parent| std::fs::read_dir(parent).ok());
+        entries.is_some_and(|entries| entries.flatten().any(|entry| Some(entry.file_name().as_os_str()) == path.file_name()))
+    })
 }
 
 /// Writes a text as the file there is written. False if it has it already.
@@ -390,7 +406,15 @@ fn travels(cx: &App) -> Option<String> {
 
 /// What its document has more than the file is written when the event of it comes.
 fn save(backend: &dyn Backend, key: &str, path: &Path) -> Done {
-    backend.mirror(key, Some(&read(path)?)).map(drop)
+    backend.mirror(key, Some(&read(path)?), true).map(drop)
+}
+
+/// Asks something about the files of a vault: with another one than before, the documents are not of its files.
+fn send_from(vault: String, cx: &App, job: impl FnOnce(&dyn Backend) -> Done + Send + 'static) {
+    send(cx, move |backend| {
+        backend.use_vault(&vault)?;
+        job(backend)
+    });
 }
 
 /// A file was written: its document takes what it has now.
@@ -398,7 +422,7 @@ pub fn saved(path: &str, cx: &App) {
     let Some(vault) = travels(cx) else { return };
     if let Some(key) = vault::key(&vault, path, IGNORE_CASE) {
         let path = PathBuf::from(path);
-        send(cx, move |backend| save(backend, &key, &path));
+        send_from(vault, cx, move |backend| save(backend, &key, &path));
     }
 }
 
@@ -414,16 +438,16 @@ pub fn renamed(old: &str, new: &str, cx: &App) {
     let new_path = PathBuf::from(new);
     match (known(&vault, old), known(&vault, new)) {
         // It can have been saved a moment ago, at the old place.
-        ((Some(from), _), (Some(to), _)) => send(cx, move |backend| {
+        ((Some(from), _), (Some(to), _)) => send_from(vault, cx, move |backend| {
             backend.rename(&from, &to)?;
             save(backend, &to, &new_path)
         }),
-        ((Some(from), _), _) => send(cx, move |backend| backend.delete(&from)),
-        (_, (Some(to), _)) => send(cx, move |backend| save(backend, &to, &new_path)),
-        ((_, Some(from)), (_, Some(to))) => send(cx, move |backend| backend.rename_folder(&from, &to)),
-        ((_, Some(from)), _) => send(cx, move |backend| backend.delete_folder(&from)),
+        ((Some(from), _), _) => send_from(vault, cx, move |backend| backend.delete(&from)),
+        (_, (Some(to), _)) => send_from(vault, cx, move |backend| save(backend, &to, &new_path)),
+        ((_, Some(from)), (_, Some(to))) => send_from(vault, cx, move |backend| backend.rename_folder(&from, &to)),
+        ((_, Some(from)), _) => send_from(vault, cx, move |backend| backend.delete_folder(&from)),
         // A folder that comes from out of the vault has files that nobody knows.
-        (_, (_, Some(to))) => send(cx, move |backend| {
+        (_, (_, Some(to))) => send_from(vault.clone(), cx, move |backend| {
             for file in lettera_disk::readable_files(&new_path).unwrap_or_default() {
                 let key = format!("{to}/{}", file.key);
                 if let Some(path) = place(&vault, &key) {
@@ -440,8 +464,8 @@ pub fn renamed(old: &str, new: &str, cx: &App) {
 pub fn deleted(path: &str, cx: &App) {
     let Some(vault) = travels(cx) else { return };
     match known(&vault, path) {
-        (Some(key), _) => send(cx, move |backend| backend.delete(&key)),
-        (_, Some(folder)) => send(cx, move |backend| backend.delete_folder(&folder)),
+        (Some(key), _) => send_from(vault, cx, move |backend| backend.delete(&key)),
+        (_, Some(folder)) => send_from(vault, cx, move |backend| backend.delete_folder(&folder)),
         _ => {}
     }
 }
@@ -468,10 +492,11 @@ fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path
     let Some(path) = place(folder, key) else { return Ok(Came::Nothing) };
     backend.use_vault(folder)?;
     let old = match std::fs::symlink_metadata(&path) {
+        Ok(_) if !has_that_name(folder, &path) => Some(Err("another file has almost the same name".to_owned())),
         Ok(_) => Some(read(&path)),
         Err(_) => None,
     };
-    let Some(file) = backend.mirror(key, old.as_ref().and_then(|old| old.as_deref().ok()))? else { return Ok(Came::Nothing) };
+    let Some(file) = backend.mirror(key, old.as_ref().and_then(|old| old.as_deref().ok()), false)? else { return Ok(Came::Nothing) };
     let aside = || {
         // What someone wrote is not to be lost for a folder that is only to read.
         let aside = vault::pending_path_of(folder, key).map(|path| write(Path::new(&path), &file.content));
@@ -481,11 +506,7 @@ fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path
     match &old {
         Some(Ok(old)) if *old == file.content => return backend.written(&file).map(|()| Came::Nothing),
         Some(Ok(_)) if file.displaced => {
-            let copy = files::copy_beside(&path, names)?;
-            if let Some(key) = vault::key(folder, &copy.to_string_lossy(), IGNORE_CASE) {
-                save(backend, &key, &copy)?;
-            }
-            apart = Some(copy);
+            apart = Some(files::copy_beside(&path, names)?);
         }
         // The two can have changed the same words: how they were here can be had back.
         Some(Ok(old)) if file.merged => {
@@ -503,9 +524,18 @@ fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path
     }
     if let Err(error) = write(&path, &file.content) {
         eprintln!("{} was not written: {error}", path.display());
+        if let Some(copy) = apart {
+            // The file still has that text: a copy for each time that this is tried is of no use.
+            std::fs::remove_file(copy).ok();
+        }
         return aside();
     }
     backend.written(&file)?;
+    if let Some(copy) = &apart
+        && let Some(key) = vault::key(folder, &copy.to_string_lossy(), IGNORE_CASE)
+    {
+        save(backend, &key, copy)?;
+    }
     Ok(match apart {
         Some(copy) => Came::Apart(path, copy),
         None => Came::Written(path),
@@ -627,15 +657,14 @@ async fn moved(folder: &str, from: &str, to: &str, cx: &mut AsyncApp) {
     });
     match renamed.await {
         Ok(true) => cx.update(|cx| {
+            let (from, to) = (from.to_owned(), to.to_owned());
+            send(cx, move |backend| backend.followed(&from, &to));
             let (old, new) = (old.to_string_lossy().into_owned(), new.to_string_lossy().into_owned());
             in_windows(cx, move |this, window, cx| this.has_moved(&old, &new, window, cx));
         }),
         Ok(false) => {}
         // There is a file with the new name already: that one stays.
         Err(error) if error == lettera_disk::FILE_EXISTS => {
-            // Its text is not a change to the document that has moved there.
-            let from_there = from.to_owned();
-            cx.update(|cx| ask(cx, move |backend| backend.leave(&from_there))).await.ok();
             drop(held);
             thrown_away(folder, from, cx).await;
         }
@@ -777,6 +806,17 @@ async fn look(cx: &mut AsyncApp) {
         if vault == folder {
             hear(event, cx).await;
         }
+    }
+    // What was moved elsewhere goes there first: at the old place it would be a new file for the others.
+    let moves = cx.update(|cx| {
+        let folder = folder.clone();
+        ask(cx, move |backend| {
+            backend.use_vault(&folder)?;
+            backend.moves()
+        })
+    });
+    for (from, to) in moves.await.ok().and_then(Result::ok).unwrap_or_default() {
+        moved(&folder, &from, &to, cx).await;
     }
     let compared = cx.update(|cx| {
         let folder = folder.clone();

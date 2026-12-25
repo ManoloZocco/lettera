@@ -47,6 +47,43 @@ pub fn move_text(tr: &mut Transaction, to: usize, copy: bool) -> Done {
     Ok(true)
 }
 
+/// Moves a block of the document before the one that is at `to`, or to the end. What is selected inside of it
+/// goes with it. False if it is there already.
+pub fn move_block(tr: &mut Transaction, from: usize, to: usize) -> Done {
+    let blocks = tr.doc().content();
+    let Some(block) = blocks.child(from).cloned() else {
+        return Ok(false);
+    };
+    if to > blocks.len() || to == from || to == from + 1 {
+        return Ok(false);
+    }
+    let start_of = |ix: usize| blocks.iter().take(ix).map(Node::size).sum::<usize>();
+    let (start, end) = (start_of(from), start_of(from) + block.size());
+    let place = start_of(to) - if to > from { block.size() } else { 0 };
+    let selection = tr.selection();
+    let (first, last) = selection.range(tr.doc());
+    let moved = |pos: usize| pos - start + place;
+    let selection = match selection {
+        _ if first < start || last > end => None,
+        Selection::Text { anchor, head } => Some(Selection::Text {
+            anchor: moved(anchor),
+            head: moved(head),
+        }),
+        Selection::Node(pos) => Some(Selection::Node(moved(pos))),
+        Selection::Cells { anchor, head } => Some(Selection::Cells {
+            anchor: moved(anchor),
+            head: moved(head),
+        }),
+        Selection::All => None,
+    };
+    tr.delete(start, end)?;
+    tr.insert(place, block)?;
+    if let Some(selection) = selection {
+        tr.set_selection(selection)?;
+    }
+    Ok(true)
+}
+
 /// Deletes what is selected, if something is. An inline node whose text is selected up to its
 /// edge (a formula) goes away with it. The next text takes the marks of the one deleted.
 pub fn delete_selection(tr: &mut Transaction) -> Done {

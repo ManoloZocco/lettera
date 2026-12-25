@@ -64,6 +64,12 @@ pub struct CrdtDocument {
     pub doc: AutoCommit,
     pub id: String,
     pub file: FileState,
+    /// Where the file of this device is, while it has not followed the document
+    /// to the key that a peer gave it.
+    pub file_key: Option<String>,
+    /// The heads of the last text given to the host for the file. If the app
+    /// stopped before the host could say that it was written, the text tells.
+    pub offered: Vec<ChangeHash>,
 }
 
 /// What the file of this device has of its document.
@@ -110,7 +116,11 @@ impl CrdtDocument {
         let _ = doc.put(ROOT, "created_at", now);
         let _ = doc.put(ROOT, "updated_at", now);
 
-        Self { doc, id, file: FileState::Whole }
+        Self::with(doc, id)
+    }
+
+    fn with(doc: AutoCommit, id: String) -> Self {
+        Self { doc, id, file: FileState::Whole, file_key: None, offered: Vec::new() }
     }
 
     /// Create a document that mirrors a vault file, keyed by its relative path.
@@ -143,7 +153,7 @@ impl CrdtDocument {
             return Err(format!("Document has a malformed ID: {id}"));
         }
 
-        let loaded = Self { doc, id, file: FileState::Whole };
+        let loaded = Self::with(doc, id);
 
         // The key is joined onto this device's vault when the file is written,
         // so a hostile one is refused with the whole snapshot.
@@ -232,6 +242,9 @@ impl CrdtDocument {
     /// Takes the text that the file has now, as a change to what the file had
     /// before. Returns false when the document stays as it was.
     pub fn take_from_file(&mut self, text: &str) -> Result<bool, String> {
+        if !self.offered.is_empty() && self.content_at(&self.offered).as_deref() == Some(text) {
+            self.file = FileState::Behind(std::mem::take(&mut self.offered));
+        }
         match &self.file {
             _ if text == self.content() => {
                 self.file = FileState::Whole;
@@ -245,7 +258,7 @@ impl CrdtDocument {
                     self.file = FileState::Never;
                     return Ok(false);
                 };
-                let mut before = Self { doc, id: self.id.clone(), file: FileState::Whole };
+                let mut before = Self::with(doc, self.id.clone());
                 if !before.set_content(text) {
                     return Ok(false);
                 }
@@ -273,6 +286,13 @@ impl CrdtDocument {
                 self.doc.text(&obj_id).unwrap_or_default()
             }
             _ => String::new(),
+        }
+    }
+
+    fn content_at(&self, heads: &[ChangeHash]) -> Option<String> {
+        match self.doc.get_at(ROOT, "content", heads) {
+            Ok(Some((automerge::Value::Object(ObjType::Text), obj_id))) => self.doc.text_at(&obj_id, heads).ok(),
+            _ => None,
         }
     }
 

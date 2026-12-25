@@ -306,7 +306,7 @@ impl LetteraWindow {
         let settings = &cx.global::<Environment>().settings;
         let (typing, split) = (typing(settings), settings.mermaid_split_view);
         let snippets = if plain || is_preview { Vec::new() } else { snippets::for_the_editor(cx) };
-        let hints = exit_hints(cx);
+        let (hints, is_page) = (exit_hints(cx), self.modes.is_page());
         let spelling = if plain || is_preview { None } else { spelling::for_the_editor(cx) };
         let view = cx.new(|cx| {
             if plain {
@@ -320,6 +320,7 @@ impl LetteraWindow {
             view.set_snippets(snippets);
             view.set_spelling(spelling, cx);
             view.set_exit_hints(hints.0, hints.1);
+            view.set_grips(!is_page, cx);
             show_pictures(&mut view, folder, cx);
             if let Some(label) = preview {
                 view.set_read_only(label);
@@ -351,6 +352,23 @@ impl LetteraWindow {
             }
             EditorEvent::OpenLink(link) => self.open_link(id, link, window, cx),
             EditorEvent::Pictures(pictures, place) => self.add_pictures(id, pictures.clone(), *place, window, cx),
+            // Who sees it does not need to be told.
+            EditorEvent::BlockMoved(_) if !window.is_a11y_active() => {}
+            EditorEvent::BlockMoved(place) => {
+                let texts = &cx.global::<Environment>().texts;
+                let text = match place {
+                    Some((place, count)) => texts.get("blockHandle.moved").replace("{{position}}", &place.to_string()).replace("{{total}}", &count.to_string()).into(),
+                    None => texts.get("blockHandle.cannotMove"),
+                };
+                self.notify("block", text, None, None, cx);
+            }
+            EditorEvent::BlockMenu(at) => {
+                let (at, view) = (*at, Some(view.clone()));
+                self.format.update(cx, |bar, cx| {
+                    bar.look_at(view, cx);
+                    bar.turn_into(at, window, cx);
+                });
+            }
             EditorEvent::Changed | EditorEvent::Measured | EditorEvent::Submitted => {}
         }
     }
@@ -427,8 +445,13 @@ impl LetteraWindow {
     pub(crate) fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let colors = look::palette(window, cx);
         let styles = [false, true].map(|plain| self.page_style(plain, window, cx));
+        // On the page alone there is only the text.
+        let is_page = self.modes.is_page();
         for shown in self.shown.values() {
-            shown.view.update(cx, |view, cx| view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx));
+            shown.view.update(cx, |view, cx| {
+                view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx);
+                view.set_grips(!is_page, cx);
+            });
         }
         for (cards, _) in self.decks.values() {
             cards.update(cx, |cards, cx| cards.restyle(window, cx));
@@ -1493,6 +1516,17 @@ impl LetteraWindow {
                 this.update(cx, |this, _| this.overwriting.remove(&id)).ok();
                 if !is_wanted {
                     return false;
+                }
+                // What was there can be of another device: it can be had back.
+                if let Ok(Some(history)) = this.update(cx, |_, cx| versions::folder_of(&path, cx)) {
+                    let path = path.clone();
+                    let kept = cx.background_spawn(async move {
+                        let bytes = lettera_disk::read_capped(Path::new(&path))?;
+                        versions::write(&history, &lettera_disk::text_codec::decode_text(&bytes)?.text)
+                    });
+                    if let Err(error) = kept.await {
+                        eprintln!("no version was kept: {error}");
+                    }
                 }
                 _turn = turn.lock().await;
             }

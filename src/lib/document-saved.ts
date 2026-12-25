@@ -13,11 +13,11 @@ import { recordVersion } from "@/lib/history-store";
 /**
  * Note that `filePath` now holds `content` on disk.
  *
- * Best-effort and non-blocking by design: neither sync nor history is worth
- * making somebody wait on a save, and a failure in either must not look like a
- * failed save.
+ * Best-effort: a failure in sync or history must not look like a failed save.
+ * It ends when the synced document has the text: until then a change of
+ * another device must not be written over the file.
  */
-export function noteDocumentSaved(filePath: string, content: string): void {
-  void pushSavedFile(filePath, content);
+export async function noteDocumentSaved(filePath: string, content: string): Promise<void> {
   void recordVersion(filePath, content);
+  await pushSavedFile(filePath, content);
 }

@@ -65,6 +65,9 @@ async function syncPlace(filePath: string): Promise<SyncPlace> {
   const caseInsensitive = await isCaseInsensitiveFs();
   const relative = toVaultRelativePath(vaultFolder, filePath, caseInsensitive);
   if (!relative || isInternalKey(relative)) return NOWHERE;
+  // Where the vault is another one than before, the documents are not of its
+  // files: what the user does to these must not change them.
+  await invoke("sync_use_vault", { folder: vaultFolder });
   return { key: vaultSyncKey(vaultFolder, filePath, caseInsensitive), relative };
 }
 
@@ -78,7 +81,7 @@ export async function pushSavedFile(filePath: string, content: string): Promise<
   try {
     const key = await syncTarget(filePath);
     if (!key) return;
-    await invoke("sync_mirror_file", { key, onDisk: content });
+    await invoke("sync_mirror_file", { key, onDisk: content, create: true });
   } catch (err) {
     console.warn("[Sync] Could not mirror the saved file:", err);
   }
@@ -110,7 +113,7 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
       await invoke("sync_rename_file", { from, to });
       // It can have been saved a moment ago, at the old place.
       const { readFile } = await import("@/lib/tauri");
-      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath) });
+      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath), create: true });
       return;
     }
 
@@ -122,7 +125,7 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
     }
     if (to) {
       const { readFile } = await import("@/lib/tauri");
-      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath) });
+      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath), create: true });
     }
   } catch (err) {
     console.warn("[Sync] Could not follow the rename:", err);

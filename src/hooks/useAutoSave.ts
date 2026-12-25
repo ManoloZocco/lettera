@@ -1,6 +1,7 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { sharesFileWith, useAppStore } from "@/stores/app-store";
-import { saveTab, reportSaveError, getFileMtime } from "@/lib/tauri";
+import { saveTab, readFile, reportSaveError, getFileMtime } from "@/lib/tauri";
+import { keepVersion } from "@/lib/history-store";
 import { findTab } from "@/lib/tab-text";
 import { NEW_FILE } from "@/lib/path-utils";
 import i18n from "@/i18n";
@@ -53,8 +54,9 @@ export function useAutoSave(
     try {
       // External-change guard: if the file on disk is not the version we
       // loaded (a copy can also bring an older date), someone else wrote it — ask before overwriting their work.
+      let diskMtime: number | null = null;
       if (tab.lastKnownMtime) {
-        const diskMtime = await getFileMtime(currentFile);
+        diskMtime = await getFileMtime(currentFile);
         if (diskMtime !== null && diskMtime !== tab.lastKnownMtime) {
           const { ask } = await import("@tauri-apps/plugin-dialog");
           const overwrite = await ask(
@@ -82,6 +84,8 @@ export function useAutoSave(
             });
             return;
           }
+          // What was there can be of another device: it can be had back.
+          await keepVersion(currentFile, await readFile(currentFile)).catch(console.warn);
         }
       }
 
@@ -90,7 +94,7 @@ export function useAutoSave(
       if (!current || current.path !== currentFile) return;
 
       state.setSaveState("saving");
-      await saveTab(current);
+      await saveTab(current, diskMtime);
       state.setSaveState("saved");
 
       // Keys typed during the write, or another tab whose turn came while this

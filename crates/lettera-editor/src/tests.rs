@@ -1401,3 +1401,72 @@ fn the_edges_of_a_picture_make_it_wider(cx: &mut TestAppContext) {
     t.input(|v, w, cx| v.change(w, cx, |editor, _| editor.undo(0)));
     assert!(!t.markdown().contains("width"), "{}", t.markdown());
 }
+
+#[gpui::test]
+fn a_block_is_moved_by_its_grip(cx: &mut TestAppContext) {
+    let mut t = open("uno\n\n## due\n\n> tre\n> \n> quattro\n\ncinque", cx);
+    let grip = |t: &mut Test, text: &str| {
+        let at = t.position(text);
+        let at = t.place(at).center();
+        t.cx.simulate_mouse_move(at, None, Modifiers::default());
+        t.cx.run_until_parked();
+        t.view.read_with(t.cx, |v, _| v.grip_center())
+    };
+    assert_eq!(grip(&mut t, "due"), None, "only for who wants them");
+    t.input(|v, _, cx| v.set_grips(true, cx));
+    let from = grip(&mut t, "due").unwrap();
+    let place = t.position("due");
+    let text = t.place(place);
+    assert!(from.x < text.left() && (from.y - text.center().y).abs() < px(6.));
+    // The cursor goes with the block.
+    t.select(Selection::cursor(place + 1));
+    let end = t.position("cinque");
+    let end = t.place(end).bottom_left();
+    let none = Modifiers::default();
+    t.cx.simulate_mouse_down(from, MouseButton::Left, none);
+    t.cx.simulate_mouse_move(end, MouseButton::Left, none);
+    t.cx.run_until_parked();
+    t.cx.simulate_mouse_up(end, MouseButton::Left, none);
+    t.cx.run_until_parked();
+    assert_eq!(
+        t.markdown(),
+        "uno\n\n> tre\n> \n> quattro\n\ncinque\n\n## due"
+    );
+    let place = t.position("due");
+    assert_eq!(t.selection(), Selection::cursor(place + 1));
+    t.keys("cmd-z");
+    assert_eq!(
+        t.markdown(),
+        "uno\n\n## due\n\n> tre\n> \n> quattro\n\ncinque",
+        "one thing to undo"
+    );
+
+    // Escape leaves it where it was.
+    let from = grip(&mut t, "due").unwrap();
+    t.cx.simulate_mouse_down(from, MouseButton::Left, none);
+    t.cx.simulate_mouse_move(end, MouseButton::Left, none);
+    t.keys("escape");
+    t.cx.simulate_mouse_up(end, MouseButton::Left, none);
+    assert_eq!(
+        t.markdown(),
+        "uno\n\n## due\n\n> tre\n> \n> quattro\n\ncinque"
+    );
+}
+
+#[gpui::test]
+fn the_keys_move_the_block_of_the_cursor(cx: &mut TestAppContext) {
+    let mut t = open("uno\n\n> due\n> \n> tre\n\nquattro", cx);
+    let at = t.position("tre");
+    t.select(Selection::cursor(at + 2)).keys("cmd-alt-up");
+    assert_eq!(t.markdown(), "> due\n> \n> tre\n\nuno\n\nquattro");
+    let at = t.position("tre");
+    assert_eq!(t.selection(), Selection::cursor(at + 2));
+    t.keys("cmd-alt-up");
+    assert_eq!(
+        t.markdown(),
+        "> due\n> \n> tre\n\nuno\n\nquattro",
+        "it is the first"
+    );
+    t.keys("cmd-alt-down cmd-alt-down cmd-alt-down");
+    assert_eq!(t.markdown(), "uno\n\nquattro\n\n> due\n> \n> tre");
+}

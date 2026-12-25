@@ -315,6 +315,14 @@ impl FormatBar {
         BLOCKS.map(item).into()
     }
 
+    /// The menu with what the block of the cursor can become.
+    pub fn turn_into(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((view, _)) = &self.view else { return };
+        self.known = Some(Known::of(view.read(cx).editor().state()));
+        let texts = &cx.global::<Environment>().texts;
+        self.open_menu(texts.get("turnInto.label"), self.blocks(texts), at, window, cx);
+    }
+
     fn table_edits(texts: &Texts) -> Vec<Item<Choice>> {
         EDITS.map(|(edit, name, apart)| Item { label: texts.get(name), does: Choice::Table(edit), apart, on: None }).into()
     }

@@ -55,6 +55,11 @@ pub enum EditorEvent {
     /// Some pictures were pasted. The application keeps them somewhere, and then tells where with
     /// [`EditorView::insert_pictures`].
     Pictures(Vec<NewPicture>, Place),
+    /// The keys moved a block: the place that it has now, from 1, and how many there are. None if it
+    /// could not go further.
+    BlockMoved(Option<(usize, usize)>),
+    /// Someone clicked on the grip of a block, that has the cursor now: where to open its menu.
+    BlockMenu(Point<Pixels>),
 }
 
 /// A picture that is not in the document yet.
@@ -134,6 +139,23 @@ pub const PICTURE_SHARES: (f64, f64) = (10., 150.);
 /// How near to an edge of a picture the mouse takes it.
 const EDGE: Pixels = px(6.);
 
+/// A block that the mouse took by its grip.
+#[derive(Debug, Clone, Copy)]
+struct Gripped {
+    /// The block, and the height where the button went down.
+    id: u64,
+    from: Pixels,
+    /// The block that it would go before; none until the mouse moves.
+    to: Option<usize>,
+}
+
+/// The grip of a block, in the space at its left, and how far it is from the text.
+const GRIP: gpui::Size<Pixels> = gpui::Size {
+    width: px(24.),
+    height: px(24.),
+};
+const GRIP_GAP: Pixels = px(8.);
+
 /// A text that an input method is composing.
 #[derive(Debug, Clone)]
 struct Marked {
@@ -171,6 +193,15 @@ pub struct EditorView {
     upstream: bool,
     drag: Option<Drag>,
     carried: Option<Carried>,
+    /// If the blocks have a grip to move them with.
+    has_grips: bool,
+    /// The mouse is over the document, and not over something that covers it.
+    is_over: bool,
+    /// The grip that is drawn, and its block.
+    grip: Option<(usize, Bounds<Pixels>)>,
+    gripped: Option<Gripped>,
+    /// The mouse is on the grip.
+    on_grip: bool,
     sizing: Option<Sizing>,
     /// The mouse is over an edge of the selected picture.
     on_edge: bool,
@@ -331,6 +362,11 @@ impl EditorView {
             upstream: false,
             drag: None,
             carried: None,
+            has_grips: false,
+            is_over: false,
+            grip: None,
+            gripped: None,
+            on_grip: false,
             sizing: None,
             on_edge: false,
             reveal: false,
@@ -1048,7 +1084,7 @@ impl EditorView {
 
     /// If the user is selecting with the mouse now.
     pub fn is_selecting(&self) -> bool {
-        self.drag.is_some() || self.carried.is_some()
+        self.drag.is_some() || self.carried.is_some() || self.gripped.is_some()
     }
 
     /// Where the selected text starts and ends in the window, each one only if it is on the screen.
@@ -1624,6 +1660,128 @@ impl EditorView {
         nearest.map(|(ix, (origin, flow))| (*ix, *origin, flow.clone()))
     }
 
+    /// Gives each block a grip, that is there when the mouse is near: it moves the block, and a click
+    /// asks for its menu.
+    pub fn set_grips(&mut self, has_grips: bool, cx: &mut Context<Self>) {
+        if self.has_grips != has_grips {
+            self.has_grips = has_grips;
+            cx.notify();
+        }
+    }
+
+    /// The grip for the mouse at a point. It is by the line where the mouse is: to take it one only goes left.
+    fn grip_at(&self, at: Point<Pixels>) -> Option<(usize, Bounds<Pixels>)> {
+        let can = self.has_grips && self.can_write() && !self.editor.is_plain();
+        if !can || !self.is_over || !self.list.viewport_bounds().contains(&at) {
+            return None;
+        }
+        let (ix, origin, flow) = self.block_at(at.y)?;
+        // The text of the notes has its own place.
+        if self.blocks.get(ix)?.node.kind() == &NodeType::FootnoteContent {
+            return None;
+        }
+        let left = origin.x - GRIP_GAP - GRIP.width;
+        if at.x < left - GRIP_GAP {
+            return None;
+        }
+        let y = at.y - origin.y;
+        let lines = flow
+            .texts
+            .iter()
+            .filter(|text| !text.label)
+            .flat_map(|text| {
+                let lines = text.text.paragraph.lines.iter();
+                lines.map(|line| text.at.y + (line.top + line.bottom()) / 2.)
+            });
+        // What has no text, like a picture, has it at the top.
+        let middle = lines
+            .min_by(|a, b| (*a - y).abs().cmp(&(*b - y).abs()))
+            .unwrap_or(GRIP.height.min(flow.height) / 2.);
+        let top = origin.y + middle - GRIP.height / 2.;
+        Some((ix, Bounds::new(point(left, top), GRIP)))
+    }
+
+    /// Where the grip that is drawn is.
+    pub fn grip_center(&self) -> Option<Point<Pixels>> {
+        self.grip.map(|(_, grip)| grip.center())
+    }
+
+    /// The block that something left at a height goes before, and where the line that shows it is.
+    fn drop_at(&self, y: Pixels) -> Option<(usize, Pixels)> {
+        let mut placed: Vec<_> = self.placed.iter().collect();
+        placed.sort_by_key(|(ix, _)| **ix);
+        let before = placed
+            .iter()
+            .find(|(_, (origin, flow))| y <= origin.y + flow.height / 2.);
+        match before {
+            Some((ix, (origin, _))) => Some((**ix, origin.y)),
+            None => {
+                let (ix, (origin, flow)) = placed.last()?;
+                Some((**ix + 1, origin.y + flow.height))
+            }
+        }
+    }
+
+    fn index_of(&self, id: u64) -> Option<usize> {
+        self.blocks.iter().position(|block| block.id == id)
+    }
+
+    /// Moves the block that has the cursor one place up or down.
+    fn move_block(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (_, head) = self.editor.state().selection().anchor_head(self.doc());
+        let from = self.block_of(head);
+        let to = if down {
+            Some(from + 2)
+        } else {
+            from.checked_sub(1)
+        };
+        let done =
+            to.is_some_and(|to| self.run(window, cx, |tr| commands::move_block(tr, from, to)));
+        let now = if down { from + 2 } else { from };
+        cx.emit(EditorEvent::BlockMoved(
+            done.then_some((now, self.blocks.len())),
+        ));
+    }
+
+    /// What goes over the blocks: the grip, or where the block that the mouse is taking would go.
+    fn paint_grip(&mut self, window: &mut Window) {
+        let colors = self.style.colors.clone();
+        if let Some(gripped) = self.gripped {
+            self.grip = None;
+            let Some(from) = self.index_of(gripped.id).filter(|_| gripped.to.is_some()) else {
+                return;
+            };
+            if let Some((origin, flow)) = self.placed.get(&from) {
+                let own = Bounds::new(*origin, size(self.width, flow.height));
+                window.paint_quad(fill(own, colors.background.opacity(0.6)));
+            }
+            let line = self.drop_at(window.mouse_position().y);
+            let left = self.placed.values().next().map(|(origin, _)| origin.x);
+            if let (Some((_, y)), Some(left)) = (line, left) {
+                let line = Bounds::new(point(left, y - px(1.5)), size(self.width, px(3.)));
+                window.paint_quad(fill(line, colors.cursor).corner_radii(px(1.5)));
+            }
+            return;
+        }
+        self.grip = self.grip_at(window.mouse_position());
+        if self.drag.is_some() || self.carried.is_some() || self.sizing.is_some() {
+            return;
+        }
+        let Some((_, grip)) = self.grip else { return };
+        if grip.contains(&window.mouse_position()) {
+            window.paint_quad(fill(grip, colors.muted.opacity(0.16)).corner_radii(px(4.)));
+        }
+        let dot = px(3.);
+        for (column, row) in (0..6).map(|ix| (ix % 2, ix / 2)) {
+            let away = point(px(5.) * (column as f32 - 0.5), px(5.) * (row as f32 - 1.));
+            let dot = Bounds::new(
+                grip.center() + away - point(dot / 2., dot / 2.),
+                size(dot, dot),
+            );
+            window.paint_quad(fill(dot, colors.muted).corner_radii(px(1.5)));
+        }
+    }
+
     /// The place for the cursor that is the nearest to a point of the window.
     fn hit(&self, at: Point<Pixels>) -> Option<(usize, bool)> {
         let (ix, origin, flow) = self.block_at(at.y)?;
@@ -1688,6 +1846,14 @@ impl EditorView {
         self.escaped = false;
         window.focus(&self.focus, cx);
         self.finish_composition(window, cx);
+        if let Some((ix, _)) = self.grip.filter(|(_, grip)| grip.contains(&ev.position)) {
+            self.gripped = self.blocks.get(ix).map(|block| Gripped {
+                id: block.id,
+                from: ev.position.y,
+                to: None,
+            });
+            return;
+        }
         if let Some(sizing) = self.edge_at(ev.position) {
             self.sizing = Some(sizing);
             return;
@@ -1787,6 +1953,27 @@ impl EditorView {
             self.reveal = false;
             cx.notify();
         }
+        if let Some(gripped) = self.gripped.take()
+            && let Some(from) = self.index_of(gripped.id)
+        {
+            match gripped.to {
+                Some(to) => {
+                    self.run(window, cx, |tr| commands::move_block(tr, from, to));
+                }
+                None => {
+                    // The menu is about the block that has the cursor.
+                    let start = self.starts[from];
+                    let (_, head) = self.editor.state().selection().anchor_head(self.doc());
+                    let has_cursor = self.block_of(head) == from;
+                    if !has_cursor && let Ok(at) = self.doc().resolve(start) {
+                        self.select(Selection::near(&at, Bias::After), window, cx);
+                    }
+                    cx.emit(EditorEvent::BlockMenu(ev.position));
+                }
+            }
+            self.reveal = false;
+            cx.notify();
+        }
         if let Some(carried) = self.carried.take() {
             let copy = ev.modifiers.alt;
             match carried.to {
@@ -1817,6 +2004,23 @@ impl EditorView {
             sizing.to = Some(share.round().clamp(PICTURE_SHARES.0, PICTURE_SHARES.1));
             cx.notify();
             return;
+        }
+        if let Some(gripped) = self.gripped.filter(|_| pressed) {
+            if gripped.to.is_some() || (ev.position.y - gripped.from).abs() > px(4.) {
+                let to = self.drop_at(ev.position.y).map(|(to, _)| to);
+                self.gripped = Some(Gripped { to, ..gripped });
+                cx.notify();
+            }
+            return;
+        }
+        if !pressed {
+            self.is_over = true;
+            let now = self.grip_at(ev.position);
+            let on_grip = now.is_some_and(|(_, grip)| grip.contains(&ev.position));
+            if on_grip != self.on_grip || now != self.grip {
+                self.on_grip = on_grip;
+                cx.notify();
+            }
         }
         let on_edge = !pressed && self.edge_at(ev.position).is_some();
         if on_edge != self.on_edge {
@@ -2888,7 +3092,17 @@ impl Render for EditorView {
                     }
                 },
             )
-            .cursor(if self.on_edge || self.sizing.is_some() {
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if this.has_grips && this.is_over != *over {
+                    (this.is_over, this.on_grip) = (*over, false);
+                    cx.notify();
+                }
+            }))
+            .cursor(if self.gripped.is_some() {
+                CursorStyle::ClosedHand
+            } else if self.on_grip {
+                CursorStyle::OpenHand
+            } else if self.on_edge || self.sizing.is_some() {
                 CursorStyle::ResizeLeftRight
             } else {
                 CursorStyle::IBeam
@@ -2896,7 +3110,10 @@ impl Render for EditorView {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
             .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, _| {
                 match event.keystroke.key.as_str() {
-                    "escape" => (this.escaped, this.carried, this.sizing) = (true, None, None),
+                    "escape" => {
+                        (this.escaped, this.carried, this.sizing) = (true, None, None);
+                        this.gripped = None;
+                    }
                     "tab" => {}
                     _ => this.escaped = false,
                 }
@@ -2909,6 +3126,7 @@ impl Render for EditorView {
                     // Away from the document there is no place for it.
                     if this.drag.take().is_some()
                         | this.carried.take().is_some()
+                        | this.gripped.take().is_some()
                         | this.sizing.take().is_some()
                     {
                         cx.notify();
@@ -3033,6 +3251,8 @@ impl Render for EditorView {
                 AlignRight => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "right"));
                 Justify => |this, w, cx| this.format(w, cx, |tr| commands::set_text_align(tr, "justify"));
                 Duplicate => |this, w, cx| this.format(w, cx, commands::duplicate_selection);
+                MoveBlockUp => |this, w, cx| if this.can_write() { this.move_block(false, w, cx) };
+                MoveBlockDown => |this, w, cx| if this.can_write() { this.move_block(true, w, cx) };
             )
         };
         // The first is drawn before the blocks, and the last after them.
@@ -3049,7 +3269,10 @@ impl Render for EditorView {
         let after = canvas(
             |_, _, _| (),
             move |_, (), window, cx| {
-                last.update(cx, |this, cx| this.forget_hidden(window, cx));
+                last.update(cx, |this, cx| {
+                    this.paint_grip(window);
+                    this.forget_hidden(window, cx);
+                });
             },
         );
         let empty = self.doc().content().size() == 2;

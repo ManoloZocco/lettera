@@ -91,9 +91,10 @@ pub fn sync_upsert_file(key: String, content: String) -> Result<Option<DocumentM
 
 /// Bring a vault file and its document together: `on_disk` is what the file has
 /// now, and what comes back is what it has to be. Then `sync_file_written`.
+/// With `create`, a file without a document makes one.
 #[tauri::command(async)]
-pub fn sync_mirror_file(key: String, on_disk: Option<String>) -> Result<Option<Mirrored>, String> {
-    sync_core::store::mirror_file(&key, on_disk.as_deref())
+pub fn sync_mirror_file(key: String, on_disk: Option<String>, create: bool) -> Result<Option<Mirrored>, String> {
+    sync_core::store::mirror_file(&key, on_disk.as_deref(), create)
 }
 
 /// The file was written as `sync_mirror_file` said.
@@ -102,10 +103,16 @@ pub fn sync_file_written(id: String, heads: Vec<String>) -> Result<(), String> {
     sync_core::store::file_written(&id, &heads)
 }
 
-/// The file at this key does not follow its document, which has another key now.
+/// The files that are not yet where their documents are, and where they have to go.
 #[tauri::command(async)]
-pub fn sync_leave_file(key: String) -> Result<(), String> {
-    sync_core::store::leave_file(&key)
+pub fn sync_pending_moves() -> Result<Vec<(String, String)>, String> {
+    sync_core::store::moves()
+}
+
+/// A file went after its document.
+#[tauri::command(async)]
+pub fn sync_file_moved(from: String, to: String) -> Result<(), String> {
+    sync_core::store::file_moved(&from, &to)
 }
 
 /// The folder where the files are. Those of another one are not the documents' own.

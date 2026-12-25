@@ -12,18 +12,22 @@ const mocks = vi.hoisted(() => ({
   /** The documents that this device never had in its file. */
   displaced: new Set<string>(),
   merged: new Set<string>(),
+  moves: [] as [string, string][],
+  readOnly: new Set<string>(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (command: string, args: { key: string; onDisk?: string | null; id: string }) => {
+  invoke: async (command: string, args: { key: string; onDisk?: string | null; create?: boolean; id: string; from: string; to: string }) => {
     mocks.calls.push(command);
     if (command === "sync_mirror_file") {
-      const content = mocks.documents.get(args.key) ?? args.onDisk;
+      const content = mocks.documents.get(args.key) ?? (args.create ? args.onDisk : null);
       if (content == null) return null;
       mocks.documents.set(args.key, content);
       const displaced = mocks.displaced.has(args.key) && args.onDisk != null && args.onDisk !== content;
       return { id: args.key, content, displaced, merged: mocks.merged.has(args.key), heads: [] };
     }
+    if (command === "sync_pending_moves") return mocks.moves;
+    if (command === "sync_file_moved") mocks.moves = mocks.moves.filter(([from]) => from !== args.from);
     if (command === "sync_file_written") mocks.written.push(args.id);
     return command === "sync_list_files" ? [...mocks.documents.keys()].map((path) => ({ path })) : null;
   },
@@ -36,14 +40,23 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 vi.mock("@/hooks/useCaseInsensitiveFs", () => ({ useCaseInsensitiveFs: () => true }));
 vi.mock("@/lib/tauri", () => ({
-  atomicWriteFile: async (path: string, text: string) => void mocks.files.set(path, text),
+  atomicWriteFile: async (path: string, text: string) => {
+    if (mocks.readOnly.has(path)) throw new Error("READ_ONLY_FILE");
+    mocks.files.set(path, text);
+  },
   copyFile: async (from: string, to: string) => void mocks.files.set(to, mocks.files.get(from)!),
   createDirectory: async () => {},
+  saveInOrder: (_: string, save: () => Promise<void>) => save(),
+  deletePathPermanently: async (path: string) => void mocks.files.delete(path),
+  readDirectory: async (folder: string) =>
+    [...mocks.files.keys()]
+      .filter((path) => path.startsWith(`${folder}/`))
+      .map((path) => ({ name: path.slice(folder.length + 1).split("/")[0] })),
   deletePath: async (path: string, options?: { propagate?: boolean }) => {
     mocks.files.delete(path);
     if (options?.propagate !== false) mocks.propagated.push(path);
   },
-  fileExists: async (path: string) => path === "/vault" || mocks.files.has(path),
+  fileExists: async (path: string) => path === "/vault" || [...mocks.files.keys()].some((file) => file.toLowerCase() === path.toLowerCase()),
   listVaultFiles: async () =>
     [...mocks.files.keys()].map((path) => ({ key: path.replace("/vault/", "") })),
   readFile: async (path: string) => mocks.files.get(path) ?? "",
@@ -70,7 +83,8 @@ const onDisk = () => Object.fromEntries(mocks.files);
 
 describe("what another device does to the files of the vault", () => {
   beforeEach(async () => {
-    [mocks.files, mocks.documents, mocks.listeners, mocks.displaced, mocks.merged].forEach((all) => all.clear());
+    [mocks.files, mocks.documents, mocks.listeners, mocks.displaced, mocks.merged, mocks.readOnly].forEach((all) => all.clear());
+    mocks.moves = [];
     [mocks.propagated, mocks.calls, mocks.written].forEach((all) => (all.length = 0));
     keepVersion.mockClear();
     useAppStore.setState((s) => ({ settings: { ...s.settings, vaultFolder: "/vault" } }));
@@ -107,6 +121,47 @@ describe("what another device does to the files of the vault", () => {
     expect(keepVersion).toHaveBeenCalledWith("/vault/uno.md", "Mio uno");
   });
 
+  it("does not make a copy each time for a file that cannot be written", async () => {
+    mocks.files.set("/vault/uno.md", "di qua");
+    mocks.documents.set("uno.md", "di là");
+    mocks.displaced.add("uno.md");
+    mocks.readOnly.add("/vault/uno.md");
+    send("document-updated", { id: "1", path: "uno.md" });
+    send("document-updated", { id: "1", path: "uno.md" });
+    const parked = { "/vault/.lettera/pending/uno.md": "di là" };
+    await vi.waitFor(() => expect(onDisk()).toEqual({ "/vault/uno.md": "di qua", ...parked }));
+    expect([...mocks.documents.keys()]).toEqual(["uno.md"]);
+    expect(mocks.written).toEqual([]);
+  });
+
+  it("does not take the file of another document for one with almost the same name", async () => {
+    mocks.files.set("/vault/Uno.md", "un altro");
+    mocks.documents.set("uno.md", "di là");
+    send("document-updated", { id: "1", path: "uno.md" });
+    await vi.waitFor(() => expect(mocks.files.get("/vault/.lettera/pending/uno.md")).toBe("di là"));
+    expect(mocks.files.get("/vault/Uno.md")).toBe("un altro");
+    expect(mocks.files.size).toBe(2);
+  });
+
+  it("does not bring back a file that was changed and then deleted", async () => {
+    mocks.files.set("/vault/uno.md", "uno");
+    send("document-updated", { id: "1", path: "uno.md" });
+    send("document-deleted", { id: "1", path: "uno.md" });
+    await vi.waitFor(() => expect(onDisk()).toEqual({}));
+    expect(mocks.documents.size).toBe(0);
+  });
+
+  it("moves first what was moved elsewhere while the app was closed", async () => {
+    mocks.files.set("/vault/uno.md", "uno");
+    mocks.documents.set("due.md", "uno");
+    mocks.moves = [["uno.md", "due.md"]];
+    await act(async () => useSyncStore.setState({ status: { space_id: "x", peer_count: 0, running: true } }));
+    await vi.waitFor(() => expect(onDisk()).toEqual({ "/vault/due.md": "uno" }));
+    await vi.waitFor(() => expect(mocks.calls).toContain("sync_list_files"));
+    expect([...mocks.documents.keys()]).toEqual(["due.md"]);
+    expect(mocks.moves).toEqual([]);
+  });
+
   it("writes what is behind when the network starts, and nothing over what is here", async () => {
     mocks.files.set("/vault/uno.md", "uno");
     mocks.files.set("/vault/due.md", "due");
@@ -134,7 +189,6 @@ describe("what another device does to the files of the vault", () => {
     mocks.files.set("/vault/due.md", "altro");
     send("document-moved", { from: "uno.md", to: "due.md" });
     await vi.waitFor(() => expect(onDisk()).toEqual({ "/vault/due.md": "altro" }));
-    expect(mocks.calls).toContain("sync_leave_file");
   });
 
   it("does not touch what this device would never send", async () => {

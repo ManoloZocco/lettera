@@ -265,13 +265,20 @@ export async function getConfigDir(): Promise<string> {
  * save when that is what reached the disk: pushing a Windows-1252 file as
  * UTF-8 would rewrite it in another encoding on the other devices.
  */
-export function saveCodeFile(path: string, text: string, enc: TextFileEncoding | undefined): Promise<void> {
+export function saveCodeFile(
+  path: string,
+  text: string,
+  enc: TextFileEncoding | undefined,
+  known?: number | null,
+): Promise<void> {
   return saveInOrder(path, async () => {
+    await checkUnchanged(path, known);
     const encoding = enc ?? { encoding: "utf-8", bom: false };
     await writeTextFile(path, text, encoding);
+    await noteWritten(path);
     if (encoding.encoding === "utf-8" && !encoding.bom) {
       const { noteDocumentSaved } = await import("@/lib/document-saved");
-      noteDocumentSaved(path, text);
+      await noteDocumentSaved(path, text);
     }
   });
 }
@@ -512,16 +519,36 @@ const savesUnderWay = new Map<string, Promise<void>>();
 /**
  * Runs a save of `path` after the one still under way: converting and writing
  * happen on other threads, and an older text must not land over a newer one.
+ * A change that comes from another device takes its turn here too, and the
+ * other windows wait for both.
  */
-function saveInOrder(path: string, save: () => Promise<void>): Promise<void> {
+export function saveInOrder(path: string, save: () => Promise<void>): Promise<void> {
   const before = savesUnderWay.get(path);
-  const saving = before ? before.then(save, save) : save();
+  const run = async () => {
+    if (navigator.locks) await navigator.locks.request(`lettera-file:${path}`, save);
+    else await save();
+  };
+  const saving = before ? before.then(run, run) : run();
   savesUnderWay.set(path, saving);
   const done = () => {
     if (savesUnderWay.get(path) === saving) savesUnderWay.delete(path);
   };
   saving.then(done, done);
   return saving;
+}
+
+/** Someone else wrote the file while its save was waiting. */
+class ChangedMeanwhile extends Error {}
+
+/** `known` is the date of the file that the save goes over, if it was looked at. */
+async function checkUnchanged(path: string, known: number | null | undefined): Promise<void> {
+  if (known != null && (await getFileMtime(path)) !== known) throw new ChangedMeanwhile(path);
+}
+
+/** The tabs learn the date of the file before anybody else can write it. */
+async function noteWritten(path: string): Promise<void> {
+  const { useAppStore } = await import("@/stores/app-store");
+  await useAppStore.getState().refreshTabMtime(path);
 }
 
 /**
@@ -544,40 +571,52 @@ async function savesDone(path: string): Promise<void> {
  * sync. Config files, backups and exports go through `atomicWriteFile`
  * instead: they are not documents of the vault.
  */
-export function saveDocument(path: string, source: DocumentSource, frontmatter?: string): Promise<void> {
+export function saveDocument(
+  path: string,
+  source: DocumentSource,
+  frontmatter?: string,
+  known?: number | null,
+): Promise<void> {
   return saveInOrder(path, async () => {
     const [{ documentToMarkdownFile }, { noteDocumentSaved }] = await Promise.all([
       import("@/lib/markdown-rust"),
       import("@/lib/document-saved"),
     ]);
     const content = await documentToMarkdownFile(source, frontmatter);
+    await checkUnchanged(path, known);
     await atomicWriteFile(path, content);
-    noteDocumentSaved(path, content);
+    await noteWritten(path);
+    await noteDocumentSaved(path, content);
   });
 }
 
 /**
  * Writes a tab to its file and records it. Returns whether the file holds the
  * whole tab: not if the user went on typing, or renamed the file meanwhile.
+ * With `known`, the date that the file has for the caller, nothing is written
+ * over a file that has changed since.
  */
-export async function saveTab(tab: import("@/stores/app-store").Tab): Promise<boolean> {
-  const [{ useAppStore }, { liveTabDocument, liveTabText, markTabSaved }] = await Promise.all([
-    import("@/stores/app-store"),
-    import("@/lib/tab-text"),
-  ]);
+export async function saveTab(
+  tab: import("@/stores/app-store").Tab,
+  known?: number | null,
+): Promise<boolean> {
+  const { liveTabDocument, liveTabText, markTabSaved } = await import("@/lib/tab-text");
   const { path } = tab;
   let text: string;
-  if (tab.kind === "code") {
-    text = liveTabText(tab);
-    await saveCodeFile(path, text, tab.textEncoding);
-  } else {
-    const source = liveTabDocument(tab);
-    text = source.html;
-    await saveDocument(path, source, tab.frontmatter);
+  try {
+    if (tab.kind === "code") {
+      text = liveTabText(tab);
+      await saveCodeFile(path, text, tab.textEncoding, known);
+    } else {
+      const source = liveTabDocument(tab);
+      text = source.html;
+      await saveDocument(path, source, tab.frontmatter, known);
+    }
+  } catch (err) {
+    if (err instanceof ChangedMeanwhile) return false;
+    throw err;
   }
-  const whole = markTabSaved(tab.id, text, path);
-  await useAppStore.getState().refreshTabMtime(path);
-  return whole;
+  return markTabSaved(tab.id, text, path);
 }
 
 export async function atomicWriteFile(path: string, content: string): Promise<void> {

@@ -11,7 +11,7 @@ import { useAppStore, type Tab } from "@/stores/app-store";
 import { NEW_FILE } from "@/lib/path-utils";
 import { noteDocumentSaved } from "@/lib/document-saved";
 import { registerCodeView, type CodeViewHandle } from "@/lib/code-view-registry";
-import { saveCurrentDocument, saveAllDocuments, saveDocumentAs, saveOrSaveAs } from "@/lib/tauri";
+import { saveCurrentDocument, saveAllDocuments, saveDocumentAs, saveOrSaveAs, saveTab } from "@/lib/tauri";
 import { useAutoSave } from "@/hooks/useAutoSave";
 
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: vi.fn() }));
@@ -386,5 +386,20 @@ describe("saving documents that cannot be written", () => {
     const failures = await saveAllDocuments();
 
     expect(failures.map((f) => f.path)).toEqual(["/x/b.md"]);
+  });
+});
+
+describe("a file that someone else wrote while its save was waiting", () => {
+  it("is not written over, and the tab stays unsaved", async () => {
+    vi.mocked(invoke).mockReset();
+    vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "get_file_mtime" ? 2000 : null));
+    const tab = codeTab({ textEncoding: { encoding: "utf-8", bom: false } });
+    showTabs([tab], tab.id);
+    // The date it had when the auto-save looked at it.
+    expect(await saveTab(tab, 1000)).toBe(false);
+    expect(invokeCalls("write_text_file")).toHaveLength(0);
+    expect(useAppStore.getState().tabs[0]!.isUnsaved).toBe(true);
+    expect(await saveTab(tab, 2000)).toBe(true);
+    expect(invokeCalls("write_text_file")).toHaveLength(1);
   });
 });

@@ -67,7 +67,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "La sincronizzazione non fa più perdere testo",
         description:
-          "Se due dispositivi avevano già un file con lo stesso nome e testi diversi, collegandoli uno dei due testi veniva sostituito. Ora restano entrambi: quello di questo dispositivo diventa «nome (copia)» e Lettera ti avvisa. Se salvi mentre arriva una modifica da un altro dispositivo, le due modifiche si uniscono invece di cancellarsi. La cartella dei backup, i file recenti e quelli fissati non passano più da un computer all'altro.",
+          "Se due dispositivi avevano già un file con lo stesso nome e testi diversi, collegandoli uno dei due testi veniva sostituito. Ora restano entrambi: quello di questo dispositivo diventa «nome (copia)» e Lettera ti avvisa. Se salvi mentre arriva una modifica da un altro dispositivo, le due modifiche si uniscono invece di cancellarsi. Un file spostato altrove mentre l'app era chiusa segue lo spostamento, e se scegli «Sovrascrivi» la versione dell'altro dispositivo resta fra le versioni del file. La cartella dei backup, i file recenti e quelli fissati non passano più da un computer all'altro.",
       },
       {
         tag: "fixed",

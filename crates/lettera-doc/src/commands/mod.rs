@@ -23,7 +23,7 @@ use crate::Error;
 pub use blocks::{
     block_to_leave, clear_nodes, create_paragraph_near, delete_current_node, delete_selection, exit_block,
     exit_code, exit_empty_line, join_backward, join_forward, join_textblock_backward,
-    join_textblock_forward, lift, lift_empty_block, move_text, newline_in_code, select_all,
+    join_textblock_forward, lift, lift_empty_block, move_block, move_text, newline_in_code, select_all,
     select_node_backward, select_node_forward, select_parent_node, select_textblock_end,
     select_textblock_start, set_block_type, set_node, split_block, toggle_node, toggle_wrap,
     update_attributes, wrap_in,

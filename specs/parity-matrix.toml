@@ -359,9 +359,24 @@ classificato_da = "persona"
 id = "scenario:4-trascinamento-html5"
 gruppo = "S"
 origine = "Trascinamento HTML5 intercettato da WebKit (2270b343)"
-destinazione = "Fase 3"
-stato = "aperta"
-motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza aggiramenti"
+destinazione = "crates/lettera-editor/src/tests.rs::a_block_is_moved_by_its_grip"
+stato = "portata"
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:blocco-spostato-coi-tasti"
+gruppo = "B"
+origine = "src/components/editor/BlockHandle.tsx (⌥⌘↑ e ⌥⌘↓ spostano il blocco del cursore, e un lettore di schermo sente dove è finito)"
+destinazione = "crates/lettera-editor/src/tests.rs::the_keys_move_the_block_of_the_cursor"
+stato = "portata"
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:maniglia-trasforma-in"
+gruppo = "C"
+origine = "src/components/editor/BlockHandle.tsx (la maniglia accanto al blocco apre «Trasforma in», e non c'è nella scrittura senza distrazioni)"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_grip_of_a_block_opens_what_it_can_become"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
@@ -6044,6 +6059,33 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not bring back a file that was changed and then deleted"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_that_was_changed_and_then_deleted_stays_deleted"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not make a copy each time for a file that cannot be written"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_that_cannot_be_written_does_not_make_copies"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not take the file of another document for one with almost the same name"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_name_that_is_almost_the_same_is_of_another_file"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not touch what this device would never send"
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"
@@ -6084,6 +6126,15 @@ id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs#what_another_device_does_is_done_here; crates/lettera-desktop/src/tests.rs#what_this_app_would_not_send_is_not_taken"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > moves first what was moved elsewhere while the app was closed"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_that_was_moved_while_nobody_looked_goes_there"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -8973,6 +9024,15 @@ id = "test:src/lib/code-languages.test.ts#loadCodeLanguage > returns null for pl
 gruppo = "A"
 origine = "src/lib/code-languages.test.ts"
 destinazione = "crates/lettera-editor/src/syntax.rs"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/code-save.test.ts#a file that someone else wrote while its save was waiting > is not written over, and the tab stays unsaved"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::changes_of_two_apps_are_for_the_user_to_choose"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

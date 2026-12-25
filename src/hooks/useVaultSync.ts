@@ -9,6 +9,9 @@ import {
   atomicWriteFile,
   copyFile,
   createDirectory,
+  deletePathPermanently,
+  readDirectory,
+  saveInOrder,
   deletePath,
   fileExists,
   listVaultFiles,
@@ -47,8 +50,8 @@ interface MirroredFile {
   heads: string[];
 }
 
-/** Keeps the text of a file next to it, under a free name. */
-async function keepCopy(target: string, key: string, text: string): Promise<string> {
+/** Copies a file next to it, under a free name. */
+async function copyBeside(target: string): Promise<string> {
   const base = stripExtension(getFileName(target));
   const extension = getFileName(target).slice(base.length);
   let copy: string;
@@ -59,13 +62,21 @@ async function keepCopy(target: string, key: string, text: string): Promise<stri
     copies++;
   } while (await fileExists(copy));
   await copyFile(target, copy);
-  const folder = key.slice(0, key.lastIndexOf("/") + 1);
-  await invoke("sync_mirror_file", { key: folder + getFileName(copy), onDisk: text });
-  toast.warning(i18n.t("sync.apart"), {
-    description: i18n.t("sync.apartDesc", { name: getFileName(copy) }),
-    duration: 10000,
-  });
   return copy;
+}
+
+/**
+ * Whether the vault has a file with just this name. Where a disk makes no
+ * difference between some letters, the file of another document can answer to
+ * this name: its text is not to be taken for the one of this.
+ */
+async function hasThatName(vaultFolder: string, key: string): Promise<boolean> {
+  let folder = vaultFolder;
+  for (const part of key.split("/")) {
+    if (!(await readDirectory(folder)).some((entry) => entry.name === part)) return false;
+    folder = joinPath(folder, part);
+  }
+  return true;
 }
 
 /**
@@ -74,23 +85,27 @@ async function keepCopy(target: string, key: string, text: string): Promise<stri
  * where the two had nothing in common. True when the file has changed.
  */
 async function receiveFile(vaultFolder: string, key: string): Promise<boolean> {
-  const receive = () => receiveInTurn(vaultFolder, key);
-  // Every window hears of the change: the second one must find it done, not keep another copy.
-  return navigator.locks ? await navigator.locks.request(`lettera-sync:${key}`, receive) : receive();
-}
-
-async function receiveInTurn(vaultFolder: string, key: string): Promise<boolean> {
   const target = vaultPathForKey(vaultFolder, key);
   if (!target) return false;
+  let written = false;
+  // With the saves of this file, and those of the other windows: these hear of the change too, and must
+  // find it done instead of keeping another copy.
+  await saveInOrder(target, async () => {
+    written = await receiveInTurn(vaultFolder, key, target);
+  });
+  return written;
+}
+
+async function receiveInTurn(vaultFolder: string, key: string, target: string): Promise<boolean> {
   await invoke("sync_use_vault", { folder: vaultFolder });
 
   let onDisk: string | null = null;
   let unreadable = false;
   if (await fileExists(target)) {
-    onDisk = await readFile(target).catch(() => null);
+    if (await hasThatName(vaultFolder, key)) onDisk = await readFile(target).catch(() => null);
     unreadable = onDisk === null;
   }
-  const file = await invoke<MirroredFile | null>("sync_mirror_file", { key, onDisk });
+  const file = await invoke<MirroredFile | null>("sync_mirror_file", { key, onDisk, create: false });
   if (!file) return false;
   const isWritten = () => invoke("sync_file_written", { id: file.id, heads: file.heads });
   if (onDisk === file.content) {
@@ -98,15 +113,18 @@ async function receiveInTurn(vaultFolder: string, key: string): Promise<boolean>
     return false;
   }
 
-  if (onDisk !== null && file.displaced) await keepCopy(target, key, onDisk);
+  let copy: string | null = null;
+  if (onDisk !== null && file.displaced) copy = await copyBeside(target);
   else if (onDisk !== null && file.merged) await keepVersion(target, onDisk);
 
   try {
     // Nobody knows what is in it: it stays.
-    if (unreadable) throw new Error("the file there cannot be read");
+    if (unreadable) throw new Error("the file there cannot be read, or has another name");
     await createDirectory(getFolderPath(target));
     await atomicWriteFile(target, file.content);
   } catch (err) {
+    // The file still has that text: a copy for each time that this is tried is of no use.
+    if (copy) await deletePathPermanently(copy).catch(console.warn);
     // Somebody's paragraph is not worth losing to a read-only folder.
     const parked = pendingPathForKey(vaultFolder, key);
     console.warn("[Sync] Could not write", target, "—", err);
@@ -125,6 +143,14 @@ async function receiveInTurn(vaultFolder: string, key: string): Promise<boolean>
     return false;
   }
   await isWritten();
+  if (copy) {
+    const folder = key.slice(0, key.lastIndexOf("/") + 1);
+    await invoke("sync_mirror_file", { key: folder + getFileName(copy), onDisk, create: true });
+    toast.warning(i18n.t("sync.apart"), {
+      description: i18n.t("sync.apartDesc", { name: getFileName(copy) }),
+      duration: 10000,
+    });
+  }
   return true;
 }
 
@@ -151,8 +177,11 @@ export function useVaultSync() {
 
   /** Conflicts already shown, keyed by path, to keep one file to one toast. */
   const notifiedRef = useRef(new Set<string>());
-  /** Brings one file up to its document, after the changes that wait. */
-  const applyRef = useRef<((key: string) => Promise<void>) | null>(null);
+  /** Bring one file up to its document, after the changes that wait. */
+  const applyRef = useRef<{
+    update: (key: string) => Promise<void>;
+    move: (from: string, to: string) => Promise<void>;
+  } | null>(null);
   /** Which vault has already been reconciled in this session. */
   const reconciledRef = useRef<string | null>(null);
 
@@ -255,18 +284,25 @@ export function useVaultSync() {
       if (!old || !target) return;
       if (!vaultSyncKey(vaultFolder, old, caseInsensitive)) return;
       if (!vaultSyncKey(vaultFolder, target, caseInsensitive)) return;
-      if (!(await fileExists(old))) return;
 
-      await createDirectory(getFolderPath(target));
-      const sameFile = caseInsensitive && old.toLowerCase() === target.toLowerCase();
-      if (!sameFile && (await fileExists(target))) {
-        // Its text is not a change to the document that has moved there.
-        await invoke("sync_leave_file", { key: from });
-        await applyDeletion(from);
-        return;
-      }
-      await renamePath(old, target, { propagate: false });
-      useAppStore.getState().renameTabPath(old, target);
+      const move = async () => {
+        if (!(await fileExists(old))) {
+          // Another window did it: only the tabs of this one are left.
+          if (await fileExists(target)) useAppStore.getState().renameTabPath(old, target);
+          return;
+        }
+        await createDirectory(getFolderPath(target));
+        const sameFile = caseInsensitive && old.toLowerCase() === target.toLowerCase();
+        if (!sameFile && (await fileExists(target))) {
+          await applyDeletion(from);
+          return;
+        }
+        await renamePath(old, target, { propagate: false });
+        await invoke("sync_file_moved", { from, to });
+        useAppStore.getState().renameTabPath(old, target);
+      };
+      if (navigator.locks) await navigator.locks.request("lettera-sync:move", move);
+      else await move();
     };
 
     const applyDeletion = async (key: string | null) => {
@@ -320,7 +356,10 @@ export function useVaultSync() {
     };
 
     void wire();
-    applyRef.current = (key) => inTurn(() => applyUpdate({ path: key }));
+    applyRef.current = {
+      update: (key) => inTurn(() => applyUpdate({ path: key })),
+      move: (from, to) => inTurn(() => applyMove({ from, to })),
+    };
 
     return () => {
       disposed = true;
@@ -340,8 +379,13 @@ export function useVaultSync() {
     const reconcile = async () => {
       try {
         await registerTrustedScope(vaultFolder);
-        const entries = await listVaultFiles(vaultFolder);
         await invoke("sync_use_vault", { folder: vaultFolder });
+        // What was moved elsewhere goes there first: at the old place it would
+        // be a new file for the other devices.
+        for (const [from, to] of (await invoke<[string, string][] | null>("sync_pending_moves")) ?? []) {
+          await applyRef.current?.move(from, to);
+        }
+        const entries = await listVaultFiles(vaultFolder);
 
         // Every file tells its document what it has now. Files are independent
         // of each other, so a few are read and pushed at once.
@@ -359,7 +403,7 @@ export function useVaultSync() {
             local.slice(i, i + RECONCILE_BATCH).map(async ({ target, key }) => {
               try {
                 const onDisk = await readFile(target);
-                const file = await invoke<MirroredFile | null>("sync_mirror_file", { key, onDisk });
+                const file = await invoke<MirroredFile | null>("sync_mirror_file", { key, onDisk, create: true });
                 if (file && file.content !== onDisk) behind.push(key);
               } catch (err) {
                 console.warn("[Sync] Could not mirror", key, err);
@@ -386,7 +430,7 @@ export function useVaultSync() {
         // As a change that comes now, with the tabs that have the file open.
         for (const key of new Set(behind)) {
           if (cancelled) return;
-          await applyRef.current?.(key);
+          await applyRef.current?.update(key);
         }
       } catch (err) {
         console.warn("[Sync] Reconciliation failed:", err);
