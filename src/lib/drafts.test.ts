@@ -54,6 +54,17 @@ describe("drafts", () => {
     expect(draftsOf(panes()).map((d) => d.title)).toEqual(["a"]);
   });
 
+  it("takes also the changes of a file, if the user saves by hand", async () => {
+    let drafts = await start();
+    useAppStore.setState((s) => ({ settings: { ...s.settings, autoSaveInterval: 0 } }));
+    open([draft("uno", { path: "/x/uno.md" }), draft("saved", { path: "/x/due.md", isUnsaved: false })], [draft("uno di là", { path: "/x/uno.md" })]);
+    await drafts.keepDrafts(drafts.draftsOf(panes()));
+    drafts = await start();
+    await drafts.reopenDrafts();
+    // The file is not touched: it is the user who compares the two.
+    expect(panes()[0].tabs).toMatchObject([{ title: "uno", content: "<p>uno</p>", isUnsaved: true, path: NEW_FILE }]);
+  });
+
   it("writes only what changed, and forgets a document that was saved or closed", async () => {
     const { draftsOf, keepDrafts } = await start();
     await keepDrafts([]);

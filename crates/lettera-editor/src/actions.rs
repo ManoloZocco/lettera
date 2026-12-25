@@ -90,6 +90,38 @@ pub const CALLOUT_TYPES: [&str; 8] = [
 #[action(namespace = lettera_editor, no_json)]
 pub struct CalloutOfType(pub &'static str);
 
+/// What shift gives with 7, 8 and 9 on a keyboard, that has the name that XKB gives it.
+fn above_7_8_9(layout: &str) -> [&'static str; 3] {
+    const AS_AMERICAN: [&str; 3] = ["Brazil", "Canad", "Dvorak"];
+    const WITH_A_SLASH: [&str; 14] = [
+        "Italian",
+        "German",
+        "Spanish",
+        "Portuguese",
+        "Switzerland",
+        "Danish",
+        "Norwegian",
+        "Swedish",
+        "Finnish",
+        "Icelandic",
+        "Turkish",
+        "Croatian",
+        "Slovenian",
+        "Austria",
+    ];
+    let is_one_of = |names: &[&str]| names.iter().any(|name| layout.contains(name));
+    if is_one_of(&AS_AMERICAN) {
+        ["&", "*", "("]
+    } else if is_one_of(&WITH_A_SLASH) {
+        ["/", "(", ")"]
+    } else if is_one_of(&["French", "Belgian"]) {
+        // There the numbers are above.
+        ["7", "8", "9"]
+    } else {
+        ["&", "*", "("]
+    }
+}
+
 /// Binds the usual keys of the system. Whoever wants others can bind the actions as they like.
 pub fn bind_keys(cx: &mut App) {
     let context = Some("LetteraEditor");
@@ -132,19 +164,22 @@ pub fn bind_keys(cx: &mut App) {
         "ctrl-p" => Up, "ctrl-n" => Down, "ctrl-h" => Backspace, "ctrl-d" => Delete,
     }
     // With shift, a system gives the sign that is on the key: where it is depends on the keyboard.
-    // GPUI finds the same key on macOS and on Windows; on Linux these are the signs of an American one.
+    // GPUI finds the same key on macOS and on Windows; on Linux the signs are those of the keyboard.
     {
         let context = gpui::KeyBindingContextPredicate::parse("LetteraEditor").ok();
         let context = context.map(std::rc::Rc::new);
-        let signs: [(&str, Box<dyn gpui::Action>); 3] = [
-            ("secondary-&", Box::new(OrderedList)),
-            ("secondary-*", Box::new(BulletList)),
-            ("secondary-(", Box::new(TaskList)),
+        let layout = cfg!(target_os = "linux").then(|| cx.keyboard_layout().name().to_owned());
+        let actions: [Box<dyn gpui::Action>; 3] = [
+            Box::new(OrderedList),
+            Box::new(BulletList),
+            Box::new(TaskList),
         ];
-        let bindings: Vec<_> = signs
+        let bindings: Vec<_> = above_7_8_9(layout.as_deref().unwrap_or_default())
             .into_iter()
-            .filter_map(|(keys, action)| {
-                KeyBinding::load(keys, action, context.clone(), true, None, cx).ok()
+            .zip(actions)
+            .filter_map(|(sign, action)| {
+                let keys = format!("secondary-{sign}");
+                KeyBinding::load(&keys, action, context.clone(), true, None, cx).ok()
             })
             .collect();
         cx.bind_keys(bindings);
@@ -157,5 +192,21 @@ pub fn bind_keys(cx: &mut App) {
         "ctrl-home" => DocumentStart, "ctrl-end" => DocumentEnd,
         "ctrl-shift-home" => SelectDocumentStart, "ctrl-shift-end" => SelectDocumentEnd,
         "ctrl-y" => Redo,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::above_7_8_9;
+
+    #[test]
+    fn the_signs_above_the_numbers_are_those_of_the_keyboard() {
+        assert_eq!(above_7_8_9("English (US)"), ["&", "*", "("]);
+        assert_eq!(above_7_8_9("Italian"), ["/", "(", ")"]);
+        assert_eq!(above_7_8_9("Spanish (Latin American)"), ["/", "(", ")"]);
+        assert_eq!(above_7_8_9("Portuguese (Brazil)"), ["&", "*", "("]);
+        assert_eq!(above_7_8_9("French (Switzerland)"), ["/", "(", ")"]);
+        assert_eq!(above_7_8_9("French (AZERTY)"), ["7", "8", "9"]);
+        assert_eq!(above_7_8_9(""), ["&", "*", "("]);
     }
 }

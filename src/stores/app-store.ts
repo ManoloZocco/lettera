@@ -241,8 +241,8 @@ const pendingCloseConfirms = new Set<string>();
  * A tab backed by a file on disk never qualifies, even when emptied: deleting
  * the text of a saved file is a real edit the user may well want to keep, and
  * discarding it silently would throw that intent away. For the active tab the
- * live editor is the source of truth, since `tab.content` is only refreshed on
- * save and on tab switches.
+ * live editor is the source of truth, since `tab.content` is only refreshed when
+ * the typing pauses.
  */
 export function isDiscardableDraft(tab: Tab, editor: Editor | null, isActive: boolean): boolean {
   if (tab.path !== NEW_FILE) return false;

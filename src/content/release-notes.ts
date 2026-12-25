@@ -67,7 +67,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "new",
         title: "I documenti mai salvati tornano dopo una chiusura improvvisa",
         description:
-          "Se Lettera si chiude di colpo, per un errore o perché manca la corrente, i documenti a cui non avevi ancora dato un file si riaprono all'avvio successivo. La copia sparisce quando li salvi o li chiudi.",
+          "Se Lettera si chiude di colpo, per un errore o perché manca la corrente, i documenti a cui non avevi ancora dato un file si riaprono all'avvio successivo. La copia sparisce quando li salvi o li chiudi. Se hai spento il salvataggio automatico, vale anche per le modifiche ai file esistenti: tornano in un documento a parte, e il file resta com'era.",
       },
       {
         tag: "improved",

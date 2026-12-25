@@ -428,6 +428,15 @@ motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza 
 classificato_da = "persona"
 
 [[voce]]
+id = "sincronizzazione:impostazioni-per-righe"
+gruppo = "C"
+origine = "crates/sync-core/src/document.rs"
+destinazione = "crates/sync-core/src/document.rs::the_same_setting_changed_on_two_devices_keeps_one_of_the_two_values"
+stato = "portata"
+motivo = "I file JSON si fondono per righe intere: la stessa impostazione cambiata su due dispositivi non mescola le cifre."
+classificato_da = "persona"
+
+[[voce]]
 id = "sincronizzazione:posto-vuoto-del-disco"
 gruppo = "C"
 origine = "crates/sync-core/src/storage.rs"
@@ -443,15 +452,6 @@ origine = "crates/sync-core/src/storage.rs"
 destinazione = "crates/sync-core/src/storage.rs#the_last_setting_changed_on_two_devices_can_be_read"
 stato = "portata"
 motivo = "Anche l'impostazione sull'ultima riga, cambiata su due dispositivi, lascia un file che si legge."
-classificato_da = "persona"
-
-[[voce]]
-id = "sincronizzazione:impostazioni-per-righe"
-gruppo = "C"
-origine = "crates/sync-core/src/document.rs"
-destinazione = "crates/sync-core/src/document.rs::the_same_setting_changed_on_two_devices_keeps_one_of_the_two_values"
-stato = "portata"
-motivo = "I file JSON si fondono per righe intere: la stessa impostazione cambiata su due dispositivi non mescola le cifre."
 classificato_da = "persona"
 
 [[voce]]
@@ -10251,6 +10251,15 @@ id = "test:src/lib/drafts.test.ts#drafts > opens again, after a crash, the docum
 gruppo = "A"
 origine = "src/lib/drafts.test.ts"
 destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > takes also the changes of a file, if the user saves by hand"
+gruppo = "C"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#after_a_crash_the_changes_of_who_saves_by_hand_come_back"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

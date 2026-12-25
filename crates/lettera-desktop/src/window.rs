@@ -759,9 +759,7 @@ impl LetteraWindow {
         });
         self.decks.retain(|id, _| self.panes.tab(*id).is_some_and(|tab| tab.content.deck.is_some()));
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
-        if self.homeless() != self.aside {
-            self.put_aside_later(cx);
-        }
+        self.aside_changed(cx);
         self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
         for id in self.panes.tabs().map(Tab::id) {
             self.tab_focus.entry(id).or_insert_with(|| cx.focus_handle());
@@ -1498,10 +1496,10 @@ impl LetteraWindow {
     pub(crate) fn save_later(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let interval = cx.global::<Environment>().settings.auto_save_interval;
         let Some(tab) = self.panes.tab(id) else { return };
-        if tab.path.is_none() {
+        if tab.path.is_none() || interval <= 0. {
             return self.put_aside_later(cx);
         }
-        if interval <= 0. || self.leaving {
+        if self.leaving {
             return;
         }
         let interval = Duration::from_millis(interval as u64);
@@ -1520,15 +1518,23 @@ impl LetteraWindow {
         self.waiting.insert(id, Waiting { since, _save: save });
     }
 
-    /// The documents that are not saved and have no file, each once.
-    fn homeless(&self) -> Vec<TabId> {
+    /// The documents that are not saved and will not be by themselves, each once: those without a file, and all of
+    /// them if the user saves by hand.
+    fn homeless(&self, cx: &gpui::App) -> Vec<TabId> {
+        let by_hand = cx.global::<Environment>().settings.auto_save_interval <= 0.;
         let mut tabs: Vec<&Tab<Document>> = Vec::new();
-        for tab in self.panes.tabs().filter(|tab| tab.path.is_none() && self.panes.needs_confirmation(tab.id())) {
+        for tab in self.panes.tabs().filter(|tab| (by_hand || tab.path.is_none()) && self.panes.needs_confirmation(tab.id())) {
             if !tabs.iter().any(|other| other.is_same_document(tab)) {
                 tabs.push(tab);
             }
         }
         tabs.into_iter().map(Tab::id).collect()
+    }
+
+    fn aside_changed(&mut self, cx: &mut Context<Self>) {
+        if self.homeless(cx) != self.aside {
+            self.put_aside_later(cx);
+        }
     }
 
     fn put_aside_later(&mut self, cx: &mut Context<Self>) {
@@ -1539,7 +1545,7 @@ impl LetteraWindow {
                 this.update(cx, |this, cx| {
                     this.putting_aside = None;
                     if !this.leaving {
-                        this.put_aside(this.homeless(), cx);
+                        this.put_aside(this.homeless(cx), cx);
                     }
                 })
                 .ok();
@@ -1550,7 +1556,13 @@ impl LetteraWindow {
     /// Writes a copy of some documents, in the place of the copies that were there.
     fn put_aside(&mut self, ids: Vec<TabId>, cx: &Context<Self>) {
         let tabs = ids.iter().filter_map(|id| self.panes.tab(*id));
-        let documents: Vec<_> = tabs.map(|tab| (whole_name(tab).unwrap_or_else(|| tab.title.clone()), tab.content.clone())).collect();
+        let documents = tabs.map(|tab| {
+            // Its pictures are beside the file.
+            let mut document = tab.content.clone();
+            document.home = home(tab).map(str::to_owned);
+            (whole_name(tab).unwrap_or_else(|| tab.title.clone()), document)
+        });
+        let documents: Vec<_> = documents.collect();
         if let Some(files) = recovery::keep(&documents, cx) {
             recovery::forget(std::mem::replace(&mut self.recovered, files));
             self.aside = ids;
@@ -1667,6 +1679,7 @@ impl LetteraWindow {
         sync::saved(path, cx);
         self.dismiss(&format!("save:{path}"), cx);
         self.unsaved_changed(window);
+        self.aside_changed(cx);
         let unsaved = self.panes.tab(id).is_some_and(|tab| tab.unsaved);
         if unsaved && !self.waiting.contains_key(&id) {
             self.save_later(id, window, cx);
@@ -2077,7 +2090,8 @@ impl LetteraWindow {
         if self.leaving {
             return;
         }
-        let mut homeless = self.homeless();
+        let mut homeless = self.homeless(cx);
+        homeless.retain(|id| self.panes.tab(*id).is_some_and(|tab| tab.path.is_none()));
         let mut done = HashSet::new();
         for id in self.unsaved() {
             let Some(tab) = self.panes.tab(id) else { continue };

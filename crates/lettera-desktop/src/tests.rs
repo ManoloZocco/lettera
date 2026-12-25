@@ -1606,6 +1606,36 @@ fn after_a_crash_the_documents_without_a_file_come_back(cx: &mut TestAppContext)
     assert_eq!((again.on_disk("altro.md"), copies()), ("altro".to_owned(), 0));
 }
 
+#[gpui::test]
+fn after_a_crash_the_changes_of_who_saves_by_hand_come_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let copies = || std::fs::read_dir(folder.path().join("config/recovery")).map_or(0, |files| files.filter(|f| f.as_ref().unwrap().path().extension().unwrap() == "md").count());
+    let by_hand = || Settings { auto_save_interval: 0., ..settings() };
+    let mut test = start(&folder, by_hand(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").write("1 ").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), copies()), ("uno".to_owned(), 1));
+    test.keys("mod-s").wait(2.1);
+    assert_eq!((test.on_disk("uno.md"), copies()), ("1 uno".to_owned(), 0));
+    test.write("2 ").wait(2.1);
+
+    assert_eq!((test.on_disk("uno.md"), copies()), ("1 uno".to_owned(), 1));
+
+    // What is on the disk when the app ends at once: another window would take the keys from this one, that would save.
+    let after = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(after.path().join("config/recovery")).unwrap();
+    for copy in std::fs::read_dir(folder.path().join("config/recovery")).unwrap().flatten() {
+        std::fs::copy(copy.path(), after.path().join("config/recovery").join(copy.file_name())).unwrap();
+    }
+    let mut again = start(&after, by_hand(), cx);
+    assert_eq!((again.tabs(0), again.shown(0)), (vec!["uno*".to_owned()], "1 2 uno".to_owned()));
+    assert!(again.window.read_with(again.cx, |this, _| this.panes.active().unwrap().path.is_none()), "the file is not touched");
+    let home = again.window.read_with(again.cx, |this, _| this.panes.active().unwrap().content.home.clone());
+    assert_eq!(home.as_deref(), folder.path().to_str(), "its pictures are still found");
+    again.keys("mod-w").answer("Scarta").wait(2.1);
+    assert_eq!(std::fs::read_dir(after.path().join("config/recovery")).unwrap().count(), 0);
+}
+
 // Other apps.
 
 #[gpui::test]

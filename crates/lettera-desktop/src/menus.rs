@@ -102,6 +102,9 @@ pub fn bind_keys(cx: &mut App) {
 
 pub fn install(cx: &mut App) {
     bind_keys(cx);
+    // There some keys are the signs of the keyboard.
+    #[cfg(target_os = "linux")]
+    cx.on_keyboard_layout_change(bind_keys).detach();
     cx.on_action(|_: &NewWindow, cx| open_window(Start::Empty, cx));
     // With a window open it is the window that answers. On macOS the app can have none.
     cx.on_action(|_: &New, cx| open_window(Start::New, cx));
