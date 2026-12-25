@@ -40,6 +40,8 @@ const config = {
   identifier: IDENTITY,
   description: "A text editor for people who write",
   homepage: "https://github.com/ManoloZocco/lettera",
+  // Il .deb lo vuole: chi lo mantiene.
+  authors: ["Lettera"],
   category: "Productivity",
   outDir: out,
   binaries: [{ path: EXECUTABLE, main: true }],
