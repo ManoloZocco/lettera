@@ -3096,7 +3096,14 @@ fn a_folder_becomes_a_project_and_its_chapters_one_file(cx: &mut TestAppContext)
         window.focus(&field, cx);
     });
     test.write("no me!").keys("tab").write("Ada").keys("tab").press("enter");
-    test.click("compile-Markdown").save_panel("libro.md");
+    // Beside the project: inside, it would be one more chapter the next time.
+    let (project, path) = (PathBuf::from(test.path("libro")), PathBuf::from(test.path("libro.md")));
+    test.click("compile-Markdown");
+    test.cx.simulate_new_path_selection(|place| {
+        assert_eq!(Some(place), project.parent());
+        Some(path)
+    });
+    test.cx.run_until_parked();
     assert_eq!(test.on_disk("libro.md"), "## Notte\n\nCiao {{nome}}, bene\n\n---\n\n## Alba\n\nDue parole");
     test.click("compile-HTML").save_panel("libro.html");
     assert!(test.on_disk("libro.html").contains("Ciao Ada, bene"));

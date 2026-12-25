@@ -995,6 +995,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/compile/CompileDialog.test.tsx#CompileDialog Integration > propone di salvare il Markdown fuori dal progetto, dove non diventa un capitolo"
+gruppo = "C"
+origine = "src/components/compile/CompileDialog.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs: a_folder_becomes_a_project_and_its_chapters_one_file"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/compile/CompileDialog.test.tsx#CompileDialog Integration > ricorda capitoli e ordine per la prossima apertura"
 gruppo = "C"
 origine = "src/components/compile/CompileDialog.test.tsx"

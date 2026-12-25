@@ -16,6 +16,7 @@ import {
   preparePdfDocuments,
 } from "@/lib/compile";
 import type { CompileDocument } from "@/lib/compile";
+import { getFolderPath, joinPath, nameInFolder } from "@/lib/path-utils";
 import { printHtml } from "@/lib/print";
 import { embedLocalImages, writingLanguage } from "@/lib/standalone-html";
 import { Dialog, DialogClose, DialogTitle } from "@/components/ui/Dialog";
@@ -258,7 +259,8 @@ export function CompileDialog() {
             const md = buildCompiledMarkdown(chaptersForOneFile(previewDocs), config);
             const path = await pickSavePath({
               filters: [{ name: "Markdown", extensions: ["md"] }],
-              defaultPath: `${title}.md`,
+              // In the project it would be one more chapter the next time.
+              defaultPath: joinPath(getFolderPath(activeProjectDir ?? ""), `${nameInFolder(title)}.md`),
             });
             if (path) await writeFile(path, md);
             break;

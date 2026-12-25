@@ -81,6 +81,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "In un documento mai salvato, ritagliare un'immagine non aveva effetto e non compariva nessun avviso. Ora il ritaglio resta nel documento.",
       },
+      {
+        tag: "fixed",
+        title: "Il progetto compilato in Markdown non diventa un capitolo",
+        description:
+          "Salvato nella cartella del progetto, il file compilato entrava fra i capitoli alla compilazione successiva. Ora Lettera propone di salvarlo accanto a quella cartella.",
+      },
     ],
   },
   {

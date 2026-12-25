@@ -17,11 +17,22 @@ vi.mock("react-i18next", () => ({
 
 // Mock tauri functions
 const compileProjectToPdfMock = vi.fn().mockResolvedValue("/fake/path/preview.pdf");
+const pickSavePathMock = vi.fn().mockResolvedValue(null);
 vi.mock("../../lib/tauri", () => ({
   compileProjectToPdf: (...args: unknown[]) => compileProjectToPdfMock(...args),
   pdfEngineAvailable: vi.fn().mockResolvedValue(true),
   registerTrustedScope: vi.fn().mockResolvedValue(undefined),
   fileExists: vi.fn().mockResolvedValue(true),
+  writeFile: vi.fn(),
+  writeBinaryFile: vi.fn(),
+  copyFile: vi.fn(),
+  pickSavePath: (...args: unknown[]) => pickSavePathMock(...args),
+}));
+
+vi.mock("./ExportButton", () => ({
+  ExportButton: ({ onExport }: { onExport: (format: string) => void }) => (
+    <button type="button" onClick={() => onExport("markdown")}>Markdown</button>
+  ),
 }));
 
 const saveProjectManifestMock = vi.fn().mockResolvedValue(undefined);
@@ -152,5 +163,22 @@ describe("CompileDialog Integration", () => {
     expect(state.compileDialogOpen).toBe(false);
     expect(state.projectManifest?.compileConfig).toMatchObject({ selectedDocIds: ["1"], docOrder: ["1"], fontFamily: "Literata" });
     expect(state.projectManifest).toEqual(saveProjectManifestMock.mock.calls[0]![1]);
+  });
+
+  it("propone di salvare il Markdown fuori dal progetto, dove non diventa un capitolo", async () => {
+    vi.useRealTimers();
+    const { projectManifest } = useAppStore.getState();
+    useAppStore.setState({ activeProjectDir: "/fake/dir", projectManifest: { ...projectManifest!, title: "Parte 1/2" } });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<CompileDialog />);
+    });
+
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent === "Markdown");
+    await act(async () => button?.click());
+    await vi.waitFor(() => expect(pickSavePathMock).toHaveBeenCalled());
+    expect(pickSavePathMock.mock.calls[0]![0]).toMatchObject({ defaultPath: "/fake/Parte 1-2.md" });
   });
 });
