@@ -109,10 +109,10 @@ pub fn sync_pending_moves() -> Result<Vec<(String, String)>, String> {
     sync_core::store::moves()
 }
 
-/// A file went after its document.
+/// A file went after its document, or without `to` is not there any more.
 #[tauri::command(async)]
-pub fn sync_file_moved(from: String, to: String) -> Result<(), String> {
-    sync_core::store::file_moved(&from, &to)
+pub fn sync_file_moved(from: String, to: Option<String>) -> Result<(), String> {
+    sync_core::store::file_moved(&from, to.as_deref())
 }
 
 /// The folder where the files are. Those of another one are not the documents' own.

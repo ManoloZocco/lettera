@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useAppStore } from "@/stores/app-store";
 import { getFileMtime } from "@/lib/tauri";
 import { NEW_FILE, getFileName } from "@/lib/path-utils";
+import { keepMine } from "@/lib/conflict";
 import i18n from "@/i18n";
 import { toast } from "sonner";
 
@@ -78,7 +79,7 @@ export function useExternalChanges() {
             },
             cancel: {
               label: i18n.t("conflict.keepMine", "Keep mine"),
-              onClick: () => void useAppStore.getState().refreshTabMtime(path),
+              onClick: () => void keepMine(path),
             },
             duration: Infinity,
             onDismiss: () => notifiedRef.current.delete(conflictKey),

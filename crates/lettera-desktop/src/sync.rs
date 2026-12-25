@@ -55,8 +55,8 @@ pub trait Backend: Send + std::marker::Sync + 'static {
     fn written(&self, file: &Mirrored) -> Done;
     /// The files that are not yet where their documents are, and where they have to go.
     fn moves(&self) -> Result<Vec<(String, String)>, String>;
-    /// A file went after its document.
-    fn followed(&self, from: &str, to: &str) -> Done;
+    /// A file went after its document, or without `to` is not there any more.
+    fn followed(&self, from: &str, to: Option<&str>) -> Done;
     fn rename(&self, from: &str, to: &str) -> Done;
     fn delete(&self, key: &str) -> Done;
     fn rename_folder(&self, from: &str, to: &str) -> Done;
@@ -132,7 +132,7 @@ impl Backend for Core {
         sync_core::store::moves()
     }
 
-    fn followed(&self, from: &str, to: &str) -> Done {
+    fn followed(&self, from: &str, to: Option<&str>) -> Done {
         sync_core::store::file_moved(from, to)
     }
 
@@ -439,6 +439,8 @@ pub fn renamed(old: &str, new: &str, cx: &App) {
     match (known(&vault, old), known(&vault, new)) {
         // It can have been saved a moment ago, at the old place.
         ((Some(from), _), (Some(to), _)) => send_from(vault, cx, move |backend| {
+            // Before the vault has been compared nobody knows yet that the file is the one of its document.
+            backend.mirror(&from, Some(&read(&new_path)?), false)?;
             backend.rename(&from, &to)?;
             save(backend, &to, &new_path)
         }),
@@ -647,28 +649,61 @@ async fn moved(folder: &str, from: &str, to: &str, cx: &mut AsyncApp) {
     let held = hold(cx).await;
     let renamed = cx.background_spawn({
         let (old, new) = (old.clone(), new.clone());
+        let is_same = IGNORE_CASE && from.to_lowercase() == to.to_lowercase();
+        let vault = is_same.then(|| PathBuf::from(folder));
         async move {
             if !old.is_file() {
                 return Ok(false);
             }
             std::fs::create_dir_all(new.parent().unwrap_or(&new)).map_err(|error| error.to_string())?;
-            lettera_disk::rename(&old, &new).map(|()| true)
+            lettera_disk::rename(&old, &new)?;
+            if let Some(vault) = vault {
+                match_folders(&vault, &new);
+            }
+            Ok::<_, String>(true)
         }
     });
     match renamed.await {
         Ok(true) => cx.update(|cx| {
             let (from, to) = (from.to_owned(), to.to_owned());
-            send(cx, move |backend| backend.followed(&from, &to));
+            send(cx, move |backend| backend.followed(&from, Some(&to)));
             let (old, new) = (old.to_string_lossy().into_owned(), new.to_string_lossy().into_owned());
             in_windows(cx, move |this, window, cx| this.has_moved(&old, &new, window, cx));
         }),
-        Ok(false) => {}
+        // One that takes its name is not of this document.
+        Ok(false) => gone(from, cx),
         // There is a file with the new name already: that one stays.
         Err(error) if error == lettera_disk::FILE_EXISTS => {
             drop(held);
             thrown_away(folder, from, cx).await;
+            gone(from, cx);
         }
         Err(error) => eprintln!("{} was not moved: {error}", old.display()),
+    }
+}
+
+/// There is no file any more to move after its document.
+fn gone(from: &str, cx: &mut AsyncApp) {
+    let from = from.to_owned();
+    cx.update(|cx| send(cx, move |backend| backend.followed(&from, None)));
+}
+
+/// Gives the folders of a file the capitals of its path: to rename a file does not change them where the disk makes no
+/// difference.
+fn match_folders(vault: &Path, file: &Path) {
+    let mut folders: Vec<&Path> = file.ancestors().skip(1).take_while(|above| *above != vault).collect();
+    folders.reverse();
+    for wanted in folders {
+        let (Some(name), Some(parent)) = (wanted.file_name().and_then(|name| name.to_str()), wanted.parent()) else { return };
+        let entries = std::fs::read_dir(parent).into_iter().flatten().flatten();
+        let names: Vec<String> = entries.filter_map(|entry| entry.file_name().into_string().ok()).collect();
+        if names.iter().any(|other| other == name) {
+            continue;
+        }
+        let other = names.iter().find(|other| other.to_lowercase() == name.to_lowercase());
+        if let Some(Err(error)) = other.map(|other| std::fs::rename(parent.join(other), wanted)) {
+            eprintln!("{} has other capitals: {error}", wanted.display());
+        }
     }
 }
 

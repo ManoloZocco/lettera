@@ -1,10 +1,9 @@
 import { useEffect, useRef, useCallback, useState } from "react";
 import { sharesFileWith, useAppStore } from "@/stores/app-store";
-import { saveTab, readFile, reportSaveError, getFileMtime } from "@/lib/tauri";
-import { keepVersion } from "@/lib/history-store";
+import { dateToWriteOver } from "@/lib/conflict";
+import { saveTab, reportSaveError } from "@/lib/tauri";
 import { findTab } from "@/lib/tab-text";
 import { NEW_FILE } from "@/lib/path-utils";
-import i18n from "@/i18n";
 
 /** Continuous typing, without a pause as long as the interval, still saves this often. */
 const MAX_WAIT_MS = 30_000;
@@ -52,49 +51,15 @@ export function useAutoSave(
 
     savingRef.current = true;
     try {
-      // External-change guard: if the file on disk is not the version we
-      // loaded (a copy can also bring an older date), someone else wrote it — ask before overwriting their work.
-      let diskMtime: number | null = null;
-      if (tab.lastKnownMtime) {
-        diskMtime = await getFileMtime(currentFile);
-        if (diskMtime !== null && diskMtime !== tab.lastKnownMtime) {
-          const { ask } = await import("@tauri-apps/plugin-dialog");
-          const overwrite = await ask(
-            i18n.t("conflict.overwritePrompt", "This file was changed outside Lettera. Overwrite it with your version?"),
-            {
-              title: "Lettera",
-              kind: "warning",
-              okLabel: i18n.t("conflict.overwrite", "Overwrite"),
-              cancelLabel: i18n.t("common.cancel", "Cancel"),
-            },
-          );
-          if (!overwrite) {
-            // Acknowledge the disk version so the prompt doesn't repeat on
-            // every auto-save tick (the user chose to keep their edits), and
-            // offer the opposite resolution — reload the external version.
-            void state.refreshTabMtime(currentFile);
-            const { toast } = await import("sonner");
-            toast.warning(i18n.t("conflict.keptLocal", "Keeping your version"), {
-              description: i18n.t("conflict.keptLocalDesc", "The next save will overwrite the external changes."),
-              action: {
-                label: i18n.t("conflict.reload", "Reload from disk"),
-                onClick: () => void useAppStore.getState().reloadTabFromDisk(currentFile),
-              },
-              duration: 20000,
-            });
-            return;
-          }
-          // What was there can be of another device: it can be had back.
-          await keepVersion(currentFile, await readFile(currentFile)).catch(console.warn);
-        }
-      }
+      const known = await dateToWriteOver(tab);
+      if (known === undefined) return;
 
       // Meanwhile the user may have gone to another tab, or closed this one.
       const current = findTab(tab.id);
       if (!current || current.path !== currentFile) return;
 
       state.setSaveState("saving");
-      await saveTab(current, diskMtime);
+      await saveTab(current, known);
       state.setSaveState("saved");
 
       // Keys typed during the write, or another tab whose turn came while this

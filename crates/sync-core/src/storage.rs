@@ -394,12 +394,17 @@ impl DocumentStore {
         Ok(moves)
     }
 
-    /// The host moved a file after its document.
-    pub fn file_moved(&self, from: &str, to: &str) -> Result<(), String> {
+    /// The host moved a file after its document. Without `to` the file is gone,
+    /// as there was another one at the new place: what will be there, or at the
+    /// old one, is not of the document.
+    pub fn file_moved(&self, from: &str, to: Option<&str>) -> Result<(), String> {
         let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
         for doc in docs.values_mut().filter(|doc| doc.file_key.as_deref() == Some(from)) {
-            // It can have been moved again meanwhile.
-            doc.file_key = Some(to.to_owned()).filter(|to| doc.path().as_ref() != Some(to));
+            match to {
+                // It can have been moved again meanwhile.
+                Some(to) => doc.file_key = Some(to.to_owned()).filter(|to| doc.path().as_ref() != Some(to)),
+                None => (doc.file, doc.file_key, doc.offered) = (FileState::Never, None, Vec::new()),
+            }
             self.save_file(doc)?;
         }
         Ok(())
@@ -626,7 +631,7 @@ impl DocumentStore {
             offered: words(&doc.offered),
         };
         let is_plain = record.whole && record.key.is_none() && record.offered.is_empty();
-        self.save_file_record(doc.id(), Some(record).filter(|_| !is_plain))
+        self.save_file_record(doc.id(), (!is_plain).then_some(record))
     }
 
     /// A file that has all of its document, at its place, has nothing written down.
@@ -1135,10 +1140,49 @@ mod tests {
         a.file_written(&file.id, &file.heads).unwrap();
         a.merge_remote(&b.rename_path("tre.md", "quattro.md").unwrap()[0].1).unwrap();
         a.merge_remote(&b.rename_path("quattro.md", "cinque.md").unwrap()[0].1).unwrap();
-        a.file_moved("tre.md", "quattro.md").unwrap();
+        a.file_moved("tre.md", Some("quattro.md")).unwrap();
         assert_eq!(a.moves().unwrap(), [("quattro.md".to_owned(), "cinque.md".to_owned())]);
-        a.file_moved("quattro.md", "cinque.md").unwrap();
+        a.file_moved("quattro.md", Some("cinque.md")).unwrap();
         assert_eq!(writes(&a, "cinque.md", Some("capo")), "capo");
+    }
+
+    #[test]
+    fn two_documents_of_one_file_that_was_moved_leave_its_old_name_free() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = [0, 1].map(|at| DocumentStore::new(dirs[at].path()).unwrap());
+        for store in [&a, &b] {
+            store.use_vault("/primo").unwrap();
+        }
+        let sent = [&a, &b].map(|store| {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+            store.mirror_by_path("uno.md", Some("uno"), true).unwrap().unwrap().change.unwrap()
+        });
+        a.merge_remote(&sent[1]).unwrap();
+        b.merge_remote(&sent[0]).unwrap();
+        writes(&b, "uno.md", Some("uno"));
+
+        let moved = a.rename_path("uno.md", "due.md").unwrap();
+        assert_eq!(moved.len(), 2);
+        let from: Vec<_> = moved.iter().map(|(_, bytes)| b.merge_remote(bytes).unwrap().unwrap().1).collect();
+        assert_eq!(from.iter().flatten().collect::<Vec<_>>(), ["uno.md"]);
+        // The other one has made the file at the new place already.
+        writes(&b, "due.md", None);
+        b.file_moved("uno.md", None).unwrap();
+        drop(b);
+        let b = DocumentStore::new(dirs[1].path()).unwrap();
+        assert_eq!(b.moves().unwrap(), []);
+        assert_eq!(writes(&b, "uno.md", Some("un altro")), "un altro");
+        assert_eq!(b.get_by_path("uno.md").unwrap().unwrap().content, "un altro");
+    }
+
+    #[test]
+    fn a_file_is_renamed_also_before_the_vault_is_compared() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, _] = two_devices(&dirs);
+        a.use_vault("/secondo").unwrap();
+        assert!(a.rename_path("uno.md", "due.md").unwrap().is_empty());
+        a.mirror_by_path("uno.md", Some("capo\n\nmezzo\n\nfine"), false).unwrap();
+        assert_eq!(a.rename_path("uno.md", "due.md").unwrap().len(), 1);
     }
 
     #[test]

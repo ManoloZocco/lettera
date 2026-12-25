@@ -288,6 +288,9 @@ function saveErrorCode(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** The user did not want to write over what someone else wrote: they know. */
+const KEPT_FOR_NOW = "KEPT_FOR_NOW";
+
 /** True when a write failed because the file is read-only (or locked). */
 export function isReadOnlyError(err: unknown): boolean {
   return saveErrorCode(err) === "READ_ONLY_FILE";
@@ -300,6 +303,7 @@ export function isReadOnlyError(err: unknown): boolean {
  * it instead of stacking a new one each time.
  */
 export async function reportSaveError(err: unknown, path: string, enc?: TextFileEncoding): Promise<void> {
+  if (saveErrorCode(err) === KEPT_FOR_NOW) return;
   console.error("Save failed:", err);
   const [{ toast }, { default: i18n }, { getFileName }] = await Promise.all([
     import("sonner"),
@@ -470,10 +474,11 @@ export interface SaveFailure {
  * and the update, which must not go on as if those were saved.
  */
 export async function saveAllDocuments(): Promise<SaveFailure[]> {
-  const [{ useAppStore }, { NEW_FILE }, { liveTabText }] = await Promise.all([
+  const [{ useAppStore }, { NEW_FILE }, { liveTabText }, { dateToWriteOver }] = await Promise.all([
     import("@/stores/app-store"),
     import("@/lib/path-utils"),
     import("@/lib/tab-text"),
+    import("@/lib/conflict"),
   ]);
   const saved = new Set<string>();
   const failures: SaveFailure[] = [];
@@ -495,7 +500,9 @@ export async function saveAllDocuments(): Promise<SaveFailure[]> {
     for (const tab of tabs) {
       if (saved.has(tab.path) || failures.some((f) => f.path === tab.path)) continue;
       try {
-        if (await saveTab(tab)) saved.add(tab.path);
+        const known = await dateToWriteOver(tab);
+        if (known === undefined) throw new Error(KEPT_FOR_NOW);
+        if (await saveTab(tab, known)) saved.add(tab.path);
       } catch (err) {
         console.error(`Save failed for ${tab.path}:`, err);
         failures.push({ path: tab.path, error: err, encoding: tab.kind === "code" ? tab.textEncoding : undefined });
@@ -591,10 +598,30 @@ export function saveDocument(
 }
 
 /**
+ * Writes a text as it is, and records it. False, and nothing is written, if the
+ * file is not any more the one that the user knows (see `dateToWriteOver`).
+ */
+export async function saveText(path: string, text: string, known: number | null): Promise<boolean> {
+  try {
+    await saveInOrder(path, async () => {
+      await checkUnchanged(path, known);
+      await writeFile(path, text);
+      await noteWritten(path);
+      const { noteDocumentSaved } = await import("@/lib/document-saved");
+      await noteDocumentSaved(path, text);
+    });
+    return true;
+  } catch (err) {
+    if (err instanceof ChangedMeanwhile) return false;
+    throw err;
+  }
+}
+
+/**
  * Writes a tab to its file and records it. Returns whether the file holds the
  * whole tab: not if the user went on typing, or renamed the file meanwhile.
- * With `known`, the date that the file has for the caller, nothing is written
- * over a file that has changed since.
+ * Nothing is written over a file that someone else has changed, unless the user
+ * says so. `known` is what `dateToWriteOver` answered, for who has asked already.
  */
 export async function saveTab(
   tab: import("@/stores/app-store").Tab,
@@ -602,6 +629,11 @@ export async function saveTab(
 ): Promise<boolean> {
   const { liveTabDocument, liveTabText, markTabSaved } = await import("@/lib/tab-text");
   const { path } = tab;
+  if (known === undefined) {
+    const { dateToWriteOver } = await import("@/lib/conflict");
+    known = await dateToWriteOver(tab);
+    if (known === undefined) return false;
+  }
   let text: string;
   try {
     if (tab.kind === "code") {

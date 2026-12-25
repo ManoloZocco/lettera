@@ -42,6 +42,8 @@ describe("folders of the vault, while sync is on", () => {
     await pushRenamedFile("/vault/uno.md", "/vault/due.md");
     await pushDeletedFile("/vault/due.md");
     expect(calls()).toEqual([
+      // The file is the one of its document, also before the vault has been compared.
+      ["sync_mirror_file", { key: "uno.md", onDisk: "testo", create: false }],
       ["sync_rename_file", { from: "uno.md", to: "due.md" }],
       // What was saved a moment before is not left behind.
       ["sync_mirror_file", { key: "due.md", onDisk: "testo", create: true }],

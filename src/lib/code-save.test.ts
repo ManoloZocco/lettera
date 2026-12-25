@@ -5,13 +5,13 @@ import { act } from "react";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { invoke } from "@tauri-apps/api/core";
-import { save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { ask, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { useAppStore, type Tab } from "@/stores/app-store";
 import { NEW_FILE } from "@/lib/path-utils";
 import { noteDocumentSaved } from "@/lib/document-saved";
 import { registerCodeView, type CodeViewHandle } from "@/lib/code-view-registry";
-import { saveCurrentDocument, saveAllDocuments, saveDocumentAs, saveOrSaveAs, saveTab } from "@/lib/tauri";
+import { saveCurrentDocument, saveAllDocuments, saveDocumentAs, saveOrSaveAs, saveTab, reportSaveError } from "@/lib/tauri";
 import { useAutoSave } from "@/hooks/useAutoSave";
 
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: vi.fn() }));
@@ -389,17 +389,48 @@ describe("saving documents that cannot be written", () => {
   });
 });
 
-describe("a file that someone else wrote while its save was waiting", () => {
-  it("is not written over, and the tab stays unsaved", async () => {
+describe("a file that someone else wrote", () => {
+  const tab = codeTab({ textEncoding: { encoding: "utf-8", bom: false }, lastKnownMtime: 1000 });
+  let answer = false;
+
+  beforeEach(() => {
     vi.mocked(invoke).mockReset();
     vi.mocked(invoke).mockImplementation(async (cmd) => (cmd === "get_file_mtime" ? 2000 : null));
-    const tab = codeTab({ textEncoding: { encoding: "utf-8", bom: false } });
+    vi.mocked(ask).mockReset();
+    vi.mocked(ask).mockImplementation(async () => answer);
     showTabs([tab], tab.id);
+  });
+
+  it("while its save was waiting is not written over, and the tab stays unsaved", async () => {
     // The date it had when the auto-save looked at it.
     expect(await saveTab(tab, 1000)).toBe(false);
     expect(invokeCalls("write_text_file")).toHaveLength(0);
     expect(useAppStore.getState().tabs[0]!.isUnsaved).toBe(true);
     expect(await saveTab(tab, 2000)).toBe(true);
     expect(invokeCalls("write_text_file")).toHaveLength(1);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("is written over by ⌘S only if the user says so", async () => {
+    answer = false;
+    expect(await saveCurrentDocument()).toBe(false);
+    expect(invokeCalls("write_text_file")).toHaveLength(0);
+    useAppStore.setState((s) => ({ panes: [{ ...s.panes[0], tabs: [tab] }, s.panes[1]], tabs: [tab] }));
+    answer = true;
+    expect(await saveCurrentDocument()).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(invokeCalls("write_text_file")).toHaveLength(1);
+  });
+
+  it("keeps the window open, if the user does not write over it", async () => {
+    answer = false;
+    const failures = await saveAllDocuments();
+    expect(failures.map((failure) => failure.path)).toEqual([tab.path]);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(invokeCalls("write_text_file")).toHaveLength(0);
+    // They have just said it: it is not an error to tell.
+    vi.mocked(toast.error).mockClear();
+    await reportSaveError(failures[0]!.error, tab.path);
+    expect(toast.error).not.toHaveBeenCalled();
   });
 });

@@ -19,6 +19,7 @@ import {
   registerTrustedScope,
   renamePath,
 } from "@/lib/tauri";
+import { keepMine } from "@/lib/conflict";
 import { getFileName, getFolderPath, joinPath, stripExtension } from "@/lib/path-utils";
 import { keepVersion } from "@/lib/history-store";
 import {
@@ -77,6 +78,21 @@ async function hasThatName(vaultFolder: string, key: string): Promise<boolean> {
     folder = joinPath(folder, part);
   }
   return true;
+}
+
+/**
+ * Gives the folders of a key the capitals that it has: to rename a file there
+ * does not change them where the disk makes no difference.
+ */
+async function matchFolders(vaultFolder: string, key: string): Promise<void> {
+  let folder = vaultFolder;
+  for (const part of key.split("/").slice(0, -1)) {
+    const names = (await readDirectory(folder)).map((entry) => entry.name);
+    const wanted = joinPath(folder, part);
+    const other = names.find((name) => name.toLowerCase() === part.toLowerCase());
+    if (!names.includes(part) && other) await renamePath(joinPath(folder, other), wanted, { propagate: false });
+    folder = wanted;
+  }
 }
 
 /**
@@ -270,7 +286,7 @@ export function useVaultSync() {
         },
         cancel: {
           label: i18n.t("conflict.keepMine", "Keep mine"),
-          onClick: () => void useAppStore.getState().refreshTabMtime(target),
+          onClick: () => void keepMine(target),
         },
         duration: Infinity,
         onDismiss: () => notifiedRef.current.delete(target),
@@ -287,17 +303,21 @@ export function useVaultSync() {
 
       const move = async () => {
         if (!(await fileExists(old))) {
-          // Another window did it: only the tabs of this one are left.
+          // Another window did it: only the tabs of this one are left. Or
+          // the file is gone, and one that takes its name is not of this document.
           if (await fileExists(target)) useAppStore.getState().renameTabPath(old, target);
+          await invoke("sync_file_moved", { from, to: null });
           return;
         }
         await createDirectory(getFolderPath(target));
         const sameFile = caseInsensitive && old.toLowerCase() === target.toLowerCase();
         if (!sameFile && (await fileExists(target))) {
           await applyDeletion(from);
+          await invoke("sync_file_moved", { from, to: null });
           return;
         }
         await renamePath(old, target, { propagate: false });
+        if (sameFile) await matchFolders(vaultFolder, to);
         await invoke("sync_file_moved", { from, to });
         useAppStore.getState().renameTabPath(old, target);
       };

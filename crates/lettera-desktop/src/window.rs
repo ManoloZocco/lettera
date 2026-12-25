@@ -1520,12 +1520,7 @@ impl LetteraWindow {
                 if !matches!(asks, Ok(true)) {
                     return false;
                 }
-                let is_wanted = overwrite(&this, &path, cx).await;
-                this.update(cx, |this, _| this.overwriting.remove(&id)).ok();
-                if !is_wanted {
-                    return false;
-                }
-                // What was there can be of another device: it can be had back.
+                // What was there can be of another device: it can be had back, whatever the answer is.
                 if let Ok(Some(history)) = this.update(cx, |_, cx| versions::folder_of(&path, cx)) {
                     let path = path.clone();
                     let kept = cx.background_spawn(async move {
@@ -1535,6 +1530,11 @@ impl LetteraWindow {
                     if let Err(error) = kept.await {
                         eprintln!("no version was kept: {error}");
                     }
+                }
+                let is_wanted = overwrite(&this, &path, cx).await;
+                this.update(cx, |this, _| this.overwriting.remove(&id)).ok();
+                if !is_wanted {
+                    return false;
                 }
                 _turn = turn.lock().await;
             }

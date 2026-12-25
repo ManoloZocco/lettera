@@ -5045,7 +5045,7 @@ impl crate::sync::Backend for Arc<Swarm> {
         self.here.moves()
     }
 
-    fn followed(&self, from: &str, to: &str) -> Result<(), String> {
+    fn followed(&self, from: &str, to: Option<&str>) -> Result<(), String> {
         self.here.file_moved(from, to)
     }
 
@@ -5094,7 +5094,7 @@ impl Swarm {
         let Some((meta, from)) = self.there.merge_remote(bytes)? else { return Ok(()) };
         let Some(key) = meta.path else { return Ok(()) };
         if let Some(from) = from {
-            self.there.file_moved(&from, &key)?;
+            self.there.file_moved(&from, Some(&key))?;
         }
         let file = self.there.mirror_by_path(&key, None, false)?;
         file.map_or(Ok(()), |file| self.there.file_written(&file.id, &file.heads))
@@ -5614,16 +5614,41 @@ fn a_file_that_was_changed_and_then_deleted_stays_deleted(cx: &mut TestAppContex
 /// Two people write in the same file, and one goes over the other: nothing is gone for good.
 #[gpui::test]
 fn what_is_overwritten_can_be_had_back(cx: &mut TestAppContext) {
+    for answer in ["Sovrascrivi", "Annulla"] {
+        let folder = tempfile::tempdir().unwrap();
+        let (mut test, swarm) = synced(&folder, cx);
+        test.open("vault/uno.md").write("Mio ");
+        swarm.writes("uno.md", "uno, di là");
+        test.wait(2.1);
+        test.answer(answer);
+        // After "Annulla" the next save goes over it without asking again.
+        test.write("e ").wait(2.1);
+        assert_eq!(test.on_disk("vault/uno.md"), "Mio e uno");
+        let kept = std::fs::read_dir(folder.path().join("vault/.lettera/history/uno.md")).unwrap();
+        let kept: Vec<_> = kept.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap()).collect();
+        assert!(kept.contains(&"uno, di là".to_owned()), "{answer}: {kept:?}");
+    }
+}
+
+/// The disk of a Mac makes no difference between `Capitoli` and `capitoli`, but the keys do.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn a_folder_that_changes_its_capitals_elsewhere_changes_them_here(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (mut test, swarm) = synced(&folder, cx);
-    test.open("vault/uno.md").write("Mio ");
-    swarm.writes("uno.md", "uno, di là");
-    test.wait(2.1);
-    test.answer("Sovrascrivi");
-    assert_eq!(test.on_disk("vault/uno.md"), "Mio uno");
-    let kept = std::fs::read_dir(folder.path().join("vault/.lettera/history/uno.md")).unwrap();
-    let kept: Vec<_> = kept.map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap()).collect();
-    assert!(kept.contains(&"uno, di là".to_owned()), "{kept:?}");
+    swarm.writes("Capitoli/uno.md", "uno");
+    swarm.writes("Capitoli/due.md", "due");
+    test.wait(0.1);
+    swarm.renames("Capitoli/uno.md", "capitoli/uno.md");
+    swarm.renames("Capitoli/due.md", "capitoli/due.md");
+    test.wait(0.1);
+    let names = std::fs::read_dir(folder.path().join("vault")).unwrap().map(|entry| entry.unwrap().file_name());
+    let names: Vec<_> = names.filter_map(|name| name.into_string().ok()).collect();
+    assert!(names.contains(&"capitoli".to_owned()) && !names.contains(&"Capitoli".to_owned()), "{names:?}");
+    swarm.writes("capitoli/uno.md", "uno, di là");
+    test.wait(0.1);
+    assert_eq!(test.on_disk("vault/capitoli/uno.md"), "uno, di là");
+    assert_eq!(test.on_disk("vault/capitoli/due.md"), "due");
 }
 
 #[test]

@@ -110,10 +110,13 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
     }
 
     if (from && to) {
+      const { readFile } = await import("@/lib/tauri");
+      const onDisk = await readFile(newPath);
+      // Before the vault has been compared nobody knows yet that the file is the one of its document.
+      await invoke("sync_mirror_file", { key: from, onDisk, create: false });
       await invoke("sync_rename_file", { from, to });
       // It can have been saved a moment ago, at the old place.
-      const { readFile } = await import("@/lib/tauri");
-      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath), create: true });
+      await invoke("sync_mirror_file", { key: to, onDisk, create: true });
       return;
     }
 

@@ -14,10 +14,11 @@ const mocks = vi.hoisted(() => ({
   merged: new Set<string>(),
   moves: [] as [string, string][],
   readOnly: new Set<string>(),
+  followed: [] as [string, string | null][],
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (command: string, args: { key: string; onDisk?: string | null; create?: boolean; id: string; from: string; to: string }) => {
+  invoke: async (command: string, args: { key: string; onDisk?: string | null; create?: boolean; id: string; from: string; to: string | null }) => {
     mocks.calls.push(command);
     if (command === "sync_mirror_file") {
       const content = mocks.documents.get(args.key) ?? (args.create ? args.onDisk : null);
@@ -27,7 +28,10 @@ vi.mock("@tauri-apps/api/core", () => ({
       return { id: args.key, content, displaced, merged: mocks.merged.has(args.key), heads: [] };
     }
     if (command === "sync_pending_moves") return mocks.moves;
-    if (command === "sync_file_moved") mocks.moves = mocks.moves.filter(([from]) => from !== args.from);
+    if (command === "sync_file_moved") {
+      mocks.moves = mocks.moves.filter(([from]) => from !== args.from);
+      mocks.followed.push([args.from, args.to]);
+    }
     if (command === "sync_file_written") mocks.written.push(args.id);
     return command === "sync_list_files" ? [...mocks.documents.keys()].map((path) => ({ path })) : null;
   },
@@ -62,8 +66,16 @@ vi.mock("@/lib/tauri", () => ({
   readFile: async (path: string) => mocks.files.get(path) ?? "",
   registerTrustedScope: async () => {},
   renamePath: async (from: string, to: string, options?: { propagate?: boolean }) => {
-    mocks.files.set(to, mocks.files.get(from)!);
-    mocks.files.delete(from);
+    // The disk makes no difference between capitals: a file goes in the folder that is there.
+    const folder = to.slice(0, to.lastIndexOf("/") + 1);
+    const there = [...mocks.files.keys()].find((path) => path.toLowerCase().startsWith(folder.toLowerCase()));
+    const place = (there ?? to).slice(0, folder.length) + to.slice(folder.length);
+    // A folder too, with all that is in it.
+    for (const [path, text] of [...mocks.files]) {
+      if (path !== from && !path.startsWith(`${from}/`)) continue;
+      mocks.files.delete(path);
+      mocks.files.set(place + path.slice(from.length), text);
+    }
     if (options?.propagate !== false) mocks.propagated.push(from);
   },
 }));
@@ -85,6 +97,7 @@ describe("what another device does to the files of the vault", () => {
   beforeEach(async () => {
     [mocks.files, mocks.documents, mocks.listeners, mocks.displaced, mocks.merged, mocks.readOnly].forEach((all) => all.clear());
     mocks.moves = [];
+    mocks.followed = [];
     [mocks.propagated, mocks.calls, mocks.written].forEach((all) => (all.length = 0));
     keepVersion.mockClear();
     useAppStore.setState((s) => ({ settings: { ...s.settings, vaultFolder: "/vault" } }));
@@ -160,6 +173,22 @@ describe("what another device does to the files of the vault", () => {
     await vi.waitFor(() => expect(mocks.calls).toContain("sync_list_files"));
     expect([...mocks.documents.keys()]).toEqual(["due.md"]);
     expect(mocks.moves).toEqual([]);
+  });
+
+  it("does not wait to move a file whose place was taken", async () => {
+    mocks.files.set("/vault/uno.md", "uno");
+    mocks.files.set("/vault/due.md", "due");
+    send("document-moved", { id: "1", from: "uno.md", to: "due.md" });
+    await vi.waitFor(() => expect(mocks.followed).toEqual([["uno.md", null]]));
+    expect(onDisk()).toEqual({ "/vault/due.md": "due" });
+  });
+
+  it("changes the capitals of a folder too, which a rename of its files leaves", async () => {
+    mocks.files.set("/vault/Parte/Capitoli/uno.md", "uno");
+    mocks.files.set("/vault/Parte/Capitoli/due.md", "due");
+    send("document-moved", { id: "1", from: "Parte/Capitoli/uno.md", to: "Parte/capitoli/uno.md" });
+    await vi.waitFor(() => expect(mocks.followed).toHaveLength(1));
+    expect(onDisk()).toEqual({ "/vault/Parte/capitoli/uno.md": "uno", "/vault/Parte/capitoli/due.md": "due" });
   });
 
   it("writes what is behind when the network starts, and nothing over what is here", async () => {

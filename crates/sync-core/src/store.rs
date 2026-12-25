@@ -183,7 +183,7 @@ pub fn moves() -> Result<Vec<(String, String)>, String> {
 }
 
 /// See `DocumentStore::file_moved`.
-pub fn file_moved(from: &str, to: &str) -> Result<(), String> {
+pub fn file_moved(from: &str, to: Option<&str>) -> Result<(), String> {
     with_store(|store| store.file_moved(from, to))
 }
 

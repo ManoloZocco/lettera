@@ -32,7 +32,8 @@ import { registerContentFlusher } from "@/lib/editor-content-flush";
 import { findTab } from "@/lib/tab-text";
 
 import { useAppStore } from "@/stores/app-store";
-import { saveInOrder, writeFile } from "@/lib/tauri";
+import { saveText } from "@/lib/tauri";
+import { dateToWriteOver } from "@/lib/conflict";
 import { open } from "@tauri-apps/plugin-dialog";
 import { join } from "@tauri-apps/api/path";
 import { writeBinaryFile, pickSavePath, registerTrustedScope } from "@/lib/tauri";
@@ -251,17 +252,17 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
     // An untitled document has no file: its cards stay in the tab, unsaved.
     if (!tab?.isCardMode || tab.path === NEW_FILE) return;
     const { path, content: raw } = tab;
-    const { setSaveState, updateTab, refreshTabMtime } = useAppStore.getState();
+    const { setSaveState, updateTab } = useAppStore.getState();
     try {
-      setSaveState("saving");
-      await saveInOrder(path, async () => {
-        await writeFile(path, raw);
-        const { noteDocumentSaved } = await import("@/lib/document-saved");
-        await noteDocumentSaved(path, raw);
-      });
+      let written = false;
+      while (!written) {
+        const known = await dateToWriteOver(findTab(tabId) ?? tab);
+        if (known === undefined) return;
+        setSaveState("saving");
+        written = await saveText(path, raw, known);
+      }
       // Cards edited during the write are not on disk: the tab stays unsaved, and their own save is due.
       if (!saveTimerRef.current && findTab(tabId)?.content === raw) updateTab(tabId, { isUnsaved: false });
-      void refreshTabMtime(path);
 
       setSaveState("saved");
       setTimeout(() => {

@@ -275,12 +275,30 @@ motivo = "nessun test: si controlla misurando i pixel su una cattura della fines
 classificato_da = "persona"
 
 [[voce]]
+id = "interfaccia:blocco-spostato-coi-tasti"
+gruppo = "B"
+origine = "src/components/editor/BlockHandle.tsx (⌥⌘↑ e ⌥⌘↓ spostano il blocco del cursore, e un lettore di schermo sente dove è finito)"
+destinazione = "crates/lettera-editor/src/tests.rs::the_keys_move_the_block_of_the_cursor"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "interfaccia:finestra-foglio-unico"
 gruppo = "C"
 origine = "Barra superiore, barra di stato e barra laterale del colore della pagina; filo della barra laterale sfumato agli estremi; testo che sfuma sopra la barra di stato (0.2.85)"
 destinazione = "Fase 2"
 stato = "aperta"
 motivo = "nessun test: si controlla su una cattura della finestra"
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:maniglia-trasforma-in"
+gruppo = "C"
+origine = "src/components/editor/BlockHandle.tsx (la maniglia accanto al blocco apre «Trasforma in», e non c'è nella scrittura senza distrazioni)"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_grip_of_a_block_opens_what_it_can_become"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -361,22 +379,7 @@ gruppo = "S"
 origine = "Trascinamento HTML5 intercettato da WebKit (2270b343)"
 destinazione = "crates/lettera-editor/src/tests.rs::a_block_is_moved_by_its_grip"
 stato = "portata"
-classificato_da = "persona"
-
-[[voce]]
-id = "interfaccia:blocco-spostato-coi-tasti"
-gruppo = "B"
-origine = "src/components/editor/BlockHandle.tsx (⌥⌘↑ e ⌥⌘↓ spostano il blocco del cursore, e un lettore di schermo sente dove è finito)"
-destinazione = "crates/lettera-editor/src/tests.rs::the_keys_move_the_block_of_the_cursor"
-stato = "portata"
-classificato_da = "persona"
-
-[[voce]]
-id = "interfaccia:maniglia-trasforma-in"
-gruppo = "C"
-origine = "src/components/editor/BlockHandle.tsx (la maniglia accanto al blocco apre «Trasforma in», e non c'è nella scrittura senza distrazioni)"
-destinazione = "crates/lettera-desktop/src/tests.rs::the_grip_of_a_block_opens_what_it_can_become"
-stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -6059,6 +6062,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > changes the capitals of a folder too, which a rename of its files leaves"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_folder_that_changes_its_capitals_elsewhere_changes_them_here"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not bring back a file that was changed and then deleted"
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"
@@ -6090,6 +6102,15 @@ id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs#what_another_device_does_is_done_here; crates/lettera-desktop/src/tests.rs#what_this_app_would_not_send_is_not_taken"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not wait to move a file whose place was taken"
+gruppo = "C"
+origine = "src/hooks/useVaultSync.test.tsx"
+destinazione = "crates/sync-core/src/storage.rs::two_documents_of_one_file_that_was_moved_leave_its_old_name_free"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -9029,10 +9050,28 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "test:src/lib/code-save.test.ts#a file that someone else wrote while its save was waiting > is not written over, and the tab stays unsaved"
+id = "test:src/lib/code-save.test.ts#a file that someone else wrote > is written over by ⌘S only if the user says so"
 gruppo = "C"
 origine = "src/lib/code-save.test.ts"
-destinazione = "crates/lettera-desktop/src/tests.rs::changes_of_two_apps_are_for_the_user_to_choose"
+destinazione = "crates/lettera-desktop/src/tests.rs::changes_of_two_apps_are_for_the_user_to_choose, what_is_overwritten_can_be_had_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/code-save.test.ts#a file that someone else wrote > keeps the window open, if the user does not write over it"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::changes_of_two_apps_are_for_the_user_to_choose, what_is_overwritten_can_be_had_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/code-save.test.ts#a file that someone else wrote > while its save was waiting is not written over, and the tab stays unsaved"
+gruppo = "C"
+origine = "src/lib/code-save.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::changes_of_two_apps_are_for_the_user_to_choose, what_is_overwritten_can_be_had_back"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -17656,6 +17695,7 @@ gruppo = "W"
 origine = "Sostituzioni automatiche (virgolette, trattini, testo)"
 destinazione = "crates/lettera-doc/tests/typing.rs::an_abbreviation_becomes_what_it_stands_for, quotes_open_and_close, signs_and_fractions; crates/lettera-desktop/src/tests.rs::the_abbreviations_of_the_system_are_expanded"
 stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
