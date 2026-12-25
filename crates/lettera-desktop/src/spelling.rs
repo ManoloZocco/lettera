@@ -93,9 +93,41 @@ pub(crate) fn for_the_editor(cx: &mut App) -> Option<lettera_editor::Spelling> {
         return Some(given.clone());
     }
     let (language, taught) = (speller.language(), state.taught.clone());
-    let given = lettera_editor::Spelling::new(move |text| speller.check(text, &taught));
+    let given = lettera_editor::Spelling::new(move |text| {
+        let mut wrong = speller.check(text, &taught);
+        wrong.retain(|word| !system_knows(&text[word.clone()]));
+        wrong
+    });
     state.given = Some((language, given.clone()));
     Some(given)
+}
+
+/// If the user taught a word to the system, from any app: today's app has the spelling of the system, and would not mark it.
+#[cfg(all(target_os = "macos", not(test)))]
+fn system_knows(word: &str) -> bool {
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::{class, msg_send};
+    use objc2_foundation::NSString;
+
+    let word = NSString::from_str(word);
+    // SAFETY: the shared checker of AppKit, on the thread of the windows, where the editors draw.
+    unsafe {
+        let checker: Retained<AnyObject> = msg_send![class!(NSSpellChecker), sharedSpellChecker];
+        let knows: Bool = msg_send![&*checker, hasLearnedWord: &*word];
+        knows.as_bool()
+    }
+}
+
+/// In the tests, always the same: they do not depend on who runs them.
+#[cfg(test)]
+fn system_knows(word: &str) -> bool {
+    word == "Vattelapesca"
+}
+
+#[cfg(all(not(target_os = "macos"), not(test)))]
+fn system_knows(_: &str) -> bool {
+    false
 }
 
 /// What a wrong word could be.

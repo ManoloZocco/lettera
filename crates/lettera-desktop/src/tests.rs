@@ -5691,3 +5691,29 @@ fn the_abbreviations_of_the_system_are_expanded(cx: &mut TestAppContext) {
     test.open("uno.md").write("Cmq vado, firma ");
     assert_eq!(test.shown(0), "Comunque vado, firma ");
 }
+
+#[gpui::test]
+fn a_word_that_the_system_was_taught_is_right_here_too(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = Settings { spellcheck: true, spellcheck_language: lettera_config::settings::SpellcheckLanguage::It, ..settings() };
+    let mut test = start(&folder, settings, cx);
+    test.put("uno.md", "Vattelapesca Zorblax");
+    test.open("uno.md");
+    let wrong = |test: &mut Test, at: usize| {
+        test.window.update_in(test.cx, |this, window, cx| {
+            let view = this.active_view(window, cx).unwrap();
+            view.update(cx, |view, cx| {
+                view.select(lettera_doc::Selection::cursor(at), window, cx);
+                view.wrong_word(window).map(|(_, _, word)| word)
+            })
+        })
+    };
+    // The dictionary comes a moment later.
+    for _ in 0..100 {
+        test.cx.run_until_parked();
+        if wrong(&mut test, 16).is_some() {
+            break;
+        }
+    }
+    assert_eq!((wrong(&mut test, 3), wrong(&mut test, 16)), (None, Some("Zorblax".to_owned())));
+}

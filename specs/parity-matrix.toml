@@ -17674,10 +17674,9 @@ classificato_da = "persona"
 [[voce]]
 id = "webview:ortografia-di-sistema"
 gruppo = "W"
-origine = "Correttore del sistema al posto dei dizionari inclusi, come opzione"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "da fare (spellkit o NSSpellChecker, ISpellChecker)"
+origine = "Correttore del sistema: le parole che l'utente ha insegnato a macOS da un'altra app sono giuste anche qui"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_word_that_the_system_was_taught_is_right_here_too (il correttore del sistema come opzione non serve: i dizionari inclusi coprono tutte le lingue dell'app)"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
