@@ -40,9 +40,30 @@ fn open<'a>(source: &str, cx: &'a mut TestAppContext) -> Test<'a> {
     Test { view, cx }
 }
 
+/// The keys of macOS as those that do the same on this system.
+fn here(keys: &str) -> String {
+    let key = |key: &str| {
+        let elsewhere = match key {
+            "cmd-up" => "ctrl-home",
+            "cmd-down" => "ctrl-end",
+            "cmd-left" => "home",
+            "cmd-right" => "end",
+            // There is no key for it elsewhere.
+            "cmd-backspace" => "shift-home backspace",
+            _ if key.starts_with("alt-") => return key.replacen("alt", "ctrl", 1),
+            _ => return key.replacen("cmd", "ctrl", 1),
+        };
+        elsewhere.to_owned()
+    };
+    if cfg!(target_os = "macos") {
+        return keys.to_owned();
+    }
+    keys.split(' ').map(key).collect::<Vec<_>>().join(" ")
+}
+
 impl Test<'_> {
     fn keys(&mut self, keys: &str) -> &mut Self {
-        self.cx.simulate_keystrokes(keys);
+        self.cx.simulate_keystrokes(&here(keys));
         self
     }
 
@@ -1040,7 +1061,7 @@ fn a_field_can_have_lines(cx: &mut TestAppContext) {
         cx.simulate_keystrokes("enter");
         cx.simulate_input("b");
         cx.write_to_clipboard(gpui::ClipboardItem::new_string(" c\nd".into()));
-        cx.simulate_keystrokes("cmd-v cmd-enter");
+        cx.simulate_keystrokes(&here("cmd-v cmd-enter"));
         assert_eq!(
             (
                 view.read_with(cx, |view, _| view.text()).as_str(),
@@ -1265,7 +1286,8 @@ fn the_selected_text_goes_where_the_mouse_takes_it(cx: &mut TestAppContext) {
         from + 1,
         end,
         Modifiers {
-            alt: true,
+            alt: cfg!(target_os = "macos"),
+            control: !cfg!(target_os = "macos"),
             ..Modifiers::default()
         },
     );

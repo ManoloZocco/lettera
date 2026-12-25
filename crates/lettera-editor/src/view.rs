@@ -1891,7 +1891,7 @@ impl EditorView {
         let Some((pos, upstream)) = self.hit(ev.position) else {
             return;
         };
-        if ev.modifiers.platform
+        if ev.modifiers.secondary(cx)
             && let Some(href) = self.link_at(pos)
         {
             cx.emit(EditorEvent::OpenLink(href));
@@ -1981,7 +1981,11 @@ impl EditorView {
             cx.notify();
         }
         if let Some(carried) = self.carried.take() {
-            let copy = ev.modifiers.alt;
+            let copy = if cfg!(target_os = "macos") {
+                ev.modifiers.alt
+            } else {
+                ev.modifiers.control
+            };
             match carried.to {
                 Some(to) => {
                     self.run(window, cx, |tr| commands::move_text(tr, to, copy));

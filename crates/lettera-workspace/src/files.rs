@@ -44,7 +44,12 @@ pub fn renamed_in_tree(path: &str, name: &str) -> String {
 /// as plain text. A hidden file, as `.gitignore`, is what it says.
 pub fn new_in_tree(folder: &str, name: &str) -> String {
     let name = name.trim();
-    let bar = if folder.ends_with(['/', '\\']) { "" } else { "/" };
+    // The separator of the folder: with another one, a file would have two paths on Windows.
+    let bar = match folder {
+        _ if folder.ends_with(['/', '\\']) => "",
+        _ if folder.contains('\\') && !folder.contains('/') => "\\",
+        _ => "/",
+    };
     if name.starts_with('.') {
         return format!("{folder}{bar}{}", name.replace(['/', '\\'], "-"));
     }
@@ -247,6 +252,8 @@ mod tests {
         ] {
             assert_eq!(new_in_tree("/casa", name), new);
         }
+        assert_eq!(new_in_tree("C:\\casa", "uno"), "C:\\casa\\uno.md");
+        assert_eq!(new_in_tree("C:\\", ".env"), "C:\\.env");
     }
 
     #[test]
