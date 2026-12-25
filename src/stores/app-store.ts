@@ -244,7 +244,7 @@ const pendingCloseConfirms = new Set<string>();
  * live editor is the source of truth, since `tab.content` is only refreshed on
  * save and on tab switches.
  */
-function isDiscardableDraft(tab: Tab, editor: Editor | null, isActive: boolean): boolean {
+export function isDiscardableDraft(tab: Tab, editor: Editor | null, isActive: boolean): boolean {
   if (tab.path !== NEW_FILE) return false;
   if (tab.frontmatter?.trim()) return false;
   if (tab.isCardMode) return false;

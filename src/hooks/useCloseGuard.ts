@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useAppStore } from "@/stores/app-store";
 import { reportSaveError, saveAllDocuments } from "@/lib/tauri";
 import { unsavedWorkBeforeRestart } from "@/lib/updater";
+import { dropDrafts } from "@/lib/drafts";
 import { persistSessionNow } from "@/lib/session";
 import { getDesktopPlatform } from "@/lib/platform";
 import { reloadPage } from "@/lib/reload-page";
@@ -34,6 +35,8 @@ export function useCloseGuard() {
         const appWindow = getCurrentWindow();
         const close = async () => {
           await persistSessionNow(useAppStore.getState()).catch(() => {});
+          // The user has decided about each document: none has to come back.
+          await dropDrafts();
           if (platform !== "macos") return appWindow.destroy();
           await appWindow.hide();
           reloadPage();

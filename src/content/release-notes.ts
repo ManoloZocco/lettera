@@ -64,6 +64,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     date: "2026-12-25",
     highlights: [
       {
+        tag: "new",
+        title: "I documenti mai salvati tornano dopo una chiusura improvvisa",
+        description:
+          "Se Lettera si chiude di colpo, per un errore o perché manca la corrente, i documenti a cui non avevi ancora dato un file si riaprono all'avvio successivo. La copia sparisce quando li salvi o li chiudi.",
+      },
+      {
         tag: "improved",
         title: "Note cliccabili nelle pagine HTML",
         description:

@@ -63,6 +63,8 @@ fn counted((before, after): &(Node, Node)) -> (usize, usize) {
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 /// How long after a change the words are counted, and the session is written.
 const PAUSE: Duration = Duration::from_millis(300);
+/// How much of a document without a file a crash can take away.
+const ASIDE: Duration = Duration::from_secs(2);
 
 /// The editor of a tab. The document is in the tab: an editor is made when the tab is shown.
 pub(crate) struct Shown {
@@ -133,8 +135,11 @@ pub struct LetteraWindow {
     leaving: bool,
     /// The tabs for which the user is being asked whether to write over another file.
     overwriting: HashSet<TabId>,
-    /// The files of the documents that came back from the last time.
+    /// The copies of the documents without a file, that come back if the app ends without asking.
     recovered: Vec<PathBuf>,
+    /// Which documents they are.
+    aside: Vec<TabId>,
+    putting_aside: Option<Task<()>>,
     /// The tabs that the keyboard can reach.
     pub(crate) tab_focus: HashMap<TabId, FocusHandle>,
     /// The tab that is getting another name, and the field for it.
@@ -266,6 +271,8 @@ impl LetteraWindow {
             leaving: false,
             overwriting: HashSet::new(),
             recovered: Vec::new(),
+            aside: Vec::new(),
+            putting_aside: None,
             tab_focus: HashMap::new(),
             renaming: None,
             start_screen: None,
@@ -752,6 +759,9 @@ impl LetteraWindow {
         });
         self.decks.retain(|id, _| self.panes.tab(*id).is_some_and(|tab| tab.content.deck.is_some()));
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
+        if self.homeless() != self.aside {
+            self.put_aside_later(cx);
+        }
         self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
         for id in self.panes.tabs().map(Tab::id) {
             self.tab_focus.entry(id).or_insert_with(|| cx.focus_handle());
@@ -1488,7 +1498,10 @@ impl LetteraWindow {
     pub(crate) fn save_later(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let interval = cx.global::<Environment>().settings.auto_save_interval;
         let Some(tab) = self.panes.tab(id) else { return };
-        if interval <= 0. || tab.path.is_none() || self.leaving {
+        if tab.path.is_none() {
+            return self.put_aside_later(cx);
+        }
+        if interval <= 0. || self.leaving {
             return;
         }
         let interval = Duration::from_millis(interval as u64);
@@ -1505,6 +1518,50 @@ impl LetteraWindow {
             .ok();
         });
         self.waiting.insert(id, Waiting { since, _save: save });
+    }
+
+    /// The documents that are not saved and have no file, each once.
+    fn homeless(&self) -> Vec<TabId> {
+        let mut tabs: Vec<&Tab<Document>> = Vec::new();
+        for tab in self.panes.tabs().filter(|tab| tab.path.is_none() && self.panes.needs_confirmation(tab.id())) {
+            if !tabs.iter().any(|other| other.is_same_document(tab)) {
+                tabs.push(tab);
+            }
+        }
+        tabs.into_iter().map(Tab::id).collect()
+    }
+
+    fn put_aside_later(&mut self, cx: &mut Context<Self>) {
+        // A key pressed now does not start another wait: who never stops would have no copy.
+        if self.putting_aside.is_none() && !self.leaving {
+            self.putting_aside = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(ASIDE).await;
+                this.update(cx, |this, cx| {
+                    this.putting_aside = None;
+                    if !this.leaving {
+                        this.put_aside(this.homeless(), cx);
+                    }
+                })
+                .ok();
+            }));
+        }
+    }
+
+    /// Writes a copy of some documents, in the place of the copies that were there.
+    fn put_aside(&mut self, ids: Vec<TabId>, cx: &Context<Self>) {
+        let tabs = ids.iter().filter_map(|id| self.panes.tab(*id));
+        let documents: Vec<_> = tabs.map(|tab| (whole_name(tab).unwrap_or_else(|| tab.title.clone()), tab.content.clone())).collect();
+        if let Some(files) = recovery::keep(&documents, cx) {
+            recovery::forget(std::mem::replace(&mut self.recovered, files));
+            self.aside = ids;
+        }
+    }
+
+    /// The user has decided about each document: none has to come back.
+    fn forget_recovered(&mut self) {
+        recovery::forget(std::mem::take(&mut self.recovered));
+        self.aside.clear();
+        self.putting_aside = None;
     }
 
     /// The user went to another app: what they see is saved.
@@ -1991,7 +2048,7 @@ impl LetteraWindow {
         if self.unsaved().is_empty() && self.saving == 0 {
             self.remember(cx);
             cx.global_mut::<Environment>().save();
-            recovery::forget(std::mem::take(&mut self.recovered));
+            self.forget_recovered();
             return true;
         }
         let may_close = self.may_close(window, cx);
@@ -2020,23 +2077,16 @@ impl LetteraWindow {
         if self.leaving {
             return;
         }
-        let mut homeless: Vec<(String, Document)> = Vec::new();
+        let mut homeless = self.homeless();
         let mut done = HashSet::new();
         for id in self.unsaved() {
             let Some(tab) = self.panes.tab(id) else { continue };
-            if !done.insert((tab.path.clone(), tab.path.is_none().then_some(id))) {
-                continue;
-            }
-            let written = tab.path.as_deref().is_some_and(|path| {
-                modified(path) == tab.content.modified && tab.content.write(path).is_ok()
-            });
-            if !written {
-                homeless.push((whole_name(tab).unwrap_or_else(|| tab.title.clone()), tab.content.clone()));
+            let Some(path) = tab.path.as_deref().filter(|path| done.insert(path.to_owned())) else { continue };
+            if modified(path) != tab.content.modified || tab.content.write(path).is_err() {
+                homeless.push(id);
             }
         }
-        if let Some(files) = recovery::keep(&homeless, cx) {
-            recovery::forget(std::mem::replace(&mut self.recovered, files));
-        }
+        self.put_aside(homeless, cx);
     }
 
     /// Asks what to do with what is not saved, and does it. True if nothing would be lost then.
@@ -2069,7 +2119,7 @@ impl LetteraWindow {
                 this.asking.remove(&None);
                 if go {
                     this.remember(cx);
-                    recovery::forget(std::mem::take(&mut this.recovered));
+                    this.forget_recovered();
                 }
             })
             .ok();

@@ -2,12 +2,16 @@ import { useEffect, useRef } from "react";
 import { useAppStore } from "@/stores/app-store";
 import { getConfigDir, loadJsonFile, fileExists, readDirectory } from "@/lib/tauri";
 import { joinPath } from "@/lib/path-utils";
+import { draftsOf, keepDrafts, reopenDrafts } from "@/lib/drafts";
 import {
   SESSION_FILE,
   isValidSession,
   sessionHasContent,
   persistSessionIfChanged,
 } from "@/lib/session";
+
+/** How often the documents without a file are put aside: what a crash can take away. */
+const DRAFTS_INTERVAL_MS = 3000;
 
 /**
  * Restores the previous session (open tabs, split layout, workspace folder,
@@ -98,6 +102,8 @@ export function useSession(configLoaded: boolean) {
         console.error("Session restore failed:", err);
       } finally {
         useAppStore.getState().setSessionRestoring(false);
+        // Whatever the settings say about the session: they are nowhere else.
+        await reopenDrafts().catch((err: unknown) => console.error("The unsaved documents were not opened again:", err));
         readyToPersistRef.current = true;
       }
     }
@@ -118,6 +124,11 @@ export function useSession(configLoaded: boolean) {
       }, 1000);
     };
 
+    // Not at every change: a code view does not tell the store of each one.
+    const drafts = setInterval(() => {
+      if (readyToPersistRef.current) void keepDrafts(draftsOf(useAppStore.getState().panes));
+    }, DRAFTS_INTERVAL_MS);
+
     const unsubs = [
       useAppStore.subscribe((s) => s.panes, persist),
       useAppStore.subscribe((s) => s.splitMode, persist),
@@ -128,6 +139,7 @@ export function useSession(configLoaded: boolean) {
     ];
     return () => {
       clearTimeout(timer);
+      clearInterval(drafts);
       unsubs.forEach((u) => u());
     };
   }, []);

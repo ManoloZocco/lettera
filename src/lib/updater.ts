@@ -206,6 +206,9 @@ export async function installUpdateSafely(
     // the restart could reopen an older set of tabs.
     const { persistSessionNow } = await import("@/lib/session");
     await persistSessionNow(useAppStore.getState()).catch(() => {});
+    // Here every document has a file: one that has just got it must not come back as a draft.
+    const { draftsOf, keepDrafts } = await import("@/lib/drafts");
+    await keepDrafts(draftsOf(useAppStore.getState().panes));
     const version = await installUpdate(channel, onProgress);
     result = { status: version ? "installed" : "none" };
     return result;

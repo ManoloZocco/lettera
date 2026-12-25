@@ -10184,6 +10184,60 @@ motivo = "L'HTML del documento serviva a tenere lo stato nella WebView. La nativ
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > does not put them aside again once the user has closed the window"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > does not stop at a file that is not its own"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > leaves out what has a file, what is empty, and the second view of a document"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > opens again, after a crash, the documents that had no file"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > tries again after a write that failed"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > writes only what changed, and forgets a document that was saved or closed"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/early-keys.test.ts#keys typed before the editor exists > are given only once, and later keys go where they would go anyway"
 gruppo = "D"
 origine = "src/lib/early-keys.test.ts"

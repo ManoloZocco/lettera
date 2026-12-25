@@ -1572,6 +1572,40 @@ fn when_the_system_closes_the_app_nothing_is_lost(cx: &mut TestAppContext) {
     assert_eq!(third.tabs(0), ["uno"]);
 }
 
+#[gpui::test]
+fn after_a_crash_the_documents_without_a_file_come_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let copies = || std::fs::read_dir(folder.path().join("config/recovery")).map_or(0, |files| files.count());
+    let mut test = start(&folder, settings(), cx);
+    // Who does not stop writing has a copy.
+    test.keys("mod-n");
+    for _ in 0..5 {
+        test.write("a").wait(0.5);
+    }
+    assert_eq!(copies(), 1);
+    test.write("b").wait(2.1);
+    test.window.update_in(test.cx, |this, window, cx| this.start(crate::Start::New, window, cx));
+    test.write("altro").wait(2.1);
+    assert_eq!(copies(), 2);
+
+    // Nobody told the first window that the app ended.
+    let mut again = start(&folder, settings(), cx);
+    assert_eq!(again.tabs(0), ["Senza titolo*", "Senza titolo*"]);
+    assert_eq!(again.shown(0), "altro");
+    again.keys("ctrl-tab");
+    assert_eq!(again.shown(0), "aaaaab");
+    // What was closed or saved does not come back.
+    again.keys("mod-w").answer("Scarta").wait(2.1);
+    assert_eq!(copies(), 1);
+    again.window.update_in(again.cx, |this, window, cx| {
+        let id = this.panes.active().unwrap().id();
+        this.save_as(id, window, cx).detach();
+    });
+    again.save_panel("altro.md");
+    again.wait(2.1);
+    assert_eq!((again.on_disk("altro.md"), copies()), ("altro".to_owned(), 0));
+}
+
 // Other apps.
 
 #[gpui::test]
