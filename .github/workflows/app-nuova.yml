@@ -61,6 +61,8 @@ jobs:
         with:
           workspaces: "crates/lettera-desktop -> target"
           key: pacchetto-${{ matrix.platform }}
+          # La compilazione dura fino a mezz'ora: resta anche se si inceppa quello che viene dopo.
+          cache-on-failure: true
 
       - name: Install cargo-packager
         uses: taiki-e/install-action@v2

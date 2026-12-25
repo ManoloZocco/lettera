@@ -32,6 +32,8 @@ await Bun.write(join(out, "lettera.desktop"), entry.replace(/^Name=.*$/m, `Name=
 
 const icons = windows ? ["icon.ico"] : ["32x32.png", "128x128.png", "128x128@2x.png"];
 const config = {
+  // Senza, cargo-packager 0.11.8 lo cerca partendo da questo file come se fosse una cartella.
+  name: EXECUTABLE,
   productName: NAME,
   version,
   identifier: IDENTITY,
@@ -47,7 +49,12 @@ const config = {
     // Ciò che GPUI apre mentre gira, e che il programma non dichiara.
     depends: ["libasound2t64 | libasound2", "libfontconfig1", "libwayland-client0", "libxkbcommon-x11-0", "libx11-xcb1", "libvulkan1"],
   },
-  nsis: { installMode: "currentUser", languages: ["Italian", "English"] },
+  nsis: {
+    installMode: "currentUser",
+    languages: ["Italian", "English"],
+    // cargo-packager non ha i suoi testi in italiano.
+    customLanguageFiles: { Italian: join(import.meta.dir, "italiano.nsh") },
+  },
 };
 await Bun.write(join(out, "packager.json"), JSON.stringify(config, null, 2));
 await $`cargo packager --config ${join(out, "packager.json")} --formats ${windows ? "nsis" : "deb,appimage"}`;

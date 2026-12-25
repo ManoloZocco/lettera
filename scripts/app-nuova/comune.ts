@@ -32,6 +32,7 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`;
+
 async function licenceTexts(folder: string): Promise<string[]> {
   const files = (await readdir(folder)).filter((name) => /^(licen[cs]e|copying|notice|unlicense)/i.test(name)).sort();
   const texts: string[] = [];
@@ -41,6 +42,7 @@ async function licenceTexts(folder: string): Promise<string[]> {
   }
   return texts;
 }
+
 /** Mette in una cartella ciò che l'app legge (`resources` in lib.rs) e le licenze di ciò che contiene. */
 export async function writeContents(resources: string): Promise<void> {
   await cp(join(root, "src-tauri/resources/thesaurus"), join(resources, "thesaurus"), { recursive: true });
@@ -75,6 +77,7 @@ export async function writeContents(resources: string): Promise<void> {
     if (texts.length === 0) {
       if (/apache-2\.0/i.test(dep.license)) texts.push("Usata con la licenza Apache 2.0, il cui testo è in Apache-2.0.txt.");
       else if (/\bMIT\b/.test(dep.license)) texts.push(mit((dep.authors ?? []).join(", ") || `the authors of ${dep.name}`));
+      else if (/BSL-1\.0|0BSD/.test(dep.license)) texts.push("Questa licenza non chiede di riportarne il testo in un programma compilato.");
       else without.push(`${dep.name} ${dep.version}: ${dep.license}`);
     }
     const about = [`${dep.name} ${dep.version}`, dep.license, dep.repository, (dep.authors ?? []).join(", ")];
