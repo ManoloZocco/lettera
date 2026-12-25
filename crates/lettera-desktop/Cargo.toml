@@ -16,7 +16,8 @@ base64 = "0.22"
 cpal = "0.18.2"
 futures = "0.3"
 gpui = "=0.3.0"
-gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"] }
+# Without wayland and x11 the app runs on Linux, but shows no window.
+gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 flate2 = "1"
 jiff = "0.2"
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp", "tiff"] }

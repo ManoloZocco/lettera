@@ -25,6 +25,9 @@ ignore = [
     { id = "RUSTSEC-2025-0134", reason = "rustls-pemfile is no longer maintained; it comes from sync-core, as in the deny.toml of the workspace" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml only reads the bibliography styles of Typst, and there are no bibliographies here" },
     { id = "RUSTSEC-2026-0235", reason = "rkyv only reads the list of commands that is inside mitex" },
+    { id = "RUSTSEC-2026-0370", reason = "zvariant is no longer maintained by itself; it comes from gpui, for the accessibility and the dialogs of Linux" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names is no longer maintained by itself; it comes from gpui, as zvariant" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive is no longer maintained by itself; it comes from gpui, as zvariant" },
 ]
 
 # The app is GPL-3.0-or-later; what it takes from others is not.

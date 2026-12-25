@@ -81,13 +81,16 @@ jobs:
           sudo apt-get install -y ./pacchetti/*.deb
           dpkg -L lettera-nuova | grep -E "bin/|applications/|icons/" || true
           cat > apri.sh <<'EOF'
+          set -e
           openbox &
           sleep 1
           "$1" "$PWD/prova/Prova è.md" > "foto/$2.log" 2>&1 &
           app=$!
           sleep 15
           import -window root "foto/$2.png"
-          xdotool search --onlyvisible --name Lettera getwindowname
+          xdotool search --onlyvisible --name Lettera getwindowname || { echo "la finestra non si vede"; exit 1; }
+          # Una finestra vuota ha pochi colori.
+          test "$(identify -format %k "foto/$2.png")" -gt 50 || { echo "la finestra è vuota"; exit 1; }
           grep -q Prova prova/config/session.json || { echo "il documento non si è aperto"; exit 1; }
           # Un altro avvio dà il suo file all'app aperta, e finisce.
           echo due > prova/Secondo.md
@@ -95,7 +98,7 @@ jobs:
           sleep 5
           import -window root "foto/$2-secondo.png"
           grep -q Secondo prova/config/session.json || { echo "il secondo documento non è arrivato"; exit 1; }
-          kill -0 $app && kill $app
+          kill $app
           rm prova/config/session.json
           EOF
           export LETTERA_CONFIG="$PWD/prova/config"
