@@ -89,7 +89,14 @@ jobs:
           import -window root "foto/$2.png"
           xdotool search --onlyvisible --name Lettera getwindowname
           grep -q Prova prova/config/session.json || { echo "il documento non si è aperto"; exit 1; }
+          # Un altro avvio dà il suo file all'app aperta, e finisce.
+          echo due > prova/Secondo.md
+          timeout 20 "$1" "$PWD/prova/Secondo.md"
+          sleep 5
+          import -window root "foto/$2-secondo.png"
+          grep -q Secondo prova/config/session.json || { echo "il secondo documento non è arrivato"; exit 1; }
           kill -0 $app && kill $app
+          rm prova/config/session.json
           EOF
           export LETTERA_CONFIG="$PWD/prova/config"
           xvfb-run -a -s "-screen 0 1280x800x24" bash apri.sh /usr/bin/lettera-nuova deb
@@ -120,6 +127,15 @@ jobs:
           "Finestra: $($app.MainWindowTitle)"
           $session = Get-Content -Raw prova/config/session.json -ErrorAction SilentlyContinue
           if ($session -notmatch "Prova") { throw "il documento non si è aperto: $session" }
+          # Un altro avvio dà il suo file all'app aperta, e finisce.
+          Set-Content prova/Secondo.md "due"
+          $second = Start-Process $exe -ArgumentList "`"$PWD\prova\Secondo.md`"" -PassThru
+          if (-not $second.WaitForExit(20000)) { throw "il secondo avvio è rimasto aperto" }
+          Start-Sleep 5
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD\foto\windows-secondo.png")
+          $session = Get-Content -Raw prova/config/session.json
+          if ($session -notmatch "Secondo") { throw "il secondo documento non è arrivato: $session" }
           Stop-Process $app
 
       - name: Keep the photographs

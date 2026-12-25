@@ -22,6 +22,7 @@ mod fonts;
 mod format_bar;
 mod frame;
 mod icons;
+mod instance;
 mod languages;
 mod look;
 mod manuscript;
@@ -205,13 +206,14 @@ fn files_of(urls: &[String]) -> Vec<String> {
 }
 
 /// Opens some files in the window that the user sees, or in a new one with what was open the last time.
+/// The window comes to the front.
 fn open_files(files: Vec<String>, cx: &mut App) {
-    if files.is_empty() {
-        return;
-    }
     let window = cx.active_window().and_then(|window| window.downcast::<LetteraWindow>());
     match window.or_else(|| cx.windows().iter().find_map(|window| window.downcast::<LetteraWindow>())) {
-        Some(window) => drop(window.update(cx, |this, window, cx| this.start(Start::Files(files), window, cx))),
+        Some(window) => drop(window.update(cx, |this, window, cx| {
+            this.start(Start::Files(files), window, cx);
+            window.activate_window();
+        })),
         None => open_window_with(Start::Session, files, cx),
     }
 }
@@ -219,7 +221,20 @@ fn open_files(files: Vec<String>, cx: &mut App) {
 /// Starts the app, and gives back control when it ends.
 pub fn run() {
     let files = std::env::args_os().skip(1).filter(|file| !file.as_encoded_bytes().starts_with(b"-"));
-    let files = files.filter_map(|file| Some(std::path::absolute(file).ok()?.to_str()?.to_owned())).collect();
+    let files: Vec<_> = files.filter_map(|file| Some(std::path::absolute(file).ok()?.to_str()?.to_owned())).collect();
+    let config = config_dir();
+    let (caller, mut calls) = futures::channel::mpsc::unbounded();
+    // macOS does it by itself. If something goes wrong, two apps are better than none.
+    let turn = (!cfg!(target_os = "macos")).then(|| instance::take_turn(&config, &files, caller));
+    let _first = match turn {
+        Some(Ok(instance::Turn::Given)) => return,
+        Some(Ok(instance::Turn::First(first))) => Some(first),
+        Some(Err(error)) => {
+            eprintln!("the other app does not answer: {error}");
+            None
+        }
+        None => None,
+    };
     // On macOS the files that are opened from the Finder come like this, also those that start the app.
     let (sender, mut from_the_system) = futures::channel::mpsc::unbounded::<Vec<String>>();
     let application = gpui_platform::application().with_assets(pictures::Addresses(Some(the_web())));
@@ -232,7 +247,7 @@ pub fn run() {
     application.run(move |cx| {
         // Who sends the notifications, where the system does not know it from the app.
         cx.set_app_identity(if cfg!(target_os = "linux") { PROGRAM } else { IDENTITY }, "Lettera");
-        prepare(Environment::load(config_dir()), cx);
+        prepare(Environment::load(config), cx);
         open_window_with(Start::Session, files, cx);
         cx.activate(true);
         cx.spawn(async move |cx| {
@@ -241,6 +256,14 @@ pub fn run() {
                     open_files(files, cx);
                     cx.activate(true);
                 });
+            }
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while let Some(mut call) = calls.next().await {
+                let files = std::mem::take(&mut call.files);
+                cx.update(|cx| open_files(files, cx));
+                call.done();
             }
         })
         .detach();
