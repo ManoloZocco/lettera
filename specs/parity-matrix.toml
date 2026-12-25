@@ -17742,9 +17742,9 @@ classificato_da = "persona"
 id = "webview:appunti-formattati-windows-linux"
 gruppo = "W"
 origine = "WebView di sistema"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "Su Windows e Linux il testo copiato per altri programmi, e incollato da loro, deve tenere la formattazione (HTML, RTF). GPUI 0.3 dà solo il testo semplice: su macOS ci pensa lettera-editor/src/macos.rs, sugli altri due manca."
+destinazione = "crates/lettera-editor/src/exchange.rs (a_text_goes_out_with_its_format_and_comes_back, sugli appunti veri della CI)"
+stato = "portata"
+motivo = "Fra i programmi passa l'HTML; un programma che copia solo in RTF, come WordPad, dà il testo semplice."
 
 [[voce]]
 id = "webview:windows-linux"
