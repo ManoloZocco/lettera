@@ -23,7 +23,7 @@ use crate::palette::{Dismiss, field_style};
 use crate::popup::{Done, Item, Popup};
 use crate::ui::button;
 use crate::window::LetteraWindow;
-use crate::{Environment, recent};
+use crate::{Environment, recent, sync};
 
 /// How deep the folder is read at once: what is deeper, when it opens.
 const LEVELS: usize = 3;
@@ -192,7 +192,7 @@ fn sort(files: &mut [FileEntry], by: Sort) {
 }
 
 /// Throws a file away. The tests have a trash of their own.
-fn move_to_trash(path: &Path) -> Result<(), String> {
+pub(crate) fn move_to_trash(path: &Path) -> Result<(), String> {
     if cfg!(test) {
         let trash = std::env::temp_dir().join(format!("lettera-trash-{}", std::process::id()));
         std::fs::create_dir_all(&trash).map_err(|error| error.to_string())?;
@@ -509,12 +509,14 @@ impl LetteraWindow {
                         let name = if copies == 0 { &names.0 } else { &names.1 };
                         name.replace("{{n}}", &(copies + 1).to_string()).replace("{{name}}", stem)
                     };
-                    lettera_disk::copy(path, &free_name(path, name))
+                    let copy = free_name(path, name);
+                    lettera_disk::copy(path, &copy).map(|_| copy)
                 }
             });
             let copied = copied.await;
             this.update(cx, |this, cx| {
-                this.failed(copied.map(drop), "fileMenu.duplicateFailed", file_name(&path), cx);
+                let copied = copied.map(|copy| sync::saved(&copy.to_string_lossy(), cx));
+                this.failed(copied, "fileMenu.duplicateFailed", file_name(&path), cx);
                 this.read_files(cx);
             })
             .ok();
@@ -568,13 +570,9 @@ impl LetteraWindow {
                 if renamed.is_err() {
                     return this.failed(renamed, failed.0, &failed.1, cx);
                 }
-                this.panes.rename(&old, &new);
-                cx.global_mut::<Environment>().change(|settings| recent::rename(settings, &old, &new));
-                this.expanded = this.expanded.drain().map(|path| paths::moved(&path, &old, &new).unwrap_or(path)).collect();
+                sync::renamed(&old, &new, cx);
                 this.tree.at = Some(new.clone());
-                this.read_files(cx);
-                // The keys stay where they are: the user may be writing by now.
-                this.names_changed(window, cx);
+                this.has_moved(&old, &new, window, cx);
                 if undo {
                     let texts = this.texts(cx);
                     let (text, label) = (texts.with("fileMenu.moved", "name", file_name(&new)), texts.get("common.undo"));
@@ -585,6 +583,16 @@ impl LetteraWindow {
             .ok();
         })
         .detach();
+    }
+
+    /// A file or a folder has another path: the tabs and the settings that have it follow.
+    pub(crate) fn has_moved(&mut self, old: &str, new: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.panes.rename(old, new);
+        cx.global_mut::<Environment>().change(|settings| recent::rename(settings, old, new));
+        self.expanded = self.expanded.drain().map(|path| paths::moved(&path, old, new).unwrap_or(path)).collect();
+        self.read_files(cx);
+        // The keys stay where they are: the user may be writing by now.
+        self.names_changed(window, cx);
     }
 
     /// Moves some files to the trash, after asking.
@@ -611,11 +619,18 @@ impl LetteraWindow {
                 background.spawn(async move { paths.into_iter().map(|path| (run(Path::new(&path)), path)).collect::<Vec<_>>() })
             };
             let done = each(paths, move_to_trash).await;
+            let tell = |done: &[(Result<(), String>, String)], cx: &gpui::App| {
+                done.iter().filter(|(done, _)| done.is_ok()).for_each(|(_, path)| sync::deleted(path, cx));
+            };
             let (without, mut done): (Vec<_>, Vec<_>) = done.into_iter().partition(|(done, _)| done.as_ref().is_err_and(|error| error == NO_TRASH));
             let without: Vec<String> = without.into_iter().map(|(_, path)| path).collect();
             let trashed = done.iter().any(|(done, _)| done.is_ok());
             // Before another question: a tab of a file that is gone would write it again.
-            this.update_in(cx, |this, window, cx| this.are_gone(&done, window, cx)).ok();
+            this.update_in(cx, |this, window, cx| {
+                tell(&done, cx);
+                this.are_gone(&done, window, cx);
+            })
+            .ok();
             if !without.is_empty() {
                 // The other files are saved while the user thinks.
                 drop(held);
@@ -626,7 +641,11 @@ impl LetteraWindow {
                 held = turn.lock().await;
                 if forever {
                     let removed = each(without, remove).await;
-                    this.update_in(cx, |this, window, cx| this.are_gone(&removed, window, cx)).ok();
+                    this.update_in(cx, |this, window, cx| {
+                        tell(&removed, cx);
+                        this.are_gone(&removed, window, cx);
+                    })
+                    .ok();
                     done.extend(removed);
                 }
             }
@@ -658,7 +677,7 @@ impl LetteraWindow {
     }
 
     /// Closes the tabs of the files that were thrown away.
-    fn are_gone(&mut self, done: &[(Result<(), String>, String)], window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn are_gone(&mut self, done: &[(Result<(), String>, String)], window: &mut Window, cx: &mut Context<Self>) {
         for (_, path) in done.iter().filter(|(done, _)| done.is_ok()) {
             for id in self.panes.deleted(path) {
                 self.close(id, window, cx);

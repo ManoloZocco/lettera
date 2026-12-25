@@ -52,7 +52,7 @@ use crate::pomodoro::PomodoroPanel;
 use crate::format_bar::FormatBar;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
-use crate::{Environment, Start, print, snippets, sound, spelling, web, writing};
+use crate::{Environment, Start, print, snippets, sound, spelling, sync, web, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -1507,7 +1507,7 @@ impl LetteraWindow {
         })
     }
 
-    fn tabs_of(&self, path: &str) -> Vec<TabId> {
+    pub(crate) fn tabs_of(&self, path: &str) -> Vec<TabId> {
         let written = self.panes.tabs().filter(|tab| !matches!(tab.kind, Kind::Preview(_)));
         written.filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect()
     }
@@ -1534,6 +1534,7 @@ impl LetteraWindow {
             });
         }
         versions::record(path, document, cx);
+        sync::saved(path, cx);
         self.dismiss(&format!("save:{path}"), cx);
         self.unsaved_changed(window);
         let unsaved = self.panes.tab(id).is_some_and(|tab| tab.unsaved);
@@ -1708,7 +1709,11 @@ impl LetteraWindow {
         for (path, document) in open {
             cx.spawn_in(window, async move |this, cx| {
                 if is_newer(&path, &document, cx).await {
-                    this.update_in(cx, |this, window, cx| this.reload(path, false, window, cx)).ok();
+                    this.update_in(cx, |this, window, cx| {
+                        sync::saved(&path, cx);
+                        this.reload(path, false, window, cx);
+                    })
+                    .ok();
                 }
             })
             .detach();
@@ -1717,6 +1722,12 @@ impl LetteraWindow {
 
     /// Takes a file as it is on the disk. Changes that are not saved go only if `forced`.
     fn reload(&mut self, path: String, forced: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.reload_saying(path, forced, ["conflict.reloaded", "conflict.externalChange", "conflict.externalChangeDesc"], window, cx);
+    }
+
+    /// With the words for when it is done, and for the changes that are in the way.
+    pub(crate) fn reload_saying(&mut self, path: String, forced: bool, words: [&'static str; 3], window: &mut Window, cx: &mut Context<Self>) {
+        let [reloaded, conflict, about] = words;
         let turn = self.turn.clone();
         cx.spawn_in(window, async move |this, cx| {
             let _turn = turn.lock().await;
@@ -1740,7 +1751,7 @@ impl LetteraWindow {
                 if !forced && tabs.iter().any(|(_, unsaved)| *unsaved) {
                     let texts = this.texts(cx);
                     let name = file_name(&path);
-                    let (text, detail) = (texts.get("conflict.externalChange"), texts.with("conflict.externalChangeDesc", "name", name));
+                    let (text, detail) = (texts.get(conflict), texts.with(about, "name", name));
                     let button = (texts.get("conflict.reload"), Remedy::Reload(path.clone()));
                     return this.notify(&key, text, Some(detail), Some(button), cx);
                 }
@@ -1755,7 +1766,7 @@ impl LetteraWindow {
                         tab.unsaved = false;
                     });
                 }
-                let text = this.texts(cx).get("conflict.reloaded");
+                let text = this.texts(cx).get(reloaded);
                 this.notify(&key, text, Some(file_name(&path).to_owned().into()), None, cx);
                 this.texts_changed(window, cx);
             })

@@ -2,8 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
+use futures::channel::mpsc::UnboundedSender;
 use gpui::Global;
-use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location, presets::{self, Preset}, settings::Settings, snippets::{self, Snippet}};
+use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location::{self, ConfigFile}, presets::{self, Preset}, settings::Settings, snippets::{self, Snippet}};
 
 use crate::languages::{self, Language};
 use crate::texts::Texts;
@@ -31,6 +32,8 @@ pub struct Environment {
     pub languages: Vec<Language>,
     /// When the user chose the language of the text by hand.
     pub language_chosen: Option<i64>,
+    /// Who sends to the other devices what is written here.
+    pub(crate) share: Option<UnboundedSender<(ConfigFile, String)>>,
     /// The settings changed since they were written.
     changed: bool,
 }
@@ -76,7 +79,15 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), presets: Vec::new(), languages: Vec::new(), language_chosen: None, changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), presets: Vec::new(), languages: Vec::new(), language_chosen: None, share: None, changed: false }
+    }
+
+    /// Gives a file that was written to the other devices, if it is not of a vault: that is of today's app.
+    pub(crate) fn share(&self, name: &str, text: String) {
+        let is_own = location::effective(self.settings.config_location, &self.settings.vault_folder) == location::ConfigLocation::App;
+        if let (true, Some(share), Some(file)) = (is_own, &self.share, ConfigFile::from_name(name)) {
+            let _ = share.unbounded_send((file, text));
+        }
     }
 
     /// Looks for the translations, and takes the words of the language of the user.
@@ -112,9 +123,13 @@ impl Environment {
             files.push(("settings.json", location::strip_machine_local(&settings)));
         }
         for (name, object) in files {
-            if let Err(error) = write(&self.config_dir, name, object) {
-                eprintln!("{name} was not saved: {error}");
-                saved = false;
+            let text = Json::Object(object.clone()).to_pretty();
+            match write(&self.config_dir, name, object) {
+                Ok(()) => self.share(name, text),
+                Err(error) => {
+                    eprintln!("{name} was not saved: {error}");
+                    saved = false;
+                }
             }
         }
         saved
@@ -191,6 +206,7 @@ impl Environment {
             std::fs::create_dir_all(&self.config_dir).map_err(|error| error.to_string())?;
             lettera_disk::atomic_write(&path, text.as_bytes())
         };
-        save().inspect_err(|error| eprintln!("{name} was not saved: {error}")).is_ok()
+        let saved = save().inspect(|()| self.share(name, text.to_owned()));
+        saved.inspect_err(|error| eprintln!("{name} was not saved: {error}")).is_ok()
     }
 }

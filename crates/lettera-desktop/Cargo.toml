@@ -40,6 +40,9 @@ lettera-workspace = { path = "../lettera-workspace" }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde_json = "1"
+# The documents of the vault on the other devices, and their network: those of today's app.
+sync-core = { path = "../sync-core" }
+tokio = { version = "1", features = ["rt-multi-thread"] }
 tar = { version = "0.4", default-features = false }
 resvg = { version = "0.49", default-features = false, features = ["raster-images", "system-fonts", "text"] }
 uuid = { version = "1", features = ["v4"] }

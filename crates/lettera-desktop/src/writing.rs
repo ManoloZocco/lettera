@@ -5,7 +5,7 @@ use std::path::Path;
 
 use gpui::{App, Global};
 use lettera_lang::session::{Session, apply_flush};
-use lettera_lang::stats::{DeviceCount, WritingStats, apply_retention, upsert_daily_record};
+use lettera_lang::stats::{self, DeviceCount, WritingStats, apply_retention, upsert_daily_record};
 
 use crate::{Environment, time};
 
@@ -45,6 +45,24 @@ impl Writing {
     }
 }
 
+/// Changes the statistics, writes them and gives them to the other devices.
+fn change(cx: &mut App, change: impl FnOnce(&WritingStats, &str) -> WritingStats) {
+    let folder = cx.global::<Environment>().config_dir.clone();
+    cx.global_mut::<Writing>().change(&folder, change);
+    if let Ok(text) = serde_json::to_string_pretty(&cx.global::<Writing>().stats) {
+        cx.global::<Environment>().share(FILE, text);
+    }
+}
+
+/// Adds what another device counted: each one has its own count of a day.
+pub fn receive(text: &str, cx: &mut App) {
+    let Ok(incoming) = serde_json::from_str(text) else { return };
+    let merged = stats::receive(&cx.global::<Writing>().stats, &incoming, time::today());
+    if let Some(merged) = merged {
+        change(cx, |_, _| merged);
+    }
+}
+
 pub fn start(cx: &mut App) {
     let folder = &cx.global::<Environment>().config_dir;
     let read = match std::fs::read_to_string(folder.join(FILE)) {
@@ -72,19 +90,16 @@ pub fn written(before: usize, after: usize, cx: &mut App) {
 
 /// Adds the session to the record of the day, and writes the file.
 pub fn keep(file: Option<&str>, cx: &mut App) {
-    let environment = cx.global::<Environment>();
-    let (folder, goal) = (environment.config_dir.clone(), environment.settings.daily_word_goal);
-    let writing = cx.global_mut::<Writing>();
-    let Some(flush) = writing.session.flush(time::now_ms()) else { return };
-    writing.change(&folder, |stats, device| apply_flush(stats, flush, time::today(), file, goal, device));
+    let goal = cx.global::<Environment>().settings.daily_word_goal;
+    let Some(flush) = cx.global_mut::<Writing>().session.flush(time::now_ms()) else { return };
+    change(cx, |stats, device| apply_flush(stats, flush, time::today(), file, goal, device));
 }
 
 /// Adds a finished session of the Pomodoro to the record of the day.
 pub fn pomodoro_done(file: Option<&str>, cx: &mut App) {
-    let folder = cx.global::<Environment>().config_dir.clone();
     let files: Vec<_> = file.map(str::to_owned).into_iter().collect();
     let count = DeviceCount { words: 0., seconds: 0., pomodoros: 1. };
-    cx.global_mut::<Writing>().change(&folder, |stats, device| {
+    change(cx, |stats, device| {
         upsert_daily_record(stats, &time::today().key(), count, &files, Some(device))
     });
 }

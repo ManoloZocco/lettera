@@ -50,6 +50,8 @@ mod side;
 mod snippets;
 mod sound;
 mod spelling;
+mod sync;
+mod sync_panel;
 mod start_screen;
 mod synonyms;
 mod tables;
@@ -92,6 +94,7 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     {
         sound::start(cx);
         update::start(cx);
+        sync::start(cx);
         cx.set_global(the_web());
     }
     #[cfg(test)]

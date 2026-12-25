@@ -1986,13 +1986,13 @@ fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.keys("mod-,").click("settings.tabs.vaultData");
-    assert_eq!(test.rows(), ["Vault", "Backup", "Salvataggio automatico"]);
+    assert_eq!(test.rows(), ["Vault", "Sincronizzazione P2P", "Backup", "Salvataggio automatico"]);
     let path = folder.path().to_owned();
     test.click("settings.vaultData.vault");
     test.cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
     test.cx.run_until_parked();
     assert_eq!(test.settings_now().vault_folder, path.to_string_lossy());
-    assert_eq!(test.rows().len(), 4);
+    assert_eq!(test.rows().len(), 5);
     test.click("settings.vaultData.vault-clear");
     assert_eq!(test.settings_now().vault_folder, "");
 }
@@ -4988,4 +4988,320 @@ fn a_picture_is_cut_beside_its_document(cx: &mut TestAppContext) {
     // The one that was there stays.
     assert!(folder.path().join("foto.png").exists());
     assert_eq!(test.names("Dialog"), Vec::<String>::new());
+}
+
+// The other devices.
+
+/// A network without a network: the documents are real, and what the others do is told by hand.
+struct Swarm {
+    here: sync_core::DocumentStore,
+    there: sync_core::DocumentStore,
+    events: std::sync::Mutex<Option<futures::channel::mpsc::UnboundedSender<sync_core::SyncEvent>>>,
+    asked: std::sync::Mutex<Vec<crate::sync::Go>>,
+}
+
+impl crate::sync::Backend for Arc<Swarm> {
+    fn go(&self, what: crate::sync::Go, events: futures::channel::mpsc::UnboundedSender<sync_core::SyncEvent>) -> Result<Option<String>, String> {
+        use crate::sync::Go;
+        self.asked.lock().unwrap().push(what.clone());
+        let ticket = match what {
+            Go::Join(ticket) if ticket == "storto" => return Err("invalid ticket".into()),
+            Go::Join(ticket) => Some(ticket),
+            Go::Create => Some("primo".into()),
+            Go::Rotate => Some("secondo".into()),
+            Go::Stop => None,
+        };
+        *self.events.lock().unwrap() = ticket.is_some().then_some(events);
+        Ok(ticket)
+    }
+
+    fn status(&self) -> Result<sync_core::SyncStatus, String> {
+        let running = self.events.lock().unwrap().is_some();
+        Ok(sync_core::SyncStatus { space_id: running.then(|| "spazio".into()), peer_count: 1, running })
+    }
+
+    fn upsert(&self, key: &str, text: &str) -> Result<(), String> {
+        let changed = self.here.upsert_by_path(key, text)?;
+        changed.map_or(Ok(()), |(_, bytes)| self.there.merge_remote(&bytes).map(drop))
+    }
+
+    fn rename(&self, from: &str, to: &str) -> Result<(), String> {
+        let changed = self.here.rename_path(from, to)?;
+        changed.map_or(Ok(()), |(_, bytes)| self.there.merge_remote(&bytes).map(drop))
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        self.here.delete_by_path(key)?;
+        self.there.delete_by_path(key).map(drop)
+    }
+
+    fn rename_folder(&self, from: &str, to: &str) -> Result<(), String> {
+        self.here.keys_in(from)?.iter().try_for_each(|key| self.rename(key, &format!("{to}{}", &key[from.len()..])))
+    }
+
+    fn delete_folder(&self, folder: &str) -> Result<(), String> {
+        self.here.keys_in(folder)?.iter().try_for_each(|key| self.delete(key))
+    }
+
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        Ok(self.here.get_by_path(key)?.map(|data| data.content))
+    }
+
+    fn keys(&self) -> Result<Vec<String>, String> {
+        Ok(self.here.list_files()?.into_iter().filter_map(|meta| meta.path).collect())
+    }
+}
+
+impl Swarm {
+    fn new(folder: &TempDir) -> Arc<Self> {
+        let store = |name: &str| sync_core::DocumentStore::new(&folder.path().join(name)).unwrap();
+        Arc::new(Self { here: store("here"), there: store("there"), events: Default::default(), asked: Default::default() })
+    }
+
+    fn tell(&self, event: sync_core::SyncEvent) {
+        self.events.lock().unwrap().as_ref().unwrap().unbounded_send(event).unwrap();
+    }
+
+    fn arrives(&self, bytes: &[u8]) {
+        let Some((meta, from)) = self.here.merge_remote(bytes).unwrap() else { return };
+        if let (Some(from), Some(to)) = (from, meta.path.clone()) {
+            self.tell(sync_core::SyncEvent::DocumentMoved { from, to });
+        }
+        self.tell(sync_core::SyncEvent::DocumentUpdated(meta));
+    }
+
+    /// Somebody writes on the other device.
+    fn writes(&self, key: &str, text: &str) {
+        self.arrives(&self.there.upsert_by_path(key, text).unwrap().unwrap().1);
+    }
+
+    fn renames(&self, from: &str, to: &str) {
+        self.arrives(&self.there.rename_path(from, to).unwrap().unwrap().1);
+    }
+
+    fn deletes(&self, key: &str) {
+        self.there.delete_by_path(key).unwrap();
+        let meta = self.here.delete_by_path(key).unwrap().unwrap();
+        self.tell(sync_core::SyncEvent::DocumentDeleted(meta));
+    }
+
+    /// The settings and the like that the other device has.
+    fn file_of_the_app(&self, key: &str) -> String {
+        self.there.get_by_path(key).unwrap().unwrap_or_else(|| panic!("{key} was not sent")).content
+    }
+
+    /// The files of the vault that the other device has.
+    fn has(&self) -> Vec<(String, String)> {
+        let keys = self.there.list_files().unwrap().into_iter().filter_map(|meta| meta.path);
+        let keys = keys.filter(|key| lettera_config::location::parse_key(key).is_none());
+        let mut files: Vec<_> = keys.map(|key| (key.clone(), self.there.get_by_path(&key).unwrap().unwrap().content.trim_end().to_owned())).collect();
+        files.sort();
+        files
+    }
+}
+
+/// A window with a vault, whose files are on another device too.
+fn synced<'a>(folder: &'a TempDir, cx: &'a mut TestAppContext) -> (Test<'a>, Arc<Swarm>) {
+    std::fs::create_dir_all(folder.path().join("vault/a")).unwrap();
+    std::fs::write(folder.path().join("vault/uno.md"), "uno").unwrap();
+    std::fs::write(folder.path().join("vault/a/due.md"), "due").unwrap();
+    let vault = folder.path().join("vault").to_string_lossy().into_owned();
+    let swarm = Swarm::new(folder);
+    let test = start(folder, Settings { vault_folder: vault, ..settings() }, cx);
+    let backend = Arc::new(swarm.clone());
+    test.cx.update(|_, cx| {
+        crate::sync::follow(backend, cx);
+        crate::sync::go(crate::sync::Go::Create, cx);
+    });
+    test.cx.run_until_parked();
+    (test, swarm)
+}
+
+fn files(files: &[(&str, &str)]) -> Vec<(String, String)> {
+    files.iter().map(|(key, text)| ((*key).to_owned(), (*text).to_owned())).collect()
+}
+
+#[gpui::test]
+fn what_is_done_here_goes_to_the_other_devices(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    assert_eq!(swarm.has(), files(&[("a/due.md", "due"), ("uno.md", "uno")]));
+    test.open("vault/uno.md").write("Ecco ").wait(3.);
+    assert_eq!(swarm.has()[1].1, "Ecco uno");
+    let rename = |test: &mut Test, from: &str, to: &str| {
+        let (from, to) = (test.path(from), test.path(to));
+        test.window.update_in(test.cx, |this, window, cx| this.relocate(from, to, ("fileMenu.moveFailed", String::new()), false, window, cx));
+        test.cx.run_until_parked();
+    };
+    rename(&mut test, "vault/uno.md", "vault/tre.md");
+    rename(&mut test, "vault/a", "vault/b");
+    assert_eq!(swarm.has(), files(&[("b/due.md", "due"), ("tre.md", "Ecco uno")]));
+    rename(&mut test, "vault/b", "fuori");
+    assert_eq!(swarm.has(), files(&[("tre.md", "Ecco uno")]), "it is not of the vault any more");
+    rename(&mut test, "fuori", "vault/c");
+    assert_eq!(swarm.has(), files(&[("c/due.md", "due"), ("tre.md", "Ecco uno")]));
+}
+
+#[gpui::test]
+fn what_another_device_does_is_done_here(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    test.open("vault/uno.md");
+    swarm.writes("uno.md", "uno e mezzo");
+    test.cx.run_until_parked();
+    assert_eq!((test.on_disk("vault/uno.md"), test.shown(0)), ("uno e mezzo".into(), "uno e mezzo".into()));
+    assert_eq!(test.notices(), ["Aggiornato da un altro dispositivo"]);
+    swarm.writes("nuova/tre.md", "tre");
+    test.cx.run_until_parked();
+    assert_eq!(test.on_disk("vault/nuova/tre.md"), "tre");
+    // The tab follows the file, and the old one does not stay.
+    swarm.renames("uno.md", "altro/quattro.md");
+    test.cx.run_until_parked();
+    assert_eq!((test.tabs(0), test.on_disk("vault/altro/quattro.md")), (vec!["quattro".to_owned()], "uno e mezzo".into()));
+    assert!(!folder.path().join("vault/uno.md").exists());
+    swarm.deletes("altro/quattro.md");
+    test.cx.run_until_parked();
+    assert!(!folder.path().join("vault/altro/quattro.md").exists());
+    assert!(test.tabs(0).is_empty());
+    assert!(test.notices().contains(&"Spostato nel cestino".to_owned()));
+}
+
+#[gpui::test]
+fn what_is_being_written_is_not_lost_for_another_device(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    test.open("vault/uno.md").write("Ecco ");
+    swarm.writes("uno.md", "uno di là");
+    test.cx.run_until_parked();
+    assert_eq!((test.shown(0), test.tabs(0)), ("Ecco uno".into(), vec!["uno*".to_owned()]));
+    assert_eq!(test.notices(), ["Modifiche in arrivo mentre stai scrivendo"]);
+    test.remedy();
+    assert_eq!((test.shown(0), test.tabs(0)), ("uno di là".into(), vec!["uno".to_owned()]));
+    // And the file that goes away there stays open here, to be saved again.
+    test.write("Mio ");
+    swarm.deletes("uno.md");
+    test.cx.run_until_parked();
+    assert_eq!((test.shown(0), test.tabs(0)), ("uno di làMio ".into(), vec!["uno*".to_owned()]));
+}
+
+#[gpui::test]
+fn a_vault_that_is_not_there_waits(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    let (vault, away) = (folder.path().join("vault"), folder.path().join("via"));
+    // The state is under a document.
+    test.put("fuori.md", "");
+    test.open("fuori.md");
+    std::fs::rename(&vault, &away).unwrap();
+    swarm.writes("uno.md", "di là");
+    swarm.renames("a/due.md", "due.md");
+    test.cx.run_until_parked();
+    assert!(!vault.exists(), "the folder of a disk that is away is not made");
+    let paused = "Sincronizzazione in pausa: il vault non è raggiungibile su questo dispositivo";
+    assert!(test.spoken().contains(paused));
+    test.wait(6.);
+    assert_eq!(swarm.has(), files(&[("due.md", "due"), ("uno.md", "di là")]), "nothing is deleted there");
+    // Someone changed it where nothing is synchronized.
+    std::fs::write(away.join("uno.md"), "sul disco").unwrap();
+    std::fs::rename(&away, &vault).unwrap();
+    test.wait(6.);
+    assert_eq!((test.on_disk("vault/uno.md"), test.on_disk("vault/due.md")), ("di là".into(), "due".into()));
+    assert!(!vault.join("a/due.md").exists());
+    let versions = std::fs::read_dir(vault.join(".lettera/history")).unwrap().flatten();
+    let kept: Vec<_> = versions.flat_map(|of| std::fs::read_dir(of.path()).unwrap().flatten()).map(|file| std::fs::read_to_string(file.path()).unwrap()).collect();
+    assert_eq!(kept, ["sul disco"]);
+    assert!(!test.spoken().contains(paused));
+}
+
+#[gpui::test]
+fn what_this_app_would_not_send_is_not_taken(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (test, swarm) = synced(&folder, cx);
+    for key in [".lettera/history/x.md", "programma.sh"] {
+        swarm.writes(key, "no");
+    }
+    test.cx.run_until_parked();
+    assert!(!folder.path().join("vault/.lettera/history/x.md").exists());
+    assert!(!folder.path().join("vault/programma.sh").exists());
+}
+
+#[gpui::test]
+fn the_settings_and_the_words_travel_too(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    let key = |file| lettera_config::location::sync_key(lettera_config::location::ConfigLocation::App, file);
+    use lettera_config::location::ConfigFile;
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.daily_word_goal = 700.));
+    test.cx.run_until_parked();
+    let sent = swarm.file_of_the_app(&key(ConfigFile::Settings));
+    assert!(sent.contains("\"dailyWordGoal\": 700") && !sent.contains("vaultFolder"));
+    swarm.writes(&key(ConfigFile::Settings), &sent.replace("700", "900"));
+    swarm.writes(&key(ConfigFile::Snippets), r#"[{"id": "a", "trigger": ";ciao", "content": "Ciao!"}]"#);
+    test.cx.run_until_parked();
+    let now = test.settings_now();
+    assert_eq!((now.daily_word_goal, now.vault_folder), (900., test.path("vault")));
+    assert_eq!(test.cx.update(|_, cx| cx.global::<Environment>().snippets[0].trigger.clone()), ";ciao");
+
+    // Each device has its own count of a day.
+    test.open("vault/uno.md").write("tre parole nuove ").wait(3.);
+    test.cx.update(|_, cx| crate::writing::keep(None, cx));
+    test.cx.run_until_parked();
+    let stats = key(ConfigFile::WritingStats);
+    let sent = swarm.file_of_the_app(&stats);
+    let device = test.on_disk("config/device-id");
+    assert!(sent.contains(&device));
+    let words = |test: &mut Test| test.cx.update(|_, cx| cx.global::<crate::writing::Writing>().words_today());
+    let mine = words(&mut test);
+    assert!(mine > 0);
+    let mut both: serde_json::Value = serde_json::from_str(&sent).unwrap();
+    let day = &mut both["daily"][0];
+    day["byDevice"]["altro"] = day["byDevice"][&device].clone();
+    day["wordsWritten"] = (2 * mine).into();
+    swarm.writes(&stats, &both.to_string());
+    test.cx.run_until_parked();
+    assert_eq!(words(&mut test), 2 * mine);
+}
+
+#[gpui::test]
+fn the_space_is_made_joined_changed_and_left_in_the_settings(cx: &mut TestAppContext) {
+    use crate::sync::{Go, Sync};
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("config")).unwrap();
+    std::fs::write(folder.path().join("config/sync-ticket"), "di prima\n").unwrap();
+    let swarm = Swarm::new(&folder);
+    let mut test = start(&folder, settings(), cx);
+    let backend = Arc::new(swarm.clone());
+    test.cx.update(|_, cx| crate::sync::follow(backend, cx));
+    test.cx.run_until_parked();
+    assert_eq!(*swarm.asked.lock().unwrap(), [Go::Join("di prima".into())], "the space of the last time");
+    // Only its row, to have all of it in sight.
+    test.keys("mod-,");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
+        window.focus(&focus, cx);
+    });
+    test.write("p2p");
+    assert!(test.spoken().contains("Scegli prima una cartella vault"));
+    test.click("sync-copy");
+    assert_eq!(test.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("spazio"));
+    test.click("sync-rotate");
+    assert_eq!(swarm.asked.lock().unwrap().len(), 1, "it asks first");
+    test.click("sync-rotate");
+    assert_eq!(test.on_disk("config/sync-ticket"), "secondo");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(test.path("config/sync-ticket")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600, "who has it can read all");
+    }
+    // After the two buttons above it.
+    test.keys("tab tab tab").press("enter");
+    assert!(!folder.path().join("config/sync-ticket").exists());
+    assert!(test.cx.update(|_, cx| !cx.global::<Sync>().status.running));
+    test.click("sync-ticket").write("storto").click("sync-join");
+    assert!(test.spoken().contains("invalid ticket"));
+    test.keys("mod-a").click("sync-ticket").keys("mod-a").write("buono").press("enter");
+    assert_eq!(test.on_disk("config/sync-ticket"), "buono");
+    let asked = [Go::Join("di prima".into()), Go::Rotate, Go::Stop, Go::Join("storto".into()), Go::Join("buono".into())];
+    assert_eq!(*swarm.asked.lock().unwrap(), asked);
 }

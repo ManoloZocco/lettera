@@ -11,7 +11,7 @@ macro_rules! icons {
 const ALL: &[(&str, &[u8])] = icons! {
     "align-center" "align-justify" "align-left" "align-right" "align-vertical-justify-center" "align-vertical-justify-end"
     "align-vertical-justify-start" "between-horizontal-end" "between-vertical-end" "bold" "book-a" "chevron-down" "code" "eraser"
-    "ellipsis" "highlighter" "italic" "link" "pilcrow" "settings-2" "strikethrough" "subscript" "superscript" "underline"
+    "ellipsis" "highlighter" "italic" "link" "pilcrow" "settings-2" "strikethrough" "subscript" "superscript" "underline" "wifi" "wifi-off"
 };
 
 /// What is before their names, among the other addresses.

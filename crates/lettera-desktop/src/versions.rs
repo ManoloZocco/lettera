@@ -35,7 +35,7 @@ struct Kept {
 impl Global for Kept {}
 
 /// Where the versions of a file are; `None` if it has none, out of the vault or with no history.
-fn folder_of(file: &str, cx: &App) -> Option<PathBuf> {
+pub(crate) fn folder_of(file: &str, cx: &App) -> Option<PathBuf> {
     let settings = &cx.global::<Environment>().settings;
     let vault = settings.version_history.then_some(settings.vault_folder.as_str())?;
     let key = vault::key(vault, file, IGNORE_CASE)?;
@@ -87,7 +87,7 @@ pub fn record(file: &str, document: &Document, cx: &mut App) {
 }
 
 /// Writes a version, and takes away those that are too many.
-fn write(folder: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write(folder: &Path, text: &str) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let mut at = Zoned::now();
     let mut path = folder.join(version_name(&time::local(&at)));

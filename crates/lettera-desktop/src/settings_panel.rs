@@ -20,6 +20,7 @@ use lettera_theme::{Color, Palette, Theme};
 use crate::look::{self, color};
 use crate::mixer::Mixer;
 use crate::snippets::SnippetList;
+use crate::sync_panel::SyncPanel;
 use crate::menus::{self, FocusNext, FocusPrevious, ShowBackups, ShowNews, ShowWelcome};
 use crate::palette::{Dismiss, field_style};
 use crate::ui::{Step, button, choice, option, step_inside, steps, switch};
@@ -60,6 +61,8 @@ enum Control {
     Mixer,
     /// The snippets, and what is in each one of them for the search.
     Snippets(Vec<SharedString>),
+    /// The vault on the other devices.
+    Sync,
     /// Something to read, and a page of the web about it.
     Page(Option<&'static str>),
 }
@@ -403,6 +406,7 @@ impl<'a> Rows<'a> {
         if !vault.is_empty() {
             self.switch("settings.saving.versionHistory", Some("settings.saving.versionHistoryDesc"), |s| &mut s.version_history);
         }
+        self.add("settings.sync.title", Some("settings.sync.description"), Control::Sync);
         let backups = self.now.backup_folder.clone();
         let words = ("settings.saving.noBackupFolder", "settings.saving.disableBackup");
         self.folder("settings.saving.backup", "settings.saving.backupDesc", words, backups.clone(), |s, path| s.backup_folder = path);
@@ -548,6 +552,7 @@ pub struct SettingsPanel {
     message: Option<SharedString>,
     mixer: Entity<Mixer>,
     snippets: Entity<SnippetList>,
+    sync: Option<Entity<SyncPanel>>,
     /// The command that waits for its keys, those that it has got, and who listens to them.
     waiting: Option<(&'static Shortcut, Option<String>, Subscription)>,
     /// Where the keys of a command are, or were, being chosen.
@@ -652,7 +657,7 @@ pub(crate) fn control(row: &Row, colors: &Palette, cx: &App) -> AnyElement {
         }
         Control::Choices(choices) => self::choices(row, choices, colors),
         // They need a place of their own.
-        Control::Keys { .. } | Control::FirstKeys | Control::Fonts | Control::Mixer | Control::Snippets(_) | Control::Page(None) => div().into_any_element(),
+        Control::Keys { .. } | Control::FirstKeys | Control::Fonts | Control::Mixer | Control::Snippets(_) | Control::Sync | Control::Page(None) => div().into_any_element(),
     }
 }
 
@@ -730,6 +735,7 @@ impl SettingsPanel {
         let scroll = ScrollHandle::new();
         let mixer = cx.new(|cx| Mixer::new(false, scroll.clone(), cx));
         let snippets = cx.new(|cx| SnippetList::new(scroll.clone(), cx));
+        let sync = SyncPanel::new(scroll.clone(), window, cx);
         Some(cx.new(|cx| {
             let events = cx.subscribe(&query, |this: &mut Self, field, event, cx| {
                 if matches!(event, EditorEvent::Changed) {
@@ -757,6 +763,7 @@ impl SettingsPanel {
                 message: None,
                 mixer,
                 snippets,
+                sync,
                 waiting: None,
                 waiting_focus: cx.focus_handle(),
                 waiting_at: None,
@@ -1036,6 +1043,9 @@ impl SettingsPanel {
         }
         if matches!(row.control, Control::Snippets(_)) {
             return div().flex().flex_col().gap_3().child(line).child(self.snippets.clone()).into_any_element();
+        }
+        if matches!(row.control, Control::Sync) {
+            return div().flex().flex_col().gap_3().child(line).children(self.sync.clone()).into_any_element();
         }
         if matches!(row.control, Control::Choices(_)) {
             return line.child(div().max_w(px(330.)).child(control(&row, colors, cx))).into_any_element();

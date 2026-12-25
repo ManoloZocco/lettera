@@ -23,9 +23,10 @@ use crate::menus::{
 use crate::export::Format;
 use crate::palette::Dismiss;
 use crate::pictures;
+use crate::icons::icon;
 use crate::settings_panel;
 use crate::side::Panel;
-use crate::sound;
+use crate::{sound, sync};
 use crate::picture_dialog::For;
 use crate::picture_edit::{EditPicture, InsertFromWeb, InsertPlaceholder};
 use crate::tables::{EditTable, InsertTable};
@@ -569,6 +570,18 @@ impl LetteraWindow {
                 .children(self.goal(colors, cx))
                 .child(div().flex_1())
                 .children(language)
+                .children(sync::state(cx).map(|(said, is_paused, count)| {
+                    let tint = color(if is_paused { colors.destructive } else { colors.muted_foreground });
+                    div()
+                        .id("sync")
+                        .role(Role::Label)
+                        .aria_label(said)
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(icon(if is_paused { "wifi-off" } else { "wifi" }, tint))
+                        .when(!is_paused, |sync| sync.child(count.to_string()))
+                }))
                 .child(self.sounds_button(colors, cx))
                 .child(self.pomodoro_button(colors, cx))
                 .child(mode)
