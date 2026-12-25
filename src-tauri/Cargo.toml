@@ -1,6 +1,6 @@
 [package]
 name = "lettera"
-version = "0.2.91"
+version = "0.2.92"
 description = "A text editor for people who write"
 authors = ["Lettera"]
 license = "GPL-3.0-or-later"
