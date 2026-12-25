@@ -222,3 +222,30 @@ fn notes_are_numbered_in_the_order_of_their_references() {
     assert_eq!(refs, ["b1", "a2", "b1", "c3"]);
     assert_eq!(contents, ["a2", "b1", "c3"]);
 }
+
+#[test]
+fn an_abbreviation_becomes_what_it_stands_for() {
+    let short = [("omw", "on my way"), ("w", "with"), ("(c)", "©"), ("cmq", "comunque")];
+    let expanded = |text: &str| {
+        let mut editor = editor(BRACKETS);
+        editor.typing.close_brackets = false;
+        editor.abbreviations = short.map(|(a, b)| (a.to_owned(), b.to_owned())).into();
+        write(&mut editor, text);
+        outline(editor.state().doc())
+    };
+    let cases = [
+        ("omw", "(omw)"),
+        ("omw ", "(on my way )"),
+        ("Cmq, omw.", "(Comunque, on my way.)"),
+        ("tomw omws w-w ", "(tomw omws w-w )"),
+        ("cmq⏎omw⏎", "(comunque) (on my way) ()"),
+        // Whoever does not want it goes back, and goes on.
+        ("cmq ⌫e", "(cmq e)"),
+        ("cmq ↶e", "(cmq e)"),
+        ("`cmq` e", "(code[cmq] e)"),
+        ("```⏎cmq a", "codeBlock(cmq a) ()"),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(expanded(text), expected, "{text}");
+    }
+}

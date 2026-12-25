@@ -186,6 +186,12 @@ impl LetteraWindow {
         let active = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.look_at_the_disk(window, cx);
+                // The user may come back from the settings of the system.
+                let now = crate::abbreviations::of_the_system();
+                if cx.global::<Environment>().abbreviations != now {
+                    cx.global_mut::<Environment>().abbreviations = now;
+                    this.restyle(window, cx);
+                }
             } else {
                 sound::forget_keys(cx);
                 this.save_shown(window, cx);
@@ -316,6 +322,7 @@ impl LetteraWindow {
             }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
+            view.set_abbreviations(cx.global::<Environment>().abbreviations.clone());
             view.set_split_diagrams(split, cx);
             view.set_snippets(snippets);
             view.set_spelling(spelling, cx);
@@ -493,6 +500,7 @@ impl LetteraWindow {
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| {
                 view.set_typing(typing);
+                view.set_abbreviations(cx.global::<Environment>().abbreviations.clone());
                 view.set_split_diagrams(split, cx);
                 if !view.editor().is_plain() {
                     view.set_snippets(snippets.clone());

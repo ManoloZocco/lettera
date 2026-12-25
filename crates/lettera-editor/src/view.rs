@@ -602,6 +602,11 @@ impl EditorView {
         self.editor.typing = typing;
     }
 
+    /// The abbreviations of the user, and what each stands for, in one line.
+    pub fn set_abbreviations(&mut self, short: std::sync::Arc<[(String, String)]>) {
+        self.editor.abbreviations = short;
+    }
+
     /// Shows the source of the diagrams above them, always, or only while it is being written.
     pub fn set_split_diagrams(&mut self, split: bool, cx: &mut Context<Self>) {
         if self.formulas.split != split {

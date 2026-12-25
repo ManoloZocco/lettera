@@ -1,11 +1,13 @@
 //! What all the windows share: the settings, and the words in the language of the user.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use futures::channel::mpsc::UnboundedSender;
 use gpui::Global;
 use lettera_config::{Json, Names, Object, file::{self, Opened, OpenedList}, location::{self, ConfigFile}, presets::{self, Preset}, settings::Settings, snippets::{self, Snippet}};
 
+use crate::abbreviations;
 use crate::languages::{self, Language};
 use crate::texts::Texts;
 use crate::writing;
@@ -33,6 +35,8 @@ pub struct Environment {
     pub languages: Vec<Language>,
     /// When the user chose the language of the text by hand.
     pub language_chosen: Option<i64>,
+    /// The abbreviations that the user gave to the system, and what each stands for.
+    pub abbreviations: Arc<[(String, String)]>,
     /// Who sends to the other devices what is written here.
     pub(crate) share: Option<UnboundedSender<(ConfigFile, String)>>,
     /// The settings changed since they were written.
@@ -104,7 +108,7 @@ fn write(folder: &Path, name: &str, object: Object) -> Result<(), String> {
 impl Environment {
     pub fn new(config_dir: PathBuf, settings: Settings) -> Self {
         let texts = Texts::new(&settings.language);
-        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), presets: Vec::new(), languages: Vec::new(), language_chosen: None, share: None, changed: false }
+        Self { config_dir, settings, texts, shortcuts: Vec::new(), snippets: Vec::new(), presets: Vec::new(), languages: Vec::new(), language_chosen: None, abbreviations: abbreviations::of_the_system(), share: None, changed: false }
     }
 
     /// Gives a file that was written to the other devices, if it is not of a vault: that is of today's app.

@@ -17654,9 +17654,8 @@ classificato_da = "persona"
 id = "webview:sostituzioni"
 gruppo = "W"
 origine = "Sostituzioni automatiche (virgolette, trattini, testo)"
-destinazione = "Fase 3"
-stato = "aperta"
-motivo = "da fare: AppKit le applica solo a NSTextView"
+destinazione = "crates/lettera-doc/tests/typing.rs::an_abbreviation_becomes_what_it_stands_for, quotes_open_and_close, signs_and_fractions; crates/lettera-desktop/src/tests.rs::the_abbreviations_of_the_system_are_expanded"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]

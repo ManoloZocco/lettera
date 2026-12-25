@@ -1,5 +1,7 @@
 //! A document being edited: the state, what can be undone, and what happens by itself.
 
+use std::sync::Arc;
+
 use crate::autolink::link_addresses;
 use crate::commands::{keys, Done};
 use crate::history::{History, Recording};
@@ -8,7 +10,7 @@ use crate::plain;
 use crate::selection::Selection;
 use crate::slice::Slice;
 use crate::state::{State, Transaction};
-use crate::typing::{convert_composed, convert_on_enter, delete_pair, type_text, Typing};
+use crate::typing::{convert_composed, convert_on_enter, delete_pair, expand, type_text, End, Typing};
 use crate::Error;
 
 /// The keys that do more than moving the cursor.
@@ -51,6 +53,8 @@ pub struct Editor {
     conversion: Option<Conversion>,
     /// What typing does by itself.
     pub typing: Typing,
+    /// The abbreviations of the user, and what each stands for, in one line.
+    pub abbreviations: Arc<[(String, String)]>,
     /// For a plain text: what Tab writes. Nothing is converted then, and nothing corrected.
     plain: Option<String>,
 }
@@ -63,6 +67,7 @@ impl Editor {
             history: History::new(),
             conversion: None,
             typing: Typing::default(),
+            abbreviations: Arc::default(),
             plain: None,
         }
     }
@@ -185,7 +190,11 @@ impl Editor {
             Some(change) if change.before() == self.state.doc() => {
                 self.convert(change, utf16_len(text), time)
             }
-            _ => Ok(()),
+            Some(_) => Ok(()),
+            None => match expand(&self.state, &self.abbreviations, End::Typed)? {
+                Some(change) => self.convert(change, utf16_len(text), time),
+                None => Ok(()),
+            },
         }
     }
 
@@ -249,6 +258,9 @@ impl Editor {
             Key::Enter => {
                 if let Some(change) = convert_on_enter(&self.state)? {
                     return self.convert(change, 0, time).map(|()| true);
+                }
+                if let Some(change) = expand(&self.state, &self.abbreviations, End::Enter)? {
+                    self.convert(change, 0, time)?;
                 }
                 self.run(time, keys::enter)
             }

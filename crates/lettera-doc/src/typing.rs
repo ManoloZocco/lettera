@@ -195,6 +195,65 @@ pub(crate) fn type_text(state: &State, text: &str, typing: Typing) -> Result<Typ
     })
 }
 
+/// The abbreviation that ends at the cursor becomes what it stands for. A sign after it, just typed
+/// or Enter, says that it is finished.
+pub(crate) fn expand(
+    state: &State,
+    short: &[(String, String)],
+    end: End,
+) -> Result<Option<Transaction>, Error> {
+    let mut tr = state.transaction();
+    let Some(cursor) = tr.cursor()?.filter(|_| !short.is_empty()) else {
+        return Ok(None);
+    };
+    if !cursor.parent().def().inline_content || is_literal(&cursor) {
+        return Ok(None);
+    }
+    let line = Line::new(&cursor, end);
+    let ends_word = |c: &char| !c.is_alphanumeric() && !"'’-_".contains(*c);
+    let sign = match end {
+        End::Enter => "",
+        End::Typed => match line.text.chars().next_back().filter(ends_word) {
+            Some(c) => &line.text[line.text.len() - c.len_utf8()..],
+            None => return Ok(None),
+        },
+    };
+    let word = &line.text[..line.text.len() - sign.len()];
+    // The sign can come just after some code.
+    if is_literal(&state.doc().resolve(line.at(word.len()))?) {
+        return Ok(None);
+    }
+    let is_whole = |typed: &str| {
+        let start = word.len() - typed.len();
+        !typed.is_empty() && line.before(start).is_none_or(|c| ends_word(&c))
+    };
+    let found = short
+        .iter()
+        .filter_map(|(typed, long)| {
+            if word.ends_with(typed.as_str()) {
+                return Some((typed.len(), long.clone()));
+            }
+            // At the start of a sentence it has a capital, and so has what it stands for.
+            let capital = capitalized(typed);
+            let size = capital.len();
+            word.ends_with(&capital).then(|| (size, capitalized(long)))
+        })
+        .filter(|(size, _)| is_whole(&word[word.len() - size..]))
+        .max_by_key(|(size, _)| *size);
+    let Some((size, long)) = found else {
+        return Ok(None);
+    };
+    let from = line.at(word.len() - size);
+    tr.insert_text_at(&format!("{long}{sign}"), from, line.cursor())?;
+    Ok(Some(tr))
+}
+
+fn capitalized(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(chars).collect()
+}
+
 /// The shortcuts that Enter completes, instead of starting a new block.
 pub(crate) fn convert_on_enter(state: &State) -> Result<Option<Transaction>, Error> {
     let Some(cursor) = state.transaction().cursor()? else {

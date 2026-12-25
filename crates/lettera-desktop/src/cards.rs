@@ -749,6 +749,7 @@ impl CardsView {
 /// What the editor of a card takes from the settings of the app.
 fn equip(view: &mut EditorView, cx: &mut Context<EditorView>) {
     view.set_typing(window::typing(&cx.global::<Environment>().settings));
+    view.set_abbreviations(cx.global::<Environment>().abbreviations.clone());
     view.set_snippets(snippets::for_the_editor(cx));
     view.set_spelling(spelling::for_the_editor(cx), cx);
     let hints = window::exit_hints(cx);

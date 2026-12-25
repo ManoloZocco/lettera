@@ -5657,3 +5657,12 @@ fn the_settings_of_todays_app_are_taken_once() {
     take();
     assert!(!new.join("snippets.json").exists());
 }
+
+#[gpui::test]
+fn the_abbreviations_of_the_system_are_expanded(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    test.open("uno.md").write("Cmq vado, firma ");
+    assert_eq!(test.shown(0), "Comunque vado, firma ");
+}
