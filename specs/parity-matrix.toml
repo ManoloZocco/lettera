@@ -17632,7 +17632,7 @@ gruppo = "W"
 origine = "Selettore emoji, dettatura"
 destinazione = "Fase 2"
 stato = "aperta"
-motivo = "funziona nella prova 09"
+motivo = "passano per la composizione, che è provata; da provare a mano nell'app nuova"
 classificato_da = "persona"
 
 [[voce]]
@@ -17683,9 +17683,8 @@ classificato_da = "persona"
 id = "webview:servizi"
 gruppo = "W"
 origine = "Servizi di macOS"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "funziona con tre metodi aggiunti a runtime a GPUIView; manca l'RTF, quindi la formattazione si perde"
+destinazione = "crates/lettera-editor/src/tests.rs::pasting_and_services; crates/lettera-editor/src/macos.rs::a_text_goes_out_with_its_formats"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
@@ -17712,7 +17711,7 @@ gruppo = "W"
 origine = "Strumenti di scrittura"
 destinazione = "Fase 3"
 stato = "aperta"
-motivo = "funziona a pannello; in linea serve NSWritingToolsCoordinator"
+motivo = "il pannello passa per gli stessi metodi dei Servizi, con la formattazione; da guardare nell'app nuova, e in linea servirebbe NSWritingToolsCoordinator"
 classificato_da = "persona"
 
 [[voce]]
@@ -17730,7 +17729,7 @@ gruppo = "W"
 origine = "VoiceOver: riga, parola, lettera, selezione, lettura continua"
 destinazione = "Fase 2"
 stato = "aperta"
-motivo = "funziona in italiano, ma solo su 30 paragrafi attorno al cursore"
+motivo = "tutto il documento è esposto riga per riga (a_screen_reader_has_the_whole_document); da ascoltare con VoiceOver nell'app nuova"
 classificato_da = "persona"
 
 [[voce]]
