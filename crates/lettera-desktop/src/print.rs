@@ -42,6 +42,31 @@ pub fn pages(pdf: Vec<u8>, title: &str, cx: &mut AsyncWindowContext) -> Result<(
     cx.update(|_, cx| cx.default_global::<Printed>().0.push((title.to_owned(), pdf))).map_err(|error| error.to_string())
 }
 
+/// How many pages PDFKit finds, which is what prints them, and the text of the last one.
+#[cfg(all(target_os = "macos", test))]
+pub fn read(pdf: &[u8]) -> Option<(usize, String)> {
+    use objc2::rc::{Allocated, Retained};
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2::msg_send;
+    use objc2_foundation::{NSData, NSString};
+
+    #[link(name = "PDFKit", kind = "framework")]
+    unsafe extern "C" {}
+
+    let kind = AnyClass::get(c"PDFDocument")?;
+    let data = NSData::with_bytes(pdf);
+    // SAFETY: the selectors and their types are those of PDFKit; the last page is there when there is one.
+    unsafe {
+        let document: Allocated<AnyObject> = msg_send![kind, alloc];
+        let document: Option<Retained<AnyObject>> = msg_send![document, initWithData: &*data];
+        let document = document?;
+        let count: usize = msg_send![&*document, pageCount];
+        let page: Option<Retained<AnyObject>> = msg_send![&*document, pageAtIndex: count.checked_sub(1)?];
+        let text: Option<Retained<NSString>> = msg_send![&*page?, string];
+        Some((count, text?.to_string()))
+    }
+}
+
 #[cfg(all(target_os = "macos", not(test)))]
 mod macos {
     use gpui::Window;

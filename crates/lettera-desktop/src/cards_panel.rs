@@ -449,7 +449,7 @@ impl CardsView {
             .gap_1()
             .p_3()
             .text_size(px(12.))
-            .bg(color(colors.sidebar))
+            .bg(color(colors.background))
             .border_l_1()
             .border_color(color(colors.border))
             .children(parts.into_iter().map(|(section, label, parts)| self.section(section, label, parts, colors, cx)).collect::<Vec<_>>())

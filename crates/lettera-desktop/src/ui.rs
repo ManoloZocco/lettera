@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
-    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, WindowControlArea, canvas, div, prelude::*, px, relative, rgba,
+    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, WindowControlArea, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
 };
 use lettera_model::NodeType;
 use lettera_theme::Palette;
@@ -33,7 +33,14 @@ use crate::tables::{EditTable, InsertTable};
 use crate::window::LetteraWindow;
 
 /// The room for the three buttons of macOS.
-const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { 78. } else { 8. };
+/// How far from the sides of the window is what the bars show.
+pub(crate) const INSET: f32 = 14.;
+/// What a button has around its name.
+const PADDING: f32 = 8.;
+/// Where the first button starts: its name is 20 pixels after the three of the window, that are 52 wide.
+const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { INSET + 52. + 20. - PADDING } else { INSET - PADDING };
+/// The text goes away in this height before the status bar.
+const FADE: f32 = 40.;
 
 pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     pressable(id, label, colors).tab_index(0)
@@ -162,6 +169,15 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
         .child(less)
         .child(div().min_w(px(56.)).flex().justify_center().child(text))
         .child(more)
+}
+
+/// The groups of a bar, with a thin line between them.
+fn divided(groups: Vec<AnyElement>, colors: &Palette) -> impl Iterator<Item = AnyElement> + use<> {
+    let line = color(colors.border);
+    groups.into_iter().enumerate().flat_map(move |(at, group)| {
+        let line = (at > 0).then(|| div().flex_none().w(px(1.)).h(px(14.)).bg(line).into_any_element());
+        line.into_iter().chain([group])
+    })
 }
 
 /// A button with a border and its name in it.
@@ -337,7 +353,7 @@ impl LetteraWindow {
         let tabs: Vec<_> = tabs.iter().enumerate().map(|(ix, tab)| {
             let (id, selected) = (tab.id(), Some(tab.id()) == active);
             let label = if tab.unsaved { format!("{}, {unsaved}", tab.title) } else { tab.title.clone() };
-            let background = if selected { colors.background } else { colors.sidebar };
+            let background = if selected { color(colors.foreground).opacity(0.05) } else { gpui::transparent_black() };
             let text = if selected { colors.foreground } else { colors.muted_foreground };
             let renaming = self.renaming.as_ref().filter(|(renamed, ..)| *renamed == id).map(|(_, field, _)| field.clone());
             if let Some(field) = renaming {
@@ -394,7 +410,7 @@ impl LetteraWindow {
                 .pr_1()
                 .h(px(28.))
                 .rounded_md()
-                .bg(color(background))
+                .bg(background)
                 .text_color(color(text))
                 .on_click(cx.listener(move |this, _, window, cx| this.activate(pane, id, window, cx)))
                 .on_aux_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -458,10 +474,8 @@ impl LetteraWindow {
             .gap_2()
             .h(TITLE_HEIGHT)
             .pl(px(TRAFFIC_LIGHTS))
-            .pr_2()
-            .bg(color(colors.sidebar))
-            .border_b_1()
-            .border_color(color(colors.border))
+            .pr(px(INSET - PADDING))
+            .bg(color(colors.background))
             .child(
                 button("sidebar", sidebar, colors)
                     .aria_expanded(self.sidebar_open)
@@ -480,7 +494,7 @@ impl LetteraWindow {
         let split = self.panes.split();
         let ratio = if pane == 0 { self.panes.ratio() } else { 1. - self.panes.ratio() };
         let bar = split.is_some().then(|| {
-            div().flex().flex_none().h(px(36.)).px_2().items_center().bg(color(colors.sidebar)).child(self.tab_bar(pane, colors, cx))
+            div().flex().flex_none().h(px(36.)).px_2().items_center().bg(color(colors.background)).child(self.tab_bar(pane, colors, cx))
         });
         let is_page = self.modes.is_page();
         let bar = bar.map(|bar| if is_page && !self.modes.top { Self::hidden_bar(px(36.)) } else { bar });
@@ -500,9 +514,15 @@ impl LetteraWindow {
             .children(bar)
             .children(view.map(|view| {
                 let deck = id.and_then(|id| self.decks.get(&id)).map(|(cards, _)| cards.clone().into_any_element());
+                let is_deck = deck.is_some();
                 let view = deck.unwrap_or_else(|| view.into_any_element());
                 let menu = cx.listener(|this, event: &MouseDownEvent, window, cx| this.open_context(Some(event.position), window, cx));
-                div().relative().flex_1().min_h_0().on_mouse_down(MouseButton::Right, menu).child(view).children(follow)
+                let fade = (!is_page && !is_deck).then(|| {
+                    let page = color(colors.background);
+                    let fade = linear_gradient(180., linear_color_stop(page.opacity(0.), 0.), linear_color_stop(page, 1.));
+                    div().absolute().bottom_0().left_0().right_0().h(px(FADE)).bg(fade)
+                });
+                div().relative().flex_1().min_h_0().on_mouse_down(MouseButton::Right, menu).child(view).children(fade).children(follow)
             }))
             .children(picture.map(|picture| div().flex_1().min_h_0().child(picture)))
             .into_any_element()
@@ -549,6 +569,36 @@ impl LetteraWindow {
             let language = language.map_or_else(|| texts.get("code.language.plain"), SharedString::from);
             div().flex().gap_4().child(language).children(tab.content.old_encoding())
         });
+        let sync = sync::state(cx).map(|(said, is_paused, count)| {
+            let tint = color(if is_paused { colors.destructive } else { colors.muted_foreground });
+            div()
+                .id("sync")
+                .role(Role::Label)
+                .aria_label(said)
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(icon(if is_paused { "wifi-off" } else { "wifi" }, tint))
+                .when(!is_paused, |sync| sync.child(count.to_string()))
+        });
+        // The name of a button is as far from the others as a plain text.
+        let button = |button: AnyElement| div().mx(px(-PADDING)).child(button).into_any_element();
+        let left: Vec<AnyElement> = code
+            .map(IntoElement::into_any_element)
+            .into_iter()
+            .chain(counts.into_iter().flatten())
+            .chain(self.goal(colors, cx).map(IntoElement::into_any_element))
+            .collect();
+        let mut right: Vec<AnyElement> = sync.map(IntoElement::into_any_element).into_iter().chain(language.map(button)).collect();
+        right.extend([
+            button(self.sounds_button(colors, cx).into_any_element()),
+            button(self.pomodoro_button(colors, cx).into_any_element()),
+            button(mode),
+            button(place.into_any_element()),
+        ]);
+        if tab.path.is_some() || tab.unsaved {
+            right.push(div().child(texts.get(state)).into_any_element());
+        }
         Some(
             div()
                 .id("status")
@@ -557,36 +607,15 @@ impl LetteraWindow {
                 .flex()
                 .flex_none()
                 .items_center()
-                .gap_4()
-                .h(px(28.))
-                .px_3()
+                .gap(px(10.))
+                .h(STATUS_HEIGHT)
+                .px(px(INSET))
                 .text_size(px(12.))
-                .bg(color(colors.sidebar))
+                .bg(color(colors.background))
                 .text_color(color(colors.muted_foreground))
-                .border_t_1()
-                .border_color(color(colors.border))
-                .children(code)
-                .children(counts.into_iter().flatten())
-                .children(self.goal(colors, cx))
+                .child(div().debug_selector(|| "status-start".into()).flex().items_center().gap(px(10.)).children(divided(left, colors)))
                 .child(div().flex_1())
-                .children(language)
-                .children(sync::state(cx).map(|(said, is_paused, count)| {
-                    let tint = color(if is_paused { colors.destructive } else { colors.muted_foreground });
-                    div()
-                        .id("sync")
-                        .role(Role::Label)
-                        .aria_label(said)
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .child(icon(if is_paused { "wifi-off" } else { "wifi" }, tint))
-                        .when(!is_paused, |sync| sync.child(count.to_string()))
-                }))
-                .child(self.sounds_button(colors, cx))
-                .child(self.pomodoro_button(colors, cx))
-                .child(mode)
-                .child(place)
-                .when(tab.path.is_some() || tab.unsaved, |bar| bar.child(texts.get(state))),
+                .child(div().debug_selector(|| "status-end".into()).flex().items_center().gap(px(10.)).children(divided(right, colors))),
         )
     }
 

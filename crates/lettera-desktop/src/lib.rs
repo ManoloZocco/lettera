@@ -68,6 +68,9 @@ pub use environment::Environment;
 pub use texts::Texts;
 pub use window::LetteraWindow;
 
+/// What the system knows this app by. It is not that of today's app: the two can be installed together.
+const IDENTITY: &str = "com.lettera.editor.native";
+
 /// Where this app keeps its settings. Not where today's app does, until it takes its place: what is
 /// not finished here must not touch the files of who writes there.
 fn config_dir() -> PathBuf {
@@ -76,9 +79,9 @@ fn config_dir() -> PathBuf {
     }
     let home = PathBuf::from(std::env::var_os("HOME").or(std::env::var_os("USERPROFILE")).unwrap_or_default());
     match std::env::consts::OS {
-        "macos" => home.join("Library/Application Support/com.lettera.editor.native"),
-        "windows" => home.join("AppData/Roaming/com.lettera.editor.native"),
-        _ => home.join(".config/com.lettera.editor.native"),
+        "macos" => home.join("Library/Application Support").join(IDENTITY),
+        "windows" => home.join("AppData/Roaming").join(IDENTITY),
+        _ => home.join(".config").join(IDENTITY),
     }
 }
 
@@ -139,7 +142,7 @@ pub fn open_window(start: Start, cx: &mut App) {
         titlebar: Some(TitlebarOptions {
             title: Some("Lettera".into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(13.), px(13.))),
+            traffic_light_position: Some(point(px(ui::INSET), px(13.))),
         }),
         ..Default::default()
     };
@@ -177,7 +180,7 @@ pub fn run() {
     });
     application.run(move |cx| {
         // Who sends the notifications, where the system does not know it from the app.
-        cx.set_app_identity("com.lettera.editor.native", "Lettera");
+        cx.set_app_identity(IDENTITY, "Lettera");
         prepare(Environment::load(config_dir()), cx);
         open_window(if files.is_empty() { Start::Session } else { Start::Files(files) }, cx);
         cx.activate(true);

@@ -14,11 +14,20 @@ pub fn color(color: Color) -> Hsla {
 }
 
 pub fn palette(window: &Window, cx: &App) -> Palette {
+    theme(window, cx).palette(cx.global::<Environment>().settings.accent_color)
+}
+
+/// If the lines are to be whole, and not to go away at their ends.
+pub fn has_high_contrast(window: &Window, cx: &App) -> bool {
+    theme(window, cx).has_fixed_palette()
+}
+
+fn theme(window: &Window, cx: &App) -> Theme {
     let dark = matches!(window.appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark);
     let settings = &cx.global::<Environment>().settings;
     let now = jiff::Zoned::now();
     let minutes = now.hour().unsigned_abs() as u32 * 60 + now.minute().unsigned_abs() as u32;
-    Theme::at(settings, dark, minutes).palette(settings.accent_color)
+    Theme::at(settings, dark, minutes)
 }
 
 /// The first font of the list that this computer has.

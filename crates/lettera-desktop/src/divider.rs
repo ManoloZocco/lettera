@@ -1,13 +1,13 @@
 //! The edges that the user drags: that of the sidebar, and the one between the two panes.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, DragMoveEvent, Empty, KeyDownEvent, Orientation, Role, Window, div, prelude::*, px,
+    AnyElement, ClickEvent, Context, DragMoveEvent, Empty, Hsla, KeyDownEvent, Orientation, Role, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
     relative,
 };
 use lettera_theme::Palette;
 use lettera_workspace::panes::Split;
 
-use crate::look::color;
+use crate::look::{self, color};
 use crate::window::LetteraWindow;
 use crate::{Environment, settings_panel};
 
@@ -114,6 +114,27 @@ impl LetteraWindow {
                 if edge == Edge::Sidebar { bar.right_0() } else { bar.left(relative(self.panes.ratio())).ml(px(-2.)) }
             }
         };
-        bar.into_any_element()
+        if edge != Edge::Sidebar {
+            return bar.into_any_element();
+        }
+        // The bars and the page are one sheet: the line goes away before it meets them.
+        let line = color(colors.border);
+        let none = if look::has_high_contrast(window, cx) { line } else { line.opacity(0.) };
+        let end = |from: Hsla, to: Hsla| {
+            div().h(px(72.)).flex_shrink_1().bg(linear_gradient(180., linear_color_stop(from, 0.), linear_color_stop(to, 1.)))
+        };
+        bar.child(
+            div()
+                .absolute()
+                .right_0()
+                .w(px(1.))
+                .h_full()
+                .flex()
+                .flex_col()
+                .child(end(none, line))
+                .child(div().flex_1().bg(line))
+                .child(end(line, none)),
+        )
+        .into_any_element()
     }
 }

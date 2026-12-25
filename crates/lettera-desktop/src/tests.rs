@@ -2143,8 +2143,8 @@ fn the_edges_are_dragged_and_have_keys(cx: &mut TestAppContext) {
     test.keys("shift-left shift-left shift-left");
     assert_eq!(wide(&mut test), 160.);
     test.drag("sidebar-edge", (40., 0.));
-    // The edge is where the pointer is, that took it three points before its end.
-    assert_eq!(wide(&mut test), 197.);
+    // The edge is where the pointer is, that took it two points before its end.
+    assert_eq!(wide(&mut test), 198.);
     test.keys("home");
     assert_eq!(wide(&mut test), 260.);
 
@@ -5304,4 +5304,74 @@ fn the_space_is_made_joined_changed_and_left_in_the_settings(cx: &mut TestAppCon
     assert_eq!(test.on_disk("config/sync-ticket"), "buono");
     let asked = [Go::Join("di prima".into()), Go::Rotate, Go::Stop, Go::Join("storto".into()), Go::Join("buono".into())];
     assert_eq!(*swarm.asked.lock().unwrap(), asked);
+}
+
+// The window as one sheet.
+
+#[gpui::test]
+fn the_bars_line_up_with_the_edges_of_the_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let width = test.cx.update(|window, _| window.viewport_size().width);
+    let inset = gpui::px(crate::ui::INSET);
+    let at = |test: &mut Test, name: &'static str| test.cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is not there"));
+    assert_eq!(at(&mut test, "status-start").left(), inset);
+    assert_eq!(width - at(&mut test, "status-end").right(), inset);
+    // The name of a button is where a plain text would be: the lines are as far from each side.
+    let (mode, place) = (at(&mut test, "mode"), at(&mut test, "place"));
+    assert_eq!(place.left() - mode.right(), gpui::px(2. * 10. + 1. - 2. * 8.));
+    assert_eq!(mode.center().y, at(&mut test, "status-end").center().y);
+}
+
+#[gpui::test]
+fn the_first_keys_are_in_the_new_sheet(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let config = folder.path().join("config");
+    cx.update(|cx| prepare(Environment::new(config, settings()), cx));
+    let (window, cx) = cx.add_window_view(|window, cx| {
+        let mut this = LetteraWindow::new(window, cx);
+        this.start(Start::New, window, cx);
+        this
+    });
+    // At once: nothing waits for a page that has to load.
+    cx.simulate_input("subito");
+    let mut test = Test { window, cx, folder: &folder };
+    assert_eq!((test.shown(0), test.tabs(0).len()), ("subito".into(), 1));
+}
+
+/// Today's app lost the last ones: the web view made its pages before it knew the printer.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn every_page_goes_to_the_printer(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let paragraph = "Una riga di testo che si ripete per riempire le pagine. ".repeat(12);
+    test.put("lungo.md", &format!("{}\n\nULTIMA", vec![paragraph.as_str(); 60].join("\n\n")));
+    test.open("lungo.md").keys("mod-p");
+    test.cx.run_until_parked();
+    let printed = test.cx.update(|_, cx| std::mem::take(&mut cx.default_global::<crate::print::Printed>().0));
+    let (count, last) = crate::print::read(&printed[0].1).unwrap();
+    assert!(count > 5, "{count}");
+    assert!(last.contains("ULTIMA"), "{last}");
+}
+
+/// Without `%F` a file manager could not give the file that was clicked, and with another class the window would not
+/// have its icon.
+#[test]
+fn the_entry_of_linux_opens_the_same_files_as_today() {
+    let entry = include_str!("../linux/lettera.desktop");
+    let line = |entry: &'static str, key: &str| entry.lines().find_map(|line| line.strip_prefix(key)).unwrap();
+    assert_eq!(line(entry, "Exec="), concat!(env!("CARGO_PKG_NAME"), " %F"));
+    assert_eq!(line(entry, "StartupWMClass="), crate::IDENTITY);
+    let types: Vec<_> = line(entry, "MimeType=").split(';').collect();
+    for wanted in ["text/markdown", "text/plain", "text/x-python", "text/rust", "application/json"] {
+        assert!(types.contains(&wanted), "{wanted}");
+    }
+    for unwanted in ["text/html", "image/svg+xml", "text/csv", "application/rtf"] {
+        assert!(!types.contains(&unwanted), "{unwanted}");
+    }
+    let today = include_str!("../../../src-tauri/linux/lettera.desktop");
+    assert_eq!(line(entry, "MimeType="), line(today, "MimeType="));
 }
