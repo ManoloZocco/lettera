@@ -80,7 +80,8 @@ jobs:
             libwayland-dev \
             libx11-xcb-dev \
             libxkbcommon-x11-dev \
-            libssl-dev
+            libssl-dev \
+            xvfb
 
       # Il toolchain è quello del rust-toolchain.toml del crate.
       - name: Install Rust
@@ -95,8 +96,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      # Gli appunti di Linux vogliono uno schermo.
       - name: Test
-        run: cargo test --locked
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo test --locked
 
   rust:
     strategy:

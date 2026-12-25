@@ -163,6 +163,8 @@ pub fn open_window(start: Start, cx: &mut App) {
     let opened = cx.open_window(options, move |window, cx| {
         #[cfg(target_os = "macos")]
         lettera_editor::macos::install();
+        #[cfg(not(target_os = "macos"))]
+        lettera_editor::exchange::install();
         cx.new(|cx| {
             let mut this = LetteraWindow::new(window, cx);
             this.start(start, window, cx);

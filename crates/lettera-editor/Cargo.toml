@@ -32,6 +32,10 @@ gpui_platform = { version = "=0.3.0", features = ["font-kit", "runtime_shaders"]
 objc2 = "0.6"
 objc2-foundation = "0.3"
 
+# The text with its format on the clipboard: GPUI has only plain text there.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "warn"
 

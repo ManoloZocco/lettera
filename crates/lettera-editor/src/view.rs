@@ -2127,7 +2127,6 @@ impl EditorView {
     }
 
     /// What is selected, for another program.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn selected_rich(&self) -> Option<Rich> {
         let (slice, text) = self.selected_slice()?;
         let plain = self.editor.is_plain();
@@ -2145,6 +2144,13 @@ impl EditorView {
             return false;
         };
         let metadata = crate::clipboard::to_metadata(&slice).filter(|_| !self.editor.is_plain());
+        #[cfg(not(target_os = "macos"))]
+        if let Some(metadata) = &metadata
+            && let Some(rich) = self.selected_rich()
+            && crate::exchange::copy(&rich, metadata)
+        {
+            return true;
+        }
         let item = match metadata {
             Some(metadata) => ClipboardItem::new_string_with_metadata(text, metadata),
             None => ClipboardItem::new_string(text),
@@ -2255,10 +2261,21 @@ impl EditorView {
             self.paste_rich(&rich, Origin::Elsewhere, window, cx);
             return;
         }
-        if let Some(text) = item.text() {
+        #[cfg(not(target_os = "macos"))]
+        let html = match crate::exchange::paste() {
+            Some((_, Some(ours))) if let Some(slice) = crate::clipboard::from_metadata(&ours) => {
+                self.paste_slice(&slice, Origin::Ours, window, cx);
+                return;
+            }
+            found => found.map(|(html, _)| html),
+        };
+        #[cfg(target_os = "macos")]
+        let html = None;
+        if item.text().is_some() || html.is_some() {
             let rich = Rich {
-                text,
-                ..Rich::default()
+                text: item.text().unwrap_or_default(),
+                html,
+                rtf: None,
             };
             self.paste_rich(&rich, Origin::Elsewhere, window, cx);
         }
