@@ -61,6 +61,8 @@ embed-resource = "3"
 
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
+# The pictures of `examples/show.rs`.
+gpui_platform = { version = "=0.3.0", features = ["test-support"] }
 tempfile = "3.10"
 
 [lints.rust]

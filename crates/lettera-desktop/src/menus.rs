@@ -170,7 +170,11 @@ fn menus(cx: &App) -> Vec<Menu> {
         menus.push(Menu::new("Lettera").items([
             MenuItem::action(t("titlebar.settings"), OpenSettings),
             separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::os_submenu(t("menu.app.services"), SystemMenuType::Services),
+            separator(),
+            MenuItem::action(t("menu.app.hide"), Hide),
+            MenuItem::action(t("menu.app.hideOthers"), HideOthers),
+            MenuItem::action(t("menu.app.showAll"), ShowAll),
             separator(),
             MenuItem::action(t("menu.file.quit"), Quit),
         ]));

@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardEntry, ClipboardItem, ContentMask, Context, CursorStyle,
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
-    Focusable, GlobalElementId, InspectorElementId, IntoElement, LayoutId, ListAlignment,
-    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
-    SharedString, Task, TextAlign, TextRun, UTF16Selection, Window, accesskit, canvas, div, fill,
-    list, point, prelude::*, px, quad, size,
+    Focusable, GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ListAlignment,
+    ListState, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels,
+    Point, Render, SharedString, Task, TextAlign, TextRun, UTF16Selection, Window, accesskit,
+    canvas, div, fill, list, point, prelude::*, px, quad, size,
 };
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Editor, Key, Node, Recording, Selection, Slice, State, Transaction};
@@ -21,7 +21,9 @@ use lettera_model::{Attrs, MarkType, NodeType, Value};
 use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::clipboard::Rich;
-use crate::flow::{Flow, Formulas, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out};
+use crate::flow::{
+    AROUND_CHECK, Flow, Formulas, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out,
+};
 use crate::focus::{self, Fade, Lit, Typewriter};
 use crate::formula::{Drawer, FormulaKind};
 use crate::inline::Look;
@@ -262,6 +264,19 @@ fn height_of(
         previous = Some(block);
     }
     height
+}
+
+/// The sign in the box of a task that is done. It is drawn: the fonts of the text may not have it.
+fn paint_tick(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
+    let side = bounds.size.width;
+    let at = |x: f32, y: f32| bounds.origin + point(side * x, side * y);
+    let mut path = PathBuilder::stroke(side * 0.12);
+    path.move_to(at(0.25, 0.53));
+    path.line_to(at(0.43, 0.71));
+    path.line_to(at(0.76, 0.31));
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
 }
 
 impl EditorView {
@@ -2680,6 +2695,13 @@ impl EditorView {
             };
             if selected {
                 window.paint_quad(fill(part.bounds + origin, colors.selection));
+            }
+            if part.part == Part::Check(true) {
+                paint_tick(
+                    part.bounds.dilate(-AROUND_CHECK) + origin,
+                    colors.background,
+                    window,
+                );
             }
         }
         if let Selection::Node(pos) = selection

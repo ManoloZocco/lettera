@@ -188,10 +188,12 @@ impl NewsPanel {
                     .text_center()
                     .child(kind),
             );
-            let words = div().min_w_0().flex_1().child(div().child(change.title.clone())).child(div().text_size(px(12.)).text_color(quiet).child(change.about.clone()));
-            div().flex().items_start().gap_3().child(tag).child(words)
+            let words = div().w_0().flex_1().child(div().child(change.title.clone())).child(div().text_size(px(12.)).text_color(quiet).child(change.about.clone()));
+            div().w_full().flex().items_start().gap_3().child(tag).child(words)
         });
+        // The width of the list, or the text is measured to go to a new line and then painted on one.
         div()
+            .w_full()
             .px_6()
             .py_3()
             .flex()

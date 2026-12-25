@@ -127,6 +127,9 @@ pub(crate) enum Part {
     Check(bool),
 }
 
+/// How far from the box of a task a click still takes it.
+pub(crate) const AROUND_CHECK: Pixels = px(3.);
+
 /// A node in its place.
 #[derive(Debug, Clone)]
 pub(crate) struct Placed {
@@ -882,23 +885,8 @@ impl Builder<'_> {
                 quad.border = if done { colors.accent } else { colors.muted };
                 quad.border_width = Edges::all(px(1.5));
                 quad.radius = px(4.);
-                if done {
-                    let look = Look {
-                        color: colors.background,
-                        size: em * 0.75,
-                        ..Look::text(self.style)
-                    };
-                    let shape = Shape {
-                        width: side,
-                        align: Align::Center,
-                        line_height: side / look.size,
-                        indent: Pixels::ZERO,
-                        base: look,
-                    };
-                    self.label("✓".to_owned(), bounds.origin, shape);
-                }
                 self.flow.parts.push(Placed {
-                    bounds: bounds.dilate(px(3.)),
+                    bounds: bounds.dilate(AROUND_CHECK),
                     pos: item_pos,
                     size: item.size(),
                     part: Part::Check(done),
