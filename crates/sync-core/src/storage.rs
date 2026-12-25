@@ -415,6 +415,33 @@ impl DocumentStore {
         fs::write(path, folder).map_err(|e| format!("Failed to write the folder of the files: {}", e))
     }
 
+    /// If there are documents of the files of another folder: in this one they would be mixed with its own.
+    pub fn has_another_vault(&self, folder: &str) -> Result<bool, String> {
+        let before = fs::read_to_string(self.base_dir.join("sync").join("vault"));
+        if before.map_or(true, |before| before == folder) {
+            return Ok(false);
+        }
+        let docs = self.documents.read().map_err(|e| format!("Lock poisoned: {}", e))?;
+        Ok(docs.values().any(|doc| doc.path().is_some_and(|key| !key.starts_with(".lettera"))))
+    }
+
+    /// Forgets the documents of the vault, here only: the files stay, and so do the documents of the other devices. The
+    /// settings of the app are of the device, and stay too.
+    pub fn forget_vault(&self) -> Result<(), String> {
+        let ids: Vec<String> = {
+            let docs = self.documents.read().map_err(|e| format!("Lock poisoned: {}", e))?;
+            let is_of_the_vault = |doc: &&CrdtDocument| doc.path().is_some_and(|key| !key.starts_with(".lettera-config/"));
+            docs.values().filter(is_of_the_vault).map(|doc| doc.id.clone()).collect()
+        };
+        for id in ids {
+            self.delete_document(&id)?;
+        }
+        match fs::remove_file(self.base_dir.join("sync").join("vault")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Failed to forget the folder of the files: {}", e)),
+            _ => Ok(()),
+        }
+    }
+
     /// If the folder of the files is there with what was in it. The place of a disk that is not there can stay as an
     /// empty folder: the files that were written in it are not deleted, and new ones are not to be put there.
     pub fn vault_is_there(&self, folder: &str) -> Result<bool, String> {
@@ -1233,6 +1260,27 @@ mod tests {
         store.delete_by_path("uno.md").unwrap();
         assert!(store.vault_is_there(folder).unwrap());
         assert!(!store.vault_is_there("/there/is/no/such/folder").unwrap());
+    }
+
+    #[test]
+    fn the_documents_of_another_vault_can_be_forgotten() {
+        let dir = tempdir().unwrap();
+        let store = DocumentStore::new(dir.path()).unwrap();
+        assert!(!store.has_another_vault("/primo").unwrap());
+        store.use_vault("/primo").unwrap();
+        store.upsert_by_path(".lettera-config/settings.json", "{}").unwrap();
+        assert!(!store.has_another_vault("/secondo").unwrap(), "there is nothing to mix");
+        store.upsert_by_path("uno.md", "uno").unwrap();
+        store.upsert_by_path(".lettera/settings.json", "{}").unwrap();
+        assert!(!store.has_another_vault("/primo").unwrap());
+        assert!(store.has_another_vault("/secondo").unwrap());
+
+        store.forget_vault().unwrap();
+        let store = DocumentStore::new(dir.path()).unwrap();
+        assert!(!store.has_another_vault("/secondo").unwrap());
+        let keys: Vec<_> = store.list_files().unwrap().into_iter().filter_map(|meta| meta.path).collect();
+        assert_eq!(keys, [".lettera-config/settings.json"]);
+        store.forget_vault().unwrap();
     }
 
     #[test]

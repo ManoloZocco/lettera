@@ -254,7 +254,6 @@ export function StartScreen() {
   const setFileTree = useAppStore((s) => s.setFileTree);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
   const vaultFolder = useAppStore((s) => s.settings.vaultFolder);
-  const setVaultFolder = useAppStore((s) => s.setVaultFolder);
   const syncPromptDismissed = useAppStore((s) => s.settings.syncPromptDismissed);
   const setSyncPromptDismissed = useAppStore((s) => s.setSyncPromptDismissed);
   const importState = useAppStore((s) => s.importState);
@@ -398,7 +397,7 @@ export function StartScreen() {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({ directory: true, multiple: false });
-      if (selected) setVaultFolder(selected as string);
+      if (selected) await (await import("@/lib/change-vault")).changeVault(selected as string);
     } catch (err) {
       console.error("Vault folder picker failed:", err);
     }

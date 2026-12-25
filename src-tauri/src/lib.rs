@@ -367,6 +367,8 @@ pub fn run() {
             sync_commands::sync_file_moved,
             sync_commands::sync_use_vault,
             sync_commands::sync_vault_is_there,
+            sync_commands::sync_has_another_vault,
+            sync_commands::sync_forget_vault,
             sync_commands::sync_rename_file,
             sync_commands::sync_delete_file,
             sync_commands::sync_rename_folder,

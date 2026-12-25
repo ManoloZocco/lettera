@@ -310,7 +310,6 @@ export function WelcomeWindow() {
   const setLineHeight = useAppStore((s) => s.setLineHeight);
   const setParagraphSpacing = useAppStore((s) => s.setParagraphSpacing);
   const setEditorWidth = useAppStore((s) => s.setEditorWidth);
-  const setVaultFolder = useAppStore((s) => s.setVaultFolder);
   const setDailyWordGoal = useAppStore((s) => s.setDailyWordGoal);
 
   const [index, setIndex] = useState(0);
@@ -524,7 +523,7 @@ export function WelcomeWindow() {
     try {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const selected = await open({ directory: true, multiple: false });
-      if (selected) setVaultFolder(selected as string);
+      if (selected) await (await import("@/lib/change-vault")).changeVault(selected as string);
     } catch (err) {
       console.error("Welcome: vault folder picker failed:", err);
     }

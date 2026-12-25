@@ -10,7 +10,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use futures::lock::OwnedMutexGuard;
 use futures::{FutureExt, StreamExt};
-use gpui::{App, AppContext as _, AsyncApp, Context, Global, SharedString, Window};
+use gpui::{App, AppContext as _, AsyncApp, Context, Global, PromptButton, PromptLevel, SharedString, Task, Window};
 use lettera_config::location::{self, ConfigFile, ConfigLocation};
 use lettera_config::{Names, file, presets, snippets};
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
@@ -53,6 +53,10 @@ pub trait Backend: Send + std::marker::Sync + 'static {
     fn use_vault(&self, folder: &str) -> Done;
     /// If the vault is on this computer now.
     fn is_there(&self, folder: &str) -> bool;
+    /// If there are documents of another vault, that would be mixed with the files of this one.
+    fn has_another(&self, folder: &str) -> Result<bool, String>;
+    /// Forgets the documents of the vault, on this device only.
+    fn forget(&self) -> Done;
     /// Puts together what a file has now and its document. What comes of it goes to the file, and then to `written`.
     /// With `create`, a file without a document makes one.
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String>;
@@ -126,6 +130,14 @@ impl Backend for Core {
 
     fn is_there(&self, folder: &str) -> bool {
         sync_core::store::vault_is_there(folder).unwrap_or_else(|_| Path::new(folder).is_dir())
+    }
+
+    fn has_another(&self, folder: &str) -> Result<bool, String> {
+        sync_core::store::has_another_vault(folder)
+    }
+
+    fn forget(&self) -> Done {
+        sync_core::store::forget_vault()
     }
 
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String> {
@@ -302,10 +314,15 @@ fn keep_ticket(folder: &Path, ticket: Option<&str>) -> std::io::Result<()> {
 
 /// Starts, joins, stops or changes the space.
 pub fn go(what: Go, cx: &mut App) {
+    going(what, cx).detach();
+}
+
+/// As [`go`], and says when it is done.
+fn going(what: Go, cx: &mut App) -> Task<()> {
     let folder = cx.global::<Environment>().config_dir.clone();
     let sync = cx.global_mut::<Sync>();
     if sync.busy {
-        return;
+        return Task::ready(());
     }
     (sync.busy, sync.error) = (true, None);
     let (backend, events, stops) = (sync.backend.clone(), sync.events.clone(), what == Go::Stop);
@@ -343,7 +360,56 @@ pub fn go(what: Go, cx: &mut App) {
         });
         look(cx).await;
     })
-    .detach();
+}
+
+/// How long to wait for what the network is doing, before looking again.
+const BUSY: Duration = Duration::from_millis(200);
+
+/// Before the vault becomes this folder: in a space, the files of the two vaults would be together on all the devices,
+/// and the user says if that is what they want. False if the vault has to stay as it is.
+pub async fn may_change_vault(folder: String, cx: &mut AsyncApp) -> bool {
+    let has_another = cx.update(|cx| cx.has_global::<Sync>().then(|| ask(cx, move |backend| backend.has_another(&folder))));
+    let Some(has_another) = has_another else { return true };
+    if !matches!(has_another.await, Ok(Ok(true))) {
+        return true;
+    }
+    // Also one that could not be reached: at the next start it is tried again.
+    let is_in_a_space = |cx: &mut App| {
+        let sync = cx.global::<Sync>();
+        sync.status.running || sync.busy || cx.global::<Environment>().config_dir.join(TICKET).exists()
+    };
+    if cx.update(is_in_a_space) {
+        let answer = cx.update(|cx| {
+            let texts = &cx.global::<Environment>().texts;
+            let message = texts.get("sync.otherVault.message");
+            let buttons = [
+                PromptButton::ok(texts.get("sync.otherVault.merge")),
+                PromptButton::new(texts.get("sync.otherVault.leave")),
+                PromptButton::cancel(texts.get("common.cancel")),
+            ];
+            let window = cx.active_window().or_else(|| cx.windows().first().copied())?;
+            window.update(cx, |_, window, cx| window.prompt(PromptLevel::Warning, &message, None, &buttons, cx)).ok()
+        });
+        let Some(answer) = answer else { return false };
+        match answer.await {
+            Ok(0) => return true,
+            Ok(1) => {}
+            _ => return false,
+        }
+        while cx.update(|cx| cx.global::<Sync>().busy) {
+            cx.background_executor().timer(BUSY).await;
+        }
+        cx.update(|cx| going(Go::Stop, cx)).await;
+        // Still in the space, or in it again at the next start: the panel says why.
+        if cx.update(is_in_a_space) {
+            return false;
+        }
+    }
+    let forgotten = cx.update(|cx| ask(cx, |backend| backend.forget())).await;
+    if let Ok(Err(error)) = &forgotten {
+        eprintln!("the vault of before was not forgotten: {error}");
+    }
+    matches!(forgotten, Ok(Ok(())))
 }
 
 fn read(path: &Path) -> Result<String, String> {

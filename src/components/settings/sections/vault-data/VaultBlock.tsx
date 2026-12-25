@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FolderOpen } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
+import { changeVault } from "@/lib/change-vault";
 import { ConfigLocationChoice } from "./ConfigLocationChoice";
 import { Button } from "@/components/ui/Button";
 
@@ -13,7 +14,7 @@ export function VaultBlock() {
   const handlePickVault = async () => {
     try {
       const selected = await open({ directory: true, multiple: false });
-      if (selected) setVaultFolder(selected as string);
+      if (selected) await changeVault(selected as string);
     } catch (err) {
       console.error("Vault folder picker failed:", err);
     }

@@ -8933,6 +8933,60 @@ motivo = "I caratteri passano al PDF come file (Resources.fonts di lettera-pdf),
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/change-vault.test.ts#another vault > asks also in a space that cannot be reached now"
+gruppo = "C"
+origine = "src/lib/change-vault.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#another_vault_is_mixed_with_the_first_one_only_if_the_user_says_so"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/change-vault.test.ts#another vault > does not ask without a space, or with nothing to mix"
+gruppo = "C"
+origine = "src/lib/change-vault.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#without_a_space_another_vault_is_chosen_without_questions"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/change-vault.test.ts#another vault > does not change if the space cannot be left"
+gruppo = "C"
+origine = "src/lib/change-vault.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#another_vault_is_mixed_with_the_first_one_only_if_the_user_says_so"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/change-vault.test.ts#another vault > is merged with the first one if the user says so"
+gruppo = "C"
+origine = "src/lib/change-vault.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#another_vault_is_mixed_with_the_first_one_only_if_the_user_says_so"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/change-vault.test.ts#another vault > leaves the space, and forgets the documents of the first one"
+gruppo = "C"
+origine = "src/lib/change-vault.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#another_vault_is_mixed_with_the_first_one_only_if_the_user_says_so"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/change-vault.test.ts#another vault > stays the one of before if the user cancels"
+gruppo = "C"
+origine = "src/lib/change-vault.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs#another_vault_is_mixed_with_the_first_one_only_if_the_user_says_so"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/code-languages.test.ts#codeLanguageForPath > /a/Makefile -> plain"
 gruppo = "A"
 origine = "src/lib/code-languages.test.ts"

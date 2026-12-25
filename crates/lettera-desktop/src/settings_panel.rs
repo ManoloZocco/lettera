@@ -669,7 +669,14 @@ pub(crate) fn choose_folder(set: fn(&mut Settings, String), cx: &mut App) {
         if let Ok(Ok(Some(paths))) = path.await
             && let Some(path) = paths.into_iter().next()
         {
-            cx.update(|cx| change(cx, |settings| set(settings, path.to_string_lossy().into_owned())));
+            let path = path.to_string_lossy().into_owned();
+            let mut then = cx.update(|cx| cx.global::<Environment>().settings.clone());
+            let vault = then.vault_folder.clone();
+            set(&mut then, path.clone());
+            if then.vault_folder != vault && !crate::sync::may_change_vault(then.vault_folder, cx).await {
+                return;
+            }
+            cx.update(|cx| change(cx, |settings| set(settings, path)));
         }
     })
     .detach();

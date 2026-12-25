@@ -76,6 +76,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           "Nelle pagine HTML esportate, anche da un progetto intero, il numero di una nota porta al suo testo, e da lì si torna al punto in cui è citata.",
       },
       {
+        tag: "improved",
+        title: "Cambiare vault mentre sei in uno spazio",
+        description:
+          "Prima i file dei due vault si univano su tutti i dispositivi, senza avvisare. Ora Lettera chiede se unirli o scollegarsi dallo spazio. I file sul disco restano dove sono.",
+      },
+      {
         tag: "fixed",
         title: "I file eliminati spariscono anche dai «Recenti»",
         description:

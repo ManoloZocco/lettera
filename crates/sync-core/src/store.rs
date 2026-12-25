@@ -177,6 +177,16 @@ pub fn use_vault(folder: &str) -> Result<(), String> {
     with_store(|store| store.use_vault(folder))
 }
 
+/// See `DocumentStore::has_another_vault`.
+pub fn has_another_vault(folder: &str) -> Result<bool, String> {
+    with_store(|store| store.has_another_vault(folder))
+}
+
+/// See `DocumentStore::forget_vault`.
+pub fn forget_vault() -> Result<(), String> {
+    with_store(|store| store.forget_vault())
+}
+
 /// See `DocumentStore::vault_is_there`.
 pub fn vault_is_there(folder: &str) -> Result<bool, String> {
     with_store(|store| store.vault_is_there(folder))

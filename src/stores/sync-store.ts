@@ -25,6 +25,12 @@ const TICKET_KEY = "lettera.sync.ticket";
 /** How often the status is re-polled while sync is running. */
 const POLL_INTERVAL_MS = 5000;
 
+/** Whether this device is in a space, also one that it cannot reach now: the next start tries again. */
+export function isInSpace(): boolean {
+  const { status, loading } = useSyncStore.getState();
+  return status.running || loading || loadSavedTicket() !== null;
+}
+
 function loadSavedTicket(): string | null {
   try {
     return localStorage.getItem(TICKET_KEY);

@@ -5200,6 +5200,14 @@ impl crate::sync::Backend for Arc<Swarm> {
         self.here.vault_is_there(folder).unwrap()
     }
 
+    fn has_another(&self, folder: &str) -> Result<bool, String> {
+        self.here.has_another_vault(folder)
+    }
+
+    fn forget(&self) -> Result<(), String> {
+        self.here.forget_vault()
+    }
+
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<sync_core::Mirrored>, String> {
         let mut file = self.here.mirror_by_path(key, on_disk, create)?;
         if let Some(bytes) = file.as_mut().and_then(|file| file.change.take()) {
@@ -5426,6 +5434,58 @@ fn what_comes_and_what_is_saved_do_not_wait_for_a_slow_network(cx: &mut TestAppC
     test.wait(1.);
     assert!(!test.cx.update(|_, cx| cx.global::<crate::sync::Sync>().busy));
     assert_eq!(swarm.has(), files(&[("a/due.md", "due, di là"), ("uno.md", "Ecco uno")]));
+}
+
+#[gpui::test]
+fn another_vault_is_mixed_with_the_first_one_only_if_the_user_says_so(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    let choose = |test: &mut Test, name: &str| {
+        std::fs::create_dir_all(folder.path().join(name)).unwrap();
+        std::fs::write(folder.path().join(name).join("tre.md"), "tre").unwrap();
+        let path = folder.path().join(name);
+        test.cx.update(|_, cx| crate::settings_panel::choose_folder(|settings, path| settings.vault_folder = path, cx));
+        test.cx.simulate_path_prompt_response(|_| Some(vec![path]));
+        test.cx.run_until_parked();
+    };
+    let first = files(&[("a/due.md", "due"), ("uno.md", "uno")]);
+    choose(&mut test, "altro");
+    test.answer("Annulla").wait(6.);
+    assert_eq!((test.settings_now().vault_folder, swarm.has()), (test.path("vault"), first.clone()));
+
+    // Out of the space: the others keep what they have, and nothing of the first vault goes in the second one.
+    choose(&mut test, "altro");
+    test.answer("Scollegati dallo spazio").wait(6.);
+    assert_eq!((test.settings_now().vault_folder, swarm.has()), (test.path("altro"), first));
+    assert!(!folder.path().join("config/sync-ticket").exists());
+    std::fs::write(folder.path().join("altro/quattro.md"), "quattro").unwrap();
+    test.cx.update(|_, cx| crate::sync::go(crate::sync::Go::Create, cx));
+    test.wait(6.);
+    assert_eq!(std::fs::read_dir(folder.path().join("altro")).unwrap().count(), 2);
+    assert_eq!(test.on_disk("vault/uno.md"), "uno", "its files stay");
+
+    // Together.
+    choose(&mut test, "terzo");
+    test.answer("Unisci").wait(6.);
+    assert_eq!(test.settings_now().vault_folder, test.path("terzo"));
+    assert_eq!((test.on_disk("terzo/tre.md"), test.on_disk("terzo/quattro.md")), ("tre".into(), "quattro".into()));
+    assert!(!folder.path().join("terzo/uno.md").exists(), "that vault was left");
+}
+
+#[gpui::test]
+fn without_a_space_another_vault_is_chosen_without_questions(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    test.cx.update(|_, cx| crate::sync::go(crate::sync::Go::Stop, cx));
+    test.cx.run_until_parked();
+    let path = folder.path().join("altro");
+    std::fs::create_dir_all(&path).unwrap();
+    test.cx.update(|_, cx| crate::settings_panel::choose_folder(|settings, path| settings.vault_folder = path, cx));
+    test.cx.simulate_path_prompt_response(|_| Some(vec![path]));
+    test.cx.run_until_parked();
+    assert!(!test.cx.has_pending_prompt());
+    assert_eq!(test.settings_now().vault_folder, test.path("altro"));
+    assert!(swarm.here.list_files().unwrap().iter().all(|file| file.path.as_deref().is_some_and(|key| key.starts_with(".lettera-config"))));
 }
 
 #[gpui::test]

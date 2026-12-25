@@ -121,6 +121,18 @@ pub fn sync_use_vault(folder: String) -> Result<(), String> {
     sync_core::store::use_vault(&folder)
 }
 
+/// If there are documents of another vault, that would be mixed with the files of this folder.
+#[tauri::command(async)]
+pub fn sync_has_another_vault(folder: String) -> Result<bool, String> {
+    sync_core::store::has_another_vault(&folder)
+}
+
+/// Forgets the documents of the vault on this device. The files stay.
+#[tauri::command(async)]
+pub fn sync_forget_vault() -> Result<(), String> {
+    sync_core::store::forget_vault()
+}
+
 /// If the vault is on this computer now: the empty place of a disk that is not there is not it.
 #[tauri::command(async)]
 pub fn sync_vault_is_there(folder: String) -> Result<bool, String> {
