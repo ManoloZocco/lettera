@@ -562,6 +562,8 @@ interface AppState {
    * themselves: without one they would have nowhere to go, so they stay.
    */
   closeDeletedTabs: (path: string) => void;
+  /** Takes a file, or what was in a folder, that is no more there out of the recent and the pinned ones. */
+  forgetFiles: (path: string) => void;
 
   // Derived from active tab (backward-compatible)
   currentFile: string | null;
@@ -2031,6 +2033,16 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       })) as [PaneState, PaneState];
       return mirrorActivePane(panes, state.activePaneIndex);
     });
+    get().forgetFiles(path);
+  },
+
+  forgetFiles: (path) => {
+    const isLeft = (file: string) => getMovedTabPath(file, path, "") === file;
+    const { recentFiles, pinnedFiles } = get().settings;
+    if (recentFiles.every((f) => isLeft(f.path)) && pinnedFiles.every(isLeft)) return;
+    set((state) => ({
+      settings: { ...state.settings, recentFiles: recentFiles.filter((f) => isLeft(f.path)), pinnedFiles: pinnedFiles.filter(isLeft) },
+    }));
   },
 
   renameTabPath: (oldPath, newPath) => {

@@ -10724,6 +10724,42 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/footnote-links.test.ts#linkFootnotes > does not give two elements the same id, as the editor does"
+gruppo = "A"
+origine = "src/lib/footnote-links.test.ts"
+destinazione = "crates/lettera-formats/tests/html_write.rs: in_a_page_the_numbers_of_the_notes_lead_to_the_notes_and_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/footnote-links.test.ts#linkFootnotes > does not touch a page without notes"
+gruppo = "A"
+origine = "src/lib/footnote-links.test.ts"
+destinazione = "crates/lettera-formats/tests/html_write.rs: in_a_page_the_numbers_of_the_notes_lead_to_the_notes_and_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/footnote-links.test.ts#linkFootnotes > leads from each number to its note, and back to the first citation"
+gruppo = "A"
+origine = "src/lib/footnote-links.test.ts"
+destinazione = "crates/lettera-formats/tests/html_write.rs: in_a_page_the_numbers_of_the_notes_lead_to_the_notes_and_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/footnote-links.test.ts#linkFootnotes > leaves without a link a number that has no note, and a note that nobody cites"
+gruppo = "A"
+origine = "src/lib/footnote-links.test.ts"
+destinazione = "crates/lettera-formats/tests/html_write.rs: in_a_page_the_numbers_of_the_notes_lead_to_the_notes_and_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/format-actions.test.ts#duplicateSelection > dentro un paragrafo la copia segue la selezione"
 gruppo = "B"
 origine = "src/lib/format-actions.test.ts"
@@ -11162,6 +11198,24 @@ origine = "src/lib/html-content.test.ts"
 destinazione = "Fase 1"
 stato = "obsoleta"
 motivo = "Nella nativa un'immagine è una scheda di un altro tipo, non un testo con un segno davanti"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/image-assets.test.ts#saveCropToAssets > puts the picture into the text of a document that was never saved"
+gruppo = "A"
+origine = "src/lib/image-assets.test.ts"
+destinazione = "crates/lettera-desktop/src/pictures.rs: prove di keep"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/image-assets.test.ts#saveCropToAssets > writes a new file next to a document that has one"
+gruppo = "A"
+origine = "src/lib/image-assets.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: a_picture_is_cut_beside_its_document"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]
@@ -16454,6 +16508,15 @@ origine = "src/stores/cursor-store.test.ts"
 destinazione = ""
 stato = "obsoleta"
 motivo = "Evita un ridisegno di React."
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/stores/forget-files.test.ts#forgets a deleted file, and those of a deleted folder"
+gruppo = "A"
+origine = "src/stores/forget-files.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs: prova del Cestino nella barra dei file (recent::forget)"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]

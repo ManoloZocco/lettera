@@ -3,7 +3,7 @@
 use gpui::SharedString;
 use lettera_config::settings::{RecentFile, Settings};
 use lettera_project::date::DateTime;
-use lettera_workspace::paths::{file_name, folder, moved};
+use lettera_workspace::paths::{file_name, folder, is_in, moved};
 
 use crate::texts::Texts;
 
@@ -65,6 +65,12 @@ pub fn rename(settings: &mut Settings, old: &str, new: &str) {
             *path = new;
         }
     }
+}
+
+/// Forgets a file, or what was in a folder, that is no more there.
+pub fn forget(settings: &mut Settings, path: &str) {
+    settings.recent_files.retain(|file| !is_in(&file.path, path));
+    settings.pinned_files.retain(|file| !is_in(file, path));
 }
 
 /// How long ago a file was opened, in words.

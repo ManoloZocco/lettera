@@ -60,6 +60,30 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.93",
+    date: "2026-12-25",
+    highlights: [
+      {
+        tag: "improved",
+        title: "Note cliccabili nelle pagine HTML",
+        description:
+          "Nelle pagine HTML esportate, anche da un progetto intero, il numero di una nota porta al suo testo, e da lì si torna al punto in cui è citata.",
+      },
+      {
+        tag: "fixed",
+        title: "I file eliminati spariscono anche dai «Recenti»",
+        description:
+          "Un file spostato nel Cestino, da questo dispositivo o da un altro, restava fra i recenti e fra quelli fissati, ma non si poteva più aprire. Vale anche per i file di una cartella eliminata.",
+      },
+      {
+        tag: "fixed",
+        title: "Il ritaglio di un'immagine non si perde più",
+        description:
+          "In un documento mai salvato, ritagliare un'immagine non aveva effetto e non compariva nessun avviso. Ora il ritaglio resta nel documento.",
+      },
+    ],
+  },
+  {
     version: "0.2.92",
     date: "2026-12-25",
     highlights: [

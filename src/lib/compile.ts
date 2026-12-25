@@ -1,3 +1,4 @@
+import { linkFootnotes } from "@/lib/footnote-links";
 import { readFile, fileExists } from "@/lib/tauri";
 import { getFolderPath, joinPath } from "@/lib/path-utils";
 import { bundledFontsCss } from "@/lib/bundled-fonts";
@@ -158,7 +159,7 @@ export function buildCompiledHtml(
       parts.push(`<${tag}>${escapeHtml(doc.title)}</${tag}>`);
     }
 
-    parts.push(chapterHtml(doc, projectDir));
+    parts.push(linkFootnotes(chapterHtml(doc, projectDir), `${i + 1}-`));
   }
 
   return parts.join("\n");

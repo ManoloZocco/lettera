@@ -614,6 +614,10 @@ mod tests {
         }
         assert_eq!(text.matches("break-before: page").count(), 1);
         assert!(text.contains("chapter-0:") && text.contains("chapter-1:"));
+        // They are clicked also in the chapters after the first.
+        for part in ["id=\"cite-2\"", "href=\"#note-2\"", "id=\"note-2\"", "href=\"#cite-2\""] {
+            assert_eq!(text.matches(part).count(), 1, "{part} in {text}");
+        }
     }
 
     #[test]

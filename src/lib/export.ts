@@ -1,3 +1,4 @@
+import { linkFootnotes } from "@/lib/footnote-links";
 import type { Editor } from "@tiptap/react";
 import type { DocxStyle, ExportPdfLineSpacing, PdfMargins } from "@/stores/app-store";
 import { useAppStore } from "@/stores/app-store";
@@ -72,7 +73,7 @@ export function documentContentCss(scope = ""): string {
 }
 
 export async function exportHtml(editor: Editor, title: string): Promise<string> {
-  const html = await embedLocalImages(editor.getHTML());
+  const html = linkFootnotes(await embedLocalImages(editor.getHTML()));
   return `<!DOCTYPE html>
 <html lang="${writingLanguage()}">
 <head>

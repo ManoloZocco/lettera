@@ -1,6 +1,8 @@
 //! From the document to HTML, as the editor writes it (`editor.getHTML()`): what [`super::to_document`]
 //! reads back as the same document.
 
+use std::collections::HashMap;
+
 use lettera_model::{Attrs, Mark, MarkType, Node, NodeType, Value};
 
 use super::serialize::{escape_attribute, escape_text};
@@ -54,13 +56,72 @@ impl Written {
     }
 }
 
-struct Writer {
+/// A citation or a note of a page, with its place there.
+#[derive(Default)]
+struct Link {
+    /// The number of the note in the page.
+    note: usize,
+    /// How many times it was cited until now.
+    cited: usize,
+    is_cited: bool,
+}
+
+/// A page to read on its own, and not to be read back by the editor: the number of each footnote leads
+/// to the note, and the note back to where it is cited first. The editor gives a citation and its
+/// note the same `id`, that no page can have twice.
+pub struct Linked {
+    links: HashMap<String, Link>,
+    /// The notes that were written.
+    written: usize,
+}
+
+impl Linked {
+    /// `doc` is the whole page.
+    pub fn new(doc: &Node) -> Self {
+        let (mut links, mut notes) = (HashMap::new(), 0);
+        find_notes(doc, &mut links, &mut notes);
+        find_citations(doc, &mut links);
+        Self { links, written: 0 }
+    }
+
+    /// The HTML of the next part of the page.
+    pub fn write(&mut self, part: &Node) -> String {
+        let mut writer = Writer { html: String::new(), page: Some(self) };
+        writer.children(&part.content);
+        writer.html
+    }
+}
+
+/// The name that a citation shares with its note.
+fn footnote_id(node: &Node) -> String {
+    node.attrs.get("id").filter(|id| is_truthy(id)).map(to_js_string).unwrap_or_default()
+}
+
+fn find_notes(node: &Node, links: &mut HashMap<String, Link>, notes: &mut usize) {
+    if node.kind == NodeType::FootnoteContent {
+        *notes += 1;
+        links.entry(footnote_id(node)).or_insert(Link { note: *notes, ..Link::default() });
+    }
+    node.content.iter().for_each(|child| find_notes(child, links, notes));
+}
+
+fn find_citations(node: &Node, links: &mut HashMap<String, Link>) {
+    if node.kind == NodeType::FootnoteRef {
+        if let Some(link) = links.get_mut(&footnote_id(node)) {
+            link.is_cited = true;
+        }
+    }
+    node.content.iter().for_each(|child| find_citations(child, links));
+}
+
+struct Writer<'a> {
     html: String,
+    page: Option<&'a mut Linked>,
 }
 
 /// The HTML of a document.
 pub fn write(doc: &Node) -> String {
-    let mut writer = Writer { html: String::new() };
+    let mut writer = Writer { html: String::new(), page: None };
     writer.children(&doc.content);
     writer.html
 }
@@ -73,7 +134,7 @@ fn css(value: Option<&Value>) -> Option<&str> {
     }
 }
 
-impl Writer {
+impl Writer<'_> {
     fn open(&mut self, name: &str, attrs: &Written) {
         self.html.push('<');
         self.html.push_str(name);
@@ -91,6 +152,18 @@ impl Writer {
         self.html.push_str("</");
         self.html.push_str(name);
         self.html.push('>');
+    }
+
+    /// The number of a footnote, that can lead somewhere.
+    fn number(&mut self, number: &str, link: Option<String>, role: &str) {
+        let is_link = link.is_some();
+        if let Some(link) = link {
+            self.open("a", &Written::of(&[("href", &link), ("role", role)]));
+        }
+        escape_text(number, &mut self.html);
+        if is_link {
+            self.close("a");
+        }
     }
 
     fn element(&mut self, name: &str, attrs: &Written, content: &[Node]) {
@@ -242,8 +315,18 @@ impl Writer {
                 out.copy_as(attrs, "id", "data-footnote-id");
                 out.set("class", "lettera-footnote-ref");
                 out.set("title", format!("Go to footnote {index}"));
+                let mut link = None;
+                if let Some(page) = &mut self.page {
+                    out.0.retain(|(name, _)| *name != "id");
+                    link = page.links.get_mut(&footnote_id(node)).map(|link| {
+                        link.cited += 1;
+                        let again = if link.cited > 1 { format!("-{}", link.cited) } else { String::new() };
+                        out.set("id", format!("cite-{}{again}", link.note));
+                        format!("#note-{}", link.note)
+                    });
+                }
                 self.open("sup", &out);
-                escape_text(&index, &mut self.html);
+                self.number(&index, link, "doc-noteref");
                 self.close("sup");
             }
             NodeType::FootnoteContent => {
@@ -255,9 +338,16 @@ impl Writer {
                     out.set("data-footnote-id", to_js_string(id));
                 }
                 out.set("class", "lettera-footnote-content");
+                let mut link = None;
+                if let Some(page) = &mut self.page {
+                    page.written += 1;
+                    out.set("id", format!("note-{}", page.written));
+                    let first = page.links.get(&footnote_id(node)).filter(|link| link.is_cited && link.note == page.written);
+                    link = first.map(|link| format!("#cite-{}", link.note));
+                }
                 self.open("div", &out);
                 self.html.push_str(r#"<span class="lettera-footnote-back" data-footnote-back="">"#);
-                escape_text(&format!("{index}. "), &mut self.html);
+                self.number(&format!("{index}. "), link, "doc-backlink");
                 self.html.push_str("</span>");
                 self.element("span", &Written::of(&[("class", "lettera-footnote-text")]), content);
                 self.close("div");

@@ -2396,8 +2396,18 @@ fn files_are_copied_moved_and_thrown_away(cx: &mut TestAppContext) {
     test.write("altro ").wait(2.1).remedy();
     test.cx.run_until_parked();
     assert_eq!(test.on_disk("libro/due.md"), "altro due");
-    // The tab of a file that goes to the trash goes too.
+    // The tab of a file that goes to the trash goes too, and nothing leads there any more.
+    let due = folder.path().join("libro/due.md").to_string_lossy().into_owned();
+    let is_known = |test: &mut Test| {
+        test.cx.update(|_, cx| {
+            let settings = &cx.global::<Environment>().settings;
+            (settings.recent_files.iter().any(|file| file.path == due), settings.pinned_files.contains(&due))
+        })
+    };
+    test.cx.update(|_, cx| cx.global_mut::<Environment>().change(|settings| settings.pinned_files.push(due.clone())));
+    assert_eq!(is_known(&mut test), (true, true));
     test.choose("file-due.md", "Elimina").answer("Sposta nel Cestino");
+    assert_eq!(is_known(&mut test), (false, false));
     assert!(!folder.path().join("libro/due.md").exists() && test.tabs(0).is_empty());
     // What no file has any more stays, and does not make the file again.
     test.put("libro/tre.md", "tre");

@@ -684,6 +684,7 @@ impl LetteraWindow {
             for id in self.panes.deleted(path) {
                 self.close(id, window, cx);
             }
+            cx.global_mut::<Environment>().change(|settings| recent::forget(settings, path));
         }
         self.names_changed(window, cx);
     }

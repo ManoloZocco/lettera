@@ -5,10 +5,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { MoreHorizontal, ImageOff, ImageIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { CropOverlay } from "./CropOverlay";
-import { joinPath } from "@/lib/path-utils";
-import { assetsDirOf } from "@/lib/image-assets";
-import { createDirectory, writeBinaryFile } from "@/lib/tauri";
-import { toLocalFileUrl } from "@/lib/local-file-url";
+import { saveCropToAssets } from "@/lib/image-assets";
 import { documentPathOf } from "@/lib/late-edit";
 import {
   askForImage,
@@ -224,28 +221,8 @@ export function ImageNodeView({ editor, getPos, node, updateAttributes, deleteNo
   const handleCropApply = useCallback(
     (blob: Blob) => {
       setCropping(false);
-      const assetsDir = assetsDirOf(documentPathOf(editor));
-      // Can't save crop without a saved document
-      if (!assetsDir) return;
-
-      const saveCrop = async () => {
-        await createDirectory(assetsDir);
-
-        // Generate filename from original
-        const originalName = (relativeSrc || "image.png").split("/").pop() || "image.png";
-        const timestamp = Date.now();
-        const fileName = `${timestamp}-cropped-${originalName}`;
-        const filePath = joinPath(assetsDir, fileName);
-        const relPath = `assets/${fileName}`;
-
-        // Write cropped image to disk
-        const buffer = new Uint8Array(await blob.arrayBuffer());
-        await writeBinaryFile(filePath, buffer);
-
-        return { src: toLocalFileUrl(filePath), relativeSrc: relPath };
-      };
       updateWhenReady(
-        saveCrop().catch((err) => {
+        saveCropToAssets(blob, relativeSrc, documentPathOf(editor)).catch((err) => {
           console.error("Crop failed:", err);
           return null;
         })

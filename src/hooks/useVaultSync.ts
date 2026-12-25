@@ -335,6 +335,7 @@ export function useVaultSync() {
         // The trash, never a real delete: a mistake on one device must not be
         // irreversible on all of them.
         await deletePath(target, { propagate: false });
+        useAppStore.getState().forgetFiles(target);
         toast.info(i18n.t("sync.deletedFromDevice"), {
           description: i18n.t("sync.deletedFromDeviceDesc", { name: getFileName(target) }),
           duration: 8000,

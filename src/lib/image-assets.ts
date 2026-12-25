@@ -62,6 +62,15 @@ export async function saveImageToAssets(file: File, documentPath: string | null)
 }
 
 /**
+ * Saves the part of a picture that the user kept, as any other new picture: in a
+ * document that has never been saved it goes into the text.
+ */
+export function saveCropToAssets(blob: Blob, original: string | null, documentPath: string | null): Promise<ImageInsert> {
+  const name = basenameOf(original || "image.png") || "image.png";
+  return saveImageToAssets(new File([blob], `cropped-${name}`, { type: blob.type }), documentPath);
+}
+
+/**
  * Copies an image from an absolute local path (e.g. chosen via a native file
  * picker) into assets/. Falls back to referencing the path directly via
  * localfile:// if the document hasn't been saved yet.

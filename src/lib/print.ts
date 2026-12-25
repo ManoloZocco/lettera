@@ -120,6 +120,8 @@ export function printCss(layout: PrintLayout, pageMargin = true): string {
       background: #fff;
     }
     ${printedContentCss(root)}
+    /* Nobody clicks a number on paper. */
+    ${root} :is(.lettera-footnote-ref, .lettera-footnote-back) > a { color: inherit; text-decoration: none; }
     @media print {
       @page { margin: ${pageMargin ? layout.margin : "0"}; }
       html, body {

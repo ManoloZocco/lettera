@@ -95,11 +95,12 @@ pub fn page(mut doc: Node, title: &str, home: Option<&str>, style: &str, setting
 
 /// The inside of a page. HTML has no node for the end of a page of paper.
 fn body(mut doc: Node) -> String {
+    let mut page = html::Linked::new(&doc);
     let content = std::mem::take(&mut doc.content);
     let is_break = |node: &Node| matches!(&node.kind, NodeType::Other(name) if name == PAGE_BREAK);
     let parts = content.split(is_break).map(|part| {
         doc.content = part.to_vec();
-        html::write(&doc)
+        page.write(&doc)
     });
     parts.collect::<Vec<_>>().join("\n<div style=\"break-before: page;\"></div>\n")
 }

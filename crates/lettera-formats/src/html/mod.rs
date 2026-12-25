@@ -17,7 +17,7 @@ mod purify_tags;
 mod serialize;
 mod tabs;
 mod write;
-pub use write::write;
+pub use write::{Linked, write};
 
 use lettera_model::Node;
 
