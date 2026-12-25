@@ -361,6 +361,10 @@ pub fn run() {
             sync_commands::sync_get_data_dir,
             // Vault files as CRDT documents
             sync_commands::sync_upsert_file,
+            sync_commands::sync_mirror_file,
+            sync_commands::sync_file_written,
+            sync_commands::sync_leave_file,
+            sync_commands::sync_use_vault,
             sync_commands::sync_rename_file,
             sync_commands::sync_delete_file,
             sync_commands::sync_rename_folder,

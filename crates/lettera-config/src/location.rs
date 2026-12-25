@@ -68,6 +68,15 @@ pub fn strip_machine_local(settings: &Object) -> Object {
     without(settings, |k| MACHINE_LOCAL_KEYS.contains(&k))
 }
 
+/// Paths of this machine that its own files do have, and that another device must neither get nor give: with them it
+/// would lose where its backups go.
+const NOT_SHARED: [&str; 3] = ["backupFolder", "recentFiles", "pinnedFiles"];
+
+/// The settings that travel between the devices.
+pub fn shared_settings(settings: &Object) -> Object {
+    without(&strip_machine_local(settings), |k| NOT_SHARED.contains(&k))
+}
+
 /// The location in force: the vault mode without a vault falls back to the app folder.
 pub fn effective(location: ConfigLocation, vault_folder: &str) -> ConfigLocation {
     if location == ConfigLocation::Vault && !vault_folder.is_empty() {

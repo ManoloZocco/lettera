@@ -70,6 +70,19 @@ export function stripMachineLocalSettings<T extends Record<string, unknown>>(
 }
 
 /**
+ * Paths of this machine that its own files do have, and that another device
+ * must neither get nor give: with them it would lose where its backups go.
+ */
+const NOT_SHARED_SETTINGS_KEYS = ["backupFolder", "recentFiles", "pinnedFiles"];
+
+/** The settings that travel between the devices. */
+export function sharedSettings<T extends Record<string, unknown>>(settings: T): Partial<T> {
+  const safe = stripMachineLocalSettings(settings);
+  for (const key of NOT_SHARED_SETTINGS_KEYS) delete safe[key];
+  return safe;
+}
+
+/**
  * The location actually in force.
  *
  * Asking for the vault without having one is not an error worth blocking on:

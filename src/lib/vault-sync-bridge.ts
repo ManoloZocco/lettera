@@ -14,7 +14,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { getDesktopPlatform } from "@/lib/platform";
 import { isInternalKey, vaultSyncKey } from "@/lib/vault-sync";
 import { toVaultRelativePath } from "@/lib/vault";
-import type { SyncDocumentMeta } from "@/stores/sync-store";
 
 /**
  * Case sensitivity of this filesystem, resolved once.
@@ -72,14 +71,14 @@ async function syncPlace(filePath: string): Promise<SyncPlace> {
 /**
  * Mirror a file that was just written to disk into its synced document.
  *
- * The content is the markdown that landed on disk, so the document and the
- * file say the same thing.
+ * The content is the markdown that landed on disk. What the document has more,
+ * from another device, comes to the file with the event of that change.
  */
 export async function pushSavedFile(filePath: string, content: string): Promise<void> {
   try {
     const key = await syncTarget(filePath);
     if (!key) return;
-    await invoke<SyncDocumentMeta | null>("sync_upsert_file", { key, content });
+    await invoke("sync_mirror_file", { key, onDisk: content });
   } catch (err) {
     console.warn("[Sync] Could not mirror the saved file:", err);
   }
@@ -109,6 +108,9 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
 
     if (from && to) {
       await invoke("sync_rename_file", { from, to });
+      // It can have been saved a moment ago, at the old place.
+      const { readFile } = await import("@/lib/tauri");
+      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath) });
       return;
     }
 
@@ -120,7 +122,7 @@ export async function pushRenamedFile(oldPath: string, newPath: string): Promise
     }
     if (to) {
       const { readFile } = await import("@/lib/tauri");
-      await invoke("sync_upsert_file", { key: to, content: await readFile(newPath) });
+      await invoke("sync_mirror_file", { key: to, onDisk: await readFile(newPath) });
     }
   } catch (err) {
     console.warn("[Sync] Could not follow the rename:", err);

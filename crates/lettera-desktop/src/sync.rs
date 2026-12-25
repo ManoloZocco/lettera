@@ -15,7 +15,7 @@ use lettera_config::{Names, file, presets, snippets};
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
 use lettera_workspace::paths::file_name;
 use lettera_workspace::vault::{self, Pause};
-use sync_core::{SyncEvent, SyncObserver, SyncStatus};
+use sync_core::{Mirrored, SyncEvent, SyncObserver, SyncStatus};
 use tokio::runtime::Runtime;
 
 use crate::backup::IGNORE_CASE;
@@ -45,7 +45,15 @@ pub trait Backend: Send + std::marker::Sync + 'static {
     /// Gives the ticket of the space, if there is one after.
     fn go(&self, what: Go, events: UnboundedSender<SyncEvent>) -> Result<Option<String>, String>;
     fn status(&self) -> Result<SyncStatus, String>;
+    /// The settings and the like: all of a text, in the place of what there was.
     fn upsert(&self, key: &str, text: &str) -> Done;
+    /// The files of the vault are in this folder. In another one they are not those that the documents had.
+    fn use_vault(&self, folder: &str) -> Done;
+    /// Puts together what a file has now and its document. What comes of it goes to the file, and then to `written`.
+    fn mirror(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String>;
+    fn written(&self, file: &Mirrored) -> Done;
+    /// The file at this key does not go with its document, that has another key now.
+    fn leave(&self, key: &str) -> Done;
     fn rename(&self, from: &str, to: &str) -> Done;
     fn delete(&self, key: &str) -> Done;
     fn rename_folder(&self, from: &str, to: &str) -> Done;
@@ -104,6 +112,23 @@ impl Backend for Core {
         local(|| sync_core::store::upsert_file(key, text))
     }
 
+    fn use_vault(&self, folder: &str) -> Done {
+        sync_core::store::use_vault(folder)
+    }
+
+    fn mirror(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+        let _inside = runtime()?.enter();
+        sync_core::store::mirror_file(key, on_disk)
+    }
+
+    fn written(&self, file: &Mirrored) -> Done {
+        sync_core::store::file_written(&file.id, &file.heads)
+    }
+
+    fn leave(&self, key: &str) -> Done {
+        sync_core::store::leave_file(key)
+    }
+
     fn rename(&self, from: &str, to: &str) -> Done {
         local(|| sync_core::store::rename_file(from, to))
     }
@@ -136,13 +161,15 @@ pub struct Sync {
     pub status: SyncStatus,
     /// Something that the user asked is being done.
     pub busy: bool,
+    /// The network is going to be there: what is done meanwhile is for the others too.
+    starting: bool,
     pub error: Option<SharedString>,
     /// If the folder of the vault is on this computer now, when it is known.
     there: Option<bool>,
     /// The vault whose files and documents were compared.
     compared: Option<String>,
-    /// What came while the vault was not there.
-    late: Vec<SyncEvent>,
+    /// What came while a vault was not there, and which one.
+    late: Vec<(String, SyncEvent)>,
     /// What is saved, moved and deleted goes one thing after the other.
     jobs: UnboundedSender<Job>,
     events: UnboundedSender<SyncEvent>,
@@ -186,7 +213,7 @@ pub(crate) fn follow(backend: Arc<dyn Backend>, cx: &mut App) {
     .detach();
     cx.spawn(async move |cx| {
         while let Some(event) = happened.next().await {
-            hear(event, false, cx).await;
+            hear(event, cx).await;
         }
     })
     .detach();
@@ -212,7 +239,7 @@ pub(crate) fn follow(backend: Arc<dyn Backend>, cx: &mut App) {
     let environment = cx.global_mut::<Environment>();
     environment.share = Some(share);
     let ticket = std::fs::read_to_string(environment.config_dir.join(TICKET)).unwrap_or_default().trim().to_owned();
-    cx.set_global(Sync { backend, status: NOTHING, busy: false, error: None, there: None, compared: None, late: Vec::new(), jobs, events });
+    cx.set_global(Sync { backend, status: NOTHING, busy: false, starting: false, error: None, there: None, compared: None, late: Vec::new(), jobs, events });
     if !ticket.is_empty() {
         go(Go::Join(ticket), cx);
     }
@@ -259,47 +286,34 @@ fn keep_ticket(folder: &Path, ticket: Option<&str>) -> std::io::Result<()> {
 
 /// Starts, joins, stops or changes the space.
 pub fn go(what: Go, cx: &mut App) {
-    let (vault, folder) = {
-        let environment = cx.global::<Environment>();
-        (environment.settings.vault_folder.clone(), environment.config_dir.clone())
-    };
+    let folder = cx.global::<Environment>().config_dir.clone();
     let sync = cx.global_mut::<Sync>();
     if sync.busy {
         return;
     }
     (sync.busy, sync.error) = (true, None);
     let (events, stops) = (sync.events.clone(), what == Go::Stop);
-    let starts = matches!(what, Go::Create | Go::Join(_));
+    sync.starting = matches!(what, Go::Create | Go::Join(_));
     cx.refresh_windows();
-    let gone = ask(cx, {
-        let vault = vault.clone();
-        move |backend| {
-            // Before the others can say anything: what is on the disk is what the user saw last.
-            let there = starts.then(|| mirror(backend, &vault));
-            let ticket = backend.go(what, events)?;
-            if let Err(error) = keep_ticket(&folder, ticket.as_deref()) {
-                eprintln!("the space will not be there at the next start: {error}");
-            }
-            if there == Some(true) {
-                fill(backend, &vault);
-            }
-            Ok::<_, String>((backend.status()?, there))
+    let gone = ask(cx, move |backend| {
+        if what == Go::Rotate {
+            // Who changes it may not trust it any more: it must not be there at the next start, whatever happens now.
+            keep_ticket(&folder, None).map_err(|error| error.to_string())?;
         }
+        let ticket = backend.go(what, events)?;
+        let kept = keep_ticket(&folder, ticket.as_deref()).map_err(|error| error.to_string());
+        Ok::<_, String>((backend.status()?, kept))
     });
     cx.spawn(async move |cx| {
         let gone = gone.await.unwrap_or_else(|_| Err(String::new()));
         cx.update(|cx| {
             let sync = cx.global_mut::<Sync>();
-            sync.busy = false;
+            (sync.busy, sync.starting) = (false, false);
             match gone {
-                Ok((status, there)) => {
+                Ok((status, kept)) => {
                     sync.status = if stops { NOTHING } else { status };
-                    if there == Some(true) {
-                        sync.compared = Some(vault);
-                    }
-                    if there.is_some() {
-                        sync.there = there;
-                    }
+                    // The space works, but it will not be there at the next start.
+                    sync.error = kept.err().map(Into::into);
                     if stops {
                         sync.compared = None;
                     }
@@ -308,6 +322,7 @@ pub fn go(what: Go, cx: &mut App) {
             }
             files_changed(cx);
         });
+        look(cx).await;
     })
     .detach();
 }
@@ -316,38 +331,39 @@ fn read(path: &Path) -> Result<String, String> {
     Ok(decode_text(&lettera_disk::read_capped(path)?)?.text)
 }
 
-/// Gives every file of the vault to its document. False if there is no vault now: it is not one without files.
-fn mirror(backend: &dyn Backend, folder: &str) -> bool {
-    if folder.is_empty() || !Path::new(folder).is_dir() {
-        return false;
-    }
-    let Ok(files) = lettera_disk::readable_files(Path::new(folder)) else { return false };
+/// Gives every file of the vault to its document, and says for which ones there is something to write here: also those that
+/// have no file. One that was deleted here while nothing travelled comes back: that is better than a chapter that goes from
+/// everywhere.
+fn compare(backend: &dyn Backend, folder: &str) -> Result<Vec<String>, String> {
+    let files = lettera_disk::readable_files(Path::new(folder))?;
+    backend.use_vault(folder)?;
+    let mut behind = Vec::new();
     for file in files {
         let Some(path) = place(folder, &file.key) else { continue };
-        if let Err(error) = read(&path).and_then(|text| backend.upsert(&file.key, &text)) {
-            eprintln!("{} was not synchronized: {error}", file.key);
+        let mirrored = read(&path).and_then(|text| Ok(backend.mirror(&file.key, Some(&text))?.is_some_and(|now| now.content != text)));
+        match mirrored {
+            Ok(true) => behind.push(file.key),
+            Ok(false) => {}
+            Err(error) => eprintln!("{} was not synchronized: {error}", file.key),
         }
     }
-    true
-}
-
-/// Writes the documents that have no file here. One that was deleted here while nothing travelled comes back: that is
-/// better than a chapter that goes from everywhere.
-fn fill(backend: &dyn Backend, folder: &str) {
-    for key in backend.keys().unwrap_or_default() {
-        let Some(path) = place(folder, &key).filter(|path| !path.exists()) else { continue };
-        let written = backend.get(&key).and_then(|text| text.map_or(Ok(()), |text| write(&path, &text).map(drop)));
-        if let Err(error) = written {
-            eprintln!("{key} was not written: {error}");
+    for key in backend.keys()? {
+        if place(folder, &key).is_some_and(|path| !path.exists()) {
+            behind.push(key);
         }
     }
+    Ok(behind)
 }
 
 /// The file of a key, if it is one that this device would send itself: never the folder of the app in the vault.
 fn place(folder: &str, key: &str) -> Option<PathBuf> {
     let path = vault::path_of(folder, key)?;
     vault::key(folder, &path, IGNORE_CASE)?;
-    Some(path.into())
+    let path = PathBuf::from(path);
+    // A folder that is a link leads out of the vault, where another device must not write.
+    let inside = path.ancestors().skip(1).take_while(|above| *above != Path::new(folder) && above.starts_with(folder));
+    let is_link = |above: &Path| std::fs::symlink_metadata(above).is_ok_and(|found| found.file_type().is_symlink());
+    (!inside.into_iter().any(is_link)).then_some(path)
 }
 
 /// Writes a text as the file there is written. False if it has it already.
@@ -369,7 +385,12 @@ fn write(path: &Path, text: &str) -> Result<bool, String> {
 fn travels(cx: &App) -> Option<String> {
     let vault = &cx.global::<Environment>().settings.vault_folder;
     let sync = cx.try_global::<Sync>()?;
-    (sync.status.running && sync.pause(vault).is_none()).then(|| vault.clone())
+    ((sync.status.running || sync.starting) && sync.pause(vault).is_none()).then(|| vault.clone())
+}
+
+/// What its document has more than the file is written when the event of it comes.
+fn save(backend: &dyn Backend, key: &str, path: &Path) -> Done {
+    backend.mirror(key, Some(&read(path)?)).map(drop)
 }
 
 /// A file was written: its document takes what it has now.
@@ -377,7 +398,7 @@ pub fn saved(path: &str, cx: &App) {
     let Some(vault) = travels(cx) else { return };
     if let Some(key) = vault::key(&vault, path, IGNORE_CASE) {
         let path = PathBuf::from(path);
-        send(cx, move |backend| backend.upsert(&key, &read(&path)?));
+        send(cx, move |backend| save(backend, &key, &path));
     }
 }
 
@@ -392,9 +413,13 @@ pub fn renamed(old: &str, new: &str, cx: &App) {
     let Some(vault) = travels(cx) else { return };
     let new_path = PathBuf::from(new);
     match (known(&vault, old), known(&vault, new)) {
-        ((Some(from), _), (Some(to), _)) => send(cx, move |backend| backend.rename(&from, &to)),
+        // It can have been saved a moment ago, at the old place.
+        ((Some(from), _), (Some(to), _)) => send(cx, move |backend| {
+            backend.rename(&from, &to)?;
+            save(backend, &to, &new_path)
+        }),
         ((Some(from), _), _) => send(cx, move |backend| backend.delete(&from)),
-        (_, (Some(to), _)) => send(cx, move |backend| backend.upsert(&to, &read(&new_path)?)),
+        (_, (Some(to), _)) => send(cx, move |backend| save(backend, &to, &new_path)),
         ((_, Some(from)), (_, Some(to))) => send(cx, move |backend| backend.rename_folder(&from, &to)),
         ((_, Some(from)), _) => send(cx, move |backend| backend.delete_folder(&from)),
         // A folder that comes from out of the vault has files that nobody knows.
@@ -402,7 +427,7 @@ pub fn renamed(old: &str, new: &str, cx: &App) {
             for file in lettera_disk::readable_files(&new_path).unwrap_or_default() {
                 let key = format!("{to}/{}", file.key);
                 if let Some(path) = place(&vault, &key) {
-                    backend.upsert(&key, &read(&path)?)?;
+                    save(backend, &key, &path)?;
                 }
             }
             Ok(())
@@ -426,33 +451,65 @@ pub fn deleted(path: &str, cx: &App) {
 /// What became of a text that came.
 enum Came {
     Written(PathBuf),
+    /// The file had a text that never was in the document: it is in this one now.
+    Apart(PathBuf, PathBuf),
     /// The file could not be written: the text is in the folder of the app in the vault, if there it could.
     Aside(bool),
     /// There was nothing to do.
     Nothing,
 }
 
-/// Writes what the document of a key has now to its file. With `history`, what was in the file becomes a version of it.
-fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path>) -> Came {
-    let Some(path) = place(folder, key) else { return Came::Nothing };
-    let Ok(Some(text)) = backend.get(key) else { return Came::Nothing };
-    if let (Some(history), Ok(old)) = (history, read(&path))
-        && old != text
-        && let Err(error) = versions::write(history, &old)
-    {
-        eprintln!("a version was not kept: {error}");
-        return Came::Nothing;
-    }
-    match write(&path, &text) {
-        Ok(true) => Came::Written(path),
-        Ok(false) => Came::Nothing,
-        Err(error) => {
-            eprintln!("{} was not written: {error}", path.display());
-            // What someone wrote is not to be lost for a folder that is only to read.
-            let aside = vault::pending_path_of(folder, key).map(|path| write(Path::new(&path), &text));
-            Came::Aside(matches!(aside, Some(Ok(_))))
+/// The names for a copy of a file: the first one, and those after.
+type CopyNames = (SharedString, SharedString);
+
+/// Puts together a file and its document, and writes what comes of it. What only this device had is kept: in a version
+/// where both changed the same file, in a file of its own where the two had nothing in common.
+fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path>, names: &CopyNames) -> Result<Came, String> {
+    let Some(path) = place(folder, key) else { return Ok(Came::Nothing) };
+    backend.use_vault(folder)?;
+    let old = match std::fs::symlink_metadata(&path) {
+        Ok(_) => Some(read(&path)),
+        Err(_) => None,
+    };
+    let Some(file) = backend.mirror(key, old.as_ref().and_then(|old| old.as_deref().ok()))? else { return Ok(Came::Nothing) };
+    let aside = || {
+        // What someone wrote is not to be lost for a folder that is only to read.
+        let aside = vault::pending_path_of(folder, key).map(|path| write(Path::new(&path), &file.content));
+        Ok(Came::Aside(matches!(aside, Some(Ok(_)))))
+    };
+    let mut apart = None;
+    match &old {
+        Some(Ok(old)) if *old == file.content => return backend.written(&file).map(|()| Came::Nothing),
+        Some(Ok(_)) if file.displaced => {
+            let copy = files::copy_beside(&path, names)?;
+            if let Some(key) = vault::key(folder, &copy.to_string_lossy(), IGNORE_CASE) {
+                save(backend, &key, &copy)?;
+            }
+            apart = Some(copy);
         }
+        // The two can have changed the same words: how they were here can be had back.
+        Some(Ok(old)) if file.merged => {
+            if let Some(history) = history {
+                versions::write(history, old)?;
+            }
+        }
+        Some(Ok(_)) => {}
+        // Nobody knows what is in it: it stays.
+        Some(Err(error)) => {
+            eprintln!("{} cannot be read: {error}", path.display());
+            return aside();
+        }
+        None => {}
     }
+    if let Err(error) = write(&path, &file.content) {
+        eprintln!("{} was not written: {error}", path.display());
+        return aside();
+    }
+    backend.written(&file)?;
+    Ok(match apart {
+        Some(copy) => Came::Apart(path, copy),
+        None => Came::Written(path),
+    })
 }
 
 /// Stops the saves of all the windows, until what it gives is dropped. A text that comes would go over one that was
@@ -469,7 +526,7 @@ async fn hold(cx: &mut AsyncApp) -> Vec<OwnedMutexGuard<()>> {
     held
 }
 
-async fn hear(event: SyncEvent, is_late: bool, cx: &mut AsyncApp) {
+async fn hear(event: SyncEvent, cx: &mut AsyncApp) {
     let key = match &event {
         SyncEvent::PeersChanged(count) => {
             let count = *count;
@@ -500,7 +557,9 @@ async fn hear(event: SyncEvent, is_late: bool, cx: &mut AsyncApp) {
         return;
     }
     let folder = cx.update(|cx| cx.global::<Environment>().settings.vault_folder.clone());
-    if folder.is_empty() {
+    // With another vault all is going to be compared, and this is not of its files.
+    let is_other = cx.update(|cx| cx.global::<Sync>().compared.as_ref().is_some_and(|compared| *compared != folder));
+    if folder.is_empty() || is_other {
         return;
     }
     // A folder with its name must not be made: it could be the place of a disk that is not there.
@@ -512,34 +571,43 @@ async fn hear(event: SyncEvent, is_late: bool, cx: &mut AsyncApp) {
         return cx.update(|cx| {
             let sync = cx.global_mut::<Sync>();
             sync.missing();
-            sync.late.push(event);
+            sync.late.push((folder, event));
             cx.refresh_windows();
         });
     }
     match event {
-        SyncEvent::DocumentUpdated(_) => updated(folder, key, is_late, cx).await,
+        SyncEvent::DocumentUpdated(_) => updated(folder, key, cx).await,
         SyncEvent::DocumentDeleted(_) => thrown_away(&folder, &key, cx).await,
         SyncEvent::DocumentMoved { from, .. } => moved(&folder, &from, &key, cx).await,
         SyncEvent::PeersChanged(_) | SyncEvent::StateChanged(_) => {}
     }
 }
 
-async fn updated(folder: String, key: String, is_late: bool, cx: &mut AsyncApp) {
+async fn updated(folder: String, key: String, cx: &mut AsyncApp) {
     let held = hold(cx).await;
     let came = cx.update(|cx| {
-        // While the vault was away someone may have changed its files where nothing is synchronized.
-        let path = place(&folder, &key).filter(|_| is_late);
-        let history = path.and_then(|path| versions::folder_of(&path.to_string_lossy(), cx));
+        let history = place(&folder, &key).and_then(|path| versions::folder_of(&path.to_string_lossy(), cx));
+        let texts = &cx.global::<Environment>().texts;
+        let names = (texts.get("fileMenu.copyName"), texts.get("fileMenu.copyNameN"));
         let key = key.clone();
-        // After what was saved here, that its document must have first.
-        ask(cx, move |backend| receive(backend, &folder, &key, history.as_deref()))
+        ask(cx, move |backend| receive(backend, &folder, &key, history.as_deref(), &names))
     });
     let came = came.await;
     drop(held);
-    cx.update(|cx| match came {
-        Ok(Came::Written(path)) => in_windows(cx, move |this, window, cx| this.changed_elsewhere(&path.to_string_lossy(), window, cx)),
-        Ok(Came::Aside(true)) => tell("sync.parked", "sync.parkedDesc", file_name(&key), cx),
-        Ok(Came::Aside(false) | Came::Nothing) | Err(_) => {}
+    cx.update(|cx| {
+        let shows = |path: PathBuf, cx: &mut App| {
+            in_windows(cx, move |this, window, cx| this.changed_elsewhere(&path.to_string_lossy(), window, cx));
+        };
+        match came {
+            Ok(Ok(Came::Written(path))) => shows(path, cx),
+            Ok(Ok(Came::Apart(path, copy))) => {
+                shows(path, cx);
+                tell("sync.apart", "sync.apartDesc", file_name(&copy.to_string_lossy()), cx);
+            }
+            Ok(Ok(Came::Aside(true))) => tell("sync.parked", "sync.parkedDesc", file_name(&key), cx),
+            Ok(Err(error)) => eprintln!("{key} was not synchronized: {error}"),
+            Ok(Ok(Came::Aside(false) | Came::Nothing)) | Err(_) => {}
+        }
     });
 }
 
@@ -565,6 +633,9 @@ async fn moved(folder: &str, from: &str, to: &str, cx: &mut AsyncApp) {
         Ok(false) => {}
         // There is a file with the new name already: that one stays.
         Err(error) if error == lettera_disk::FILE_EXISTS => {
+            // Its text is not a change to the document that has moved there.
+            let from_there = from.to_owned();
+            cx.update(|cx| ask(cx, move |backend| backend.leave(&from_there))).await.ok();
             drop(held);
             thrown_away(folder, from, cx).await;
         }
@@ -632,7 +703,7 @@ fn take_settings(which: ConfigFile, place: ConfigLocation, text: &str, cx: &mut 
             if let file::Opened::Read { object, .. } = file::open(which.name(), Some(text), &mut names) {
                 let mut ids = 0;
                 settings_panel::change(cx, |settings| {
-                    settings.apply(&location::strip_machine_local(&object), &mut || {
+                    settings.apply(&location::shared_settings(&object), &mut || {
                         ids += 1;
                         format!("mix-{ids}")
                     });
@@ -702,17 +773,28 @@ async fn look(cx: &mut AsyncApp) {
         Some(std::mem::take(&mut sync.late))
     });
     let Some(late) = late else { return };
-    // First what the others did while the vault was not there: the files here are older.
-    for event in late {
-        hear(event, true, cx).await;
+    for (vault, event) in late {
+        if vault == folder {
+            hear(event, cx).await;
+        }
     }
     let compared = cx.update(|cx| {
-        ask(cx, move |backend| {
-            mirror(backend, &folder);
-            fill(backend, &folder);
-        })
+        let folder = folder.clone();
+        ask(cx, move |backend| compare(backend, &folder))
     });
-    compared.await.ok();
+    match compared.await {
+        Ok(Ok(behind)) => {
+            for key in behind {
+                updated(folder.clone(), key, cx).await;
+            }
+        }
+        Ok(Err(error)) => {
+            eprintln!("the vault was not compared: {error}");
+            // Until it can be.
+            cx.update(|cx| cx.global_mut::<Sync>().compared = None);
+        }
+        Err(_) => {}
+    }
     cx.update(files_changed);
 }
 

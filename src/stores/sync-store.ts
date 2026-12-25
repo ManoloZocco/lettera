@@ -141,6 +141,9 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     try {
       // The space moves to a brand new key: every ticket shared so far stops
       // working, and the remaining devices must be re-added with the new one.
+      // The old one goes first: if this fails, the next start must not go
+      // back to the space that the user wanted to leave.
+      saveTicket(null);
       const ticket = await invoke<string>("sync_rotate_key");
       saveTicket(ticket);
       set({

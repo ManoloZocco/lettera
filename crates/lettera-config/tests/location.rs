@@ -118,3 +118,9 @@ fn leaves_the_original_untouched() {
     strip_machine_local(&incoming);
     assert_eq!(incoming.get("vaultFolder"), Some(&Json::string("/altrove")));
 }
+
+#[test]
+fn the_paths_of_a_machine_do_not_travel() {
+    let settings = object(r#"{"theme":"dark","vaultFolder":"/v","backupFolder":"","recentFiles":[],"pinnedFiles":[]}"#);
+    assert_eq!(lettera_config::location::shared_settings(&settings), object(r#"{"theme":"dark"}"#));
+}

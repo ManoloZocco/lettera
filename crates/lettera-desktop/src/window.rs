@@ -129,6 +129,8 @@ pub struct LetteraWindow {
     remembering: Option<Task<()>>,
     /// The user threw away what is not saved, and the window is going: nothing is written any more.
     leaving: bool,
+    /// The tabs for which the user is being asked whether to write over another file.
+    overwriting: HashSet<TabId>,
     /// The files of the documents that came back from the last time.
     recovered: Vec<PathBuf>,
     /// The tabs that the keyboard can reach.
@@ -253,6 +255,7 @@ impl LetteraWindow {
             counting: None,
             remembering: None,
             leaving: false,
+            overwriting: HashSet::new(),
             recovered: Vec::new(),
             tab_focus: HashMap::new(),
             renaming: None,
@@ -627,6 +630,7 @@ impl LetteraWindow {
                     for id in this.tabs_of(&path) {
                         this.panes.update(id, false, |tab| tab.unsaved = false);
                     }
+                    sync::saved(&path, cx);
                     this.reload(path, true, window, cx);
                     this.read_files(cx);
                 }
@@ -1203,6 +1207,7 @@ impl LetteraWindow {
                 let text = this.texts(cx).get(key);
                 this.notify("repair", text, written.as_ref().err().map(|error| error.clone().into()), None, cx);
                 if let Ok(name) = written {
+                    sync::saved(&name, cx);
                     this.read_files(cx);
                     this.open(&name, None, window, cx).detach();
                 }
@@ -1468,7 +1473,7 @@ impl LetteraWindow {
     pub fn save(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let turn = self.turn.clone();
         cx.spawn_in(window, async move |this, cx| {
-            let _turn = turn.lock().await;
+            let mut _turn = turn.lock().await;
             let now = |this: &Self, _: &gpui::App| {
                 let tab = this.panes.tab(id).filter(|_| !this.leaving)?;
                 Some((tab.path.clone()?, tab.content.clone(), tab.unsaved))
@@ -1477,8 +1482,19 @@ impl LetteraWindow {
             if !unsaved {
                 return true;
             }
-            if is_newer(&path, &document, cx).await && !overwrite(&this, &path, cx).await {
-                return false;
+            if is_newer(&path, &document, cx).await {
+                // The other files do not wait for the answer, nor is it asked twice.
+                drop(_turn);
+                let asks = this.update(cx, |this, _| this.overwriting.insert(id));
+                if !matches!(asks, Ok(true)) {
+                    return false;
+                }
+                let is_wanted = overwrite(&this, &path, cx).await;
+                this.update(cx, |this, _| this.overwriting.remove(&id)).ok();
+                if !is_wanted {
+                    return false;
+                }
+                _turn = turn.lock().await;
             }
             // Meanwhile the user can have closed it, or written more.
             let Ok(Some((_, document, _))) = this.read_with(cx, now).map(|tab| tab.filter(|tab| tab.0 == path)) else { return false };
@@ -1631,13 +1647,16 @@ impl LetteraWindow {
             let Ok(Ok(Some(path))) = path.await else { return };
             let written = cx.background_spawn(async move {
                 let bytes = export::bytes(&document, &title, home.as_deref(), format, &settings)?;
-                lettera_disk::atomic_write(&path, &bytes)
+                lettera_disk::atomic_write(&path, &bytes).map(|()| path)
             });
             let written = written.await;
             this.update(cx, |this, cx| {
-                if let Err(error) = written {
-                    let text = this.texts(cx).get("export.failed");
-                    this.notify("export", text, Some(error.into()), None, cx);
+                match written {
+                    Ok(path) => sync::saved(&path.to_string_lossy(), cx),
+                    Err(error) => {
+                        let text = this.texts(cx).get("export.failed");
+                        this.notify("export", text, Some(error.into()), None, cx);
+                    }
                 }
                 this.read_files(cx);
             })

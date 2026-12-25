@@ -19,7 +19,7 @@ pub mod store;
 
 pub use document::{CrdtDocument, DocumentMeta};
 pub use network::{PeerInfo, SyncEvent, SyncObserver, SyncStatus};
-pub use storage::{DocumentData, DocumentStore};
+pub use storage::{DocumentData, DocumentStore, Mirrored};
 pub use store::{data_dir, set_data_dir, sync_dir};
 
 /// An observer that drops every event. Useful for tests and one-shot commands.

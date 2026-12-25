@@ -28,6 +28,7 @@ import {
   configMigrationPlan,
   configSyncKey,
   effectiveConfigLocation,
+  sharedSettings,
   stripMachineLocalSettings,
   type ConfigFile,
 } from "@/lib/config-location";
@@ -84,7 +85,11 @@ async function pushConfig(filename: string, data: unknown) {
     const { invoke } = await import("@tauri-apps/api/core");
     await invoke("sync_upsert_file", {
       key: configSyncKey(location, filename as ConfigFile),
-      content: JSON.stringify(data, null, 2),
+      content: JSON.stringify(
+        filename === "settings.json" ? sharedSettings(data as Record<string, unknown>) : data,
+        null,
+        2,
+      ),
     });
   } catch (err) {
     console.warn(`Could not share ${filename} with the other devices:`, err);

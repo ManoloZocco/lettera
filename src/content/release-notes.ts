@@ -61,8 +61,14 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "0.2.92",
-    date: "2026-12-24",
+    date: "2026-12-25",
     highlights: [
+      {
+        tag: "fixed",
+        title: "La sincronizzazione non fa più perdere testo",
+        description:
+          "Se due dispositivi avevano già un file con lo stesso nome e testi diversi, collegandoli uno dei due testi veniva sostituito. Ora restano entrambi: quello di questo dispositivo diventa «nome (copia)» e Lettera ti avvisa. Se salvi mentre arriva una modifica da un altro dispositivo, le due modifiche si uniscono invece di cancellarsi. La cartella dei backup, i file recenti e quelli fissati non passano più da un computer all'altro.",
+      },
       {
         tag: "fixed",
         title: "File e cartelle rinominati non tornano più con la sincronizzazione",

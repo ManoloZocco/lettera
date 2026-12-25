@@ -354,6 +354,8 @@
   "sync.deletedFromDeviceDesc": "“{{name}}” was deleted on another device. You will find it in the system Trash.",
   "sync.notDeleted": "A file deleted elsewhere is still here",
   "sync.notDeletedDesc": "“{{name}}” was deleted on another device, but it could not be moved to the Trash here.",
+  "sync.apart": "A copy was kept",
+  "sync.apartDesc": "Another device already had a file with this name and a different text. The one from this device is now “{{name}}”.",
   "sync.parked": "Change set aside",
   "sync.parkedDesc": "“{{name}}” could not be written: the content is safe in .lettera/pending inside the vault.",
   "settings.close": "Close settings",

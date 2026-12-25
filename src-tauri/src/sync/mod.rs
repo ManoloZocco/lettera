@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use sync_core::network;
-use sync_core::{DocumentData, DocumentMeta, SyncEvent, SyncObserver, SyncStatus};
+use sync_core::{DocumentData, DocumentMeta, Mirrored, SyncEvent, SyncObserver, SyncStatus};
 use tauri::{AppHandle, Emitter};
 
 /// Forwards sync events to every window.
@@ -87,6 +87,31 @@ pub fn sync_delete_document(doc_id: String) -> Result<(), String> {
 #[tauri::command(async)]
 pub fn sync_upsert_file(key: String, content: String) -> Result<Option<DocumentMeta>, String> {
     sync_core::store::upsert_file(&key, &content)
+}
+
+/// Bring a vault file and its document together: `on_disk` is what the file has
+/// now, and what comes back is what it has to be. Then `sync_file_written`.
+#[tauri::command(async)]
+pub fn sync_mirror_file(key: String, on_disk: Option<String>) -> Result<Option<Mirrored>, String> {
+    sync_core::store::mirror_file(&key, on_disk.as_deref())
+}
+
+/// The file was written as `sync_mirror_file` said.
+#[tauri::command(async)]
+pub fn sync_file_written(id: String, heads: Vec<String>) -> Result<(), String> {
+    sync_core::store::file_written(&id, &heads)
+}
+
+/// The file at this key does not follow its document, which has another key now.
+#[tauri::command(async)]
+pub fn sync_leave_file(key: String) -> Result<(), String> {
+    sync_core::store::leave_file(&key)
+}
+
+/// The folder where the files are. Those of another one are not the documents' own.
+#[tauri::command(async)]
+pub fn sync_use_vault(folder: String) -> Result<(), String> {
+    sync_core::store::use_vault(&folder)
 }
 
 /// Move a vault file's document to a new key, keeping its history.

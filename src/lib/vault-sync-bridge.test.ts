@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const invoke = vi.hoisted(() => vi.fn(async () => null));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@/lib/tauri", () => ({ readFile: async () => "testo" }));
 vi.mock("@/lib/platform", () => ({ getDesktopPlatform: async () => "macos" }));
 
 import { useAppStore } from "@/stores/app-store";
@@ -35,6 +36,8 @@ describe("folders of the vault, while sync is on", () => {
     await pushDeletedFile("/vault/due.md");
     expect(invoke.mock.calls).toEqual([
       ["sync_rename_file", { from: "uno.md", to: "due.md" }],
+      // What was saved a moment before is not left behind.
+      ["sync_mirror_file", { key: "due.md", onDisk: "testo" }],
       ["sync_delete_file", { key: "due.md" }],
     ]);
   });

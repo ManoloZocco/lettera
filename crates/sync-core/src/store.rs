@@ -9,7 +9,7 @@ use std::sync::{Mutex, RwLock};
 use once_cell::sync::Lazy;
 
 use crate::document::DocumentMeta;
-use crate::storage::{DocumentData, DocumentStore};
+use crate::storage::{DocumentData, DocumentStore, Mirrored};
 
 /// Overrides the default data directory. Set once, before first use.
 static DATA_DIR: Lazy<RwLock<Option<PathBuf>>> = Lazy::new(|| RwLock::new(None));
@@ -96,14 +96,17 @@ pub fn export_all_documents() -> Result<Vec<(String, Vec<u8>)>, String> {
 /// Delete a document locally, without broadcasting the deletion back out.
 ///
 /// Returns the metadata of what was deleted, so the host can put the matching
-/// vault file in the trash; `None` when we never had that document.
+/// vault file in the trash; `None` when we never had that document, or when
+/// another one still has that file.
 pub fn delete_document_local(doc_id: &str) -> Result<Option<DocumentMeta>, String> {
     with_store(|store| {
         let meta = store
             .get_document(doc_id)?
             .map(|data| data.meta);
         store.delete_document(doc_id)?;
-        Ok(meta)
+        let key = meta.as_ref().and_then(|meta| meta.path.clone());
+        let is_taken = key.map_or(Ok(false), |key| store.find_id_by_path(&key).map(|id| id.is_some()))?;
+        Ok(meta.filter(|_| !is_taken))
     })
 }
 
@@ -157,22 +160,57 @@ pub fn upsert_file(key: &str, content: &str) -> Result<Option<DocumentMeta>, Str
     Ok(Some(meta))
 }
 
+/// Bring a vault file and its document together, and send what the file had of
+/// new. See `DocumentStore::mirror_by_path`.
+pub fn mirror_file(key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+    let mut mirrored = with_store(|store| store.mirror_by_path(key, on_disk))?;
+    if let Some(Mirrored { id, change, .. }) = &mut mirrored {
+        if let Some(snapshot) = change.take() {
+            broadcast_local(id, snapshot);
+        }
+    }
+    Ok(mirrored)
+}
+
+/// See `DocumentStore::use_vault`.
+pub fn use_vault(folder: &str) -> Result<(), String> {
+    with_store(|store| store.use_vault(folder))
+}
+
+/// See `DocumentStore::leave_file`.
+pub fn leave_file(key: &str) -> Result<(), String> {
+    with_store(|store| store.leave_file(key))
+}
+
+/// The host wrote a vault file as `mirror_file` said.
+pub fn file_written(doc_id: &str, heads: &[String]) -> Result<(), String> {
+    with_store(|store| store.file_written(doc_id, heads))
+}
+
 /// Move a vault file's document to its new key, keeping one history.
+///
+/// Two devices can have made a document each for one file: all of them move,
+/// or the one that is left would make the file again at the old place.
 pub fn rename_file(from: &str, to: &str) -> Result<Option<DocumentMeta>, String> {
-    let Some((meta, snapshot)) = with_store(|store| store.rename_path(from, to))? else {
-        return Ok(None);
-    };
-    broadcast_local(&meta.id, snapshot);
-    Ok(Some(meta))
+    let mut first = None;
+    if from == to {
+        return Ok(first);
+    }
+    while let Some((meta, snapshot)) = with_store(|store| store.rename_path(from, to))? {
+        broadcast_local(&meta.id, snapshot);
+        first.get_or_insert(meta);
+    }
+    Ok(first)
 }
 
 /// Delete a vault file's document and tell peers about it.
 pub fn delete_file(key: &str) -> Result<Option<DocumentMeta>, String> {
-    let meta = with_store(|store| store.delete_by_path(key))?;
-    if let Some(meta) = &meta {
+    let mut first = None;
+    while let Some(meta) = with_store(|store| store.delete_by_path(key))? {
         crate::network::broadcast_delete(meta.id.clone());
+        first.get_or_insert(meta);
     }
-    Ok(meta)
+    Ok(first)
 }
 
 /// Move the documents of every file in a folder, when the folder is moved or renamed.

@@ -354,6 +354,8 @@
   "sync.deletedFromDeviceDesc": "«{{name}}» è stato eliminato su un altro dispositivo. Lo trovi nel cestino di sistema.",
   "sync.notDeleted": "Un file eliminato altrove è rimasto qui",
   "sync.notDeletedDesc": "«{{name}}» è stato eliminato su un altro dispositivo, ma qui non si è potuto spostare nel Cestino.",
+  "sync.apart": "Copia tenuta da parte",
+  "sync.apartDesc": "Un altro dispositivo aveva già un file con lo stesso nome e un testo diverso. Quello di questo dispositivo ora è «{{name}}».",
   "sync.parked": "Modifica messa da parte",
   "sync.parkedDesc": "Non è stato possibile scrivere «{{name}}»: il contenuto è al sicuro in .lettera/pending dentro il vault.",
   "settings.close": "Chiudi impostazioni",

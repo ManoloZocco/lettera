@@ -5,6 +5,7 @@ import {
   configSyncKey,
   effectiveConfigLocation,
   parseConfigKey,
+  sharedSettings,
   stripMachineLocalSettings,
 } from "./config-location";
 
@@ -111,6 +112,14 @@ describe("configMigrationPlan", () => {
     expect(
       configMigrationPlan("app", "app", "/home/m/.config/lettera", "/home/m/Scrittura"),
     ).toEqual([]);
+  });
+});
+
+describe("sharedSettings", () => {
+  it("leaves out the paths of this machine", () => {
+    expect(
+      sharedSettings({ theme: "dark", vaultFolder: "/v", backupFolder: "", recentFiles: [], pinnedFiles: [] }),
+    ).toEqual({ theme: "dark" });
   });
 });
 

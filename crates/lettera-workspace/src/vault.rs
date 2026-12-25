@@ -59,7 +59,8 @@ pub use lettera_project::history::HISTORY_DIR as HISTORY;
 
 /// If a key is in the folder of Lettera.
 pub fn is_internal_key(key: &str) -> bool {
-    key.strip_prefix(INTERNAL).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    // Whatever its capitals: on some disks it is the same folder.
+    key.split('/').next().is_some_and(|first| first.eq_ignore_ascii_case(INTERNAL))
 }
 
 /// The key of a saved file, or `None` when the devices do not exchange it.

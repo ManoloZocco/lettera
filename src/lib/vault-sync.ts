@@ -63,7 +63,8 @@ export function isValidVaultKey(key: string): boolean {
 
 /** True when the key belongs to Lettera's own folder inside the vault. */
 export function isInternalKey(key: string): boolean {
-  return key === VAULT_INTERNAL_DIR || key.startsWith(`${VAULT_INTERNAL_DIR}/`);
+  // Whatever its capitals: on some disks it is the same folder.
+  return key.split("/")[0]?.toLowerCase() === VAULT_INTERNAL_DIR;
 }
 
 /**

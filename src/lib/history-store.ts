@@ -108,6 +108,15 @@ export async function recordVersion(filePath: string, content: string): Promise<
   }
 }
 
+/** Keep a version at once: the text is about to be replaced by one that is not the user's. */
+export async function keepVersion(filePath: string, content: string): Promise<void> {
+  const { useAppStore } = await import("@/stores/app-store");
+  const { vaultFolder, versionHistory } = useAppStore.getState().settings;
+  if (!versionHistory || !vaultFolder) return;
+  const key = vaultSyncKey(vaultFolder, filePath, await isCaseInsensitive());
+  if (key) await writeVersion(key, filePath, content);
+}
+
 async function writeVersion(key: string, filePath: string, content: string): Promise<void> {
   try {
     const directory = await historyPathForFile(filePath);

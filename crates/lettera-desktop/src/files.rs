@@ -206,6 +206,16 @@ pub(crate) fn move_to_trash(path: &Path) -> Result<(), String> {
     lettera_disk::move_to_trash(path)
 }
 
+/// Copies a file next to it, with a name that is free. The names are those of the first copy and of the ones after.
+pub(crate) fn copy_beside(path: &Path, names: &(SharedString, SharedString)) -> Result<std::path::PathBuf, String> {
+    let name = |stem: &str, copies: usize| {
+        let name = if copies == 0 { &names.0 } else { &names.1 };
+        name.replace("{{n}}", &(copies + 1).to_string()).replace("{{name}}", stem)
+    };
+    let copy = free_name(path, name);
+    lettera_disk::copy(path, &copy).map(|_| copy)
+}
+
 fn remove(path: &Path) -> Result<(), String> {
     let removed = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
     removed.map_err(|error| error.to_string())
@@ -503,15 +513,7 @@ impl LetteraWindow {
         cx.spawn(async move |this, cx| {
             let copied = cx.background_spawn({
                 let path = path.clone();
-                async move {
-                    let path = Path::new(&path);
-                    let name = |stem: &str, copies: usize| {
-                        let name = if copies == 0 { &names.0 } else { &names.1 };
-                        name.replace("{{n}}", &(copies + 1).to_string()).replace("{{name}}", stem)
-                    };
-                    let copy = free_name(path, name);
-                    lettera_disk::copy(path, &copy).map(|_| copy)
-                }
+                async move { copy_beside(Path::new(&path), &names) }
             });
             let copied = copied.await;
             this.update(cx, |this, cx| {

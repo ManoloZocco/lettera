@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
-use super::document::{is_valid_document_id, is_valid_vault_key, CrdtDocument, DocumentMeta};
+use automerge::ChangeHash;
+
+use super::document::{is_valid_document_id, is_valid_vault_key, CrdtDocument, DocumentMeta, FileState};
 
 /// Manages the on-disk storage of CRDT documents.
 ///
@@ -20,6 +22,9 @@ pub struct DocumentStore {
     base_dir: PathBuf,
     /// In-memory cache of loaded documents
     documents: Arc<RwLock<HashMap<String, CrdtDocument>>>,
+    /// The documents that a peer has moved, by the key where their file still
+    /// is here: until the host moves it, what is saved there is theirs.
+    moving: Mutex<HashMap<String, String>>,
 }
 
 impl DocumentStore {
@@ -32,6 +37,7 @@ impl DocumentStore {
         let store = Self {
             base_dir: base_dir.to_path_buf(),
             documents: Arc::new(RwLock::new(HashMap::new())),
+            moving: Mutex::default(),
         };
 
         // Load existing documents from disk
@@ -91,7 +97,8 @@ impl DocumentStore {
                 match fs::read(&path) {
                     Ok(bytes) => {
                         match CrdtDocument::load(&bytes) {
-                            Ok(doc) => {
+                            Ok(mut doc) => {
+                                doc.file = self.load_file_state(doc.id())?;
                                 docs.insert(doc.id().to_string(), doc);
                             }
                             Err(e) => {
@@ -201,6 +208,7 @@ impl DocumentStore {
         // Remove files from disk
         let automerge_path = self.automerge_path(doc_id)?;
         let markdown_path = self.markdown_path(doc_id)?;
+        self.save_file_state(doc_id, &FileState::Whole)?;
 
         if automerge_path.exists() {
             fs::remove_file(&automerge_path)
@@ -239,6 +247,14 @@ impl DocumentStore {
         Ok(claimants.into_iter().next().map(|(_, id)| id))
     }
 
+    /// The document of the file that is at `key` here, also when a peer has
+    /// given it another key and the file has yet to follow.
+    fn take_id_by_path(&self, key: &str) -> Result<Option<String>, String> {
+        let id = self.find_id_by_path(key)?;
+        let moving = self.moving()?.remove(key);
+        Ok(id.or(moving))
+    }
+
     /// Read the document mirroring a vault file.
     pub fn get_by_path(&self, key: &str) -> Result<Option<DocumentData>, String> {
         match self.find_id_by_path(key)? {
@@ -247,7 +263,9 @@ impl DocumentStore {
         }
     }
 
-    /// Mirror a vault file: create the document, or update it in place.
+    /// Create the document of a key, or replace what it has: for what is taken
+    /// whole, as the settings. The files of the user go through `mirror_by_path`,
+    /// which keeps what the peers wrote.
     ///
     /// Returns the metadata and the snapshot written, or `None` when the
     /// content already matched, so a save that changed nothing (a reformat, a
@@ -267,7 +285,12 @@ impl DocumentStore {
                     .get_mut(&id)
                     .ok_or_else(|| format!("Document not found: {}", id))?;
 
-                if !doc.set_content(content) {
+                let changed = doc.set_content(content);
+                if doc.file != FileState::Whole {
+                    doc.file = FileState::Whole;
+                    self.save_file_state(&id, &doc.file)?;
+                }
+                if !changed {
                     return Ok(None);
                 }
 
@@ -295,6 +318,107 @@ impl DocumentStore {
         }
     }
 
+    /// Bring the document of a vault file and the file together: `on_disk` is
+    /// what the file has now, `None` when it is not there.
+    ///
+    /// Returns what the file has to be, or `None` when there is no such file
+    /// anywhere. Once it is written, `file_written` has to be told.
+    pub fn mirror_by_path(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+        if !is_valid_vault_key(key) {
+            return Err(format!("Refusing a malformed vault key: {key}"));
+        }
+        let id = match self.find_id_by_path(key)? {
+            Some(id) => {
+                // The file is where the document is.
+                self.moving()?.retain(|_, moving| *moving != id);
+                id
+            }
+            None => match self.moving()?.get(key) {
+                Some(id) => id.clone(),
+                None => {
+                    let Some(text) = on_disk else { return Ok(None) };
+                    let created = self.upsert_by_path(key, text)?;
+                    return Ok(created.map(|(meta, bytes)| Mirrored {
+                        id: meta.id.clone(),
+                        content: text.to_owned(),
+                        displaced: false,
+                        merged: false,
+                        heads: Vec::new(),
+                        change: Some(bytes),
+                    }));
+                }
+            },
+        };
+
+        let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
+        let doc = docs.get_mut(&id).ok_or_else(|| format!("Document not found: {}", id))?;
+        let before = doc.file.clone();
+        let changed = match on_disk {
+            Some(text) => doc.take_from_file(text)?,
+            None => false,
+        };
+        // First the document: a state that knows more than it could not be used.
+        let change = if changed { Some(self.save_document_internal(doc)?) } else { None };
+        if doc.file != before {
+            self.save_file_state(&id, &doc.file)?;
+        }
+        let mirrored = Mirrored {
+            content: doc.content(),
+            displaced: on_disk.is_some() && doc.file == FileState::Never,
+            merged: changed && doc.file != FileState::Whole,
+            heads: doc.doc.get_heads().iter().map(ToString::to_string).collect(),
+            change,
+            id,
+        };
+        drop(docs);
+        if changed {
+            self.update_index()?;
+        }
+        Ok(Some(mirrored))
+    }
+
+    /// The file of a document did not follow it: there was another one at the
+    /// new place, whose text is not a change to this document.
+    pub fn leave_file(&self, key: &str) -> Result<(), String> {
+        let Some(id) = self.take_id_by_path(key)? else { return Ok(()) };
+        let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
+        let Some(doc) = docs.get_mut(&id) else { return Ok(()) };
+        doc.file = FileState::Never;
+        self.save_file_state(&id, &doc.file)
+    }
+
+    /// The folder where the files are from now on. In another one, a file with
+    /// the name of a document has a text of its own.
+    pub fn use_vault(&self, folder: &str) -> Result<(), String> {
+        let path = self.base_dir.join("sync").join("vault");
+        let before = fs::read_to_string(&path).ok();
+        if before.as_deref() == Some(folder) {
+            return Ok(());
+        }
+        if before.is_some() {
+            let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
+            for doc in docs.values_mut() {
+                doc.file = FileState::Never;
+                self.save_file_state(doc.id(), &doc.file)?;
+            }
+            self.moving()?.clear();
+        }
+        fs::write(path, folder).map_err(|e| format!("Failed to write the folder of the files: {}", e))
+    }
+
+    /// The file of a document has what `mirror_by_path` gave with these heads.
+    pub fn file_written(&self, doc_id: &str, heads: &[String]) -> Result<(), String> {
+        let heads: Vec<ChangeHash> = heads
+            .iter()
+            .map(|head| head.parse().map_err(|_| format!("Malformed head: {head}")))
+            .collect::<Result<_, _>>()?;
+        let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
+        // Deleted meanwhile.
+        let Some(doc) = docs.get_mut(doc_id) else { return Ok(()) };
+        doc.file = if doc.doc.get_heads() == heads { FileState::Whole } else { FileState::Behind(heads) };
+        self.save_file_state(doc_id, &doc.file)
+    }
+
     /// Move a document to a new key, keeping its history. Returns the
     /// metadata and the snapshot written.
     pub fn rename_path(&self, from: &str, to: &str) -> Result<Option<(DocumentMeta, Vec<u8>)>, String> {
@@ -302,7 +426,7 @@ impl DocumentStore {
             return Err(format!("Refusing a malformed vault key: {to}"));
         }
 
-        let Some(id) = self.find_id_by_path(from)? else {
+        let Some(id) = self.take_id_by_path(from)? else {
             return Ok(None);
         };
 
@@ -325,7 +449,7 @@ impl DocumentStore {
 
     /// Delete the document mirroring a vault file.
     pub fn delete_by_path(&self, key: &str) -> Result<Option<DocumentMeta>, String> {
-        let Some(id) = self.find_id_by_path(key)? else {
+        let Some(id) = self.take_id_by_path(key)? else {
             return Ok(None);
         };
 
@@ -404,7 +528,7 @@ impl DocumentStore {
 
         let (meta, old_path) = match docs.get_mut(&doc_id) {
             Some(local) => {
-                let old_path = local.path();
+                let (old_path, old_content) = (local.path(), local.content());
                 // `merge` returns the resulting heads, not the applied changes,
                 // so compare heads before and after to detect a no-op. They are
                 // sorted, which makes the comparison stable.
@@ -415,6 +539,11 @@ impl DocumentStore {
                 if local.doc.get_heads() == before {
                     return Ok(None);
                 }
+                if local.file == FileState::Whole && local.content() != old_content {
+                    local.file = FileState::Behind(before);
+                    // Before the document: if the app stops here, these are still its heads.
+                    self.save_file_state(&doc_id, &local.file)?;
+                }
 
                 let meta = local.meta();
                 self.save_document_internal(local)?;
@@ -423,6 +552,8 @@ impl DocumentStore {
             None => {
                 // First time we see this document.
                 let meta = incoming.meta();
+                incoming.file = FileState::Never;
+                self.save_file_state(&doc_id, &incoming.file)?;
                 self.save_document_internal(&mut incoming)?;
                 docs.insert(doc_id, incoming);
                 (meta, None)
@@ -432,6 +563,10 @@ impl DocumentStore {
             meta.path.is_some() && !docs.values().any(|doc| doc.path().as_ref() == Some(old))
         });
 
+        if let Some(from) = &moved_from {
+            self.moving()?.insert(from.clone(), meta.id.clone());
+        }
+
         drop(docs);
         self.update_index()?;
 
@@ -439,6 +574,38 @@ impl DocumentStore {
     }
 
     // ── Private helpers ─────────────────────────────────────
+
+    fn moving(&self) -> Result<MutexGuard<'_, HashMap<String, String>>, String> {
+        self.moving.lock().map_err(|e| format!("Lock poisoned: {}", e))
+    }
+
+    fn load_file_state(&self, doc_id: &str) -> Result<FileState, String> {
+        let Ok(text) = fs::read_to_string(Self::checked_path(self.docs_dir(), doc_id, "file")?) else {
+            return Ok(FileState::Whole);
+        };
+        // What cannot be read is as if it was never written: nothing is lost, at most there is a copy.
+        let heads: Vec<ChangeHash> = text.lines().map(str::parse).collect::<Result<_, _>>().unwrap_or_default();
+        Ok(if heads.is_empty() { FileState::Never } else { FileState::Behind(heads) })
+    }
+
+    /// Only a file that has not all of its document is written down.
+    fn save_file_state(&self, doc_id: &str, state: &FileState) -> Result<(), String> {
+        let path = Self::checked_path(self.docs_dir(), doc_id, "file")?;
+        let heads = match state {
+            FileState::Whole => {
+                return match fs::remove_file(path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                        Err(format!("Failed to remove the state of a file: {}", e))
+                    }
+                    _ => Ok(()),
+                };
+            }
+            FileState::Behind(heads) => heads.as_slice(),
+            FileState::Never => &[],
+        };
+        let lines: Vec<String> = heads.iter().map(ToString::to_string).collect();
+        fs::write(path, lines.join("\n")).map_err(|e| format!("Failed to write the state of a file: {}", e))
+    }
 
     /// Save a document to disk (both .automerge and materialized .md).
     /// Returns the snapshot it wrote.
@@ -489,6 +656,22 @@ impl DocumentStore {
 
         Ok(())
     }
+}
+
+/// What a vault file has to be, after its document and what was in it came together.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Mirrored {
+    pub id: String,
+    pub content: String,
+    /// The file has a text that never was in this document: both devices had a
+    /// file with this name. It has to be kept under another one.
+    pub displaced: bool,
+    /// The file had something new and the document too: `content` is both.
+    pub merged: bool,
+    pub heads: Vec<String>,
+    /// The snapshot to send, when the file had something new.
+    #[serde(skip)]
+    pub change: Option<Vec<u8>>,
 }
 
 /// Data returned when reading a document.
@@ -784,5 +967,104 @@ mod tests {
         b.upsert_by_path("tre.md", "altro").unwrap();
         b.rename_path("tre.md", "quattro.md").unwrap();
         assert_eq!(send(&id).1.as_deref(), Some("due.md"));
+    }
+
+    // ── A file and its document ─────────────────────────────
+
+    /// Two devices with a store each, and the same file in both.
+    fn two_devices(dirs: &[tempfile::TempDir; 2]) -> [DocumentStore; 2] {
+        let [a, b] = [0, 1].map(|at| DocumentStore::new(dirs[at].path()).unwrap());
+        let sent = a.mirror_by_path("uno.md", Some("capo\n\nmezzo\n\nfine")).unwrap().unwrap().change.unwrap();
+        b.merge_remote(&sent).unwrap();
+        writes(&b, "uno.md", None);
+        [a, b]
+    }
+
+    /// The host writes the file, and says so.
+    fn writes(store: &DocumentStore, key: &str, on_disk: Option<&str>) -> String {
+        let file = store.mirror_by_path(key, on_disk).unwrap().unwrap();
+        assert!(!file.displaced);
+        store.file_written(&file.id, &file.heads).unwrap();
+        file.content
+    }
+
+    #[test]
+    fn a_save_does_not_delete_what_has_come_and_is_not_in_the_file_yet() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_devices(&dirs);
+        let far = b.mirror_by_path("uno.md", Some("capo di B\n\nmezzo\n\nfine")).unwrap().unwrap().change.unwrap();
+        a.merge_remote(&far).unwrap();
+
+        // The user saves twice what was written over the old text; in between the app starts again.
+        let first = a.mirror_by_path("uno.md", Some("capo\n\nmezzo\n\nfine di A")).unwrap().unwrap();
+        assert_eq!(first.content, "capo di B\n\nmezzo\n\nfine di A");
+        drop(a);
+        let a = DocumentStore::new(dirs[0].path()).unwrap();
+        let both = "capo di B\n\nmezzo nuovo\n\nfine di A";
+        assert_eq!(writes(&a, "uno.md", Some("capo\n\nmezzo nuovo\n\nfine di A")), both);
+        // From here the file has all, and a save is only what it says.
+        assert_eq!(writes(&a, "uno.md", Some("capo di B")), "capo di B");
+        b.merge_remote(&a.export_document(&first.id).unwrap().unwrap()).unwrap();
+        assert_eq!(b.get_by_path("uno.md").unwrap().unwrap().content, "capo di B");
+    }
+
+    #[test]
+    fn a_change_that_comes_while_the_file_is_written_is_not_lost() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_devices(&dirs);
+        let sends = |text: &str| a.merge_remote(&b.mirror_by_path("uno.md", Some(text)).unwrap().unwrap().change.unwrap()).unwrap();
+        sends("capo 1\n\nmezzo\n\nfine");
+        let file = a.mirror_by_path("uno.md", None).unwrap().unwrap();
+        sends("capo 1\n\nmezzo 2\n\nfine");
+        a.file_written(&file.id, &file.heads).unwrap();
+        assert_eq!(writes(&a, "uno.md", Some("capo 1\n\nmezzo\n\nfine 3")), "capo 1\n\nmezzo 2\n\nfine 3");
+    }
+
+    #[test]
+    fn a_file_that_both_devices_had_is_displaced_and_not_sent_over_the_other() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = [0, 1].map(|at| DocumentStore::new(dirs[at].path()).unwrap());
+        let of_a = a.mirror_by_path("uno.md", Some("di A")).unwrap().unwrap().change.unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        let of_b = b.mirror_by_path("uno.md", Some("di B")).unwrap().unwrap().change.unwrap();
+        a.merge_remote(&of_b).unwrap();
+        b.merge_remote(&of_a).unwrap();
+
+        // Saved again, also after the app starts again: it is still a text of its own.
+        assert!(b.mirror_by_path("uno.md", Some("di B, ancora")).unwrap().unwrap().displaced);
+        drop(b);
+        let b = DocumentStore::new(dirs[1].path()).unwrap();
+        let file = b.mirror_by_path("uno.md", Some("di B, ancora")).unwrap().unwrap();
+        assert!(file.displaced && file.change.is_none());
+        assert_eq!(file.content, "di A");
+        b.file_written(&file.id, &file.heads).unwrap();
+        assert_eq!(writes(&b, "uno.md", Some("di A e B")), "di A e B");
+        assert_eq!(writes(&a, "uno.md", Some("di A")), "di A");
+    }
+
+    #[test]
+    fn the_files_of_another_vault_are_not_changes_to_the_documents() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, _] = two_devices(&dirs);
+        a.use_vault("/primo").unwrap();
+        assert!(!a.mirror_by_path("uno.md", Some("capo")).unwrap().unwrap().displaced);
+        a.use_vault("/secondo").unwrap();
+        let file = a.mirror_by_path("uno.md", Some("tutt'altro")).unwrap().unwrap();
+        assert!(file.displaced && file.change.is_none());
+        assert_eq!(file.content, "capo");
+    }
+
+    #[test]
+    fn a_save_at_the_old_place_goes_to_the_document_that_was_moved() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_devices(&dirs);
+        a.merge_remote(&b.rename_path("uno.md", "due.md").unwrap().unwrap().1).unwrap();
+        a.mirror_by_path("uno.md", Some("capo\n\nmezzo\n\nfine di A")).unwrap();
+        assert_eq!(a.list_files().unwrap().len(), 1);
+        assert_eq!(a.get_by_path("due.md").unwrap().unwrap().content, "capo\n\nmezzo\n\nfine di A");
+        // The file has followed: another one can have the old name.
+        writes(&a, "due.md", Some("capo\n\nmezzo\n\nfine di A"));
+        a.mirror_by_path("uno.md", Some("un altro")).unwrap();
+        assert_eq!(a.list_files().unwrap().len(), 2);
     }
 }

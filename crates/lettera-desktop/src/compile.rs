@@ -21,7 +21,7 @@ use crate::notices::Remedy;
 use crate::pages::{Make, PagesView};
 use crate::palette::field_style;
 use crate::ui::{Keys, button, choice, dialog, option, step_inside, steps, switch};
-use crate::{Environment, LetteraWindow};
+use crate::{Environment, LetteraWindow, sync};
 
 /// The fonts that a manuscript can have.
 const FONTS: [&str; 4] = ["Literata", "Inter", "Georgia", "Times New Roman"];
@@ -527,11 +527,13 @@ impl CompilePanel {
             let Ok(Ok(Some(path))) = path.await else { return };
             let written = cx.background_spawn(async move {
                 let bytes = manuscript::bytes(&folder, &chapters, &title, &style, format, &settings)?;
-                lettera_disk::atomic_write(&path, &bytes)
+                lettera_disk::atomic_write(&path, &bytes).map(|()| path)
             });
-            if let Err(error) = written.await {
-                cx.update(|cx| tell("export.failed", error, cx));
-            }
+            let written = written.await;
+            cx.update(|cx| match written {
+                Ok(path) => sync::saved(&path.to_string_lossy(), cx),
+                Err(error) => tell("export.failed", error, cx),
+            });
         })
         .detach();
     }

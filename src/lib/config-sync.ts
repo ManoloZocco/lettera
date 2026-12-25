@@ -11,7 +11,7 @@ import { joinPath } from "@/lib/path-utils";
 import {
   configDirFor,
   effectiveConfigLocation,
-  stripMachineLocalSettings,
+  sharedSettings,
   type ConfigFile,
   type ConfigLocation,
 } from "@/lib/config-location";
@@ -51,7 +51,7 @@ export async function applyIncomingConfig(
   let toWrite = content;
   switch (file) {
     case "settings.json":
-      store.loadSettings(stripMachineLocalSettings(parsed as Record<string, unknown>));
+      store.loadSettings(sharedSettings(parsed as Record<string, unknown>));
       break;
     case "keybindings.json":
       store.setKeybindings(parsed as KeybindingsMap);

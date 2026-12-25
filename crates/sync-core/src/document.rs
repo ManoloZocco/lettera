@@ -1,4 +1,4 @@
-use automerge::{AutoCommit, ObjType, ReadDoc, transaction::Transactable, ROOT};
+use automerge::{AutoCommit, ObjType, ReadDoc, transaction::Transactable, ROOT, ChangeHash};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -63,6 +63,23 @@ pub struct DocumentMeta {
 pub struct CrdtDocument {
     pub doc: AutoCommit,
     pub id: String,
+    pub file: FileState,
+}
+
+/// What the file of this device has of its document.
+///
+/// Peers change the document at once, and the file only later. A text saved in
+/// between comes from the file: compared with the whole document, it would look
+/// as if the user had deleted what the peers wrote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileState {
+    /// All of it.
+    Whole,
+    /// What the document was at these heads.
+    Behind(Vec<ChangeHash>),
+    /// Nothing: the document came from a peer, and was never written here. A
+    /// file with its name has a text of its own.
+    Never,
 }
 
 impl CrdtDocument {
@@ -93,7 +110,7 @@ impl CrdtDocument {
         let _ = doc.put(ROOT, "created_at", now);
         let _ = doc.put(ROOT, "updated_at", now);
 
-        Self { doc, id }
+        Self { doc, id, file: FileState::Whole }
     }
 
     /// Create a document that mirrors a vault file, keyed by its relative path.
@@ -126,7 +143,7 @@ impl CrdtDocument {
             return Err(format!("Document has a malformed ID: {id}"));
         }
 
-        let loaded = Self { doc, id };
+        let loaded = Self { doc, id, file: FileState::Whole };
 
         // The key is joined onto this device's vault when the file is written,
         // so a hostile one is refused with the whole snapshot.
@@ -210,6 +227,34 @@ impl CrdtDocument {
     /// Returns false, recording nothing, when the content is already `new_content`.
     pub fn set_content(&mut self, new_content: &str) -> bool {
         self.set_text_field("content", new_content)
+    }
+
+    /// Takes the text that the file has now, as a change to what the file had
+    /// before. Returns false when the document stays as it was.
+    pub fn take_from_file(&mut self, text: &str) -> Result<bool, String> {
+        match &self.file {
+            _ if text == self.content() => {
+                self.file = FileState::Whole;
+                Ok(false)
+            }
+            FileState::Whole => Ok(self.set_content(text)),
+            FileState::Never => Ok(false),
+            FileState::Behind(heads) => {
+                let Ok(doc) = self.doc.fork_at(heads) else {
+                    // Heads of another document: what the file had is not known any more.
+                    self.file = FileState::Never;
+                    return Ok(false);
+                };
+                let mut before = Self { doc, id: self.id.clone(), file: FileState::Whole };
+                if !before.set_content(text) {
+                    return Ok(false);
+                }
+                let heads = before.doc.get_heads();
+                self.doc.merge(&mut before.doc).map_err(|e| format!("Failed to merge the text of the file: {e}"))?;
+                self.file = if self.content() == text { FileState::Whole } else { FileState::Behind(heads) };
+                Ok(true)
+            }
+        }
     }
 
     fn set_text_field(&mut self, field: &str, new_text: &str) -> bool {

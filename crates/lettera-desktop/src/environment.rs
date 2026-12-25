@@ -123,7 +123,7 @@ impl Environment {
             files.push(("settings.json", location::strip_machine_local(&settings)));
         }
         for (name, object) in files {
-            let text = Json::Object(object.clone()).to_pretty();
+            let text = Json::Object(location::shared_settings(&object)).to_pretty();
             match write(&self.config_dir, name, object) {
                 Ok(()) => self.share(name, text),
                 Err(error) => {
