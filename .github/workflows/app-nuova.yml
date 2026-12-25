@@ -75,7 +75,8 @@ jobs:
       - name: Install and open (Linux)
         if: runner.os == 'Linux'
         run: |
-          mkdir -p prova foto
+          mkdir -p prova/config foto
+          echo '{"welcomeSeen":true,"language":"it"}' > prova/config/lettera-settings.json
           cp tests/golden/blocchi-speciali/*.md "prova/Prova è.md"
           sudo apt-get install -y ./pacchetti/*.deb
           dpkg -L lettera-nuova | grep -E "bin/|applications/|icons/" || true
@@ -87,6 +88,7 @@ jobs:
           sleep 15
           import -window root "foto/$2.png"
           xdotool search --onlyvisible --name Lettera getwindowname
+          grep -q Prova prova/config/session.json || { echo "il documento non si è aperto"; exit 1; }
           kill -0 $app && kill $app
           EOF
           export LETTERA_CONFIG="$PWD/prova/config"
@@ -98,7 +100,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force prova, foto | Out-Null
+          New-Item -ItemType Directory -Force prova, prova/config, foto | Out-Null
+          Set-Content prova/config/lettera-settings.json '{"welcomeSeen":true,"language":"it"}'
           Copy-Item (Get-ChildItem tests/golden/blocchi-speciali/*.md)[0] "prova/Prova è.md"
           $installer = Get-ChildItem pacchetti/*setup.exe
           Start-Process $installer -ArgumentList "/S" -Wait
@@ -115,6 +118,8 @@ jobs:
           $app.Refresh()
           if ($app.HasExited) { throw "l'app si è chiusa: $($app.ExitCode)" }
           "Finestra: $($app.MainWindowTitle)"
+          $session = Get-Content -Raw prova/config/session.json -ErrorAction SilentlyContinue
+          if ($session -notmatch "Prova") { throw "il documento non si è aperto: $session" }
           Stop-Process $app
 
       - name: Keep the photographs

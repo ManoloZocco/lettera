@@ -1977,7 +1977,7 @@ impl LetteraWindow {
     }
 
     /// If the window can go right away. If not it asks, and closes the window when it can.
-    fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn should_close(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.unsaved().is_empty() && self.saving == 0 {
             self.remember(cx);
             cx.global_mut::<Environment>().save();

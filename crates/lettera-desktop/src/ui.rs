@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
-    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, WindowControlArea, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
+    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
 };
 use lettera_model::NodeType;
 use lettera_theme::Palette;
@@ -21,6 +21,7 @@ use crate::menus::{
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
+use crate::frame;
 use crate::palette::Dismiss;
 use crate::pictures;
 use crate::icons::icon;
@@ -359,6 +360,7 @@ impl LetteraWindow {
             if let Some(field) = renaming {
                 return div()
                     .id(("tab", ix + pane * 1000))
+                    .occlude()
                     .key_context("Overlay")
                     .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.end_rename(false, window, cx)))
                     .flex_shrink_1()
@@ -377,6 +379,8 @@ impl LetteraWindow {
             let dragged = Dragged { pane, id, name, colors: *colors };
             div()
                 .id(("tab", ix + pane * 1000))
+                // In the title bar, on Windows a click would move the window.
+                .occlude()
                 .debug_selector(|| format!("tab-{pane}-{ix}"))
                 .role(Role::Tab)
                 .aria_label(label)
@@ -451,18 +455,17 @@ impl LetteraWindow {
             .items_center()
             .gap_1()
             .children(tabs)
-            .child(button(("new", pane), new, colors).child("+").on_click(cx.listener(move |this, _, window, cx| {
+            .child(button(("new", pane), new, colors).occlude().child("+").on_click(cx.listener(move |this, _, window, cx| {
                 this.focus_pane(pane, window, cx);
                 this.new_document(window, cx);
             })))
             .into_any_element()
     }
 
-    fn title_bar(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    fn title_bar(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let sidebar = self.texts(cx).get("titlebar.toggleSidebar");
-        div()
-            .id("title-bar")
-            .window_control_area(WindowControlArea::Drag)
+        let buttons = if frame::has_buttons(window) { frame::BUTTONS } else { 0. };
+        frame::moves(div().id("title-bar"), window)
             .on_click(|event, window, _| {
                 if event.click_count() == 2 {
                     window.titlebar_double_click();
@@ -474,10 +477,11 @@ impl LetteraWindow {
             .gap_2()
             .h(TITLE_HEIGHT)
             .pl(px(TRAFFIC_LIGHTS))
-            .pr(px(INSET - PADDING))
+            .pr(px(INSET - PADDING + buttons))
             .bg(color(colors.background))
             .child(
                 button("sidebar", sidebar, colors)
+                    .occlude()
                     .aria_expanded(self.sidebar_open)
                     .child("☰")
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
@@ -695,7 +699,7 @@ impl Render for LetteraWindow {
         let title = if page && !self.modes.top {
             Self::hidden_bar(TITLE_HEIGHT).into_any_element()
         } else {
-            self.title_bar(&colors, cx).into_any_element()
+            self.title_bar(&colors, window, cx).into_any_element()
         };
         let status = self.status_bar(&colors, cx).map(|bar| {
             if page && !self.modes.bottom && self.modes.menu.is_none() {
@@ -846,5 +850,7 @@ impl Render for LetteraWindow {
             .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
             .children(self.modes.menu.as_ref().map(|(menu, _)| menu.clone()))
+            .children((frame::has_buttons(window) && (!page || self.modes.top)).then(|| self.window_buttons(&colors, window, cx)))
+            .children(Self::resize_edges(window))
     }
 }

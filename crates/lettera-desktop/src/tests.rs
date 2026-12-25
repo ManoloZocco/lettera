@@ -5770,3 +5770,50 @@ fn a_file_of_the_finder_opens_beside_what_was_there(cx: &mut TestAppContext) {
     });
     assert_eq!(titles, ["uno", "due è", "tre"]);
 }
+
+/// On Windows and Linux the files come with the command that starts the app: only one window opens.
+#[gpui::test]
+fn the_files_of_the_command_open_in_the_first_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    let due = test.put("due.md", "due");
+    test.open("uno.md");
+    test.wait(2.);
+    let before = TestAppContext::update(test.cx, |cx| cx.windows().len());
+    TestAppContext::update(test.cx, |cx| crate::open_window_with(Start::Session, vec![due], cx));
+    test.cx.run_until_parked();
+    let (count, titles) = TestAppContext::update(test.cx, |cx| {
+        let last = cx.windows().iter().filter_map(|window| window.downcast::<LetteraWindow>()).next_back().unwrap();
+        let titles = last.update(cx, |this, _, _| this.panes.panes()[0].tabs().iter().map(|tab| tab.title.clone()).collect::<Vec<_>>());
+        (cx.windows().len(), titles.unwrap())
+    });
+    assert_eq!(count, before + 1);
+    assert_eq!(titles, ["uno", "due"]);
+}
+
+/// The three buttons are of the app on Windows, and where the desktop does not draw the frame.
+#[gpui::test]
+fn the_window_has_its_buttons_where_the_system_does_not_draw_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    assert_eq!(test.cx.debug_bounds("button Chiudi").is_some(), cfg!(target_os = "windows"));
+    let handle = test.cx.update(|window, _| window.window_handle());
+    test.cx.simulate_window_decorations_change(handle, gpui::Decorations::Client { tiling: Default::default() });
+    test.cx.update(|window, _| window.refresh());
+    test.cx.run_until_parked();
+    let width = test.cx.update(|window, _| window.viewport_size().width);
+    let close = test.cx.debug_bounds("button Chiudi").unwrap();
+    assert_eq!(close.right(), width);
+    assert!(test.cx.debug_bounds("button Riduci a icona").unwrap().right() < close.left());
+    // The tabs do not go under them.
+    assert!(test.cx.debug_bounds("tab-0-0").unwrap().right() < close.left());
+    // On Windows the system closes the window, from the area.
+    if !cfg!(target_os = "windows") {
+        let windows = TestAppContext::update(test.cx, |cx| cx.windows().len());
+        test.click("button Chiudi");
+        assert_eq!(TestAppContext::update(test.cx, |cx| cx.windows().len()), windows - 1);
+    }
+}

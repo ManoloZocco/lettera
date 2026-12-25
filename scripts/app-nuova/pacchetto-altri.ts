@@ -9,7 +9,8 @@
  * si prende nessun tipo di file: cargo-packager li toglierebbe all'app di oggi.
  */
 import { $ } from "bun";
-import { cp, mkdir, rm } from "node:fs/promises";
+import { chmod, cp, mkdir, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { EXECUTABLE, IDENTITY, NAME, build, root, version, writeContents } from "./comune";
@@ -57,4 +58,17 @@ const config = {
   },
 };
 await Bun.write(join(out, "packager.json"), JSON.stringify(config, null, 2));
+if (!windows) {
+  // cargo-packager 0.11.8 scarica AppRun e lo lascia eseguibile solo per chi costruisce: appimagetool lo
+  // rifiuta. Se c'è già non lo tocca.
+  const tools = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), ".cargo-packager/AppImage");
+  const run = join(tools, "AppRun-x86_64");
+  if (!(await Bun.file(run).exists())) {
+    const answer = await fetch("https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64");
+    if (!answer.ok) throw new Error(`AppRun non si scarica: ${answer.status}`);
+    await mkdir(tools, { recursive: true });
+    await Bun.write(run, await answer.arrayBuffer());
+  }
+  await chmod(run, 0o755);
+}
 await $`cargo packager --config ${join(out, "packager.json")} --formats ${windows ? "nsis" : "deb,appimage"}`;

@@ -20,6 +20,7 @@ mod files;
 mod find;
 mod fonts;
 mod format_bar;
+mod frame;
 mod icons;
 mod languages;
 mod look;
@@ -153,6 +154,11 @@ pub enum Start {
 
 /// Opens a window.
 pub fn open_window(start: Start, cx: &mut App) {
+    open_window_with(start, Vec::new(), cx);
+}
+
+/// Opens a window, with some files beside what it starts with: it is not there yet when this ends.
+fn open_window_with(start: Start, files: Vec<String>, cx: &mut App) {
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -172,6 +178,9 @@ pub fn open_window(start: Start, cx: &mut App) {
         cx.new(|cx| {
             let mut this = LetteraWindow::new(window, cx);
             this.start(start, window, cx);
+            if !files.is_empty() {
+                this.start(Start::Files(files), window, cx);
+            }
             let has_news = news::are_to_show(cx);
             if !cx.global::<Environment>().settings.welcome_seen {
                 this.show_welcome(window, cx);
@@ -200,15 +209,10 @@ fn open_files(files: Vec<String>, cx: &mut App) {
     if files.is_empty() {
         return;
     }
-    let find = |cx: &App| {
-        let window = cx.active_window().and_then(|window| window.downcast::<LetteraWindow>());
-        window.or_else(|| cx.windows().iter().find_map(|window| window.downcast::<LetteraWindow>()))
-    };
-    if find(cx).is_none() {
-        open_window(Start::Session, cx);
-    }
-    if let Some(window) = find(cx) {
-        window.update(cx, |this, window, cx| this.start(Start::Files(files), window, cx)).ok();
+    let window = cx.active_window().and_then(|window| window.downcast::<LetteraWindow>());
+    match window.or_else(|| cx.windows().iter().find_map(|window| window.downcast::<LetteraWindow>())) {
+        Some(window) => drop(window.update(cx, |this, window, cx| this.start(Start::Files(files), window, cx))),
+        None => open_window_with(Start::Session, files, cx),
     }
 }
 
@@ -229,8 +233,7 @@ pub fn run() {
         // Who sends the notifications, where the system does not know it from the app.
         cx.set_app_identity(if cfg!(target_os = "linux") { PROGRAM } else { IDENTITY }, "Lettera");
         prepare(Environment::load(config_dir()), cx);
-        open_window(Start::Session, cx);
-        open_files(files, cx);
+        open_window_with(Start::Session, files, cx);
         cx.activate(true);
         cx.spawn(async move |cx| {
             while let Some(files) = from_the_system.next().await {
