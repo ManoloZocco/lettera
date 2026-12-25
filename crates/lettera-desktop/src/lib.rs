@@ -73,6 +73,9 @@ pub use window::LetteraWindow;
 /// What the system knows this app by. It is not that of today's app: the two can be installed together.
 const IDENTITY: &str = "com.lettera.editor.native";
 
+/// The name of the program in the packages, and of the entry that Linux has for it.
+const PROGRAM: &str = "lettera-nuova";
+
 /// The folder of today's app, as in `app_config_dir` of `src-tauri`.
 const TODAY: &str = "lettera";
 
@@ -128,7 +131,8 @@ pub fn the_web() -> web::Web {
 fn resources(name: &str, in_the_sources: &str) -> PathBuf {
     let app = std::env::current_exe().unwrap_or_default();
     let folder = app.parent().unwrap_or(Path::new("."));
-    let places = ["../Resources", ".", "../lib/lettera"].map(|place| folder.join(place).join(name));
+    let on_linux = Path::new("../lib").join(PROGRAM);
+    let places = [Path::new("../Resources"), Path::new("."), &on_linux].map(|place| folder.join(place).join(name));
     let sources = cfg!(debug_assertions).then(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(in_the_sources));
     places.into_iter().chain(sources).find(|place| place.is_dir()).unwrap_or_default()
 }
@@ -223,7 +227,7 @@ pub fn run() {
     application.on_open_urls(move |urls| drop(sender.unbounded_send(files_of(&urls))));
     application.run(move |cx| {
         // Who sends the notifications, where the system does not know it from the app.
-        cx.set_app_identity(IDENTITY, "Lettera");
+        cx.set_app_identity(if cfg!(target_os = "linux") { PROGRAM } else { IDENTITY }, "Lettera");
         prepare(Environment::load(config_dir()), cx);
         open_window(Start::Session, cx);
         open_files(files, cx);

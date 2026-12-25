@@ -5429,8 +5429,8 @@ fn every_page_goes_to_the_printer(cx: &mut TestAppContext) {
 fn the_entry_of_linux_opens_the_same_files_as_today() {
     let entry = include_str!("../linux/lettera.desktop");
     let line = |entry: &'static str, key: &str| entry.lines().find_map(|line| line.strip_prefix(key)).unwrap();
-    assert_eq!(line(entry, "Exec="), concat!(env!("CARGO_PKG_NAME"), " %F"));
-    assert_eq!(line(entry, "StartupWMClass="), crate::IDENTITY);
+    assert_eq!(line(entry, "Exec="), format!("{} %F", crate::PROGRAM));
+    assert_eq!((line(entry, "StartupWMClass="), line(entry, "Icon=")), (crate::PROGRAM, crate::PROGRAM));
     let types: Vec<_> = line(entry, "MimeType=").split(';').collect();
     for wanted in ["text/markdown", "text/plain", "text/x-python", "text/rust", "application/json"] {
         assert!(types.contains(&wanted), "{wanted}");

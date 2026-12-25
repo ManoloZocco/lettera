@@ -1,0 +1,134 @@
+name: App nuova
+
+# I pacchetti dell'app in Rust: si costruiscono, si installano, e l'app si apre davvero con un
+# documento. Le foto e i pacchetti restano fra gli allegati del lavoro: non è una release.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["fase2/**"]
+    paths:
+      - "scripts/app-nuova/**"
+      - ".github/workflows/app-nuova.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  pacchetto:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, ubuntu-24.04]
+
+    runs-on: ${{ matrix.platform }}
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libasound2-dev \
+            libfontconfig-dev \
+            libwayland-dev \
+            libx11-xcb-dev \
+            libxkbcommon-x11-dev \
+            libssl-dev \
+            libfuse2t64 \
+            mesa-vulkan-drivers \
+            imagemagick \
+            openbox \
+            xdotool \
+            xvfb
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust
+        working-directory: crates/lettera-desktop
+        run: rustup toolchain install
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/lettera-desktop -> target"
+          key: pacchetto-${{ matrix.platform }}
+
+      - name: Install cargo-packager
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager@0.11.8
+
+      - name: Build the packages
+        run: bun scripts/app-nuova/pacchetto-altri.ts pacchetti
+
+      - name: Install and open (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p prova foto
+          cp tests/golden/blocchi-speciali/*.md "prova/Prova è.md"
+          sudo apt-get install -y ./pacchetti/*.deb
+          dpkg -L lettera-nuova | grep -E "bin/|applications/|icons/" || true
+          cat > apri.sh <<'EOF'
+          openbox &
+          sleep 1
+          "$1" "$PWD/prova/Prova è.md" > "foto/$2.log" 2>&1 &
+          app=$!
+          sleep 15
+          import -window root "foto/$2.png"
+          xdotool search --onlyvisible --name Lettera getwindowname
+          kill -0 $app && kill $app
+          EOF
+          export LETTERA_CONFIG="$PWD/prova/config"
+          xvfb-run -a -s "-screen 0 1280x800x24" bash apri.sh /usr/bin/lettera-nuova deb
+          chmod +x pacchetti/*.AppImage
+          xvfb-run -a -s "-screen 0 1280x800x24" bash apri.sh "$(ls "$PWD"/pacchetti/*.AppImage)" appimage
+
+      - name: Install and open (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force prova, foto | Out-Null
+          Copy-Item (Get-ChildItem tests/golden/blocchi-speciali/*.md)[0] "prova/Prova è.md"
+          $installer = Get-ChildItem pacchetti/*setup.exe
+          Start-Process $installer -ArgumentList "/S" -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter lettera-nuova.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          Get-ChildItem $exe.Directory | Format-Table Name, Length
+          $env:LETTERA_CONFIG = "$PWD\prova\config"
+          $app = Start-Process $exe -ArgumentList "`"$PWD\prova\Prova è.md`"" -PassThru -RedirectStandardError foto/windows.log
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD\foto\windows.png")
+          $app.Refresh()
+          if ($app.HasExited) { throw "l'app si è chiusa: $($app.ExitCode)" }
+          "Finestra: $($app.MainWindowTitle)"
+          Stop-Process $app
+
+      - name: Keep the photographs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: foto-${{ matrix.platform }}
+          path: foto/
+
+      - name: Keep the packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pacchetti-${{ matrix.platform }}
+          retention-days: 14
+          path: |
+            pacchetti/*.deb
+            pacchetti/*.AppImage
+            pacchetti/*setup.exe

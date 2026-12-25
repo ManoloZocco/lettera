@@ -54,6 +54,10 @@ objc2 = "0.6"
 objc2-foundation = "0.3"
 raw-window-handle = "0.6"
 
+# The icon of the program.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
 [dev-dependencies]
 gpui = { version = "=0.3.0", features = ["test-support"] }
 tempfile = "3.10"

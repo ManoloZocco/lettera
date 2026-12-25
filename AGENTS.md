@@ -44,7 +44,7 @@ TipTap. È in corso una migrazione graduale a Rust nativo (GPUI), nell'ordine se
 | `specs/parity-matrix.toml` | Tutto quello che la versione nativa deve fare prima di sostituire quella di oggi. |
 | `tests/golden/` | Documenti di riferimento con l'output di oggi congelato. |
 | `scripts/parity/`, `scripts/golden/` | Generano e contano la matrice (`regole.ts` assegna le destinazioni per file di test); rigenerano il corpus golden. |
-| `scripts/app-nuova/` | Il pacchetto dell'app in Rust (`bun scripts/app-nuova/pacchetto-macos.ts <cartella>`), con le risorse, le licenze delle librerie e gli stessi tipi di file di `tauri.conf.json`. |
+| `scripts/app-nuova/` | I pacchetti dell'app in Rust: `pacchetto-macos.ts <cartella>` per macOS, `pacchetto-altri.ts <cartella>` per Windows e Linux, dal sistema su cui girano. Dentro ci sono le risorse e le licenze delle librerie. Il lavoro «App nuova» della CI li costruisce, li installa e fotografa l'app aperta. |
 | `scripts/oracolo/` | L'oracolo TS: l'uscita della pipeline di oggi per un documento del corpus e un'operazione (`bun run oracolo:ts`, con variabili d'ambiente; di solito lo lancia `confronta`), e i pacchetti grezzi per i test Rust (`bun run oracolo:zip`). |
 | `deny.toml` | Licenze, fonti e avvisi di sicurezza ammessi (`cargo deny check`). |
 
