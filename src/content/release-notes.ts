@@ -89,6 +89,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Impostazioni cambiate insieme su due dispositivi",
+        description:
+          "Se due dispositivi cambiavano la stessa impostazione nello stesso momento, le cifre dei due valori potevano mescolarsi: 3000 e 5000 diventavano 35000. Ora resta uno dei due valori. Vale quando entrambi i dispositivi hanno questa versione.",
+      },
+      {
+        tag: "fixed",
         title: "Il progetto compilato in Markdown non diventa un capitolo",
         description:
           "Salvato nella cartella del progetto, il file compilato entrava fra i capitoli alla compilazione successiva. Ora Lettera propone di salvarlo accanto a quella cartella.",

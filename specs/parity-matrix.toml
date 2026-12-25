@@ -6170,6 +6170,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "sincronizzazione:impostazioni-per-righe"
+gruppo = "C"
+origine = "crates/sync-core/src/document.rs"
+destinazione = "crates/sync-core/src/document.rs::the_same_setting_changed_on_two_devices_keeps_one_of_the_two_values"
+stato = "portata"
+motivo = "I file JSON si fondono per righe intere: la stessa impostazione cambiata su due dispositivi non mescola le cifre."
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useVaultSync.test.tsx#what another device does to the files of the vault > does not write over a file that has the new name already"
 gruppo = "C"
 origine = "src/hooks/useVaultSync.test.tsx"

@@ -343,7 +343,11 @@ impl CrdtDocument {
 
         // Automerge counts text positions in code points (its default
         // `TextEncoding::Utf8` measures `chars().count()`), not bytes.
-        let (start, old_end, new_end) = changed_span(&old_text, new_text);
+        let mut span = changed_span(&old_text, new_text);
+        if self.path().is_some_and(|path| path.ends_with(".json")) {
+            span = whole_lines(&old_text, new_text, span);
+        }
+        let (start, old_end, new_end) = span;
         let pos = old_text[..start].chars().count();
         let del = old_text[start..old_end].chars().count();
         let _ = self.doc.splice_text(
@@ -369,6 +373,24 @@ impl CrdtDocument {
         let now = chrono::Utc::now().timestamp_millis();
         let _ = self.doc.put(ROOT, "updated_at", now);
     }
+}
+
+/// Widens a [`changed_span`] to the lines it touches.
+///
+/// The configuration travels as JSON with a value on each line. Two devices
+/// that change the same value would merge its digits (2000 made 3000 and 5000
+/// becomes 35000, which reads as a good value): with whole lines the key is
+/// there twice, and everyone who reads it takes the last one.
+fn whole_lines(old: &str, new: &str, (start, old_end, new_end): (usize, usize, usize)) -> (usize, usize, usize) {
+    let is_line_start = |text: &str, at: usize| at == 0 || text[..at].ends_with('\n');
+    let start = old[..start].rfind('\n').map_or(0, |at| at + 1);
+    let rest = &old[old_end..];
+    let more = if is_line_start(old, old_end) && is_line_start(new, new_end) {
+        0
+    } else {
+        rest.find('\n').map_or(rest.len(), |at| at + 1)
+    };
+    (start, old_end + more, new_end + more)
 }
 
 /// The differing middle of `old` and `new`, as byte offsets on char
@@ -455,6 +477,47 @@ mod tests {
         let mut b_doc = doc_b.doc.clone();
         doc_a.doc.merge(&mut b_doc).unwrap();
         assert_eq!(doc_a.content(), "Ma perché è così, disse lei.");
+    }
+
+    /// What two devices that changed `text` at the same time have, once they meet.
+    fn merged(key: &str, text: &str, one: &str, two: &str) -> String {
+        let bytes = CrdtDocument::new_for_path(key, text).save();
+        let [mut a, mut b] = [one, two].map(|text| {
+            let mut doc = CrdtDocument::load(&bytes).unwrap();
+            doc.set_content(text);
+            doc
+        });
+        let (mut to_a, mut to_b) = (b.doc.clone(), a.doc.clone());
+        a.doc.merge(&mut to_a).unwrap();
+        b.doc.merge(&mut to_b).unwrap();
+        assert_eq!(a.content(), b.content());
+        a.content()
+    }
+
+    #[test]
+    fn the_same_setting_changed_on_two_devices_keeps_one_of_the_two_values() {
+        let settings = |every: u32, size: u32| format!("{{\n  \"every\": {every},\n  \"size\": {size},\n  \"last\": true\n}}");
+        let read = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        let key = ".lettera-config/settings.json";
+
+        let both = read(merged(key, &settings(2000, 16), &settings(3000, 16), &settings(5000, 16)));
+        assert!(both["every"] == 3000 || both["every"] == 5000, "{both}");
+        // Two different ones are both kept.
+        let both = read(merged(key, &settings(2000, 16), &settings(3000, 16), &settings(2000, 18)));
+        assert_eq!((&both["every"], &both["size"]), (&3000.into(), &18.into()));
+        // The text of a document still merges inside a line.
+        assert_eq!(merged("uno.md", "uno due", "Uno due", "uno due!"), "Uno due!");
+    }
+
+    #[test]
+    fn a_change_takes_its_whole_lines() {
+        let lines = |old: &str, new: &str| whole_lines(old, new, changed_span(old, new));
+        assert_eq!(lines("a\nbcd\ne", "a\nbXd\ne"), (2, 6, 6));
+        // A line more, a line less, and the last one.
+        assert_eq!(lines("a\nc\n", "a\nb\nc\n"), (2, 2, 4));
+        assert_eq!(lines("a\nb\nc\n", "a\nc\n"), (2, 4, 2));
+        assert_eq!(lines("a\nbè", "a\nbé"), (2, 5, 5));
+        assert_eq!(lines("", "a"), (0, 0, 1));
     }
 
     #[test]
