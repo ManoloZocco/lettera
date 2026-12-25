@@ -125,6 +125,10 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
         add("toolbar.taskList", "block", &["todo", "checkbox", "turn into", "trasforma"], Box::new(editor::TaskList));
         add("toolbar.blockquote", "block", turn, Box::new(editor::Quote));
         add("toolbar.callout", "block", &["note", "info"], Box::new(editor::Callout));
+        for kind in editor::CALLOUT_TYPES {
+            let words = ["callout", "riquadro", "box", kind];
+            add(&format!("command.callout.{kind}"), "block", &words, Box::new(editor::CalloutOfType(kind)));
+        }
         add("toolbar.codeBlock", "block", turn, Box::new(editor::CodeBlock));
         let math = ["latex", "math", "formula", "equazione", "equation"];
         add("command.mathInline", "block", &math, Box::new(menus::InsertFormula));

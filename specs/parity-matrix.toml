@@ -17739,6 +17739,14 @@ motivo = "tutto il documento è esposto riga per riga (a_screen_reader_has_the_w
 classificato_da = "persona"
 
 [[voce]]
+id = "webview:appunti-formattati-windows-linux"
+gruppo = "W"
+origine = "WebView di sistema"
+destinazione = "Fase 2"
+stato = "aperta"
+motivo = "Su Windows e Linux il testo copiato per altri programmi, e incollato da loro, deve tenere la formattazione (HTML, RTF). GPUI 0.3 dà solo il testo semplice: su macOS ci pensa lettera-editor/src/macos.rs, sugli altri due manca."
+
+[[voce]]
 id = "webview:windows-linux"
 gruppo = "W"
 origine = "NVDA e Orca, IME su Windows e Linux"

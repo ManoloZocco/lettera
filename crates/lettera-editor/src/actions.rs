@@ -2,7 +2,7 @@
 
 #![allow(missing_docs)]
 
-use gpui::{App, KeyBinding, actions};
+use gpui::{Action, App, KeyBinding, actions};
 
 actions!(
     lettera_editor,
@@ -72,6 +72,23 @@ actions!(
         MoveBlockDown
     ]
 );
+
+/// The types of callout, in the order of a menu.
+pub const CALLOUT_TYPES: [&str; 8] = [
+    "note",
+    "info",
+    "tip",
+    "success",
+    "important",
+    "warning",
+    "caution",
+    "error",
+];
+
+/// Gives a type to the callout that the cursor is in, or makes one of that type.
+#[derive(Debug, Clone, PartialEq, Action)]
+#[action(namespace = lettera_editor, no_json)]
+pub struct CalloutOfType(pub &'static str);
 
 /// Binds the usual keys of the system. Whoever wants others can bind the actions as they like.
 pub fn bind_keys(cx: &mut App) {

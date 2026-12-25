@@ -5,3 +5,12 @@
 # nessuna conversione degli a capo al checkout (su Windows text=auto darebbe CRLF).
 tests/golden/** -text
 crates/*/tests/data/** -text
+
+# Questi file finiscono dentro il programma così come sono: il PDF, il DOCX e l'HTML devono
+# uscire uguali anche se a costruirlo è Windows.
+crates/**/*.typ text eol=lf
+crates/**/*.xml text eol=lf
+crates/**/*.rels text eol=lf
+crates/**/*.css text eol=lf
+crates/**/*.sublime-syntax text eol=lf
+crates/**/*.desktop text eol=lf

@@ -15,6 +15,8 @@ pub(crate) struct Rich {
     pub html: Option<String>,
 }
 
+// Only macOS takes it, for now: GPUI has just the plain text for the others.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn to_rtf(slice: &Slice) -> Option<String> {
     let doc = Node::new(
         node_def(&NodeType::Doc).ok()?,
@@ -27,6 +29,7 @@ pub(crate) fn to_rtf(slice: &Slice) -> Option<String> {
 }
 
 /// The words alone if they are from inside a paragraph, so that they do not bring one with them.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn to_html(slice: &Slice) -> Option<String> {
     let content = match slice.content.nodes() {
         [node] if node.is_textblock() && slice.open_start > 0 && slice.open_end > 0 => {
@@ -39,6 +42,7 @@ pub(crate) fn to_html(slice: &Slice) -> Option<String> {
 }
 
 /// The content of a slice as blocks: a text alone goes in a paragraph.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn blocks(slice: &Slice) -> Option<Fragment> {
     let inline = slice.content.first().is_some_and(|node| !node.is_block());
     if !inline {

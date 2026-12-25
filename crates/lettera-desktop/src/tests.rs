@@ -56,7 +56,8 @@ fn start<'a>(folder: &'a TempDir, settings: Settings, cx: &'a mut TestAppContext
 
 impl Test<'_> {
     fn path(&self, name: &str) -> String {
-        self.folder.path().join(name).to_string_lossy().into_owned()
+        // As the system writes it: on Windows, not with both separators.
+        name.split('/').fold(self.folder.path().to_owned(), |path, part| path.join(part)).to_string_lossy().into_owned()
     }
 
     fn put(&self, name: &str, text: &str) -> String {
@@ -87,10 +88,15 @@ impl Test<'_> {
         self
     }
 
-    /// Presses some keys; `mod` is the command key on macOS, and control elsewhere.
+    /// Presses some keys; `mod` is the command key on macOS, and control elsewhere. With it, the arrows up and down
+    /// go to the ends of the document: elsewhere they are other keys.
     fn keys(&mut self, keys: &str) -> &mut Self {
-        let command = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
-        self.cx.simulate_keystrokes(&keys.replace("mod", command));
+        let keys = if cfg!(target_os = "macos") {
+            keys.replace("mod", "cmd")
+        } else {
+            keys.replace("mod-up", "ctrl-home").replace("mod-down", "ctrl-end").replace("mod", "ctrl")
+        };
+        self.cx.simulate_keystrokes(&keys);
         self
     }
 
@@ -884,6 +890,19 @@ fn the_arrows_choose_and_escape_goes_back_to_the_text(cx: &mut TestAppContext) {
     assert_eq!(test.found(), Some(vec![]), "nothing to choose");
     test.keys("escape").write("x ").wait(2.1);
     assert_eq!((test.found(), test.on_disk("uno.md")), (None, "## x uno".into()));
+}
+
+#[gpui::test]
+fn a_callout_takes_another_type_from_the_palette(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-k").write("riquadro");
+    assert_eq!(test.found().unwrap().len(), 8);
+    test.keys("mod-a").write("callout: avviso").keys("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "> [!warning]\n> uno");
+    test.keys("mod-k").write("callout: consiglio").keys("enter").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "> [!tip]\n> uno", "the same one, not one inside the other");
 }
 
 #[gpui::test]
@@ -2341,7 +2360,7 @@ impl Test<'_> {
 
     fn pinned(&mut self) -> Vec<String> {
         let files = self.cx.update(|_, cx| cx.global::<Environment>().settings.pinned_files.clone());
-        files.iter().map(|path| path.rsplit('/').next().unwrap().to_owned()).collect()
+        files.iter().map(|path| path.rsplit(std::path::MAIN_SEPARATOR).next().unwrap().to_owned()).collect()
     }
 }
 

@@ -84,6 +84,7 @@ pub(crate) enum Origin {
     /// Another program: its text can be written in Markdown or in LaTeX.
     Elsewhere,
     /// A service that got the selected text, and gives back what takes its place.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Service,
 }
 
@@ -2126,6 +2127,7 @@ impl EditorView {
     }
 
     /// What is selected, for another program.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub(crate) fn selected_rich(&self) -> Option<Rich> {
         let (slice, text) = self.selected_slice()?;
         let plain = self.editor.is_plain();
@@ -3231,6 +3233,9 @@ impl Render for EditorView {
         let root = if self.editor.is_plain() {
             root
         } else {
+            let root = root.on_action(cx.listener(|this, of: &CalloutOfType, window, cx| {
+                this.format(window, cx, |tr| commands::set_callout_type(tr, of.0));
+            }));
             listen!(root, cx,
                 Bold => |this, w, cx| this.mark(MarkType::Bold, w, cx);
                 Italic => |this, w, cx| this.mark(MarkType::Italic, w, cx);

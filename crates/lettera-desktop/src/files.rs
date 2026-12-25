@@ -1032,7 +1032,7 @@ mod tests {
     #[test]
     fn a_folder_however_deep_is_read_when_it_is_open() {
         let folder = tempfile::tempdir().unwrap();
-        let deep = folder.path().join("a/b/c/d/e/f");
+        let deep = ["a", "b", "c", "d", "e", "f"].iter().fold(folder.path().to_owned(), |path, name| path.join(name));
         std::fs::create_dir_all(&deep).unwrap();
         std::fs::write(deep.join("uno.md"), "").unwrap();
         let open = deep.ancestors().take(6).map(|path| path.to_string_lossy().into_owned()).collect();
