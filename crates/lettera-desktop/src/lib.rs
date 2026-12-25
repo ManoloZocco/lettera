@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use futures::StreamExt as _;
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, prelude::*, px, size};
 
 mod abbreviations;
@@ -182,20 +183,57 @@ pub fn open_window(start: Start, cx: &mut App) {
     .detach();
 }
 
+/// The files of some addresses, as the system writes them.
+fn files_of(urls: &[String]) -> Vec<String> {
+    let path = |url: &String| Some(reqwest::Url::parse(url).ok()?.to_file_path().ok()?.to_str()?.to_owned());
+    urls.iter().filter_map(path).collect()
+}
+
+/// Opens some files in the window that the user sees, or in a new one with what was open the last time.
+fn open_files(files: Vec<String>, cx: &mut App) {
+    if files.is_empty() {
+        return;
+    }
+    let find = |cx: &App| {
+        let window = cx.active_window().and_then(|window| window.downcast::<LetteraWindow>());
+        window.or_else(|| cx.windows().iter().find_map(|window| window.downcast::<LetteraWindow>()))
+    };
+    if find(cx).is_none() {
+        open_window(Start::Session, cx);
+    }
+    if let Some(window) = find(cx) {
+        window.update(cx, |this, window, cx| this.start(Start::Files(files), window, cx)).ok();
+    }
+}
+
 /// Starts the app, and gives back control when it ends.
 pub fn run() {
-    let files: Vec<String> = std::env::args().skip(1).collect();
+    let files = std::env::args_os().skip(1).filter(|file| !file.as_encoded_bytes().starts_with(b"-"));
+    let files = files.filter_map(|file| Some(std::path::absolute(file).ok()?.to_str()?.to_owned())).collect();
+    // On macOS the files that are opened from the Finder come like this, also those that start the app.
+    let (sender, mut from_the_system) = futures::channel::mpsc::unbounded::<Vec<String>>();
     let application = gpui_platform::application().with_assets(pictures::Addresses(Some(the_web())));
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
             open_window(Start::Session, cx);
         }
     });
+    application.on_open_urls(move |urls| drop(sender.unbounded_send(files_of(&urls))));
     application.run(move |cx| {
         // Who sends the notifications, where the system does not know it from the app.
         cx.set_app_identity(IDENTITY, "Lettera");
         prepare(Environment::load(config_dir()), cx);
-        open_window(if files.is_empty() { Start::Session } else { Start::Files(files) }, cx);
+        open_window(Start::Session, cx);
+        open_files(files, cx);
         cx.activate(true);
+        cx.spawn(async move |cx| {
+            while let Some(files) = from_the_system.next().await {
+                cx.update(|cx| {
+                    open_files(files, cx);
+                    cx.activate(true);
+                });
+            }
+        })
+        .detach();
     });
 }

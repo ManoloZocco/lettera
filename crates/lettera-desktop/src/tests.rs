@@ -5717,3 +5717,37 @@ fn a_word_that_the_system_was_taught_is_right_here_too(cx: &mut TestAppContext) 
     }
     assert_eq!((wrong(&mut test, 3), wrong(&mut test, 16)), (None, Some("Zorblax".to_owned())));
 }
+
+/// A double click in the Finder, while the app is open and when it starts it.
+#[gpui::test]
+fn a_file_of_the_finder_opens_beside_what_was_there(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let uno = test.put("uno.md", "uno");
+    let due = test.put("due è.md", "due");
+    test.open("uno.md");
+    let url = format!("file://{}", due.replace('è', "%C3%A8").replace(' ', "%20"));
+    let files = crate::files_of(&[url, "https://a.it/b.md".into()]);
+    assert_eq!(files, std::slice::from_ref(&due));
+    // From outside of the window, as the system does.
+    TestAppContext::update(test.cx, |cx| crate::open_files(files, cx));
+    test.cx.run_until_parked();
+    assert_eq!(test.tabs(0), ["uno", "due è"]);
+    assert_eq!(test.shown(0), "due");
+    test.wait(2.);
+    assert!(test.on_disk("config/session.json").contains("uno.md"), "{uno}");
+
+    // The files come while the session is still being read.
+    let tre = test.put("tre.md", "tre");
+    let again = TestAppContext::update(test.cx, |cx| {
+        crate::open_window(Start::Session, cx);
+        let again = cx.windows().iter().filter_map(|window| window.downcast::<LetteraWindow>()).next_back().unwrap();
+        again.update(cx, |this, window, cx| this.start(Start::Files(vec![tre]), window, cx)).unwrap();
+        again
+    });
+    test.cx.run_until_parked();
+    let titles = TestAppContext::update(test.cx, |cx| {
+        again.update(cx, |this, _, _| this.panes.panes()[0].tabs().iter().map(|tab| tab.title.clone()).collect::<Vec<_>>()).unwrap()
+    });
+    assert_eq!(titles, ["uno", "due è", "tre"]);
+}

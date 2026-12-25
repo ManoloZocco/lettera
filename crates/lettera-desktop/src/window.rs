@@ -124,6 +124,8 @@ pub struct LetteraWindow {
     /// The documents before the words that are not counted yet, and with them.
     written: HashMap<TabId, (Node, Node)>,
     pub(crate) restoring: bool,
+    /// The files to open when that is done.
+    to_open: Vec<String>,
     pub(crate) status: Status,
     counting: Option<Task<()>>,
     remembering: Option<Task<()>>,
@@ -257,6 +259,7 @@ impl LetteraWindow {
             frequency: None,
             written: HashMap::new(),
             restoring: false,
+            to_open: Vec::new(),
             status: Status::default(),
             counting: None,
             remembering: None,
@@ -1148,6 +1151,8 @@ impl LetteraWindow {
             Start::Empty => {}
             Start::New => self.new_document(window, cx),
             Start::Ask => self.ask_file(window, cx),
+            // After those of the last time, or these would take the place of the one in front.
+            Start::Files(files) if self.restoring => self.to_open.extend(files),
             Start::Files(files) => cx
                 .spawn_in(window, async move |this, cx| {
                     for path in files {
@@ -1897,7 +1902,10 @@ impl LetteraWindow {
                 }
                 this.panes.focus(if split { last.active_pane } else { 0 });
                 this.tabs_changed(window, cx);
-                if this.panes.active().is_none() {
+                let files = std::mem::take(&mut this.to_open);
+                if !files.is_empty() {
+                    this.start(Start::Files(files), window, cx);
+                } else if this.panes.active().is_none() {
                     this.blank_sheet(window, cx);
                 }
             })

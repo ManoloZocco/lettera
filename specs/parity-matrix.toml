@@ -269,9 +269,8 @@ classificato_da = "persona"
 id = "interfaccia:barre-della-finestra"
 gruppo = "C"
 origine = "Barra superiore e barra di stato: semafori e controlli sullo stesso asse, contenuto a --chrome-inset dai bordi, --chrome-gap tra i gruppi, separatori disegnati (0.2.84)"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "nessun test: si controlla misurando i pixel su una cattura della finestra"
+destinazione = "guardato nell'app nuova aperta dal pacchetto, tema chiaro, 1200×800 (25/12/2026)"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
@@ -287,9 +286,8 @@ classificato_da = "persona"
 id = "interfaccia:finestra-foglio-unico"
 gruppo = "C"
 origine = "Barra superiore, barra di stato e barra laterale del colore della pagina; filo della barra laterale sfumato agli estremi; testo che sfuma sopra la barra di stato (0.2.85)"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "nessun test: si controlla su una cattura della finestra"
+destinazione = "guardato nell'app nuova aperta dal pacchetto, tema chiaro, 1200×800 (25/12/2026)"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
@@ -299,6 +297,14 @@ origine = "src/components/editor/BlockHandle.tsx (la maniglia accanto al blocco 
 destinazione = "crates/lettera-desktop/src/tests.rs::the_grip_of_a_block_opens_what_it_can_become"
 stato = "portata"
 motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:file-dal-finder"
+gruppo = "C"
+origine = "src-tauri/src/lib.rs, src/App.tsx (un file aperto dal Finder o da «Apri con» si aggiunge alla sessione, anche quando è lui ad avviare l'app)"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_of_the_finder_opens_beside_what_was_there"
+stato = "portata"
 classificato_da = "persona"
 
 [[voce]]
