@@ -30,6 +30,13 @@ bytes = "1"
 chacha20poly1305 = "0.10"
 sha2 = "0.10"
 rustls-pemfile = "2"
+# Not used here: it holds the TLS of iroh to the version of the apps that are out
+# there. A device with 0.23.49 that opens a space is not reached by one with
+# 0.23.46 ("No ALPN available"), probably because the newer server picks another
+# key exchange group and asks for a second hello. Tried between two sync-peer on
+# 2026-12-25, with iroh 1.0.2 and 1.0.3. Before raising it, try both directions
+# with crates/sync-peer against the version that was released.
+rustls = { version = "=0.23.46", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.10"

@@ -6501,6 +6501,7 @@ dependencies = [
  "iroh-gossip",
  "log",
  "once_cell",
+ "rustls",
  "rustls-pemfile",
  "serde",
  "serde_json",
