@@ -142,6 +142,9 @@ jobs:
           # latest.json rather than replacing it, so the builds accumulate
           # into one updater manifest.
           includeUpdaterJson: true
+          # Windows and macOS can update latest.json in the same second: the one
+          # that finds it gone (404) has to try again. It left Windows out of 0.2.92.
+          retryAttempts: 4
           # NSIS, not WiX: it matches the "passive" installMode configured in
           # tauri.conf.json and updates without prompting for elevation.
           updaterJsonPreferNsis: true
@@ -200,6 +203,7 @@ jobs:
           prerelease: ${{ inputs.prerelease }}
           releaseCommitish: main
           includeUpdaterJson: true
+          retryAttempts: 4
           args: >-
             --target x86_64-apple-darwin
             --config '{"build":{"beforeBuildCommand":""}}'
