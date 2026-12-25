@@ -2431,14 +2431,18 @@ fn files_are_copied_moved_and_thrown_away(cx: &mut TestAppContext) {
     test.cx.run_until_parked();
     assert_eq!(test.on_disk("libro/due.md"), "altro due");
     // The tab of a file that goes to the trash goes too, and nothing leads there any more.
-    let due = folder.path().join("libro/due.md").to_string_lossy().into_owned();
     let is_known = |test: &mut Test| {
         test.cx.update(|_, cx| {
             let settings = &cx.global::<Environment>().settings;
-            (settings.recent_files.iter().any(|file| file.path == due), settings.pinned_files.contains(&due))
+            (settings.recent_files.iter().any(|file| file.path.ends_with("due.md")), settings.pinned_files.iter().any(|path| path.ends_with("due.md")))
         })
     };
-    test.cx.update(|_, cx| cx.global_mut::<Environment>().change(|settings| settings.pinned_files.push(due.clone())));
+    test.cx.update(|_, cx| {
+        cx.global_mut::<Environment>().change(|settings| {
+            let due = settings.recent_files.iter().find(|file| file.path.ends_with("due.md")).unwrap().path.clone();
+            settings.pinned_files.push(due);
+        });
+    });
     assert_eq!(is_known(&mut test), (true, true));
     test.choose("file-due.md", "Elimina").answer("Sposta nel Cestino");
     assert_eq!(is_known(&mut test), (false, false));
