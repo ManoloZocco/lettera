@@ -393,7 +393,7 @@ impl EditorView {
             spelling: None,
             checks_until: Instant::now(),
             writes: false,
-            clock: Instant::now(),
+            clock: cx.background_executor().now(),
             cursor_on: true,
             blink: None,
             find_picture: None,
@@ -921,8 +921,8 @@ impl EditorView {
         cx.notify();
     }
 
-    fn now(&self) -> u64 {
-        self.clock.elapsed().as_millis() as u64
+    fn now(&self, cx: &App) -> u64 {
+        cx.background_executor().now().duration_since(self.clock).as_millis() as u64
     }
 
     fn doc(&self) -> &Node {
@@ -1091,7 +1091,7 @@ impl EditorView {
         cx: &mut Context<Self>,
         command: impl FnOnce(&mut Transaction) -> Done,
     ) -> bool {
-        let now = self.now();
+        let now = self.now(cx);
         self.edit(window, cx, |editor| editor.run(now, command))
     }
 
@@ -1102,7 +1102,7 @@ impl EditorView {
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut Editor, u64) -> Done,
     ) -> bool {
-        let now = self.now();
+        let now = self.now(cx);
         self.edit(window, cx, |editor| change(editor, now))
     }
 
@@ -1189,7 +1189,7 @@ impl EditorView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let (now, content) = (self.now(), Slice::closed(doc.content().clone()));
+        let (now, content) = (self.now(cx), Slice::closed(doc.content().clone()));
         self.edit(window, cx, |editor| {
             editor.close_group();
             let done = editor.run(now, |tr| {
@@ -1481,7 +1481,7 @@ impl EditorView {
     }
 
     fn press(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let now = self.now();
+        let now = self.now(cx);
         self.edit(window, cx, |editor| editor.press(key, now))
     }
 
@@ -2400,7 +2400,7 @@ impl EditorView {
         if self.read_only.is_some() {
             return;
         }
-        let now = self.now();
+        let now = self.now(cx);
         let marked = self.marked.take();
         let range = range.or(marked.as_ref().map(|m| m.range.clone()));
         let end = self.doc().content().size();
@@ -2474,7 +2474,7 @@ impl EditorView {
 
     fn finish_composition(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.marked.take().is_some() {
-            let now = self.now();
+            let now = self.now(cx);
             self.edit(window, cx, |editor| editor.end_composition(now));
         }
     }
@@ -3278,11 +3278,11 @@ impl Render for EditorView {
             SelectDocumentEnd => |this, w, cx| this.go_to_document_edge(true, true, w, cx);
             SelectAll => |this, w, cx| this.select(Selection::All, w, cx);
             Undo => |this, w, cx| {
-                let now = this.now();
+                let now = this.now(cx);
                 this.edit(w, cx, |editor| editor.undo(now))
             };
             Redo => |this, w, cx| {
-                let now = this.now();
+                let now = this.now(cx);
                 this.edit(w, cx, |editor| editor.redo(now))
             };
             Copy => |this, _w, cx| this.copy_selection(cx);
