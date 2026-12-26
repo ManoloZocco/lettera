@@ -296,6 +296,25 @@ pub(crate) struct Spoken {
 }
 
 impl Spoken {
+    /// The part of the text that is on the screen, in units of UTF-16: from `top` to `bottom`, in the
+    /// pixels of the nodes. All of it, if nothing was drawn yet.
+    #[cfg(any(test, target_os = "macos"))]
+    pub fn visible(&self, top: f64, bottom: f64) -> Range<usize> {
+        let mut at = 0;
+        let mut shown: Option<Range<usize>> = None;
+        for (.., node) in &self.nodes {
+            let start = at;
+            at += node.value().unwrap_or_default().encode_utf16().count();
+            if node
+                .bounds()
+                .is_some_and(|it| it.y1 > top && it.y0 < bottom)
+            {
+                shown = Some(shown.map_or(start, |shown| shown.start)..at);
+            }
+        }
+        shown.unwrap_or(0..at)
+    }
+
     pub fn push(self, builder: &mut gpui::A11ySubtreeBuilder) {
         let ids: Vec<_> = self
             .nodes

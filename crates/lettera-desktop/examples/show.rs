@@ -83,8 +83,8 @@ fn main() {
 mod heard {
     use objc2::rc::Retained;
     use objc2::runtime::AnyObject;
-    use objc2::{class, msg_send};
-    use objc2_foundation::{NSArray, NSString};
+    use objc2::{class, msg_send, sel};
+    use objc2_foundation::{NSArray, NSRange, NSString};
 
     fn row(node: &AnyObject, depth: usize) {
         // SAFETY: methods of NSAccessibility, that every NSObject here answers to, with their types.
@@ -124,6 +124,13 @@ mod heard {
                 println!("focus:");
                 if let Some(focus) = focus {
                     row(&focus, 2);
+                    let ask = sel!(accessibilityVisibleCharacterRange);
+                    let can: bool = msg_send![&focus, isAccessibilitySelectorAllowed: ask];
+                    if can {
+                        let seen: NSRange = msg_send![&focus, accessibilityVisibleCharacterRange];
+                        let chosen: NSRange = msg_send![&focus, accessibilitySelectedTextRange];
+                        println!("  on the screen {seen:?}, selected {chosen:?}");
+                    }
                 }
             }
         }

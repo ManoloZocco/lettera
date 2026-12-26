@@ -477,6 +477,14 @@ fn a_screen_reader_has_the_whole_document(cx: &mut TestAppContext) {
         // Every place goes to the reader and comes back.
         let spoken = v.speak(2.);
         assert_eq!(spoken.nodes.len(), texts.len());
+        // Only what is on the screen is said to be there.
+        let all = text.encode_utf16().count();
+        let visible = v.on_screen(&spoken, 2.);
+        assert_eq!(visible.start, 0);
+        assert!(
+            visible.end > "Titolo\n".len() && visible.end < all,
+            "{visible:?} of {all}"
+        );
         for ix in 0..v.blocks() {
             let reading = v.reading(ix);
             for (run, text) in reading.texts().iter().enumerate() {

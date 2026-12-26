@@ -2616,6 +2616,14 @@ impl EditorView {
         }
     }
 
+    /// The part of what is said to the screen reader that is on the screen.
+    #[cfg(any(test, target_os = "macos"))]
+    pub(crate) fn on_screen(&self, spoken: &Spoken, scale: f32) -> Range<usize> {
+        let shown = self.list.viewport_bounds();
+        let [top, bottom] = [shown.top(), shown.bottom()].map(|y| f64::from(f32::from(y) * scale));
+        spoken.visible(top, bottom)
+    }
+
     /// The position of something that a screen reader names.
     fn spoken_position(&mut self, at: &accesskit::TextPosition) -> Option<usize> {
         let (id, run) = {
@@ -3135,7 +3143,18 @@ impl Render for EditorView {
                     .aria_placeholder(field.placeholder)
             })
             .when_some(spoken, |root, spoken| {
-                root.a11y_synthetic_children(move |builder| spoken.push(builder))
+                #[cfg(target_os = "macos")]
+                let id = {
+                    let id = format!("document-{}", cx.entity_id());
+                    crate::macos::set_visible(&id, self.on_screen(&spoken, window.scale_factor()));
+                    cx.on_next_frame(window, |_, window, _| crate::macos::teach(window));
+                    id
+                };
+                root.a11y_synthetic_children(move |builder| {
+                    #[cfg(target_os = "macos")]
+                    builder.parent_node().set_author_id(id);
+                    spoken.push(builder)
+                })
             })
             .on_a11y_action(
                 accesskit::Action::SetTextSelection,

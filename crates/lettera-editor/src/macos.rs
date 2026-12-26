@@ -6,14 +6,16 @@
 //! `NSServicesMenuRequestor` speak with the editor that had the focus last.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::ffi::CStr;
+use std::ops::Range;
 
 use gpui::{App, AsyncWindowContext, Context, WeakEntity, Window};
-use objc2::ffi::class_addMethod;
+use objc2::ffi::{class_addMethod, class_replaceMethod};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{class, msg_send, sel};
-use objc2_foundation::{NSArray, NSString};
+use objc2_foundation::{NSArray, NSRange, NSString};
 
 use crate::EditorView;
 use crate::clipboard::Rich;
@@ -28,6 +30,9 @@ const OLD_RTF: &str = "NeXT Rich Text Format v1.0 pasteboard type";
 thread_local! {
     static EDITOR: RefCell<Option<(WeakEntity<EditorView>, AsyncWindowContext)>> = const { RefCell::new(None) };
     static INSTALLED: Cell<bool> = const { Cell::new(false) };
+    static VISIBLE: RefCell<HashMap<String, Range<usize>>> = RefCell::default();
+    /// What AccessKit answered to `isAccessibilitySelectorAllowed:`.
+    static ALLOWED: Cell<Option<Imp>> = const { Cell::new(None) };
 }
 
 /// The services ask the editor that has the focus.
@@ -108,7 +113,103 @@ extern "C-unwind" fn focused_element(this: &AnyObject, _: Sel) -> *mut AnyObject
             return window;
         }
         let focused: *mut AnyObject = msg_send![around, accessibilityFocusedUIElement];
+        teach_the_nodes();
         if focused.is_null() { window } else { focused }
+    }
+}
+
+/// The part of the text of an editor that is on the screen, in units of UTF-16.
+pub(crate) fn set_visible(id: &str, text: Range<usize>) {
+    VISIBLE.with_borrow_mut(|visible| match visible.get_mut(id) {
+        Some(known) => *known = text,
+        None => {
+            visible.insert(id.to_owned(), text);
+        }
+    });
+}
+
+/// VoiceOver goes into a text only at the cursor if it is in the part that is on the screen, and
+/// AccessKit does not say which it is: without it, it reads from the top of the document.
+extern "C-unwind" fn visible_range(this: &AnyObject, _: Sel) -> NSRange {
+    // SAFETY: methods of NSAccessibilityElement, with the types that they declare.
+    let (id, all): (Option<Retained<NSString>>, isize) = unsafe {
+        (
+            msg_send![this, accessibilityIdentifier],
+            msg_send![this, accessibilityNumberOfCharacters],
+        )
+    };
+    let all = usize::try_from(all).unwrap_or(0);
+    let known = id.and_then(|id| VISIBLE.with_borrow(|v| v.get(&id.to_string()).cloned()));
+    let range = known.unwrap_or(0..all);
+    let (start, end) = (range.start.min(all), range.end.min(all));
+    NSRange::new(start, end - start)
+}
+
+extern "C-unwind" fn is_allowed(this: &AnyObject, name: Sel, selector: Sel) -> Bool {
+    // What has a text has also a part of it on the screen.
+    let selector = if selector == sel!(accessibilityVisibleCharacterRange) {
+        sel!(accessibilityNumberOfCharacters)
+    } else {
+        selector
+    };
+    let Some(before) = ALLOWED.get() else {
+        return Bool::NO;
+    };
+    // SAFETY: it is the method that this one took the place of, with the same types.
+    unsafe {
+        let before: extern "C-unwind" fn(&AnyObject, Sel, Sel) -> Bool =
+            std::mem::transmute(before);
+        before(this, name, selector)
+    }
+}
+
+/// Adds to the elements of AccessKit what they do not answer. Their class is there only after the
+/// first of them.
+fn teach_the_nodes() {
+    if ALLOWED.get().is_some() {
+        return;
+    }
+    let Some(node) = AnyClass::get(c"AccessKitNode") else {
+        return;
+    };
+    let node = std::ptr::from_ref(node).cast_mut();
+    // SAFETY: the signatures are those of `NSAccessibility`, and the types say the same to the runtime.
+    unsafe {
+        let visible: Imp = std::mem::transmute::<
+            extern "C-unwind" fn(&'static AnyObject, Sel) -> NSRange,
+            Imp,
+        >(visible_range);
+        class_addMethod(
+            node,
+            sel!(accessibilityVisibleCharacterRange),
+            visible,
+            c"{_NSRange=QQ}@:".as_ptr(),
+        );
+        let allowed: Imp = std::mem::transmute::<
+            extern "C-unwind" fn(&'static AnyObject, Sel, Sel) -> Bool,
+            Imp,
+        >(is_allowed);
+        let name = sel!(isAccessibilitySelectorAllowed:);
+        ALLOWED.set(class_replaceMethod(node, name, allowed, c"B@::".as_ptr()));
+    }
+}
+
+/// After a frame for a screen reader: before it asks what the elements can answer.
+pub(crate) fn teach(window: &Window) {
+    if ALLOWED.get().is_some() {
+        return;
+    }
+    let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    if let raw_window_handle::RawWindowHandle::AppKit(handle) = handle.as_raw() {
+        // SAFETY: the view of the window, on the main thread. Asking for the focus makes an element.
+        unsafe {
+            let _: *mut AnyObject = msg_send![
+                handle.ns_view.cast::<AnyObject>().as_ref(),
+                accessibilityFocusedUIElement
+            ];
+        }
     }
 }
 
