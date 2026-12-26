@@ -218,6 +218,17 @@ fn open_files(files: Vec<String>, cx: &mut App) {
     }
 }
 
+/// After a crash macOS asks, before anything is seen, if the windows have to be opened again. They are
+/// opened by us, with what was not saved.
+#[cfg(target_os = "macos")]
+fn no_windows_of_the_system() {
+    use objc2_foundation::{NSDictionary, NSNumber, NSString, NSUserDefaults, ns_string};
+    let ours: objc2::rc::Retained<NSDictionary<NSString, objc2::runtime::AnyObject>> =
+        NSDictionary::from_slices(&[ns_string!("ApplePersistenceIgnoreState")], &[NSNumber::new_bool(true).as_ref()]);
+    // SAFETY: a dictionary of what the preferences can hold.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&ours) };
+}
+
 /// Starts the app, and gives back control when it ends.
 pub fn run() {
     let files = std::env::args_os().skip(1).filter(|file| !file.as_encoded_bytes().starts_with(b"-"));
@@ -237,6 +248,8 @@ pub fn run() {
     };
     // On macOS the files that are opened from the Finder come like this, also those that start the app.
     let (sender, mut from_the_system) = futures::channel::mpsc::unbounded::<Vec<String>>();
+    #[cfg(target_os = "macos")]
+    no_windows_of_the_system();
     let application = gpui_platform::application().with_assets(pictures::Addresses(Some(the_web())));
     application.on_reopen(|cx| {
         if cx.windows().is_empty() {
