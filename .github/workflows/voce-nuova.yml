@@ -1,0 +1,63 @@
+name: Voce nuova
+
+# L'app in Rust con i lettori di schermo e i metodi di scrittura di Windows e Linux: prende gli
+# ultimi pacchetti di «App nuova», li installa e li usa con tasti veri. NVDA e Orca scrivono su un
+# file quello che direbbero, e le prove leggono quello.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["fase2/**"]
+    paths:
+      - "scripts/voce-nuova/**"
+      - ".github/workflows/voce-nuova.yml"
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  voce:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Take the latest packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p esiti prova
+          run=$(gh run list --workflow app-nuova.yml --status success --limit 1 --json databaseId,headSha --jq '.[0] | "\(.databaseId) \(.headSha)"')
+          echo "pacchetti: $run" | tee esiti/esiti.txt
+          gh run download "${run% *}" --name "pacchetti-${{ matrix.platform }}" --dir pacchetti
+
+      - name: Orca, accents and Japanese (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ./pacchetti/*.deb at-spi2-core dbus-x11 gir1.2-atspi-2.0 gsettings-desktop-schemas ibus ibus-anthy \
+            imagemagick mesa-vulkan-drivers openbox orca python3-gi speech-dispatcher speech-dispatcher-espeak-ng x11-xkb-utils xdotool xvfb
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash scripts/voce-nuova/linux.sh /usr/bin/lettera-nuova esiti
+
+      - name: NVDA (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Start-Process (Get-ChildItem pacchetti/*setup.exe) -ArgumentList "/S" -Wait
+          $exe = (Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter lettera-nuova.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          Invoke-WebRequest https://github.com/nvaccess/nvda/releases/download/release-2026.3.3/nvda_2026.3.3.exe -OutFile nvda-setup.exe
+          Start-Process ./nvda-setup.exe -ArgumentList "--create-portable-silent", "--portable-path=`"$PWD\nvda`"", "--minimal" -Wait
+          Get-ChildItem nvda | Select-Object -First 5
+          ./scripts/voce-nuova/windows.ps1 $exe "$PWD\nvda" "$PWD\esiti"
+
+      - name: Keep what they said
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voce-${{ matrix.platform }}
+          path: esiti/
