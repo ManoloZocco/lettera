@@ -1370,6 +1370,7 @@
   "command.thesaurus": "Synonyms (Thesaurus)",
   "keybindings.action.edit.thesaurus": "Synonyms",
   "toolbar.thesaurus": "Synonyms",
+  "toolbar.writingTools": "Writing Tools…",
   "settings.editor.thesaurusAdaptForm": "Adapt the synonym's form",
   "settings.editor.thesaurusAdaptFormHint": "In the thesaurus, “happier” offers “gladder” instead of “glad”. When a form cannot be worked out, the synonym stays in its base form and is marked.",
   "thesaurus.title": "Synonyms for “{{word}}”",

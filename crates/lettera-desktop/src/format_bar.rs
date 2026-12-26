@@ -52,6 +52,9 @@ enum Choice {
     Teach(SharedString, bool),
     Block(BlockType),
     Act(Act),
+    /// The Writing Tools of macOS.
+    #[cfg(target_os = "macos")]
+    WritingTools,
     Table(Edit),
     Picture(picture_edit::Edit),
 }
@@ -387,6 +390,10 @@ impl FormatBar {
         }
         let first = items.len();
         items.extend(acts.map(|(name, act, _, apart)| Item { label: texts.get(name), does: Choice::Act(act), apart, on: None }));
+        #[cfg(target_os = "macos")]
+        if writes && is_rich && has_text && lettera_editor::macos::has_writing_tools() {
+            items.push(Item { label: texts.get("toolbar.writingTools"), does: Choice::WritingTools, apart: false, on: None });
+        }
         if let Some(item) = items.get_mut(first) {
             item.apart = first > 0;
         }
@@ -426,6 +433,11 @@ impl FormatBar {
                 }
                 (Some(Choice::Teach(word, known)), _) => spelling::teach(word, *known, cx),
                 (Some(Choice::Act(act)), _) => window.dispatch_action(act(), cx),
+                // Later: AppKit asks the editor for its text at once, and here it is busy.
+                #[cfg(target_os = "macos")]
+                (Some(Choice::WritingTools), _) => {
+                    cx.foreground_executor().spawn(async { lettera_editor::macos::show_writing_tools() }).detach();
+                }
                 (Some(Choice::Picture(edit)), _) => window.dispatch_action(Box::new(EditPicture(*edit)), cx),
                 (Some(Choice::Table(edit)), _) => window.dispatch_action(Box::new(EditTable(*edit)), cx),
                 _ => {}

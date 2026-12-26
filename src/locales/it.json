@@ -1370,6 +1370,7 @@
   "command.thesaurus": "Sinonimi (Thesaurus)",
   "keybindings.action.edit.thesaurus": "Sinonimi",
   "toolbar.thesaurus": "Sinonimi",
+  "toolbar.writingTools": "Strumenti di scrittura…",
   "settings.editor.thesaurusAdaptForm": "Adatta la forma del sinonimo",
   "settings.editor.thesaurusAdaptFormHint": "Nel Thesaurus, per «cantavamo» propone «canticchiavamo» invece di «canticchiare». Quando la forma non si può ricavare, il sinonimo resta in forma base ed è segnalato.",
   "thesaurus.title": "Sinonimi di «{{word}}»",

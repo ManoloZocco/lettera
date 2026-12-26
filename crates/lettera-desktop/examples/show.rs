@@ -1,8 +1,8 @@
 //! Opens some files and runs some commands, to look at what the app does without a hand on the keys:
 //! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
 //! the name of an action, a text to type after a `=`, a key after a `~`, a click at `^x,y`,
-//! or a picture of the window to write after a `@`, is done in order; the rest are files. With pictures
-//! the app stays behind the others, and ends after the last one.
+//! a picture of the window to write after a `@`, or a `!` to print what VoiceOver finds, is done
+//! in order; the rest are files. With pictures the app stays behind the others, and ends after the last one.
 #![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
@@ -11,7 +11,7 @@ use lettera_desktop::{Environment, Start, open_window, prepare};
 
 fn main() {
     let (steps, files): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '@']));
+        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '@', '!']));
     gpui_platform::application().with_assets(lettera_desktop::pictures::Addresses(Some(lettera_desktop::the_web()))).run(move |cx| {
         let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
         prepare(Environment::load(config.into()), cx);
@@ -39,6 +39,12 @@ fn main() {
                     if let Some(file) = step.strip_prefix('@') {
                         let picture = window.update(cx, |_, window, _| window.render_to_image().unwrap());
                         picture.unwrap().save(file).unwrap();
+                        return;
+                    }
+                    #[cfg(target_os = "macos")]
+                    if step == "!" {
+                        // Out of here: the system asks the app while it answers.
+                        cx.foreground_executor().spawn(async { heard::print() }).detach();
                         return;
                     }
                     if step.starts_with('~') {
@@ -70,4 +76,53 @@ fn main() {
         })
         .detach();
     });
+}
+
+/// What macOS gives to VoiceOver, asked from inside: nobody has to allow it.
+#[cfg(target_os = "macos")]
+mod heard {
+    use objc2::rc::Retained;
+    use objc2::runtime::AnyObject;
+    use objc2::{class, msg_send};
+    use objc2_foundation::{NSArray, NSString};
+
+    fn row(node: &AnyObject, depth: usize) {
+        // SAFETY: methods of NSAccessibility, that every NSObject here answers to, with their types.
+        unsafe {
+            let role: Option<Retained<NSString>> = msg_send![node, accessibilityRole];
+            let title: Option<Retained<NSString>> = msg_send![node, accessibilityTitle];
+            let label: Option<Retained<NSString>> = msg_send![node, accessibilityLabel];
+            let value: Option<Retained<AnyObject>> = msg_send![node, accessibilityValue];
+            let focused: bool = msg_send![node, isAccessibilityFocused];
+            let value = value.map(|value| format!("{value:?}"));
+            println!("{:depth$}{role:?} {title:?} {label:?} {value:?}{}", "", if focused { " <- focus" } else { "" });
+        }
+    }
+
+    fn all(node: &AnyObject, depth: usize) {
+        row(node, depth);
+        // SAFETY: as above.
+        let children: Option<Retained<NSArray<AnyObject>>> = unsafe { msg_send![node, accessibilityChildren] };
+        for child in children.iter().flat_map(|children| children.iter()) {
+            all(&child, depth + 2);
+        }
+    }
+
+    pub fn print() {
+        // SAFETY: on the main thread, with a window open.
+        unsafe {
+            let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
+            let windows: Retained<NSArray<AnyObject>> = msg_send![&app, windows];
+            for window in windows.iter() {
+                let view: Option<Retained<AnyObject>> = msg_send![&window, contentView];
+                let Some(view) = view else { continue };
+                all(&view, 0);
+                let focus: Option<Retained<AnyObject>> = msg_send![&view, accessibilityFocusedUIElement];
+                println!("focus:");
+                if let Some(focus) = focus {
+                    row(&focus, 2);
+                }
+            }
+        }
+    }
 }

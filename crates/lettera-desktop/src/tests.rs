@@ -1335,6 +1335,19 @@ fn a_screen_reader_hears_the_tabs(cx: &mut TestAppContext) {
     assert!(!spoken.contains("Chiudi uno"), "{spoken}");
 }
 
+#[gpui::test]
+fn a_screen_reader_finds_the_document(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "# Titolo\n\nUna frase in **grassetto**.");
+    test.open("uno.md");
+    let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
+    let document = tree["nodes"].as_object().unwrap().values().find(|node| node["aria"]["role"] == "MultilineTextInput").unwrap();
+    // Without a name and a value VoiceOver goes past it.
+    assert_eq!(document["aria"]["label"], "uno");
+    assert_eq!(document["aria"]["value"], "Titolo\nUna frase in grassetto.\n");
+}
+
 // The recent files, and the window with nothing in it.
 
 #[gpui::test]
@@ -4230,7 +4243,13 @@ fn the_text_has_a_menu(cx: &mut TestAppContext) {
     test.put("uno.md", "casa");
     test.put("codice.rs", "fn main() {}");
     test.open("uno.md").keys("shift-end shift-f10");
-    assert_eq!(test.names("MenuItem"), ["Taglia", "Copia", "Incolla", "Incolla senza formattazione", "Collegamento", "Sinonimi"].map(str::to_owned));
+    let mut expected = vec!["Taglia", "Copia", "Incolla", "Incolla senza formattazione", "Collegamento", "Sinonimi"];
+    // Only a Mac with macOS 15.2 or later, that can run them, has these.
+    #[cfg(target_os = "macos")]
+    if lettera_editor::macos::has_writing_tools() {
+        expected.push("Strumenti di scrittura…");
+    }
+    assert_eq!(test.names("MenuItem"), expected);
     // What is selected is what the menu is about, and the keys are in the text again.
     test.press("enter").wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "");

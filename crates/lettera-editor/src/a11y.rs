@@ -302,6 +302,11 @@ impl Spoken {
             .iter()
             .map(|(key, ..)| (builder.synthetic_node_id(key), *key))
             .collect();
+        let text: String = self
+            .nodes
+            .iter()
+            .filter_map(|(.., node)| node.value())
+            .collect();
         let mut previous = None;
         for (ix, (_, goes_on, mut node)) in self.nodes.into_iter().enumerate() {
             if let Some(previous) = previous.take() {
@@ -320,6 +325,8 @@ impl Spoken {
                     character_index,
                 });
         let parent = builder.parent_node();
+        // AccessKit gives no value to a text of many lines: VoiceOver would find it empty.
+        parent.set_value(text);
         parent.set_text_selection(accesskit::TextSelection { anchor, focus });
         if let Some(language) = self.language {
             parent.set_language(language);

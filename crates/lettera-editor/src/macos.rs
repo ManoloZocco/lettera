@@ -215,6 +215,28 @@ pub fn install() -> bool {
     true
 }
 
+/// If this Mac has the Writing Tools of the system, that came with macOS 15.2.
+pub fn has_writing_tools() -> bool {
+    let Some(tools) = AnyClass::get(c"NSWritingToolsCoordinator") else {
+        return false;
+    };
+    // SAFETY: a class property that is a BOOL. It is asked first if this system has it.
+    unsafe {
+        let known: Bool = msg_send![tools, respondsToSelector: sel!(isWritingToolsAvailable)];
+        known.as_bool() && msg_send![tools, isWritingToolsAvailable]
+    }
+}
+
+/// Opens the panel of the Writing Tools on what is selected, as the menu Edit does.
+pub fn show_writing_tools() {
+    // SAFETY: an action of NSResponder; if nobody answers to it, nothing happens.
+    unsafe {
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let nobody = std::ptr::null::<AnyObject>();
+        let _: Bool = msg_send![app, sendAction: sel!(showWritingTools:), to: nobody, from: nobody];
+    }
+}
+
 /// The place on the keyboard of the key that is being answered, whatever is written on it.
 pub fn key_code() -> Option<u16> {
     /// `NSEventTypeKeyDown`, `NSEventTypeKeyUp` and `NSEventTypeFlagsChanged`.

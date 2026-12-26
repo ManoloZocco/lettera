@@ -237,6 +237,8 @@ pub struct EditorView {
     spoken: RunIds,
     /// What this is, if it is only to be read.
     read_only: Option<SharedString>,
+    /// What a screen reader calls it, such as the name of the file.
+    name: Option<SharedString>,
     /// Escape was the last key: Tab goes out of the document, for who has only the keyboard.
     escaped: bool,
     /// The colours of a file of code.
@@ -410,6 +412,7 @@ impl EditorView {
             language: None,
             spoken: Rc::default(),
             read_only: None,
+            name: None,
             escaped: false,
             code: None,
             loading: None,
@@ -540,6 +543,11 @@ impl EditorView {
     /// [`EditorView::follow`] gives it another one. `label` is for who does not see it.
     pub fn set_read_only(&mut self, label: impl Into<SharedString>) {
         self.read_only = Some(label.into());
+    }
+
+    /// What a screen reader calls this document.
+    pub fn set_name(&mut self, name: impl Into<SharedString>) {
+        self.name = Some(name.into());
     }
 
     /// The first block that is shown, counting from 0, and the part of it that has gone by.
@@ -3118,7 +3126,10 @@ impl Render for EditorView {
                 (_, Some(_)) => accesskit::Role::Document,
                 (_, None) => accesskit::Role::MultilineTextInput,
             })
-            .when_some(self.read_only.clone(), |root, label| root.aria_label(label))
+            .when_some(
+                self.read_only.clone().or(self.name.clone()),
+                |root, label| root.aria_label(label),
+            )
             .when_some(self.field.clone(), |root, field| {
                 root.aria_label(field.label)
                     .aria_placeholder(field.placeholder)

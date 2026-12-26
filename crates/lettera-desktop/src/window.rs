@@ -1134,8 +1134,12 @@ impl LetteraWindow {
     /// What the window says of the document in front, outside of it.
     pub(crate) fn names_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for (id, shown) in &self.shown {
-            let syntax = self.panes.tab(*id).filter(|tab| tab.content.is_plain()).and_then(syntax);
-            shown.view.update(cx, |view, cx| view.set_syntax(syntax, cx));
+            let tab = self.panes.tab(*id);
+            let syntax = tab.filter(|tab| tab.content.is_plain()).and_then(syntax);
+            shown.view.update(cx, |view, cx| {
+                view.set_syntax(syntax, cx);
+                view.set_name(tab.map_or(String::new(), |tab| tab.title.clone()));
+            });
         }
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
         window.set_window_title(&title);

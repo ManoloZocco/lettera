@@ -145,7 +145,15 @@ fn from_the_web(recording: &Recording, progress: &dyn Fn(u64)) -> Result<Vec<u8>
 pub fn start(cx: &mut App) {
     let source = Source { fetch: Arc::new(from_the_web), is: Recording::is, decode: Recording::decode };
     install(true, recordings(), source, cx);
-    cx.intercept_keystrokes(|event, _, cx| pressed(&event.keystroke, cx)).detach();
+    #[cfg(target_os = "macos")]
+    macos::follow_keys(cx);
+    cx.intercept_keystrokes(|event, _, cx| {
+        // On a Mac only the keys without a known place come from here.
+        if physical().is_none() {
+            pressed(&event.keystroke, cx);
+        }
+    })
+    .detach();
 }
 
 pub(crate) fn install(has_card: bool, folder: PathBuf, source: Source, cx: &mut App) {
@@ -430,9 +438,61 @@ pub(crate) fn pressed(key: &Keystroke, cx: &mut App) {
     if is_silent(cx) || is_modifier {
         return;
     }
-    let code = code_of(key);
-    if cx.global_mut::<Sounds>().strikes.press(&code, false, false) {
-        press(&code, cx);
+    strike(&code_of(key), false, cx);
+}
+
+fn strike(code: &str, repeated: bool, cx: &mut App) {
+    if cx.global_mut::<Sounds>().strikes.press(code, repeated, false) {
+        press(code, cx);
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use std::ptr::NonNull;
+
+    use block2::RcBlock;
+    use gpui::App;
+    use lettera_sound::keys;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::{class, msg_send};
+
+    /// Hears the keys as they come. GPUI knows of an arrow only after the input methods had it, some milliseconds
+    /// later than a letter, and the ear can tell.
+    pub(super) fn follow_keys(cx: &App) {
+        const KEY_DOWN: u64 = 1 << 10;
+        let cx = cx.to_async();
+        let heard = RcBlock::new(move |event: NonNull<AnyObject>| -> *mut AnyObject {
+            // SAFETY: AppKit gives an event of a key that goes down.
+            if let Some((code, repeated)) = unsafe { key_of(event.as_ref()) } {
+                cx.update(|cx| {
+                    if !super::is_silent(cx) {
+                        super::strike(code, repeated, cx);
+                    }
+                });
+            }
+            event.as_ptr()
+        });
+        // SAFETY: a class method of NSEvent, with the types that it declares. The app keeps what comes back, and listens
+        // as long as it lives.
+        unsafe {
+            let _: Option<Retained<AnyObject>> =
+                msg_send![class!(NSEvent), addLocalMonitorForEventsMatchingMask: KEY_DOWN, handler: &*heard];
+        }
+    }
+
+    /// Not those of a panel of the system, such as the one that asks where to save.
+    unsafe fn key_of(event: &AnyObject) -> Option<(&'static str, bool)> {
+        // SAFETY: methods of NSEvent and NSObject, with their types.
+        unsafe {
+            let window: Option<Retained<AnyObject>> = msg_send![event, window];
+            let ours = AnyClass::get(c"GPUIWindow")?;
+            let is_ours: Bool = msg_send![&window?, isKindOfClass: ours];
+            let (number, repeated): (u16, Bool) = (msg_send![event, keyCode], msg_send![event, isARepeat]);
+            is_ours.as_bool().then_some(())?;
+            Some((keys::of_mac(number)?, repeated.as_bool()))
+        }
     }
 }
 
