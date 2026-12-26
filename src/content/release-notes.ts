@@ -69,6 +69,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         description:
           "Nella palette dei comandi, nella ricerca nel vault, nella schermata iniziale e negli avvisi del Cestino, quando la cosa è una sola il testo è al singolare.",
       },
+      {
+        tag: "fixed",
+        title: "Aggiornamenti su Fedora",
+        description:
+          "Sulle versioni recenti di Fedora l'aggiornamento da dentro l'app non si installava, perché il sistema rifiuta i pacchetti senza una firma propria. Da questa versione in poi funziona. Per arrivarci, se l'aggiornamento non parte, scarica il file .rpm dalla pagina di download e installalo da lì.",
+      },
     ],
   },
   {

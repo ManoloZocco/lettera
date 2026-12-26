@@ -154,8 +154,9 @@ fn install_package(bytes: &[u8], kind: &str) -> Result<(), String> {
     let beside = Beside::new(&std::env::temp_dir().join("app")).map_err(|error| error.to_string())?;
     let file = beside.0.join(format!("lettera.{kind}"));
     std::fs::write(&file, bytes).map_err(|error| error.to_string())?;
-    let (program, option) = if kind == "deb" { ("dpkg", "-i") } else { ("rpm", "-U") };
-    let answer = std::process::Command::new("pkexec").args([program, option]).arg(&file).output().map_err(|error| error.to_string())?;
+    // The rpm of the newest systems refuses what has not a signature of theirs. Ours was verified already.
+    let command: &[&str] = if kind == "deb" { &["dpkg", "-i"] } else { &["rpm", "-U", "--nosignature"] };
+    let answer = std::process::Command::new("pkexec").args(command).arg(&file).output().map_err(|error| error.to_string())?;
     if answer.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&answer.stderr).trim().to_owned()) }
 }
 

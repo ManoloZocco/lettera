@@ -18156,3 +18156,12 @@ destinazione = "Fase 3"
 stato = "aperta"
 motivo = "NVDA, Orca, accenti morti e scrittura giapponese e cinese su Linux provati nella CI (scripts/voce-nuova); resta la scrittura con IME su Windows"
 classificato_da = "persona"
+
+[[voce]]
+id = "scenario:aggiornamento-rpm-senza-firma"
+gruppo = "C"
+origine = "Su Fedora con rpm 6 un aggiornamento .rpm si installa anche se il pacchetto non ha una firma del sistema"
+destinazione = "crates/lettera-desktop/src/install.rs, scripts/passaggio/linux.sh"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"

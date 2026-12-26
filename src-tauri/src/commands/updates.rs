@@ -3,7 +3,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{Runtime, Webview};
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
 use url::Url;
 
 use super::{RELEASES_API_URL, RELEASES_DOWNLOAD_URL};
@@ -66,8 +66,8 @@ async fn install_update_from_endpoint<R: Runtime>(
     let finished = on_event.clone();
     let finished_version = version.clone();
 
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             move |chunk_length, content_length| {
                 downloaded += chunk_length as u64;
                 // One event per whole percent (or per 256 KB without a
@@ -93,8 +93,41 @@ async fn install_update_from_endpoint<R: Runtime>(
         )
         .await
         .map_err(|e| format!("Update install failed: {e}"))?;
+    install(&update, &bytes).map_err(|e| format!("Update install failed: {e}"))?;
 
     Ok(Some(version))
+}
+
+/// Installs an update whose signature `Update::download` has verified.
+fn install(update: &Update, bytes: &[u8]) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::Rpm) {
+        return install_rpm(bytes);
+    }
+    update.install(bytes).map_err(|e| e.to_string())
+}
+
+/// The updater runs a bare `rpm -U`, which since rpm 6 (Fedora 43) refuses a package without a signature of the
+/// system's own kind. Ours is checked against the key of the app instead, before it gets here.
+#[cfg(target_os = "linux")]
+fn install_rpm(bytes: &[u8]) -> Result<(), String> {
+    use std::os::unix::fs::DirBuilderExt;
+    let started = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let folder = std::env::temp_dir().join(format!("lettera-update-{}-{started}", std::process::id()));
+    // Only the user can write in it, and it fails if somebody made it already.
+    std::fs::DirBuilder::new().mode(0o700).create(&folder).map_err(|e| e.to_string())?;
+    let file = folder.join("lettera.rpm");
+    let done = std::fs::write(&file, bytes).map_err(|e| e.to_string()).and_then(|()| {
+        let run = |program: &str| std::process::Command::new(program).args(["rpm", "-U", "--nosignature"]).arg(&file).status();
+        // Without a desktop there is nobody to ask for the password but the terminal.
+        match run("pkexec").or_else(|_| run("sudo")) {
+            Ok(status) if status.success() => Ok(()),
+            Ok(status) => Err(format!("rpm: {status}")),
+            Err(e) => Err(e.to_string()),
+        }
+    });
+    let _ = std::fs::remove_dir_all(&folder);
+    done
 }
 
 fn is_tag_for_channel(tag: &str, channel: &str) -> bool {
@@ -234,7 +267,8 @@ pub async fn run_cli_update(
     builder = builder
         .endpoints(vec![parsed_url])
         .map_err(|e| format!("Invalid updater endpoints: {e}"))?;
-    builder = builder.timeout(Duration::from_secs(30));
+    // It covers the download too.
+    builder = builder.timeout(Duration::from_secs(15 * 60));
 
     let updater = builder
         .build()
@@ -255,8 +289,8 @@ pub async fn run_cli_update(
     println!("Downloading update bundle...");
 
     let mut downloaded = 0;
-    update
-        .download_and_install(
+    let bytes = update
+        .download(
             move |chunk_length, content_length| {
                 downloaded += chunk_length;
                 if let Some(total) = content_length {
@@ -279,6 +313,7 @@ pub async fn run_cli_update(
         )
         .await
         .map_err(|e| format!("Failed to install update: {e}"))?;
+    install(&update, &bytes).map_err(|e| format!("Failed to install update: {e}"))?;
 
     println!("Update installed successfully. Please restart Lettera.");
     Ok(())
