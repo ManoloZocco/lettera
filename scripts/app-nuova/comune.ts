@@ -21,15 +21,15 @@ export const EXECUTABLE = IN_PLACE ? "lettera" : "lettera-nuova";
 export const IDENTITY = IN_PLACE ? "com.lettera.editor" : "com.lettera.editor.native";
 export const version: string = (await Bun.file(join(root, "package.json")).json()).version;
 
-/** Compila il programma e dice dov'è. */
-export async function build(debug: boolean, env: Record<string, string> = {}): Promise<string> {
-  await $`cargo build --locked ${debug ? [] : ["--release"]}`.cwd(crate).env({
+/** Compila il programma e dice dov'è; `target` se è per un altro processore. */
+export async function build(debug: boolean, env: Record<string, string> = {}, target?: string): Promise<string> {
+  await $`cargo build --locked ${debug ? [] : ["--release"]} ${target ? ["--target", target] : []}`.cwd(crate).env({
     ...process.env,
     ...(IN_PLACE ? { LETTERA_IN_PLACE: "1", LETTERA_UPDATES: "1" } : {}),
     ...env,
   });
   const name = process.platform === "win32" ? "lettera-desktop.exe" : "lettera-desktop";
-  return join((await metadata()).target_directory, debug ? "debug" : "release", name);
+  return join((await metadata()).target_directory, target ?? "", debug ? "debug" : "release", name);
 }
 
 export interface Association {
@@ -66,7 +66,7 @@ async function licenceTexts(folder: string): Promise<string[]> {
 }
 
 /** Mette in una cartella ciò che l'app legge (`resources` in lib.rs) e le licenze di ciò che contiene. */
-export async function writeContents(resources: string): Promise<void> {
+export async function writeContents(resources: string, target?: string): Promise<void> {
   await cp(join(root, "src-tauri/resources/thesaurus"), join(resources, "thesaurus"), { recursive: true });
   await cp(join(root, "crates/lettera-spell/dictionaries"), join(resources, "dictionaries"), { recursive: true });
   await cp(join(root, "public/sounds"), join(resources, "sounds"), { recursive: true });
@@ -79,7 +79,7 @@ export async function writeContents(resources: string): Promise<void> {
     await cp(join(root, "crates", name, "THIRD-PARTY-LICENSES.md"), join(licences, `${name}.md`));
   }
   /** Solo ciò che finisce nel programma per questo sistema, non ciò che serve a provarlo. */
-  const host = /host: (.+)/.exec(await $`rustc -vV`.cwd(crate).text())![1]!;
+  const host = target ?? /host: (.+)/.exec(await $`rustc -vV`.cwd(crate).text())![1]!;
   const tree = await $`cargo tree --locked -e normal --target ${host} --prefix none --format {p}`.cwd(crate).text();
   const used = new Set(tree.split("\n").map((line) => line.split(" ").slice(0, 2).join(" ")));
   const { packages } = await metadata();

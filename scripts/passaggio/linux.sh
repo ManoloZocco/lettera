@@ -15,7 +15,9 @@ sistema() { # sistema <immagine> <comando per mettere l'app di oggi> <comando pe
 apt='apt-get update && apt-get install -y'
 sistema ubuntu:24.04 "$apt ./oggi/*.deb" "dpkg -i pacchetti/*.deb"
 sistema debian:13 "$apt ./oggi/*.deb" "dpkg -i pacchetti/*.deb"
-sistema fedora:latest "dnf install -y ./oggi/*.rpm" "rpm -U pacchetti/*.rpm"
+# Fedora da rpm 6 rifiuta con `rpm -U` ciò che non è firmato: vale anche per gli aggiornamenti di oggi.
+docker run --rm -v "$PWD:/w" -w /w fedora:latest sh -c 'rpm --version; rpm --eval %_pkgverify_level; rpm -U --test --nodeps oggi/*.rpm' || true
+sistema fedora:latest "dnf install -y ./oggi/*.rpm" "rpm -U --nosignature pacchetti/*.rpm"
 
 # ── Il passaggio, con le finestre ──
 sudo apt-get install -y ./oggi/*.deb > /dev/null

@@ -2,7 +2,7 @@
  * Costruisce «Lettera nuova.app», l'app in Rust (crates/lettera-desktop), con tutto ciò che le
  * serve accanto: dizionario dei sinonimi, dizionari del correttore, suoni, licenze.
  *
- *   bun scripts/app-nuova/pacchetto-macos.ts <cartella> [--debug] [--al-posto]
+ *   bun scripts/app-nuova/pacchetto-macos.ts <cartella> [--debug] [--al-posto] [--intel]
  *
  * Versione, tipi di file e macOS minimo vengono da src-tauri, così i due pacchetti non si
  * allontanano. L'identificativo è diverso da quello dell'app di oggi: possono stare insieme. Con
@@ -23,7 +23,9 @@ const minimum = /<key>LSMinimumSystemVersion<\/key>\s*<string>([^<]+)/.exec(
 )?.[1];
 if (!minimum) throw new Error("src-tauri/Info.plist non dice il macOS minimo");
 
-const program = await build(flags.includes("--debug"), { MACOSX_DEPLOYMENT_TARGET: minimum });
+/** Due pacchetti, uno per processore, come quelli di oggi: ognuno scarica solo il suo. */
+const target = flags.includes("--intel") ? "x86_64-apple-darwin" : undefined;
+const program = await build(flags.includes("--debug"), { MACOSX_DEPLOYMENT_TARGET: minimum }, target);
 const app = join(resolve(where), `${NAME}.app`);
 const resources = join(app, "Contents/Resources");
 await rm(app, { recursive: true, force: true });
@@ -31,7 +33,7 @@ await mkdir(join(app, "Contents/MacOS"), { recursive: true });
 await mkdir(resources, { recursive: true });
 await cp(program, join(app, "Contents/MacOS", EXECUTABLE));
 await cp(join(root, "src-tauri/icons/icon.icns"), join(resources, "icon.icns"));
-await writeContents(resources);
+await writeContents(resources, target);
 
 // ── Info.plist ───────────────────────────────────────────
 

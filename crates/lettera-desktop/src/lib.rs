@@ -170,7 +170,9 @@ fn open_window_with(start: Start, files: Vec<String>, cx: &mut App) {
     let bounds = Bounds::centered(None, size(px(1200.), px(800.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
-        window_min_size: Some(size(px(480.), px(320.))),
+        window_min_size: Some(size(px(420.), px(400.))),
+        // How a desktop of Linux finds the entry of this window, with its icon.
+        app_id: Some(PROGRAM.into()),
         titlebar: Some(TitlebarOptions {
             title: Some("Lettera".into()),
             appears_transparent: true,

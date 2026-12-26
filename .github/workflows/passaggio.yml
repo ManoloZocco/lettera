@@ -97,6 +97,14 @@ jobs:
         shell: pwsh
         run: ./scripts/passaggio/windows.ps1
 
+      # Solo che si faccia: su un Mac Intel vero non gira nessuna prova.
+      - name: Build for Intel Macs
+        if: runner.os == 'macOS'
+        run: |
+          (cd crates/lettera-desktop && rustup target add x86_64-apple-darwin)
+          bun scripts/app-nuova/pacchetto-macos.ts pacchetti/intel --al-posto --intel
+          test "$(lipo -archs pacchetti/intel/Lettera.app/Contents/MacOS/lettera)" = x86_64
+
       - name: Keep the photographs
         if: always()
         uses: actions/upload-artifact@v4
@@ -116,3 +124,4 @@ jobs:
             pacchetti/*.AppImage
             pacchetti/*setup.exe
             pacchetti/*.app.tar.gz
+            pacchetti/intel/*.app.tar.gz
