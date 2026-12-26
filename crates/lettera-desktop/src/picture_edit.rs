@@ -76,15 +76,13 @@ fn can_cut(node: &Node) -> bool {
 pub fn items<T>(node: &Node, texts: &Texts, does: impl Fn(Edit) -> T) -> Vec<Item<T>> {
     let there = EDITS.into_iter().filter(|(edit, ..)| *edit != Edit::Cut || can_cut(node));
     let preset = text(node, "widthPreset");
-    let item = |(edit, name, apart)| Item {
-        label: texts.get(name),
-        does: does(edit),
-        apart,
-        on: match edit {
-            Edit::Wide => Some(preset == Some("wide")),
-            Edit::Full => Some(preset == Some("full")),
-            _ => None,
-        },
+    let item = |(edit, name, apart)| {
+        let item = Item::new(texts.get(name), does(edit)).apart(apart);
+        match edit {
+            Edit::Wide => item.on(preset == Some("wide")),
+            Edit::Full => item.on(preset == Some("full")),
+            _ => item,
+        }
     };
     there.map(item).collect()
 }
@@ -311,7 +309,7 @@ impl LetteraWindow {
         let edge = color(colors.border);
         let head = |label: SharedString| div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(label);
         let boxed = |label: &str, field: &Entity<EditorView>| {
-            let field = div().min_h(px(28.)).px_2().py_1().rounded_md().border_1().border_color(edge).child(field.clone());
+            let field = div().min_h(px(28.)).px_2().py_1().rounded_lg().border_1().border_color(edge).child(field.clone());
             div().flex().flex_col().gap_1().child(head(texts.get(label))).child(field)
         };
         let share = view.read(cx).selected_picture().and_then(|(_, _, share)| share).unwrap_or(100.);

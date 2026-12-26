@@ -1,7 +1,7 @@
 //! The edges that the user drags: that of the sidebar, and the one between the two panes.
 
 use gpui::{
-    AnyElement, ClickEvent, Context, DragMoveEvent, Empty, Hsla, KeyDownEvent, Orientation, Role, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, ClickEvent, Context, DragMoveEvent, Empty, Hsla, KeyDownEvent, Orientation, Pixels, Role, Window, div, linear_color_stop, linear_gradient, prelude::*, px,
     relative,
 };
 use lettera_theme::Palette;
@@ -19,6 +19,9 @@ pub enum Edge {
     Sidebar,
     Panes(Split),
 }
+
+/// Half of what is between two panes.
+pub(crate) const HALF: Pixels = px(3.);
 
 impl LetteraWindow {
     /// How wide the sidebar is: what the user chose, if the window has the room.
@@ -94,7 +97,8 @@ impl LetteraWindow {
             .tab_index(0)
             .absolute()
             .occlude()
-            .hover(|s| s.bg(color(colors.primary).opacity(0.2)))
+            .hover(|s| s.bg(color(if edge == Edge::Sidebar { colors.primary.with_alpha(0.2) } else { colors.primary })))
+            .group(id)
             .focus(|s| s.bg(color(colors.primary)))
             .on_drag(edge, |_, _, _, cx| cx.new(|_| Empty))
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
@@ -107,15 +111,17 @@ impl LetteraWindow {
         let bar = match edge {
             Edge::Panes(Split::Vertical) => {
                 let bar = bar.aria_orientation(Orientation::Horizontal).cursor_row_resize();
-                bar.left_0().w_full().h(px(4.)).top(relative(self.panes.ratio())).mt(px(-2.))
+                bar.left_0().w_full().h(HALF * 2.).top(relative(self.panes.ratio())).mt(-HALF)
             }
             _ => {
-                let bar = bar.aria_orientation(Orientation::Vertical).cursor_col_resize().top_0().h_full().w(px(4.));
-                if edge == Edge::Sidebar { bar.right_0() } else { bar.left(relative(self.panes.ratio())).ml(px(-2.)) }
+                let bar = bar.aria_orientation(Orientation::Vertical).cursor_col_resize().top_0().h_full();
+                if edge == Edge::Sidebar { bar.w(px(4.)).right_0() } else { bar.w(HALF * 2.).left(relative(self.panes.ratio())).ml(-HALF) }
             }
         };
-        if edge != Edge::Sidebar {
-            return bar.into_any_element();
+        if let Edge::Panes(split) = edge {
+            let grip = div().rounded_full().bg(color(colors.muted_foreground.with_alpha(0.35))).group_hover(id, |s| s.opacity(0.));
+            let grip = if split == Split::Vertical { grip.w(px(24.)).h(px(2.)) } else { grip.w(px(2.)).h(px(24.)) };
+            return bar.bg(color(colors.border)).flex().items_center().justify_center().child(grip).into_any_element();
         }
         // The bars and the page are one sheet: the line goes away before it meets them.
         let line = color(colors.border);

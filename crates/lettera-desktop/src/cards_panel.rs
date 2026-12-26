@@ -185,7 +185,7 @@ impl CardsView {
 
     fn written(&self, name: Name, colors: &Palette) -> Option<AnyElement> {
         let view = self.fields.get(name)?;
-        let field = div().flex_1().h(px(28.)).px_2().py_1().rounded_md().border_1().border_color(color(colors.border)).overflow_hidden().child(view);
+        let field = div().flex_1().h(px(28.)).px_2().py_1().rounded_lg().border_1().border_color(color(colors.border)).overflow_hidden().child(view);
         Some(field.into_any_element())
     }
 
@@ -400,7 +400,7 @@ impl CardsView {
         let mut parts = Vec::new();
         if let Some((field, _)) = &self.preset {
             let save = outlined("card-preset-save", self.texts(cx).get("cardSettings.savePreset"), colors).debug_selector(|| "card-preset-save".into());
-            parts.push(div().px_2().py_1().rounded_md().border_1().border_color(color(colors.border)).overflow_hidden().child(field.clone()).into_any_element());
+            parts.push(div().px_2().py_1().rounded_lg().border_1().border_color(color(colors.border)).overflow_hidden().child(field.clone()).into_any_element());
             parts.push(save.on_click(cx.listener(|this, _, window, cx| this.save_preset(window, cx))).into_any_element());
         }
         let presets = cx.global::<Environment>().presets.clone();

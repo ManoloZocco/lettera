@@ -418,7 +418,7 @@ impl Render for CommandPalette {
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .w(px(440.))
                     .overflow_hidden()
-                    .rounded_xl()
+                    .rounded_2xl()
                     .shadow_xl()
                     .bg(color(colors.background))
                     .border_1()

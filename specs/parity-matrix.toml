@@ -428,6 +428,42 @@ motivo = "già aggirato nell'app di oggi; la nativa deve comportarsi bene senza 
 classificato_da = "persona"
 
 [[voce]]
+id = "scenario:aggiornamento-rpm-senza-firma"
+gruppo = "C"
+origine = "Su Fedora con rpm 6 un aggiornamento .rpm si installa anche se il pacchetto non ha una firma del sistema"
+destinazione = "crates/lettera-desktop/src/install.rs, scripts/passaggio/linux.sh"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:menu-delle-schede"
+gruppo = "C"
+origine = "Il tasto destro su una scheda: mostra nel Finder, apri nell'altro riquadro, sposta, chiudi"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_tab_has_a_menu)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:clic-sulla-scheda-attiva"
+gruppo = "C"
+origine = "Un clic sulla scheda già in primo piano ne cambia il nome"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_click_on_the_tab_in_front_changes_its_name)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:pulsanti-della-barra-del-titolo"
+gruppo = "C"
+origine = "Vista divisa, anteprima Markdown e Impostazioni si aprono dalla barra del titolo"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_title_bar_has_the_buttons_of_the_window)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "sincronizzazione:impostazioni-per-righe"
 gruppo = "C"
 origine = "crates/sync-core/src/document.rs"
@@ -4770,6 +4806,15 @@ id = "test:src/components/titlebar/Titlebar.test.tsx#Titlebar tabs > is a labell
 gruppo = "C"
 origine = "src/components/titlebar/Titlebar.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs (a_screen_reader_hears_the_tabs)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/titlebar/Titlebar.test.tsx#Titlebar tabs > opens in the other pane also a document that has no file"
+gruppo = "C"
+origine = "src/components/titlebar/Titlebar.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_document_without_a_file_opens_in_the_other_pane_too)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -18155,13 +18200,4 @@ origine = "NVDA e Orca, IME su Windows e Linux"
 destinazione = "Fase 3"
 stato = "aperta"
 motivo = "NVDA, Orca, accenti morti e scrittura giapponese e cinese su Linux provati nella CI (scripts/voce-nuova); resta la scrittura con IME su Windows"
-classificato_da = "persona"
-
-[[voce]]
-id = "scenario:aggiornamento-rpm-senza-firma"
-gruppo = "C"
-origine = "Su Fedora con rpm 6 un aggiornamento .rpm si installa anche se il pacchetto non ha una firma del sistema"
-destinazione = "crates/lettera-desktop/src/install.rs, scripts/passaggio/linux.sh"
-stato = "portata"
-motivo = ""
 classificato_da = "persona"

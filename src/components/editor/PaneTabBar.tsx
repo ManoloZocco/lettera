@@ -315,7 +315,7 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
                   {caseInsensitiveFs !== null &&
                     isGuestFile(vaultFolder, tab.path, caseInsensitiveFs) && (
                       <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0 border border-foreground-secondary/40"
+                        className="w-1.5 h-1.5 rounded-full shrink-0 border border-muted-foreground/70"
                         role="img"
                         title={t("settings.vaultData.guestFile")}
                         aria-label={t("settings.vaultData.guestFile")}
@@ -323,7 +323,7 @@ export function PaneTabBar({ paneIndex }: PaneTabBarProps) {
                     )}
                   {tab.isUnsaved && (
                     <>
-                      <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full shrink-0 bg-foreground-secondary/30" />
+                      <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full shrink-0 bg-muted-foreground/60" />
                       <span className="sr-only">{t("tabs.unsaved")}</span>
                     </>
                   )}

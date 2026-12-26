@@ -1108,10 +1108,15 @@ impl LetteraWindow {
             return;
         }
         let focused = self.tab_focus.iter().find(|(_, focus)| focus.is_focused(window)).map(|(id, _)| *id);
-        let Some(id) = focused.or(self.panes.active().map(Tab::id)) else { return };
+        if let Some(id) = focused.or(self.panes.active().map(Tab::id)) {
+            self.rename_tab(id, window, cx);
+        }
+    }
+
+    pub(crate) fn rename_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.panes.tab(id).filter(|tab| tab.path.is_some()) else { return };
         let Ok(doc) = lettera_doc::plain::document(&tab.title) else { return };
-        let style = palette::field_style(&look::palette(window, cx), px(13.), cx);
+        let style = palette::field_style(&look::palette(window, cx), px(12.), cx);
         let label = self.texts(cx).get("tabs.renameLabel");
         let field = cx.new(|cx| EditorView::field(doc, label, "", style, window, cx));
         let events = cx.subscribe_in(&field, window, |this, _, event, window, cx| {

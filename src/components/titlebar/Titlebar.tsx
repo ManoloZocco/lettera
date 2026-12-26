@@ -9,6 +9,7 @@ import { DocumentTitle } from "./DocumentTitle";
 import { SyncIndicator } from "./SyncIndicator";
 import { FileText, X, Plus, Settings, Columns2, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { flushEditorContent } from "@/lib/editor-content-flush";
 import { NEW_FILE, renamedPath, tabLabel } from "@/lib/path-utils";
 import { renamePath, revealPath } from "@/lib/tauri";
 import { openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
@@ -65,10 +66,22 @@ export function Titlebar() {
   const handleOpenInOtherPane = useCallback(
     (tabId: string) => {
       const tab = tabs.find((t) => t.id === tabId);
-      if (!tab || tab.path === NEW_FILE) return;
+      if (!tab) return;
 
       const store = useAppStore.getState();
       const otherPane = store.activePaneIndex === 0 ? 1 : 0;
+
+      // A tab without a file cannot be opened by its path: the store links a copy.
+      if (tab.path === NEW_FILE) {
+        const from = store.activePaneIndex;
+        flushEditorContent();
+        if (store.splitMode === "none") store.toggleSplit();
+        store.openTwinInOtherPane(tabId, from);
+        store.setActivePaneIndex(otherPane);
+        toast.success(t("split.openedInOtherPane"));
+        return;
+      }
+
       const otherPaneTabs = store.panes[otherPane].tabs;
       const alreadyOpen = otherPaneTabs.some((t) => t.path === tab.path);
 
@@ -365,8 +378,8 @@ export function Titlebar() {
                                 className={cn(
                                   "w-1.5 h-1.5 rounded-full shrink-0",
                                   isActive
-                                    ? "bg-foreground-secondary/50"
-                                    : "bg-foreground-secondary/30",
+                                    ? "bg-muted-foreground/80"
+                                    : "bg-muted-foreground/60",
                                 )}
                               />
                               <span className="sr-only">{t("tabs.unsaved")}</span>

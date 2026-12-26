@@ -285,7 +285,7 @@ impl Render for SearchPanel {
                             .py_1()
                             .flex_none()
                             .h(px(28.))
-                            .rounded_md()
+                            .rounded_lg()
                             .border_1()
                             .border_color(color(colors.border))
                             .bg(color(colors.background))

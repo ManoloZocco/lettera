@@ -920,7 +920,7 @@ impl SettingsPanel {
                 .track_focus(&self.waiting_focus)
                 .px_2()
                 .py_1()
-                .rounded_md()
+                .rounded_lg()
                 .border_2()
                 .border_color(color(colors.primary))
                 .child(shown);
@@ -1014,7 +1014,7 @@ impl SettingsPanel {
                     .focus_visible(move |s| s.border_color(ring))
                     .on_key_down(cx.listener(|this, event, _, cx| this.font_key(event, cx)))
                     .h(px(140.))
-                    .rounded_md()
+                    .rounded_lg()
                     .border_1()
                     .border_color(color(colors.border))
                     .child(list.track_scroll(&self.font_scroll).size_full()),
@@ -1022,7 +1022,7 @@ impl SettingsPanel {
             .child(
                 div()
                     .p_3()
-                    .rounded_md()
+                    .rounded_lg()
                     .border_1()
                     .border_color(color(colors.border))
                     .bg(color(colors.background))
@@ -1161,7 +1161,7 @@ impl SettingsPanel {
                     .h(px(28.))
                     .px_2()
                     .py(px(5.))
-                    .rounded_md()
+                    .rounded_lg()
                     .border_1()
                     .border_color(color(colors.border))
                     .child(self.query.clone()),
@@ -1188,7 +1188,7 @@ impl SettingsPanel {
                 .tab_stop(selected)
                 .px_3()
                 .py_1p5()
-                .rounded_md()
+                .rounded_lg()
                 .cursor_pointer()
                 .border_1()
                 .border_color(gpui::transparent_black())
@@ -1316,7 +1316,7 @@ impl Render for SettingsPanel {
                     .h(px(560.))
                     .max_h(gpui::relative(0.92))
                     .overflow_hidden()
-                    .rounded_xl()
+                    .rounded_2xl()
                     .shadow_xl()
                     .bg(color(colors.background))
                     .border_1()

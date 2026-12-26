@@ -151,7 +151,7 @@ fn figure(value: String, name: SharedString, colors: &Palette) -> Stateful<Div> 
         .flex_col()
         .items_center()
         .p_2()
-        .rounded_lg()
+        .rounded_xl()
         .bg(color(colors.foreground.with_alpha(0.05)))
         .child(div().font_weight(FontWeight::MEDIUM).child(value))
         .child(div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(name))

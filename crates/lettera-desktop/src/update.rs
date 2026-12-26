@@ -291,7 +291,7 @@ impl LetteraWindow {
             .px_4()
             .py_2()
             .overflow_hidden()
-            .rounded_xl()
+            .rounded_2xl()
             .shadow_xl()
             .occlude()
             .bg(color(colors.background))

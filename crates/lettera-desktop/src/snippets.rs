@@ -161,7 +161,7 @@ impl SnippetList {
         let title = texts.get(if form.old.is_some() { "settings.snippets.editSnippet" } else { "settings.snippets.newSnippet" });
         let save = texts.get(if form.old.is_some() { "common.save" } else { "common.add" });
         let field = |key: &str, field: &Entity<EditorView>, height: Pixels| {
-            let frame = div().h(height).px_2().py(px(5.)).rounded_md().border_1().border_color(color(colors.border)).child(field.clone());
+            let frame = div().h(height).px_2().py(px(5.)).rounded_lg().border_1().border_color(color(colors.border)).child(field.clone());
             div().flex().flex_col().gap_1().child(texts.get(key)).child(frame)
         };
         let error = form.error.clone().map(|error| {
@@ -190,7 +190,7 @@ impl SnippetList {
             .flex_col()
             .gap_3()
             .p_3()
-            .rounded_lg()
+            .rounded_xl()
             .border_1()
             .border_color(color(colors.border))
             .child(title)

@@ -101,7 +101,7 @@ struct Dragged {
 impl Render for Dragged {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let colors = &self.colors;
-        div().px_3().py_1().rounded_md().text_size(px(13.)).bg(color(colors.background)).text_color(color(colors.foreground)).child(self.name.clone())
+        div().px_3().py_1().rounded_lg().text_size(px(13.)).bg(color(colors.background)).text_color(color(colors.foreground)).child(self.name.clone())
     }
 }
 
@@ -616,7 +616,7 @@ impl CardsView {
             .child(
                 div()
                     .border_2()
-                    .rounded_md()
+                    .rounded_lg()
                     .border_color(if is_active || item.fit.overflows { color(ring).opacity(0.7) } else { gpui::transparent_black() })
                     .drag_over::<Dragged>(move |card, _, _, _| card.border_color(target))
                     .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| {
@@ -629,7 +629,7 @@ impl CardsView {
                             this.activate(ix, window, cx);
                         }
                     }))
-                    .child(self.card(ix, scale, cx).rounded_md().shadow_md()),
+                    .child(self.card(ix, scale, cx).rounded_lg().shadow_md()),
             )
             .into_any_element()
     }
@@ -645,7 +645,7 @@ impl CardsView {
         div()
             .relative()
             .flex_none()
-            .rounded_md()
+            .rounded_lg()
             .border_2()
             .border_color(color(border))
             .child(self.card(ix, SMALL / WIDTH, cx))
@@ -664,7 +664,7 @@ impl CardsView {
                         let ring = color(colors.primary);
                         move |s| s.border_2().border_color(ring)
                     })
-                    .child(div().absolute().bottom_1().right_1().px_1p5().rounded_md().text_size(px(11.)).bg(color(colors.background)).text_color(color(colors.foreground)).child(n))
+                    .child(div().absolute().bottom_1().right_1().px_1p5().rounded_lg().text_size(px(11.)).bg(color(colors.background)).text_color(color(colors.foreground)).child(n))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.show(false, window, cx);
                         this.go_to(ix, window, cx);

@@ -5,7 +5,7 @@ use std::panic::Location;
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
+    AccessibleAction, AnyElement, App, BoxShadow, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
     ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
 };
 use gpui::accesskit::Live;
@@ -15,7 +15,7 @@ use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
-use crate::divider::Edge;
+use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
@@ -26,7 +26,7 @@ use crate::export::Format;
 use crate::frame;
 use crate::palette::Dismiss;
 use crate::pictures;
-use crate::icons::icon;
+use crate::icons::sized;
 use crate::settings_panel;
 use crate::side::Panel;
 use crate::{sound, sync};
@@ -35,13 +35,16 @@ use crate::picture_edit::{EditPicture, InsertFromWeb, InsertPlaceholder};
 use crate::tables::{EditTable, InsertTable};
 use crate::window::LetteraWindow;
 
-/// The room for the three buttons of macOS.
 /// How far from the sides of the window is what the bars show.
 pub(crate) const INSET: f32 = 14.;
 /// What a button has around its name.
 const PADDING: f32 = 8.;
-/// Where the first button starts: its name is 20 pixels after the three of the window, that are 52 wide.
-const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { INSET + 52. + 20. - PADDING } else { INSET - PADDING };
+/// How much of a button is around its icon.
+const AROUND: f32 = 5.;
+/// Between the groups of the title bar.
+const GAP: f32 = 20.;
+/// Where the first button starts: its icon is after the three of the window, that are 52 wide.
+const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { INSET + 52. + GAP - AROUND } else { INSET - AROUND };
 /// The text goes away in this height before the status bar.
 const FADE: f32 = 40.;
 
@@ -51,7 +54,17 @@ pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors
 
 /// What a click is for, that never has the keys.
 pub(crate) fn pressable(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
-    let hover = color(colors.muted);
+    let hover = color(colors.foreground.with_alpha(0.05));
+    bare(id, label, colors).px_2().py_1().hover(move |s| s.bg(hover))
+}
+
+/// The line around what has the keys.
+pub(crate) fn ring(colors: &Palette) -> Vec<BoxShadow> {
+    vec![BoxShadow::new(px(0.), px(0.), color(colors.ring)).spread_radius(px(2.)).inset()]
+}
+
+fn bare(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    let ring = ring(colors);
     div()
         .id(id)
         .role(Role::Button)
@@ -63,12 +76,63 @@ pub(crate) fn pressable(id: impl Into<gpui::ElementId>, label: SharedString, col
         // WCAG 2.5.8.
         .min_w(px(24.))
         .min_h(px(24.))
-        .px_2()
-        .py_1()
-        .rounded_md()
+        .rounded_lg()
         .cursor_pointer()
+        .focus_visible(move |s| s.shadow(ring))
+}
+
+/// What a button is for, when the pointer stays on it.
+struct Hint(SharedString);
+
+impl Render for Hint {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = palette(window, cx);
+        div()
+            .px_2()
+            .py_1()
+            .rounded_sm()
+            .border_1()
+            .border_color(color(colors.border))
+            .shadow_md()
+            .bg(color(colors.popover))
+            .text_color(color(colors.popover_foreground))
+            .font_family("Inter")
+            .text_size(px(11.))
+            .child(self.0.clone())
+    }
+}
+
+/// The name of a button that shows an icon only.
+const ICON_BUTTON: &str = "icon-button";
+
+/// A button with an icon alone.
+pub(crate) fn icon_button(id: impl Into<gpui::ElementId>, picture: &'static str, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    let (hover, ink, name) = (color(colors.foreground.with_alpha(0.1)), color(colors.foreground), label.clone());
+    bare(id, label, colors)
+        .tab_index(0)
+        .group(ICON_BUTTON)
+        .flex_none()
+        .size(px(24.))
         .hover(move |s| s.bg(hover))
-        .focus_visible(|s| s.border_1())
+        .tooltip(move |_, cx| cx.new(|_| Hint(name.clone())).into())
+        .child(sized(picture, 16., color(colors.muted_foreground)).group_hover(ICON_BUTTON, move |s| s.text_color(ink)))
+}
+
+/// The same for what is on or off: it has a color while it is on.
+fn icon_toggle(id: &'static str, picture: &'static str, label: SharedString, on: bool, colors: &Palette) -> Stateful<Div> {
+    if !on {
+        return icon_button(id, picture, label, colors).aria_toggled(Toggled::False);
+    }
+    let (background, hover, name) = (color(colors.primary.with_alpha(0.1)), color(colors.primary.with_alpha(0.15)), label.clone());
+    bare(id, label, colors)
+        .tab_index(0)
+        .flex_none()
+        .size(px(24.))
+        .bg(background)
+        .hover(move |s| s.bg(hover))
+        .tooltip(move |_, cx| cx.new(|_| Hint(name.clone())).into())
+        .aria_toggled(Toggled::True)
+        .child(sized(picture, 16., color(colors.primary)))
 }
 
 /// A row of a list where one is chosen. The keys are for the list, also after a click.
@@ -132,7 +196,7 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
             .flex()
             .items_center()
             .justify_center()
-            .rounded_md()
+            .rounded_lg()
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
             .child(sign)
@@ -156,7 +220,7 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
         .tab_index(0)
         .flex()
         .items_center()
-        .rounded_md()
+        .rounded_lg()
         .border_1()
         .border_color(color(colors.border))
         .focus_visible(move |s| s.border_color(ring))
@@ -283,7 +347,7 @@ pub(crate) fn floating_panel(id: &'static str, title: SharedString, width: Pixel
         .overflow_y_scroll()
         .occlude()
         .p_4()
-        .rounded_xl()
+        .rounded_2xl()
         .shadow_xl()
         .border_1()
         .border_color(color(colors.border))
@@ -392,7 +456,7 @@ pub(crate) fn dialog<T: 'static>(
                 .w(width)
                 .max_w(relative(0.96))
                 .overflow_hidden()
-                .rounded_xl()
+                .rounded_2xl()
                 .shadow_xl()
                 .bg(color(colors.background))
                 .border_1()
@@ -401,6 +465,13 @@ pub(crate) fn dialog<T: 'static>(
                 .children(content),
         )
 }
+
+/// For what changes while the pointer is on a tab, or on what closes it.
+const TAB: &str = "tab";
+const CLOSE: &str = "tab-close";
+
+/// How high the tabs of a pane are, when there are two.
+const TABS_HEIGHT: Pixels = px(43.);
 
 /// A tab that the user is dragging, and how it looks under the pointer.
 #[derive(Clone)]
@@ -416,7 +487,7 @@ impl Render for Dragged {
         div()
             .px_3()
             .py_1()
-            .rounded_md()
+            .rounded_lg()
             .text_size(px(13.))
             .bg(color(self.colors.background))
             .text_color(color(self.colors.foreground))
@@ -429,41 +500,57 @@ impl Render for Dragged {
 impl LetteraWindow {
     fn tab_bar(&self, pane: usize, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let texts = self.texts(cx);
+        let is_split = self.panes.split().is_some();
         let (unsaved, new) = (texts.get("tabs.unsaved"), texts.get("tabs.newTab"));
         let active = self.panes.panes()[pane].active().map(|tab| tab.id());
         let tabs = self.panes.panes()[pane].tabs();
         let count = tabs.len();
+        let ink = |alpha| color(colors.foreground.with_alpha(alpha));
+        let (front, hover) = if is_split { (ink(0.07), ink(0.05)) } else { (ink(0.05), ink(0.04)) };
         let tabs: Vec<_> = tabs.iter().enumerate().map(|(ix, tab)| {
             let (id, selected) = (tab.id(), Some(tab.id()) == active);
             let label = if tab.unsaved { format!("{}, {unsaved}", tab.title) } else { tab.title.clone() };
-            let background = if selected { color(colors.foreground).opacity(0.05) } else { gpui::transparent_black() };
-            let text = if selected { colors.foreground } else { colors.muted_foreground };
-            let renaming = self.renaming.as_ref().filter(|(renamed, ..)| *renamed == id).map(|(_, field, _)| field.clone());
-            if let Some(field) = renaming {
-                return div()
-                    .id(("tab", ix + pane * 1000))
-                    .occlude()
-                    .key_context("Overlay")
-                    .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.end_rename(false, window, cx)))
-                    .flex_shrink_1()
-                    .w(px(160.))
-                    .h(px(28.))
-                    .px_2()
-                    .py(px(3.))
-                    .rounded_md()
-                    .border_1()
-                    .border_color(color(colors.primary))
-                    .bg(color(colors.background))
-                    .child(field);
-            }
-            let (hover, name) = (color(colors.muted), SharedString::from(tab.title.clone()));
-            let ring = color(colors.primary);
-            let dragged = Dragged { pane, id, name, colors: *colors };
-            div()
+            let shape = div()
                 .id(("tab", ix + pane * 1000))
                 // In the title bar, on Windows a click would move the window.
                 .occlude()
+                .flex()
+                .flex_shrink_1()
+                .items_center()
+                .max_w(px(200.))
+                .rounded_lg()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .map(|tab| if is_split { tab.h(px(36.)).px_3().gap_1().rounded(px(6.)) } else { tab.h(px(28.)).pl_3().pr_1().gap_1() })
+                .text_color(color(if selected { colors.foreground } else { colors.muted_foreground }))
+                .when(selected, |tab| tab.bg(front));
+            let picture = if selected { colors.primary.with_alpha(0.7) } else { colors.muted_foreground.with_alpha(0.5) };
+            let picture = sized("file-text", 12., color(picture));
+            let renaming = self.renaming.as_ref().filter(|(renamed, ..)| *renamed == id).map(|(_, field, _)| field.clone());
+            if let Some(field) = renaming {
+                return shape
+                    .key_context("Overlay")
+                    .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.end_rename(false, window, cx)))
+                    .w(px(200.))
+                    .child(picture)
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(18.))
+                            .px_1()
+                            .rounded_sm()
+                            .border_1()
+                            .border_color(color(colors.primary.with_alpha(0.3)))
+                            .bg(color(colors.background))
+                            .child(field),
+                    );
+            }
+            let (name, can_rename) = (SharedString::from(tab.title.clone()), tab.path.is_some());
+            let (ring, lit, quiet, strong) = (ring(colors), ink(0.1), color(colors.muted_foreground), color(colors.foreground));
+            let dragged = Dragged { pane, id, name, colors: *colors };
+            shape
                 .debug_selector(|| format!("tab-{pane}-{ix}"))
+                .group(TAB)
                 .role(Role::Tab)
                 .aria_label(label)
                 .aria_selected(selected)
@@ -472,9 +559,9 @@ impl LetteraWindow {
                 .when_some(self.tab_focus.get(&id), |tab, focus| tab.track_focus(focus))
                 .tab_index(0)
                 .tab_stop(selected)
-                .border_1()
-                .border_color(gpui::transparent_black())
-                .focus_visible(move |s| s.border_color(ring))
+                .cursor_pointer()
+                .when(!selected, |tab| tab.hover(move |s| s.bg(hover)))
+                .focus_visible(move |s| s.shadow(ring))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     this.tab_key(pane, id, &event.keystroke, window, cx);
                 }))
@@ -486,37 +573,43 @@ impl LetteraWindow {
                         this.move_tab(pane, from, ix, window, cx);
                     }
                 }))
-                .flex()
-                .flex_shrink_1()
-                .min_w(px(60.))
-                .max_w(px(220.))
-                .items_center()
-                .gap_1()
-                .pl_3()
-                .pr_1()
-                .h(px(28.))
-                .rounded_md()
-                .bg(background)
-                .text_color(color(text))
-                .on_click(cx.listener(move |this, _, window, cx| this.activate(pane, id, window, cx)))
+                // The name of the one that is in front can be written again.
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                    this.activate(pane, id, window, cx);
+                    if selected && can_rename && matches!(event, ClickEvent::Mouse(_)) {
+                        this.rename_tab(id, window, cx);
+                    }
+                }))
                 .on_aux_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     if event.is_middle_click() {
                         this.close(id, window, cx);
                     }
                 }))
-                .child(div().flex_1().truncate().child(tab.title.clone()))
-                .when(tab.unsaved, |tab| {
-                    tab.child(div().size(px(6.)).flex_none().rounded_full().bg(color(colors.primary)))
-                })
+                .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    // The keys are for the menu, and not for the tab.
+                    window.prevent_default();
+                    this.open_tab_menu(id, event.position, window, cx);
+                }))
+                .child(
+                    div().flex().flex_shrink_1().min_w_0().items_center().gap_2().child(picture).child(div().max_w(px(120.)).truncate().child(tab.title.clone())).when(tab.unsaved, |tab| {
+                        let ink = colors.muted_foreground.with_alpha(if selected { 0.8 } else { 0.6 });
+                        tab.child(div().debug_selector(|| format!("unsaved-{pane}-{ix}")).size(px(6.)).flex_none().rounded_full().bg(color(ink)))
+                    }),
+                )
                 .child(
                     // Not for who uses the keys or a screen reader: Delete closes a tab.
                     div()
                         .id(("close", ix + pane * 1000))
-                        .px_1()
-                        .rounded_md()
+                        .debug_selector(|| format!("close-{pane}-{ix}"))
+                        .group(CLOSE)
+                        .flex_none()
+                        .p(px(6.))
+                        .rounded_sm()
                         .cursor_pointer()
-                        .hover(move |s| s.bg(hover))
-                        .child("×")
+                        .opacity(0.)
+                        .group_hover(TAB, |s| s.opacity(1.))
+                        .hover(move |s| s.bg(lit))
+                        .child(sized("x", 12., quiet).group_hover(CLOSE, move |s| s.text_color(strong)))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.close(id, window, cx);
@@ -526,7 +619,7 @@ impl LetteraWindow {
         div()
             .id(("tabs", pane))
             .role(Role::TabList)
-            .aria_label(if self.panes.split().is_some() {
+            .aria_label(if is_split {
                 texts.with("tabs.listPane", "pane", &(pane + 1).to_string())
             } else {
                 texts.get("tabs.list")
@@ -535,18 +628,77 @@ impl LetteraWindow {
             .flex_1()
             .min_w_0()
             .items_center()
-            .gap_1()
+            .gap(px(2.))
             .children(tabs)
-            .child(button(("new", pane), new, colors).occlude().child("+").on_click(cx.listener(move |this, _, window, cx| {
+            .child(icon_button(("new", pane), "plus", new, colors).occlude().when(!is_split, |new| new.ml(px(2.))).on_click(cx.listener(move |this, _, window, cx| {
                 this.focus_pane(pane, window, cx);
                 this.new_document(window, cx);
             })))
             .into_any_element()
     }
 
+    /// The name of the document in front, where there are no tabs in the title bar.
+    fn document_title(&self, colors: &Palette) -> impl IntoElement {
+        let title = match self.panes.active() {
+            None => "Lettera".to_owned(),
+            Some(tab) if tab.unsaved => format!("• {}", tab.title),
+            Some(tab) => tab.title.clone(),
+        };
+        div().flex_1().flex().justify_center().min_w_0().font_family("Literata").text_size(px(14.)).text_color(color(colors.muted_foreground)).child(div().truncate().child(title))
+    }
+
     fn title_bar(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let sidebar = self.texts(cx).get("titlebar.toggleSidebar");
+        let texts = self.texts(cx);
         let buttons = if frame::has_buttons(window) { frame::BUTTONS } else { 0. };
+        let (is_split, preview) = (self.panes.split().is_some(), self.panes.preview_status());
+        let has_tabs = self.panes.active().is_some() && !is_split;
+        let sides = |side: Div| if has_tabs { side.flex_none() } else { side.flex_1() };
+        let sync = sync::state(cx).map(|(said, is_paused, count)| {
+            let tint = color(if is_paused { colors.warning } else if count > 0 { colors.success } else { colors.muted_foreground });
+            div()
+                .id("sync")
+                .reads(said.clone())
+                .tooltip(move |_, cx| cx.new(|_| Hint(said.clone())).into())
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .py_1()
+                .text_size(px(11.))
+                .text_color(tint)
+                .child(sized(if is_paused { "wifi-off" } else { "wifi" }, 12., tint))
+                .when(!is_paused, |sync| sync.child(count.to_string()))
+        });
+        let left = sides(div())
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(
+                icon_button("sidebar", "panel-left", texts.get("titlebar.toggleSidebar"), colors)
+                    .occlude()
+                    .aria_expanded(self.sidebar_open)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+            )
+            .when(self.panes.active().is_some(), |left| {
+                left.child(
+                    icon_toggle("split", "columns2", texts.get("keybindings.action.view.splitToggle"), is_split, colors)
+                        .occlude()
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_split(window, cx))),
+                )
+            })
+            .when(preview != PreviewStatus::Unavailable, |left| {
+                left.child(
+                    icon_toggle("preview", "markdown", texts.get("keybindings.action.view.markdownPreview"), matches!(preview, PreviewStatus::Active { .. }), colors)
+                        .occlude()
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_preview(window, cx))),
+                )
+            });
+        let right = sides(div()).flex().items_center().justify_end().children(sync).child(
+            icon_button("settings", "settings", texts.get("titlebar.settings"), colors)
+                .occlude()
+                .mr(px(if cfg!(target_os = "macos") { INSET - AROUND } else { 4. }))
+                .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
+        );
         frame::moves(div().id("title-bar"), window)
             .on_click(|event, window, _| {
                 if event.click_count() == 2 {
@@ -556,19 +708,13 @@ impl LetteraWindow {
             .flex()
             .flex_none()
             .items_center()
-            .gap_2()
             .h(TITLE_HEIGHT)
             .pl(px(TRAFFIC_LIGHTS))
-            .pr(px(INSET - PADDING + buttons))
+            .pr(px(buttons))
             .bg(color(colors.background))
-            .child(
-                button("sidebar", sidebar, colors)
-                    .occlude()
-                    .aria_expanded(self.sidebar_open)
-                    .child("☰")
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
-            )
-            .when(self.panes.split().is_none(), |bar| bar.child(self.tab_bar(0, colors, cx)))
+            .child(left)
+            .map(|bar| if has_tabs { bar.child(div().flex().flex_1().min_w_0().ml(px(GAP - AROUND)).child(self.tab_bar(0, colors, cx))) } else { bar.child(self.document_title(colors)) })
+            .child(right)
     }
 
     fn pane(&mut self, pane: usize, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -579,11 +725,26 @@ impl LetteraWindow {
         let follow = if let Some(id) = id { self.follow_button(id, colors, cx) } else { None };
         let split = self.panes.split();
         let ratio = if pane == 0 { self.panes.ratio() } else { 1. - self.panes.ratio() };
-        let bar = split.is_some().then(|| {
-            div().flex().flex_none().h(px(36.)).px_2().items_center().bg(color(colors.background)).child(self.tab_bar(pane, colors, cx))
+        let is_focused = self.panes.focused() == pane;
+        let bar = split.filter(|_| id.is_some()).map(|_| {
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .h(TABS_HEIGHT)
+                .px(px(6.))
+                .items_center()
+                .bg(color(colors.background))
+                .border_b_1()
+                .border_color(color(colors.border))
+                .child(self.tab_bar(pane, colors, cx))
+                .map(|bar| match is_focused {
+                    true => bar.child(div().absolute().top_0().left_0().right_0().h(px(2.)).bg(color(colors.primary))),
+                    false => bar.opacity(0.45),
+                })
         });
         let is_page = self.modes.is_page();
-        let bar = bar.map(|bar| if is_page && !self.modes.top { Self::hidden_bar(px(36.)) } else { bar });
+        let bar = bar.map(|bar| if is_page && !self.modes.top { Self::hidden_bar(TABS_HEIGHT) } else { bar });
         div()
             .debug_selector(|| format!("pane-{pane}"))
             .flex()
@@ -594,8 +755,14 @@ impl LetteraWindow {
             .min_w_0()
             .min_h_0()
             .when(!is_page, |pane| pane.bg(color(colors.background)))
-            .when(pane == 1 && split == Some(Split::Horizontal), |p| p.border_l_1().border_color(color(colors.border)))
-            .when(pane == 1 && split == Some(Split::Vertical), |p| p.border_t_1().border_color(color(colors.border)))
+            // Half of what is between them is over each.
+            .map(|p| match (split, pane) {
+                (None, _) => p,
+                (Some(Split::Horizontal), 0) => p.pr(divider::HALF),
+                (Some(Split::Horizontal), _) => p.pl(divider::HALF),
+                (Some(Split::Vertical), 0) => p.pb(divider::HALF),
+                (Some(Split::Vertical), _) => p.pt(divider::HALF),
+            })
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
             .children(bar)
             .children(view.map(|view| {
@@ -655,17 +822,6 @@ impl LetteraWindow {
             let language = language.map_or_else(|| texts.get("code.language.plain"), SharedString::from);
             div().flex().gap_4().child(plain(language)).children(tab.content.old_encoding())
         });
-        let sync = sync::state(cx).map(|(said, is_paused, count)| {
-            let tint = color(if is_paused { colors.destructive } else { colors.muted_foreground });
-            div()
-                .id("sync")
-                .reads(said)
-                .flex()
-                .items_center()
-                .gap_1()
-                .child(icon(if is_paused { "wifi-off" } else { "wifi" }, tint))
-                .when(!is_paused, |sync| sync.child(count.to_string()))
-        });
         // The name of a button is as far from the others as a plain text.
         let button = |button: AnyElement| div().mx(px(-PADDING)).child(button).into_any_element();
         let left: Vec<AnyElement> = code
@@ -674,7 +830,7 @@ impl LetteraWindow {
             .chain(counts.into_iter().flatten())
             .chain(self.goal(colors, cx).map(IntoElement::into_any_element))
             .collect();
-        let mut right: Vec<AnyElement> = sync.map(IntoElement::into_any_element).into_iter().chain(language.map(button)).collect();
+        let mut right: Vec<AnyElement> = language.map(button).into_iter().collect();
         right.extend([
             button(self.sounds_button(colors, cx).into_any_element()),
             button(self.pomodoro_button(colors, cx).into_any_element()),
@@ -722,7 +878,7 @@ impl LetteraWindow {
                 .gap_3()
                 .max_w(px(460.))
                 .p_3()
-                .rounded_lg()
+                .rounded_xl()
                 .shadow_lg()
                 .occlude()
                 .bg(color(colors.popover))

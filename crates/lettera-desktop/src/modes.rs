@@ -12,6 +12,7 @@ use lettera_editor::{EditorView, Fade, Lit, Typewriter};
 use lettera_lang::language::{self, Language};
 use lettera_lang::{dialogue, focus};
 use lettera_theme::Palette;
+use lettera_workspace::panes::{Kind, TabId};
 
 use crate::Environment;
 use crate::look::{self, color};
@@ -43,12 +44,16 @@ impl Mode {
     ];
 }
 
-/// What the menus of the status bar do.
+/// What the menus of the status bar and of the tabs do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
     Mode(Mode),
     Typewriter,
     Language(SpellcheckLanguage),
+    Reveal(TabId),
+    OpenInOther(TabId),
+    MoveToOther(TabId),
+    Close(TabId),
 }
 
 /// How the user is writing in a window. It starts from nothing each time.
@@ -66,7 +71,7 @@ pub struct Modes {
 
 /// How close to an edge the mouse has to be.
 const EDGE: Pixels = px(24.);
-pub const TITLE_HEIGHT: Pixels = px(40.);
+pub const TITLE_HEIGHT: Pixels = px(36.);
 pub const STATUS_HEIGHT: Pixels = px(28.);
 
 impl Modes {
@@ -226,9 +231,9 @@ impl LetteraWindow {
 
     fn open_modes(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
-        let mode = |(mode, name, _)| Item { label: texts.get(name), does: Choice::Mode(mode), apart: false, on: Some(mode == self.modes.mode) };
+        let mode = |(mode, name, _)| Item::new(texts.get(name), Choice::Mode(mode)).on(mode == self.modes.mode);
         let mut items: Vec<_> = Mode::ALL.into_iter().map(mode).collect();
-        items.push(Item { label: texts.get("status.typewriter"), does: Choice::Typewriter, apart: false, on: Some(self.modes.typewriter) });
+        items.push(Item::new(texts.get("status.typewriter"), Choice::Typewriter).on(self.modes.typewriter));
         let label = texts.get("status.writingMode");
         self.open_choices(label, items, at, window, cx);
     }
@@ -250,14 +255,44 @@ impl LetteraWindow {
 
     fn open_languages(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let (texts, now) = (self.texts(cx), cx.global::<Environment>().settings.spellcheck_language);
-        let items = SpellcheckLanguage::ALL.iter().map(|language| Item {
-            label: texts.get(&format!("statusBar.spellcheck.{}", language.as_str())),
-            does: Choice::Language(*language),
-            apart: false,
-            on: Some(*language == now),
+        let items = SpellcheckLanguage::ALL.iter().map(|language| {
+            Item::new(texts.get(&format!("statusBar.spellcheck.{}", language.as_str())), Choice::Language(*language)).on(*language == now)
         });
         let (label, items) = (texts.get("statusBar.spellcheck"), items.collect());
         self.open_choices(label, items, at, window, cx);
+    }
+
+    /// What can be done with a tab.
+    pub(crate) fn open_tab_menu(&mut self, id: TabId, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let (texts, Some(tab)) = (self.texts(cx), self.panes.tab(id)) else { return };
+        let mut items = Vec::new();
+        if tab.path.is_some() {
+            items.push(Item::new(texts.get(crate::files::reveal_name()), Choice::Reveal(id)).icon("folder-open"));
+        }
+        // A preview is only beside its source.
+        if !matches!(tab.kind, Kind::Preview(_)) {
+            items.push(Item::new(texts.get("split.openInOtherPane"), Choice::OpenInOther(id)).icon("columns2"));
+        }
+        if self.panes.split().is_some() {
+            items.push(Item::new(texts.get("split.moveToOtherPane"), Choice::MoveToOther(id)).icon("arrow-right-left"));
+        }
+        items.push(Item::new(texts.get("tabs.close"), Choice::Close(id)).icon("x").red().apart(!items.is_empty()));
+        self.open_choices(texts.get("tabs.menuLabel"), items, at, window, cx);
+    }
+
+    /// Shows the document of a tab in the other pane too, that opens if there is one only.
+    fn open_in_other_pane(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tab) = self.panes.tab(id) else { return };
+        let is_there = self.panes.tabs().any(|other| other.id() != id && other.is_twin(tab));
+        if self.panes.split().is_none() {
+            self.panes.toggle_split();
+        }
+        let Some(twin) = self.panes.open_twin(id) else { return };
+        let pane = usize::from(self.panes.panes()[1].tabs().iter().any(|tab| tab.id() == twin));
+        self.panes.focus(pane);
+        self.tabs_changed(window, cx);
+        let text = self.texts(cx).get(if is_there { "split.alreadyOpenInOtherPane" } else { "split.openedInOtherPane" });
+        self.notify("split", text, None, None, cx);
     }
 
     fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -279,6 +314,17 @@ impl LetteraWindow {
                     cx.global_mut::<Environment>().language_chosen = Some(time::now_ms());
                     settings_panel::change(cx, |s| s.spellcheck_language = *language);
                 }
+                Some(Choice::Reveal(id)) => {
+                    if let Some(path) = this.panes.tab(*id).and_then(|tab| tab.path.as_deref()) {
+                        cx.reveal_path(std::path::Path::new(path));
+                    }
+                }
+                Some(Choice::OpenInOther(id)) => this.open_in_other_pane(*id, window, cx),
+                Some(Choice::MoveToOther(id)) => {
+                    this.panes.move_to_other_pane(*id);
+                    this.tabs_changed(window, cx);
+                }
+                Some(Choice::Close(id)) => this.close(*id, window, cx),
                 None => {}
             }
             cx.notify();

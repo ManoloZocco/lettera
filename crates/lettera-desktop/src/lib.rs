@@ -176,7 +176,7 @@ fn open_window_with(start: Start, files: Vec<String>, cx: &mut App) {
         titlebar: Some(TitlebarOptions {
             title: Some("Lettera".into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(ui::INSET), px(13.))),
+            traffic_light_position: Some(point(px(ui::INSET), px(11.))),
         }),
         ..Default::default()
     };

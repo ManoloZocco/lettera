@@ -132,7 +132,7 @@ impl Render for SyncPanel {
             let create = action("sync-create", "settings.sync.createButton")
                 .on_click(cx.listener(|this, _, window, cx| this.go(Go::Create, window, cx)));
             let join = action("sync-join", "settings.sync.joinButton").on_click(cx.listener(|this, _, window, cx| this.join(window, cx)));
-            let field = div().debug_selector(|| "sync-ticket".into()).flex_1().h(px(30.)).px_2().py(px(5.)).rounded_md().border_1().border_color(color(colors.border)).child(self.ticket.clone());
+            let field = div().debug_selector(|| "sync-ticket".into()).flex_1().h(px(30.)).px_2().py(px(5.)).rounded_lg().border_1().border_color(color(colors.border)).child(self.ticket.clone());
             let join = div().flex().flex_col().gap_1().child(texts.get("settings.sync.joinSpace")).child(row().child(field).child(join));
             vec![
                 self.sights.around(0, row().child(create)).into_any_element(),

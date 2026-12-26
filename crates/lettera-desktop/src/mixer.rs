@@ -267,7 +267,7 @@ impl Mixer {
             .h(px(28.))
             .px_2()
             .py(px(5.))
-            .rounded_md()
+            .rounded_lg()
             .border_1()
             .border_color(color(if error.is_some() { colors.destructive } else { colors.border }))
             .child(name.field.clone());

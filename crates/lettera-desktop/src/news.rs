@@ -180,7 +180,7 @@ impl NewsPanel {
                 div()
                     .px_1p5()
                     .py_0p5()
-                    .rounded_md()
+                    .rounded_lg()
                     .border_1()
                     .border_color(color(if is_new { colors.primary } else { colors.border }))
                     .when(is_new, |tag| tag.bg(color(colors.primary)).text_color(color(colors.primary_foreground)))

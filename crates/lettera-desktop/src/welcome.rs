@@ -335,7 +335,7 @@ impl Welcome {
         let counts = counts.map(|(key, value)| div().debug_selector(|| format!("welcome-{key}-{value}")).child(format!("{} {}", texts.number(value), text(key))));
         let foot = bar().border_t_1().border_color(border).children(counts).child(div().flex_1()).child(text("hint"));
         let sheet = if is_card {
-            let card = div().w(px(300.)).h(px(375.)).max_h_full().overflow_hidden().rounded_xl().shadow_lg().border_1().border_color(border);
+            let card = div().w(px(300.)).h(px(375.)).max_h_full().overflow_hidden().rounded_2xl().shadow_lg().border_1().border_color(border);
             let card = card.bg(color(colors.background)).relative().child(self.sheet.clone());
             let number = div().absolute().bottom(px(10.)).w_full().text_center().text_size(px(10.)).text_color(color(colors.muted_foreground));
             div().size_full().flex().items_center().justify_center().bg(color(colors.muted)).child(card.child(number.child("1 / 4")))
@@ -391,7 +391,7 @@ impl Welcome {
             .debug_selector(|| "welcome-next".into())
             .track_focus(&self.next)
             .p_0()
-            .child(div().px_3().py_1().rounded_md().bg(color(colors.primary)).text_color(color(colors.primary_foreground)).child(next))
+            .child(div().px_3().py_1().rounded_lg().bg(color(colors.primary)).text_color(color(colors.primary_foreground)).child(next))
             .on_click(cx.listener(|this, _, window, cx| this.advance(window, cx)));
         div().flex_none().pt_3().flex().items_center().justify_between().child(dots).child(div().flex().gap_2().children(back).child(next)).into_any_element()
     }
@@ -406,7 +406,7 @@ fn named(name: SharedString) -> gpui::Div {
 }
 
 fn key_cap(keys: SharedString, colors: &Palette) -> gpui::Div {
-    div().px_1p5().rounded_md().border_1().border_color(color(colors.border)).text_size(px(11.)).text_color(color(colors.muted_foreground)).child(keys)
+    div().px_1p5().rounded_lg().border_1().border_color(color(colors.border)).text_size(px(11.)).text_color(color(colors.muted_foreground)).child(keys)
 }
 
 fn heading(title: impl Styled + IntoElement, keys: Option<SharedString>, colors: &Palette) -> gpui::Div {
@@ -500,7 +500,7 @@ impl Render for Welcome {
                     .flex()
                     .when(is_narrow, |panel| panel.flex_col())
                     .overflow_hidden()
-                    .rounded_xl()
+                    .rounded_2xl()
                     .shadow_xl()
                     .border_1()
                     .border_color(color(colors.border))

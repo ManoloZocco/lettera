@@ -309,11 +309,8 @@ impl FormatBar {
 
     fn blocks(&self, texts: &Texts) -> Vec<Item<Choice>> {
         let now = self.known.as_ref().map(|known| known.block);
-        let item = |(block, name)| Item {
-            label: texts.get(name),
-            does: Choice::Block(block),
-            apart: false,
-            on: Some(now == Some(CurrentBlock::One(block))),
+        let item = |(block, name)| {
+            Item::new(texts.get(name), Choice::Block(block)).on(now == Some(CurrentBlock::One(block)))
         };
         BLOCKS.map(item).into()
     }
@@ -327,7 +324,7 @@ impl FormatBar {
     }
 
     fn table_edits(texts: &Texts) -> Vec<Item<Choice>> {
-        EDITS.map(|(edit, name, apart)| Item { label: texts.get(name), does: Choice::Table(edit), apart, on: None }).into()
+        EDITS.map(|(edit, name, apart)| Item::new(texts.get(name), Choice::Table(edit)).apart(apart)).into()
     }
 
     /// The menu for what is under the pointer, or by the cursor.
@@ -353,9 +350,9 @@ impl FormatBar {
                 let teach = Choice::Teach(text.clone().into(), true);
                 let target = Target { from, to, text, before: None };
                 let words = found.into_iter().map(SharedString::from);
-                let mut items: Vec<_> = words.map(|word| Item { label: word.clone(), does: Choice::Word(target.clone(), word), apart: false, on: None }).collect();
+                let mut items: Vec<_> = words.map(|word| Item::new(word.clone(), Choice::Word(target.clone(), word))).collect();
                 let label = cx.global::<Environment>().texts.get("spelling.teach");
-                items.push(Item { label, does: teach, apart: !items.is_empty(), on: None });
+                items.push(Item::new(label, teach).apart(!items.is_empty()));
                 this.open_context_with(items, ends, at, window, cx);
             })
             .ok();
@@ -386,13 +383,13 @@ impl FormatBar {
         let acts = acts.into_iter().filter(|(_, _, can, _)| *can);
         let mut items = words;
         if let Some(word) = taught {
-            items.push(Item { label: texts.get("spelling.forget"), does: Choice::Teach(word.into(), false), apart: false, on: None });
+            items.push(Item::new(texts.get("spelling.forget"), Choice::Teach(word.into(), false)));
         }
         let first = items.len();
-        items.extend(acts.map(|(name, act, _, apart)| Item { label: texts.get(name), does: Choice::Act(act), apart, on: None }));
+        items.extend(acts.map(|(name, act, _, apart)| Item::new(texts.get(name), Choice::Act(act)).apart(apart)));
         #[cfg(target_os = "macos")]
         if writes && is_rich && has_text && lettera_editor::macos::has_writing_tools() {
-            items.push(Item { label: texts.get("toolbar.writingTools"), does: Choice::WritingTools, apart: false, on: None });
+            items.push(Item::new(texts.get("toolbar.writingTools"), Choice::WritingTools));
         }
         if let Some(item) = items.get_mut(first) {
             item.apart = first > 0;
@@ -564,7 +561,7 @@ impl FormatBar {
     fn address(link: &Link, colors: &Palette, set: SharedString, cx: &Context<Self>) -> Vec<gpui::AnyElement> {
         let border = color(if link.is_wrong { colors.destructive } else { colors.border });
         vec![
-            div().w(px(260.)).h(px(24.)).px_2().py_0p5().overflow_hidden().rounded_md().border_1().border_color(border).child(link.field.clone()).into_any_element(),
+            div().w(px(260.)).h(px(24.)).px_2().py_0p5().overflow_hidden().rounded_lg().border_1().border_color(border).child(link.field.clone()).into_any_element(),
             pressable("format-link-set", set.clone(), colors)
                 .debug_selector(|| "format-link-set".into())
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -603,7 +600,7 @@ impl Render for FormatBar {
                 .items_center()
                 .gap_0p5()
                 .map(|bar| if is_table { bar.flex_col().p_0p5() } else { bar.h(HEIGHT).px_1() })
-                .rounded_lg()
+                .rounded_xl()
                 .shadow_lg()
                 .border_1()
                 .border_color(color(colors.border))

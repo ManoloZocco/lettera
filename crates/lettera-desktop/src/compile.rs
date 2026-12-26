@@ -72,7 +72,7 @@ struct Dragged {
 impl Render for Dragged {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let colors = &self.colors;
-        div().px_3().py_1().rounded_md().text_size(px(13.)).bg(color(colors.background)).text_color(color(colors.foreground)).child(self.title.clone())
+        div().px_3().py_1().rounded_lg().text_size(px(13.)).bg(color(colors.background)).text_color(color(colors.foreground)).child(self.title.clone())
     }
 }
 
@@ -471,7 +471,7 @@ impl CompilePanel {
 
     fn variable_rows(&self, colors: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let boxed = |field: &Entity<EditorView>| {
-            div().flex_1().min_w_0().h(px(26.)).px_2().py_1().rounded_md().border_1().border_color(color(colors.border)).child(field.clone())
+            div().flex_1().min_w_0().h(px(26.)).px_2().py_1().rounded_lg().border_1().border_color(color(colors.border)).child(field.clone())
         };
         let remove = texts_get("common.delete", cx);
         let row = |(ix, (name, field, _)): (usize, &(String, Entity<EditorView>, Subscription))| {

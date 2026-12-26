@@ -71,6 +71,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Il pallino dei documenti da salvare",
+        description:
+          "Le schede con modifiche non ancora salvate dovevano mostrare un pallino accanto al nome, ma era invisibile. Ora si vede.",
+      },
+      {
+        tag: "fixed",
+        title: "Aprire nell'altro riquadro un documento mai salvato",
+        description:
+          "Dal menu di una scheda, «Apri nell'altro pannello» non faceva niente se il documento non aveva ancora un file.",
+      },
+      {
+        tag: "fixed",
         title: "Aggiornamenti su Fedora",
         description:
           "Sulle versioni recenti di Fedora l'aggiornamento da dentro l'app non si installava, perché il sistema rifiuta i pacchetti senza una firma propria. Da questa versione in poi funziona. Per arrivarci, se l'aggiornamento non parte, scarica il file .rpm dalla pagina di download e installalo da lì.",

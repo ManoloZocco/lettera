@@ -4325,6 +4325,82 @@ fn a_table_has_its_look(cx: &mut TestAppContext) {
     assert!(test.spoken().contains("Stile bordo"));
 }
 
+impl Test<'_> {
+    /// Chooses a row of the menu of a tab.
+    fn in_tab_menu(&mut self, tab: &'static str, wanted: &str) -> &mut Self {
+        let at = self.cx.debug_bounds(tab).unwrap().center();
+        self.cx.simulate_mouse_down(at, gpui::MouseButton::Right, Default::default());
+        self.cx.simulate_mouse_up(at, gpui::MouseButton::Right, Default::default());
+        self.cx.run_until_parked();
+        let labels = self.window.read_with(self.cx, |this, cx| this.modes.menu.as_ref().unwrap().0.read(cx).labels());
+        let at = labels.iter().position(|label| label == wanted).unwrap_or_else(|| panic!("{wanted} is not in {labels:?}"));
+        for _ in 0..at {
+            self.keys("down");
+        }
+        self.press("enter")
+    }
+
+    fn renamed(&mut self) -> bool {
+        self.window.read_with(self.cx, |this, _| this.renaming.is_some())
+    }
+}
+
+#[gpui::test]
+fn a_tab_has_a_menu(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").open("due.md");
+    test.in_tab_menu("tab-0-0", "Apri nell'altro pannello");
+    assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno".into(), "due".into()], vec!["due".into(), "uno".into()]));
+    assert_eq!(test.window.read_with(test.cx, |this, _| (this.panes.focused(), this.panes.active().unwrap().title.clone())), (1, "uno".into()));
+    test.in_tab_menu("tab-1-0", "Sposta nell'altro pannello");
+    assert_eq!((test.tabs(0).len(), test.tabs(1)), (3, vec!["uno".into()]));
+    test.in_tab_menu("tab-1-0", "Chiudi scheda");
+    assert_eq!(test.tabs(1), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn a_document_without_a_file_opens_in_the_other_pane_too(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-n").write("ciao");
+    test.in_tab_menu("tab-0-0", "Apri nell'altro pannello");
+    assert_eq!(test.tabs(0), test.tabs(1));
+    // What is written in one is in the other.
+    test.write("!");
+    let texts = test.window.read_with(test.cx, |this, _| [0, 1].map(|pane| this.panes.panes()[pane].active().unwrap().unsaved));
+    assert_eq!(texts, [true, true]);
+}
+
+#[gpui::test]
+fn a_click_on_the_tab_in_front_changes_its_name(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.put("due.md", "due");
+    test.open("uno.md").open("due.md").click("tab-0-0");
+    assert!(!test.renamed(), "the first click shows it");
+    test.click("tab-0-0");
+    assert!(test.renamed());
+    test.keys("escape").keys("mod-n").click("tab-0-2");
+    assert!(!test.renamed(), "there is no file to rename");
+}
+
+#[gpui::test]
+fn the_title_bar_has_the_buttons_of_the_window(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").click("button Attiva/disattiva vista divisa");
+    assert_eq!(test.tabs(1), ["uno"]);
+    test.click("button Attiva/disattiva vista divisa").click("button Anteprima Markdown");
+    assert_eq!(test.tabs(1).len(), 1);
+    test.click("button Anteprima Markdown").click("button Impostazioni");
+    assert!(test.has_settings());
+}
+
 #[gpui::test]
 fn the_text_has_a_menu(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();

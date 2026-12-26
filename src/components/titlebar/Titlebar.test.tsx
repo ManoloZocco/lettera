@@ -90,6 +90,29 @@ describe("Titlebar tabs", () => {
     expect(input?.value).toBe("Uno");
   });
 
+  it("opens in the other pane also a document that has no file", async () => {
+    const untitled = { ...tab("a", "Appunti", true), path: "__new__", content: "<p>ciao</p>" };
+    const panes: ReturnType<typeof useAppStore.getState>["panes"] = [
+      { tabs: [untitled], activeTabId: "a" },
+      { tabs: [], activeTabId: null },
+    ];
+    useAppStore.setState({ panes, tabs: [untitled], activeTabId: "a", activePaneIndex: 0, splitMode: "none" });
+    render();
+    act(() => {
+      tabs()[0]!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 10, clientY: 10 }));
+    });
+    const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+      (i) => i.textContent === "split.openInOtherPane",
+    );
+    await act(async () => item!.click());
+
+    const state = useAppStore.getState();
+    expect(state.splitMode).toBe("horizontal");
+    expect(state.activePaneIndex).toBe(1);
+    expect(state.panes[1].tabs.map((t) => [t.title, t.content, t.isUnsaved])).toEqual([["Appunti", "<p>ciao</p>", true]]);
+    act(() => useAppStore.setState({ panes: [{ tabs: [], activeTabId: null }, { tabs: [], activeTabId: null }], activePaneIndex: 0, splitMode: "none" }));
+  });
+
   it("is a banner landmark", () => {
     useAppStore.setState({ tabs: [tab("a", "Uno")], activeTabId: "a" });
     render();

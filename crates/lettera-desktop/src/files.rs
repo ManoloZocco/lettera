@@ -139,7 +139,7 @@ impl Render for Dragged {
         div()
             .px_3()
             .py_1()
-            .rounded_md()
+            .rounded_lg()
             .text_size(px(12.))
             .bg(color(self.colors.background))
             .text_color(color(self.colors.foreground))
@@ -220,6 +220,15 @@ pub(crate) fn copy_beside(path: &Path, names: &(SharedString, SharedString)) -> 
 fn remove(path: &Path) -> Result<(), String> {
     let removed = if path.is_dir() { std::fs::remove_dir_all(path) } else { std::fs::remove_file(path) };
     removed.map_err(|error| error.to_string())
+}
+
+/// How the system calls the program with the files.
+pub(crate) fn reveal_name() -> &'static str {
+    match () {
+        _ if cfg!(target_os = "macos") => "sidebar.contextMenu.reveal",
+        _ if cfg!(windows) => "sidebar.contextMenu.revealWindows",
+        _ => "sidebar.contextMenu.revealLinux",
+    }
 }
 
 impl LetteraWindow {
@@ -422,8 +431,8 @@ impl LetteraWindow {
         let texts = self.texts(cx);
         let trash = format!("{} ({count})", texts.get("sidebar.contextMenu.delete")).into();
         let items = vec![
-            Item { label: trash, does: Act::TrashChosen, apart: false, on: None },
-            Item { label: texts.get("sidebar.contextMenu.pin"), does: Act::PinChosen, apart: false, on: None },
+            Item::new(trash, Act::TrashChosen),
+            Item::new(texts.get("sidebar.contextMenu.pin"), Act::PinChosen),
         ];
         self.tree.at = Some(path.clone());
         self.popup(items, at, (path, false), window, cx);
@@ -432,23 +441,18 @@ impl LetteraWindow {
     fn open_menu(&mut self, path: String, is_folder: bool, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let pinned = cx.global::<Environment>().settings.pinned_files.contains(&path);
         let is_root = self.folder.as_deref() == Some(path.as_str());
-        let reveal = match () {
-            _ if cfg!(target_os = "macos") => "sidebar.contextMenu.reveal",
-            _ if cfg!(windows) => "sidebar.contextMenu.revealWindows",
-            _ => "sidebar.contextMenu.revealLinux",
-        };
         let acts = [
             (Act::NewFile, "sidebar.contextMenu.newFile", true),
             (Act::NewFolder, "sidebar.contextMenu.newFolder", true),
             (Act::Duplicate, "sidebar.contextMenu.duplicate", !is_folder),
-            (Act::Reveal, reveal, true),
+            (Act::Reveal, reveal_name(), true),
             (Act::Pin, if pinned { "sidebar.contextMenu.unpin" } else { "sidebar.contextMenu.pin" }, !is_folder),
             (Act::Move, "sidebar.contextMenu.moveTo", !is_root),
             (Act::Rename, "sidebar.contextMenu.rename", !is_root),
             (Act::Trash, "sidebar.contextMenu.delete", !is_root),
         ];
         let texts = self.texts(cx);
-        let items = acts.into_iter().filter(|(.., can)| *can).map(|(does, key, _)| Item { label: texts.get(key), does, apart: false, on: None });
+        let items = acts.into_iter().filter(|(.., can)| *can).map(|(does, key, _)| Item::new(texts.get(key), does));
         let items = items.collect();
         self.tree.at = Some(path.clone());
         self.popup(items, at, (path, is_folder), window, cx);
@@ -462,7 +466,7 @@ impl LetteraWindow {
             (Sort::Newest, "sidebar.sort.modifiedDesc"),
             (Sort::Oldest, "sidebar.sort.modifiedAsc"),
         ];
-        let items = ways.map(|(by, key)| Item { label: texts.get(key), does: Act::Sort(by), apart: false, on: Some(by == self.tree.sort) });
+        let items = ways.map(|(by, key)| Item::new(texts.get(key), Act::Sort(by)).on(by == self.tree.sort));
         self.popup(items.into(), at, (String::new(), true), window, cx);
     }
 
@@ -782,7 +786,7 @@ impl LetteraWindow {
             .h(px(ROW))
             .px_1()
             .py(px(3.))
-            .rounded_md()
+            .rounded_lg()
             .border_1()
             .border_color(color(colors.primary))
             .bg(color(colors.background))
@@ -821,7 +825,7 @@ impl LetteraWindow {
             .h(px(ROW))
             .pl(px(8. + 14. * level as f32))
             .pr_2()
-            .rounded_md()
+            .rounded_lg()
             .border_1()
             .border_color(if at { color(colors.primary) } else { gpui::transparent_black() })
             .cursor_pointer()
@@ -977,7 +981,7 @@ impl LetteraWindow {
             .min_h_0()
             .gap_1()
             .children(filter.map(|field| {
-                div().flex_none().h(px(28.)).px_2().py_1().rounded_md().border_1().border_color(color(colors.border)).child(field)
+                div().flex_none().h(px(28.)).px_2().py_1().rounded_lg().border_1().border_color(color(colors.border)).child(field)
             }))
             .children(self.shortcuts("sidebar.pinned", pinned, colors, cx))
             .children(self.shortcuts("sidebar.recent.title", last, colors, cx))

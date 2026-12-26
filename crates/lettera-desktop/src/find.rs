@@ -304,7 +304,7 @@ impl Render for FindPanel {
             .flex_col()
             .gap_1p5()
             .occlude()
-            .rounded_lg()
+            .rounded_xl()
             .shadow_lg()
             .bg(color(colors.background))
             .border_1()

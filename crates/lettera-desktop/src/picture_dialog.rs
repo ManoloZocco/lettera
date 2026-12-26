@@ -343,7 +343,7 @@ impl PictureDialog {
             .flex()
             .flex_col()
             .gap_2()
-            .child(div().h(px(30.)).px_2().py_1().rounded_md().border_1().border_color(edge).child(address.clone()))
+            .child(div().h(px(30.)).px_2().py_1().rounded_lg().border_1().border_color(edge).child(address.clone()))
             .children(ways)
             .children(hint.map(|hint| plain(hint).text_size(px(12.)).text_color(color(colors.muted_foreground))))
             .into_any_element()
