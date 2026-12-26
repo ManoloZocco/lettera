@@ -10,7 +10,7 @@ printf '# Titolo di prova\n\nPrimo paragrafo con la giraffa.\n\nSecondo paragraf
 
 esito() { if [ "$2" = 0 ]; then echo "SÌ  $1"; else echo "NO  $1"; male=1; fi | tee -a "$esiti/esiti.txt"; [ "$2" = 0 ] || male=1; }
 tasti() { xdotool key --clearmodifiers --delay 120 "$@"; sleep 1.2; }
-segna() { echo "=== $1" >> "$esiti/orca.txt"; wc -l < "$esiti/orca.txt" > /tmp/da; }
+segna() { wc -l < "$esiti/orca.txt" > /tmp/da; }
 # Che cosa ha detto Orca dopo l'ultimo segno.
 detto() { tail -n "+$(cat /tmp/da)" "$esiti/orca.txt" | grep -a "SPEECH OUTPUT" | tee -a "$esiti/detto.txt" | grep -qi -- "$1"; }
 
@@ -32,11 +32,15 @@ timeout 40 python3 "$(dirname "$0")/albero.py" > "$esiti/albero.txt" 2>&1
 grep -q "giraffa" "$esiti/albero.txt"; esito "il testo è nell'albero dell'accessibilità" $?
 grep -q "13 parole" "$esiti/albero.txt"; esito "i conteggi della barra di stato si leggono" $?
 
-segna "su e giù"; tasti ctrl+Home; tasti Down; detto giraffa; esito "Orca legge il paragrafo dove arriva il cursore" $?
-segna "giù"; tasti Down; detto cammello; esito "Orca legge il paragrafo dopo" $?
-segna "lettera"; tasti Home; tasti Right; detto "'e'"; esito "Orca dice la lettera" $?
-segna "parola"; tasti ctrl+Right; detto "paragrafo\|secondo"; esito "Orca dice la parola" $?
-segna "impostazioni"; tasti ctrl+comma; detto impostazioni; esito "Orca dice il titolo delle impostazioni" $?
+# All'apertura Orca ha guardato per ultima la scheda: il primo passo nel testo per lui è un cambio di
+# posto, e non lo legge. Dal secondo in poi sì.
+tasti ctrl+End; segna; tasti ctrl+Home; tasti Down; detto giraffa; esito "Orca legge il paragrafo dove arriva il cursore" $?
+segna; tasti Down; detto cammello; esito "Orca legge il paragrafo dopo" $?
+segna; tasti Home; tasti Right; detto "'e'"; esito "Orca dice la lettera" $?
+segna; tasti ctrl+Right; detto "paragrafo\|secondo"; esito "Orca dice la parola" $?
+segna; tasti ctrl+comma; detto generali; esito "Orca dice dove si arriva nelle impostazioni" $?
+# Il titolo di un riquadro Orca lo dà al braille, e non alla voce.
+tail -n "+$(cat /tmp/da)" "$esiti/orca.txt" | grep -a "BRAILLE LINE" | grep -q "Impostazioni dialog"; esito "Orca sa di essere nelle impostazioni" $?
 import -window root "$esiti/impostazioni.png"; tasti Escape
 
 tasti ctrl+End; tasti Return
