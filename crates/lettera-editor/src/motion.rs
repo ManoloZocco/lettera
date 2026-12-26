@@ -60,6 +60,38 @@ pub(crate) fn inside(
     Ok(boundary(&inline, byte, forward, step).map(|byte| start + inline.unit(byte)))
 }
 
+/// What is selected past the edge of the block where a position is.
+fn beyond(doc: &Node, pos: usize, side: Bias, text: bool) -> Result<Option<Selection>, Error> {
+    let here = doc.resolve(pos)?;
+    let depth = here.depth();
+    if depth == 0 {
+        return Ok(None);
+    }
+    let edge = match side {
+        Bias::After => here.after(depth),
+        Bias::Before => here.before(depth),
+    };
+    Ok(Selection::find_from(&doc.resolve(edge)?, side, text))
+}
+
+/// On a Mac the words go on from a block to the next; elsewhere they stop between the two.
+fn words_cross_blocks(step: Step) -> bool {
+    cfg!(target_os = "macos") && step == Step::Word
+}
+
+/// The end of the first word from the edge of a block, past the blocks that are empty.
+fn next_word(doc: &Node, mut pos: usize, side: Bias, text: bool) -> Result<usize, Error> {
+    loop {
+        if let Some(to) = inside(doc, pos, side == Bias::After, Step::Word)? {
+            return Ok(to);
+        }
+        match beyond(doc, pos, side, text)? {
+            Some(Selection::Text { head, .. }) => pos = head,
+            _ => return Ok(pos),
+        }
+    }
+}
+
 /// The selection after a step to the left or to the right.
 pub(crate) fn horizontal(
     doc: &Node,
@@ -79,27 +111,18 @@ pub(crate) fn horizontal(
             return Ok(Some(Selection::cursor(end)));
         }
         let to = match inside(doc, head, forward, step)? {
-            Some(to) => Some(to),
-            None => {
-                let here = doc.resolve(head)?;
-                let depth = here.depth();
-                if depth == 0 {
-                    return Ok(None);
+            Some(to) => to,
+            None => match beyond(doc, head, side, extend)? {
+                Some(Selection::Text { head, .. }) if words_cross_blocks(step) => {
+                    next_word(doc, head, side, extend)?
                 }
-                let edge = if forward {
-                    here.after(depth)
-                } else {
-                    here.before(depth)
-                };
-                match Selection::find_from(&doc.resolve(edge)?, side, extend) {
-                    Some(Selection::Text { head, .. }) => Some(head),
-                    other => return Ok(other.filter(|_| !extend)),
-                }
-            }
+                Some(Selection::Text { head, .. }) => head,
+                other => return Ok(other.filter(|_| !extend)),
+            },
         };
-        return Ok(to.map(|head| Selection::Text {
-            anchor: if extend { anchor } else { head },
-            head,
+        return Ok(Some(Selection::Text {
+            anchor: if extend { anchor } else { to },
+            head: to,
         }));
     }
     let (from, to) = selection.range(doc);

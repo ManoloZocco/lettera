@@ -173,7 +173,10 @@ fn open_window_with(start: Start, files: Vec<String>, cx: &mut App) {
     };
     let opened = cx.open_window(options, move |window, cx| {
         #[cfg(target_os = "macos")]
-        lettera_editor::macos::install();
+        {
+            lettera_editor::macos::install();
+            lettera_editor::macos::tell_focus(window, cx);
+        }
         #[cfg(not(target_os = "macos"))]
         lettera_editor::exchange::install();
         cx.new(|cx| {

@@ -17,6 +17,7 @@ use lettera_config::{Json, json};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::{Color, Palette, Theme};
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::mixer::Mixer;
 use crate::snippets::SnippetList;
@@ -914,7 +915,7 @@ impl SettingsPanel {
             let place = div()
                 .id("keys-place")
                 .debug_selector(|| "keys-place".to_owned())
-                .role(Role::Status)
+                .role(Role::Status).spoken()
                 .aria_label(format!("{}: {said}", row.label))
                 .track_focus(&self.waiting_focus)
                 .px_2()
@@ -1232,7 +1233,7 @@ impl SettingsPanel {
             .border_color(color(colors.border))
             .child(action("settings-reset", "settings.reset.action").on_click(cx.listener(|this, _, window, cx| this.reset(window, cx))))
             .child(
-                div().id("settings-message").role(Role::Status).aria_label(message.clone()).flex_1().truncate().text_color(color(colors.muted_foreground)).child(message),
+                div().id("settings-message").role(Role::Status).spoken().aria_label(message.clone()).flex_1().truncate().text_color(color(colors.muted_foreground)).child(message),
             )
             .child(action("settings-import", "settings.import.action").on_click(cx.listener(|this, _, _, cx| this.import(cx))))
             .child(action("settings-export", "settings.export.action").on_click(cx.listener(|this, _, _, cx| this.export(cx))))
@@ -1271,7 +1272,7 @@ impl Render for SettingsPanel {
         let rows: Vec<_> =
             rows.into_iter().zip(around).map(|(row, focus)| div().track_focus(&focus).child(self.row(row, &colors, cx))).collect();
         let empty = rows.is_empty().then(|| {
-            div().id("settings-none").role(Role::Status).aria_label(none.clone()).text_color(color(colors.muted_foreground)).child(none)
+            div().id("settings-none").role(Role::Status).spoken().aria_label(none.clone()).text_color(color(colors.muted_foreground)).child(none)
         });
         let body = div()
             .id("settings-body")

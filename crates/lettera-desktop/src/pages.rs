@@ -11,6 +11,7 @@ use gpui::{
 };
 use lettera_pdf::{A4, Pages};
 
+use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::look::{self, color};
 
@@ -220,7 +221,7 @@ impl Render for PagesView {
             .pt_3()
             .child(rows.track_scroll(&self.scroll).size_full())
             .children(said.map(|said| {
-                let text = div().id("pages-status").role(Role::Status).aria_label(said.clone()).px_3().py_1().rounded_md();
+                let text = div().id("pages-status").role(Role::Status).spoken().aria_label(said.clone()).px_3().py_1().rounded_md();
                 let text = text.bg(color(colors.background)).text_color(color(colors.muted_foreground)).text_size(px(12.)).child(said);
                 div().absolute().bottom_3().left_0().right_0().flex().justify_center().child(text)
             }))

@@ -1261,6 +1261,28 @@ impl Test<'_> {
 }
 
 #[gpui::test]
+fn a_screen_reader_does_not_go_below_a_panel(cx: &mut TestAppContext) {
+    use gpui::{Element as _, InteractiveElement as _};
+    let below = crate::ui::Below { part: gpui::div().id("below"), covered: true };
+    let mut node = gpui::accesskit::Node::new(below.a11y_role().unwrap());
+    below.write_a11y_info(&mut node);
+    assert!(node.is_hidden());
+
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let covered = |test: &mut Test| test.spoken().contains("GenericContainer");
+    for keys in ["mod-,", "mod-k"] {
+        assert!(!covered(&mut test));
+        test.keys(keys);
+        assert!(covered(&mut test), "{keys}");
+        test.keys("escape");
+    }
+    assert!(!covered(&mut test));
+}
+
+#[gpui::test]
 fn the_keyboard_goes_through_the_tabs(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
@@ -3536,6 +3558,17 @@ fn every_file_that_cannot_be_written_is_said(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_palette_tells_which_command_is_chosen(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-k");
+    let found = test.found().unwrap();
+    test.keys("down down");
+    assert!(test.names("Status").contains(&found[2]), "{:?}", test.names("Status"));
+}
+
+#[gpui::test]
 fn the_palette_is_read_out_loud_and_has_the_preview_where_it_can_be(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
@@ -3547,7 +3580,7 @@ fn the_palette_is_read_out_loud_and_has_the_preview_where_it_can_be(cx: &mut Tes
     let found = test.found().unwrap();
     assert_eq!(found.len(), 1);
     assert!(test.names("Dialog").contains(&"Palette dei comandi".to_owned()), "{:?}", test.names("Dialog"));
-    assert_eq!((test.names("ListBoxOption"), test.names("Status").contains(&"1 risultati".to_owned())), (found, true), "{:?}", test.names("Status"));
+    assert_eq!((test.names("ListBoxOption"), test.names("Status").contains(&"1 risultati. Anteprima Markdown".to_owned())), (found, true), "{:?}", test.names("Status"));
     test.keys("enter").keys("mod-k").write("scorrimento");
     assert_eq!(test.found().unwrap().len(), 1);
     let follows = |test: &mut Test| test.cx.update(|_, cx| cx.global::<Environment>().settings.markdown_preview_scroll_sync);

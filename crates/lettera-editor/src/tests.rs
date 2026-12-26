@@ -208,6 +208,28 @@ fn moving_to_the_sides(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn words_from_a_paragraph_to_the_next(cx: &mut TestAppContext) {
+    let mut t = open("uno due\n\ntre quattro", cx);
+    // With an empty paragraph between the two.
+    t.keys("alt-right alt-right enter up end alt-right");
+    let mac = cfg!(target_os = "macos");
+    let line = |t: &mut Test| t.before().split('\n').next_back().map(str::to_owned);
+    if mac {
+        assert_eq!(
+            line(&mut t).as_deref(),
+            Some("tre"),
+            "as in every other app"
+        );
+        t.keys("alt-left alt-left");
+        assert_eq!(line(&mut t).as_deref(), Some("uno "));
+        t.keys("alt-right alt-shift-right");
+        assert_eq!(t.selected().split('\n').next_back(), Some("tre"));
+    } else {
+        assert_eq!(line(&mut t).as_deref(), Some(""), "between the two");
+    }
+}
+
+#[gpui::test]
 fn moving_by_lines(cx: &mut TestAppContext) {
     let mut t = open(&format!("{LONG}\n\nCorto\n\n{LONG}"), cx);
     t.keys("alt-right alt-right");

@@ -11,6 +11,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_theme::Palette;
 use lettera_thesaurus::{Form, Item, Lookup, lookup_in};
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::Dismiss;
@@ -417,7 +418,7 @@ impl Render for SynonymsPanel {
                     )
                     .child(div().id("synonyms-languages").role(Role::Group).aria_label(language).flex().flex_none().gap_1().children(languages)),
             )
-            .child(div().id("synonyms-state").role(Role::Status).aria_label(state).absolute().size_0())
+            .child(div().id("synonyms-state").role(Role::Status).spoken().aria_label(state).absolute().size_0())
             .child(body)
             .child(
                 div()

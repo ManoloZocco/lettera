@@ -12,6 +12,7 @@ use lettera_editor::{Colors, EditorEvent, EditorView, Style};
 use lettera_theme::{Palette, Theme};
 use lettera_workspace::panes::{Kind, Tab, TabId};
 
+use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::cards_panel::{Fields, Section};
 use crate::document::Document;
@@ -595,7 +596,7 @@ impl CardsView {
                 .pb_1()
                 .text_size(px(12.))
                 .text_color(color(colors.destructive))
-                .child(div().id(("card-full", ix)).role(Role::Status).aria_label(texts.get("cardMode.overflowWarning")).flex_1().child(texts.get("cardMode.overflowWarning")))
+                .child(div().id(("card-full", ix)).role(Role::Status).spoken().aria_label(texts.get("cardMode.overflowWarning")).flex_1().child(texts.get("cardMode.overflowWarning")))
                 .child(
                     outlined(("card-divide", ix), texts.get("cardMode.redistribute"), colors)
                         .debug_selector(|| format!("card-divide-{ix}"))
@@ -697,7 +698,7 @@ impl CardsView {
                 view(1, "cardMode.panorama", true),
             ]))
             .child(div().flex_1())
-            .child(div().id("cards-place").role(Role::Status).aria_label(place.clone()).text_color(color(colors.muted_foreground)).child(place))
+            .child(div().id("cards-place").role(Role::Status).spoken().aria_label(place.clone()).text_color(color(colors.muted_foreground)).child(place))
             .child(
                 outlined("cards-panel", texts.get("cardMode.settingsToggle"), colors)
                     .debug_selector(|| "cards-panel".into())

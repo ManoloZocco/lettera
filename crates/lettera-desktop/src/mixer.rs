@@ -13,6 +13,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_sound::ambient::Status;
 use lettera_theme::Palette;
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious, RenameTab};
 use crate::palette::{Dismiss, field_style};
@@ -258,7 +259,7 @@ impl Mixer {
         let texts = &cx.global::<Environment>().texts;
         let (save, cancel) = (texts.get("common.save"), texts.get("common.cancel"));
         let error = name.error.clone().map(|error| {
-            div().id("mix-error").role(Role::Alert).aria_label(error.clone()).text_color(color(colors.destructive)).child(error)
+            div().id("mix-error").role(Role::Alert).spoken().aria_label(error.clone()).text_color(color(colors.destructive)).child(error)
         });
         let field = div()
             .flex_1()
@@ -383,7 +384,7 @@ impl Mixer {
         };
         let status = status.map(|(key, tint)| {
             let text = texts.get(key);
-            div().id((id, 1_usize)).role(Role::Status).aria_label(format!("{name}: {text}")).text_color(tint).child(text)
+            div().id((id, 1_usize)).role(Role::Status).spoken().aria_label(format!("{name}: {text}")).text_color(tint).child(text)
         });
         let shown = coming.map_or(state.variant, |(variant, _)| variant);
         let takes = channel.variants().iter().enumerate().map(|(at, variant)| {
@@ -428,7 +429,7 @@ impl Mixer {
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(div().id((id, 3_usize)).role(Role::Alert).aria_label(format!("{name}: {text}")).text_color(color(colors.destructive)).child(text))
+                .child(div().id((id, 3_usize)).role(Role::Alert).spoken().aria_label(format!("{name}: {text}")).text_color(color(colors.destructive)).child(text))
                 .child(
                     outlined(again, retry, colors)
                         .debug_selector(|| again.to_owned())
@@ -510,7 +511,7 @@ impl Render for Mixer {
             .child(volume("mixer-volume", texts.get("ambient.masterVolume"), settings.ambient_volume, |cx, to| change(cx, |s| s.ambient_volume = to), &colors));
         let (title, note) = (texts.get("ambient.title"), texts.get("ambient.note"));
         let channels: Vec<_> = Channel::ALL.into_iter().enumerate().map(|(at, channel)| self.sights.around(at, self.channel(channel, &colors, cx))).collect();
-        let said = (!self.said.is_empty()).then(|| div().id("mixer-said").role(Role::Status).aria_label(self.said.clone()));
+        let said = (!self.said.is_empty()).then(|| div().id("mixer-said").role(Role::Status).spoken().aria_label(self.said.clone()));
         let body = div()
             .flex()
             .flex_col()

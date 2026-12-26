@@ -15,7 +15,7 @@ use objc2::ffi::{class_addMethod, class_replaceMethod};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
 use objc2::{class, msg_send, sel};
-use objc2_foundation::{NSArray, NSRange, NSString};
+use objc2_foundation::{NSArray, NSRange, NSString, ns_string};
 
 use crate::EditorView;
 use crate::clipboard::Rich;
@@ -33,6 +33,8 @@ thread_local! {
     static VISIBLE: RefCell<HashMap<String, Range<usize>>> = RefCell::default();
     /// What AccessKit answered to `isAccessibilitySelectorAllowed:`.
     static ALLOWED: Cell<Option<Imp>> = const { Cell::new(None) };
+    /// What AccessKit answered to `accessibilityRole`.
+    static ROLE: Cell<Option<Imp>> = const { Cell::new(None) };
 }
 
 /// The services ask the editor that has the focus.
@@ -163,6 +165,28 @@ extern "C-unwind" fn is_allowed(this: &AnyObject, name: Sel, selector: Sel) -> B
     }
 }
 
+/// AccessKit calls a title "Heading", that macOS does not know: VoiceOver reads the word as it is, and
+/// does not count it among the titles.
+extern "C-unwind" fn role(this: &AnyObject, name: Sel) -> *const NSString {
+    let Some(before) = ROLE.get() else {
+        return std::ptr::null();
+    };
+    // SAFETY: it is the method that this one took the place of, with the same types.
+    unsafe {
+        let before: extern "C-unwind" fn(&AnyObject, Sel) -> *const NSString =
+            std::mem::transmute(before);
+        let role = before(this, name);
+        let is_title = role
+            .as_ref()
+            .is_some_and(|role| role == ns_string!("Heading"));
+        if is_title {
+            ns_string!("AXHeading")
+        } else {
+            role
+        }
+    }
+}
+
 /// Adds to the elements of AccessKit what they do not answer. Their class is there only after the
 /// first of them.
 fn teach_the_nodes() {
@@ -189,6 +213,16 @@ fn teach_the_nodes() {
             extern "C-unwind" fn(&'static AnyObject, Sel, Sel) -> Bool,
             Imp,
         >(is_allowed);
+        let title: Imp = std::mem::transmute::<
+            extern "C-unwind" fn(&'static AnyObject, Sel) -> *const NSString,
+            Imp,
+        >(role);
+        ROLE.set(class_replaceMethod(
+            node,
+            sel!(accessibilityRole),
+            title,
+            c"@@:".as_ptr(),
+        ));
         let name = sel!(isAccessibilitySelectorAllowed:);
         ALLOWED.set(class_replaceMethod(node, name, allowed, c"B@::".as_ptr()));
     }
@@ -196,21 +230,63 @@ fn teach_the_nodes() {
 
 /// After a frame for a screen reader: before it asks what the elements can answer.
 pub(crate) fn teach(window: &Window) {
-    if ALLOWED.get().is_some() {
-        return;
+    if ALLOWED.get().is_none() {
+        ask_focus(window);
     }
-    let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window) else {
+}
+
+/// Asking for the focus makes the elements.
+fn ask_focus(window: &Window) {
+    if let Some(view) = view_of(window) {
+        // SAFETY: a method of the view, on the main thread.
+        let _: *mut AnyObject = unsafe { msg_send![&view, accessibilityFocusedUIElement] };
+    }
+}
+
+fn view_of(window: &Window) -> Option<Retained<AnyObject>> {
+    let handle = raw_window_handle::HasWindowHandle::window_handle(window).ok()?;
+    match handle.as_raw() {
+        // SAFETY: the view of the window, that is there as long as the window.
+        raw_window_handle::RawWindowHandle::AppKit(handle) => unsafe {
+            Retained::retain(handle.ns_view.cast::<AnyObject>().as_ptr())
+        },
+        _ => None,
+    }
+}
+
+/// To be called when a window opens. The window gets the keys before GPUI is ready to tell it to a
+/// screen reader, that then finds no focus: VoiceOver goes to the first button, and gives it the keys.
+/// So it is told again.
+pub fn tell_focus(window: &Window, cx: &App) {
+    // SAFETY: a class method and a property that is a BOOL, on the main thread.
+    let is_on: Bool = unsafe {
+        let workspace: *mut AnyObject = msg_send![class!(NSWorkspace), sharedWorkspace];
+        msg_send![workspace, isVoiceOverEnabled]
+    };
+    if is_on.as_bool() {
+        // GPUI makes the elements only after somebody asked: they are there from the first frame.
+        ask_focus(window);
+    }
+    let Some(view) = view_of(window) else {
         return;
     };
-    if let raw_window_handle::RawWindowHandle::AppKit(handle) = handle.as_raw() {
-        // SAFETY: the view of the window, on the main thread. Asking for the focus makes an element.
+    // GPUI can draw when it is told, so not while it is opening the window.
+    cx.spawn(async move |_| {
+        // SAFETY: methods of NSView, NSWindow and its delegate, on the main thread.
         unsafe {
-            let _: *mut AnyObject = msg_send![
-                handle.ns_view.cast::<AnyObject>().as_ref(),
-                accessibilityFocusedUIElement
-            ];
+            let window: *mut AnyObject = msg_send![&view, window];
+            if window.is_null() {
+                return;
+            }
+            let is_key: Bool = msg_send![window, isKeyWindow];
+            let delegate: *mut AnyObject = msg_send![window, delegate];
+            if is_key.as_bool() && !delegate.is_null() {
+                let nothing = std::ptr::null::<AnyObject>();
+                let _: () = msg_send![delegate, windowDidBecomeKey: nothing];
+            }
         }
-    }
+    })
+    .detach();
 }
 
 fn write(board: &AnyObject, rich: &Rich, clear: bool) {

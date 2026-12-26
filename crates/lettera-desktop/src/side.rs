@@ -11,6 +11,7 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
+use crate::ui::Spoken as _;
 use crate::divider::Edge;
 use crate::look::color;
 use crate::ui::{button, plain};
@@ -278,7 +279,7 @@ impl LetteraWindow {
         if self.outline.is_empty() {
             let text = self.panes.active().filter(|tab| !tab.content.is_plain());
             let text = texts.get(if text.is_some() { "sidebar.outlineEmpty" } else { "sidebar.noOutline" });
-            return div().id("no-outline").role(Role::Status).aria_label(text.clone()).p_2().text_color(quiet).child(text).into_any_element();
+            return div().id("no-outline").role(Role::Status).spoken().aria_label(text.clone()).p_2().text_color(quiet).child(text).into_any_element();
         }
         let now = self.outline.iter().rev().find(|heading| heading.pos <= self.status.cursor).map(|heading| heading.pos);
         let (label, untitled, words) = (texts.get("sidebar.outline"), texts.get("sidebar.untitledHeading"), texts.get("common.words"));

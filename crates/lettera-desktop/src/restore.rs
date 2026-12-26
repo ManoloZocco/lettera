@@ -10,6 +10,7 @@ use gpui::{
 use lettera_project::backup::{MANIFEST_NAME, parse_snapshot_name};
 use lettera_project::date::DateTime;
 
+use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::backup::{folders, manifest};
 use crate::look::{self, color};
@@ -163,7 +164,7 @@ impl Render for BackupsPanel {
         if self.backups.is_empty() {
             let message = texts.get("settings.saving.noSnapshots");
             let quiet = color(colors.muted_foreground);
-            let body = div().id("backups-none").role(Role::Status).aria_label(message.clone()).p_6().text_color(quiet).child(message);
+            let body = div().id("backups-none").role(Role::Status).spoken().aria_label(message.clone()).p_6().text_color(quiet).child(message);
             return dialog(("backups", title, PANEL_WIDTH), Some(&self.focus.0), keys, &colors, vec![body.into_any_element()], cx).into_any_element();
         }
         let dates = uniform_list(

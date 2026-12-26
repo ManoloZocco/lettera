@@ -9,6 +9,7 @@ use lettera_doc::find::{Query, replace};
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 
+use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::look::{self, color};
 use crate::palette::{Dismiss, field_style};
@@ -301,7 +302,7 @@ impl Render for FindPanel {
                     .child(
                         div()
                             .id("place")
-                            .role(Role::Status)
+                            .role(Role::Status).spoken()
                             .aria_label(spoken)
                             .min_w(px(44.))
                             .flex()

@@ -15,6 +15,7 @@ use lettera_theme::Palette;
 use lettera_workspace::files::{new_in_tree, renamed_in_tree};
 use lettera_workspace::paths::{self, file_name, folder};
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::manuscript;
 use crate::menus::RenameTab;
@@ -982,7 +983,7 @@ impl LetteraWindow {
             .children(self.shortcuts("sidebar.recent.title", last, colors, cx))
             .children(bar)
             .when(count == 0, |side| {
-                side.child(div().id("no-files").role(Role::Status).aria_label(hint.clone()).px_2().text_color(color(colors.muted_foreground)).child(hint))
+                side.child(div().id("no-files").role(Role::Status).spoken().aria_label(hint.clone()).px_2().text_color(color(colors.muted_foreground)).child(hint))
             })
             .when(self.folder.is_none(), |side| {
                 side.child(button("open-folder", open.clone(), colors).child(open).on_click(cx.listener(|this, _, window, cx| {

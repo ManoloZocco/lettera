@@ -17,6 +17,7 @@ use lettera_theme::Palette;
 use lettera_workspace::files::is_searched;
 use lettera_workspace::paths::{file_name, title_of};
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::OpenFolder;
 use crate::palette::field_style;
@@ -295,7 +296,7 @@ impl Render for SearchPanel {
             .child(
                 div()
                     .id("search-status")
-                    .role(Role::Status)
+                    .role(Role::Status).spoken()
                     .aria_label(status.clone())
                     .px_1()
                     .text_size(px(11.))

@@ -15,6 +15,7 @@ use lettera_doc::commands;
 use lettera_editor::{EditorEvent, EditorView, Place};
 use lettera_model::{Attrs, Value};
 
+use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::compile::field;
 use crate::look::{self, color};
@@ -476,7 +477,7 @@ impl Render for PictureDialog {
             Ask::Cut { cut, area, .. } => self.cut(cut, *area, &colors, cx),
         };
         let error = self.error.clone().map(|error| {
-            div().id("picture-error").role(Role::Alert).aria_label(error.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(error)
+            div().id("picture-error").role(Role::Alert).spoken().aria_label(error.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(error)
         });
         let body = div().px_4().py_3().flex().flex_col().gap_2().text_size(px(13.)).child(body).children(error).into_any_element();
         let foot = div()

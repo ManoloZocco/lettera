@@ -18,6 +18,7 @@ use lettera_project::history::{
 };
 use lettera_workspace::vault;
 
+use crate::ui::Spoken as _;
 use crate::backup::IGNORE_CASE;
 use crate::document::Document;
 use crate::look::{self, color};
@@ -232,7 +233,7 @@ impl Render for VersionsPanel {
         let quiet = color(colors.muted_foreground);
         let body = if self.versions.is_empty() {
             let message = texts.get(self.empty);
-            div().id("versions-none").role(Role::Status).aria_label(message.clone()).p_6().text_color(quiet).child(message)
+            div().id("versions-none").role(Role::Status).spoken().aria_label(message.clone()).p_6().text_color(quiet).child(message)
         } else {
             let count = self.versions.len();
             let list = uniform_list(
@@ -274,7 +275,7 @@ impl Render for VersionsPanel {
                 .child(
                     div()
                         .id("versions-changes")
-                        .role(Role::Status)
+                        .role(Role::Status).spoken()
                         .aria_label(spoken)
                         .flex_1()
                         .min_w_0()

@@ -18071,9 +18071,9 @@ classificato_da = "persona"
 id = "webview:voiceover"
 gruppo = "W"
 origine = "VoiceOver: riga, parola, lettera, selezione, lettura continua"
-destinazione = "Fase 2"
-stato = "aperta"
-motivo = "tutto il documento è esposto riga per riga (a_screen_reader_has_the_whole_document); da ascoltare con VoiceOver nell'app nuova"
+destinazione = "crates/lettera-editor/src/tests.rs (a_screen_reader_has_the_whole_document, words_from_a_paragraph_to_the_next), crates/lettera-desktop/src/tests.rs (a_screen_reader_does_not_go_below_a_panel, the_palette_tells_which_command_is_chosen)"
+stato = "portata"
+motivo = "provato il 26/12/2026 con VoiceOver comandato da AppleScript, leggendo le frasi dette: avvio nel testo, riga, parola, lettera, selezione, lettura dal cursore fino in fondo, Impostazioni, palette, ricerca"
 classificato_da = "persona"
 
 [[voce]]

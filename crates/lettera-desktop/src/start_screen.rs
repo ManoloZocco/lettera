@@ -9,6 +9,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_theme::Palette;
 use lettera_workspace::paths::{extension, file_name, title_of};
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::palette::field_style;
 use crate::ui::{button, plain};
@@ -146,7 +147,7 @@ impl StartScreen {
                             .child(self.query.clone()),
                     ),
             )
-            .child(div().id("recent-status").role(Role::Status).aria_label(status))
+            .child(div().id("recent-status").role(Role::Status).spoken().aria_label(status))
             .child(
                 div()
                     .id("recent-files")

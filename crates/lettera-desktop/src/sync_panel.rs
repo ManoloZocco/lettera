@@ -3,6 +3,7 @@
 use gpui::{ClipboardItem, Context, Entity, FocusHandle, Focusable, Role, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px};
 use lettera_editor::{EditorEvent, EditorView};
 
+use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::look::{self, color};
 use crate::palette::field_style;
@@ -85,12 +86,12 @@ impl Render for SyncPanel {
         };
         let about = |key: &str| plain(texts.get(key)).text_size(px(12.)).text_color(quiet);
         let alert = |id: &'static str, text: SharedString| {
-            div().id(id).role(Role::Alert).aria_label(text.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(text)
+            div().id(id).role(Role::Alert).spoken().aria_label(text.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(text)
         };
         let row = || div().flex().items_center().gap_2();
         let no_vault = settings.vault_folder.is_empty().then(|| alert("sync-no-vault", texts.get("settings.sync.noVault")));
         let error = sync.error.clone().map(|error| alert("sync-error", error));
-        let said = div().id("sync-said").role(Role::Status).aria_label(self.said.clone()).text_color(quiet).child(self.said.clone());
+        let said = div().id("sync-said").role(Role::Status).spoken().aria_label(self.said.clone()).text_color(quiet).child(self.said.clone());
         let parts = if let Some(id) = sync.status.space_id.clone().filter(|_| sync.status.running) {
             let count = texts.with("settings.sync.peerCount", "peers", &sync.status.peer_count.to_string());
             let state: SharedString = format!("{}. {count}", texts.get("settings.sync.active")).into();
@@ -123,7 +124,7 @@ impl Render for SyncPanel {
                 .child(alert("sync-warning", warning).role(Role::Note));
             let rotate = div().flex().flex_col().items_start().gap_1().child(rotate).child(about("settings.sync.rotateDescription"));
             vec![
-                div().id("sync-state").role(Role::Status).aria_label(state.clone()).child(state).into_any_element(),
+                div().id("sync-state").role(Role::Status).spoken().aria_label(state.clone()).child(state).into_any_element(),
                 self.sights.around(0, share).into_any_element(),
                 self.sights.around(1, rotate).into_any_element(),
                 self.sights.around(2, row().child(stop)).into_any_element(),

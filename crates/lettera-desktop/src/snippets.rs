@@ -8,6 +8,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::markdown;
 use lettera_theme::Palette;
 
+use crate::ui::Spoken as _;
 use crate::environment::SNIPPETS;
 use crate::look::{self, color};
 use crate::menus::RenameTab;
@@ -164,7 +165,7 @@ impl SnippetList {
             div().flex().flex_col().gap_1().child(texts.get(key)).child(frame)
         };
         let error = form.error.clone().map(|error| {
-            div().id("snippet-error").role(Role::Alert).aria_label(error.clone()).text_color(color(colors.destructive)).child(error)
+            div().id("snippet-error").role(Role::Alert).spoken().aria_label(error.clone()).text_color(color(colors.destructive)).child(error)
         });
         let buttons = div()
             .flex()
@@ -251,7 +252,7 @@ impl Render for SnippetList {
         };
         let full = self.is_full.then(|| {
             let text = texts.with("settings.snippets.maxReached", "count", &MAX_SNIPPETS.to_string());
-            div().id("snippets-full").role(Role::Alert).aria_label(text.clone()).text_color(color(colors.destructive)).child(text)
+            div().id("snippets-full").role(Role::Alert).spoken().aria_label(text.clone()).text_color(color(colors.destructive)).child(text)
         });
         div().flex().flex_col().gap_2().children(none).children(rows).child(self.sights.around(0, last).flex().flex_col().when(self.form.is_none(), |last| last.items_start())).children(full)
     }

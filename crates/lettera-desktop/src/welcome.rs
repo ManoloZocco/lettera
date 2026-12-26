@@ -11,6 +11,7 @@ use lettera_formats::html;
 use lettera_lang::count;
 use lettera_theme::Palette;
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::modes::{Mode, Modes};
@@ -507,7 +508,7 @@ impl Render for Welcome {
                     .child(side)
                     .child(div().flex_none().bg(color(colors.border)).when_else(is_narrow, |line| line.h(px(1.)).w_full(), |line| line.w(px(1.)).h_full()))
                     .child(stage)
-                    .child(div().id("welcome-said").role(Role::Status).aria_label(said).absolute().size_0()),
+                    .child(div().id("welcome-said").role(Role::Status).spoken().aria_label(said).absolute().size_0()),
             )
     }
 }

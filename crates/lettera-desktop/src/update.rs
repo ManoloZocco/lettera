@@ -12,6 +12,7 @@ use lettera_config::settings::UpdateChannel;
 use lettera_theme::Palette;
 use lettera_update::{RELEASES, STABLE, Update};
 
+use crate::ui::Spoken as _;
 use crate::look::color;
 use crate::ui::button;
 use crate::window::LetteraWindow;
@@ -278,7 +279,7 @@ impl LetteraWindow {
         let strip = div()
             .id("update")
             .debug_selector(|| "update".into())
-            .role(Role::Status)
+            .role(Role::Status).spoken()
             .aria_label(spoken)
             .relative()
             .w(px(440.))

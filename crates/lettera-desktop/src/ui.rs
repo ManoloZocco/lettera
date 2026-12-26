@@ -1,12 +1,14 @@
 //! How a window looks.
 
 use std::cell::Cell;
+use std::panic::Location;
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
+    AccessibleAction, AnyElement, App, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
     ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
 };
+use gpui::accesskit::Live;
 use lettera_model::NodeType;
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
@@ -190,6 +192,64 @@ pub(crate) fn plain(text: impl Into<SharedString>) -> Stateful<Div> {
 /// A button with a border and its name in it.
 pub(crate) fn outlined(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
+}
+
+/// What is told as soon as it is there or changes, without going to it.
+pub(crate) trait Spoken {
+    /// To be used with the roles `Status` and `Alert`: by themselves they say only what it is.
+    fn spoken(self) -> Self;
+}
+
+impl Spoken for Stateful<Div> {
+    fn spoken(self) -> Self {
+        self.a11y_synthetic_children(|builder| {
+            let node = builder.parent_node();
+            node.set_live(if node.role() == Role::Alert { Live::Assertive } else { Live::Polite });
+            // macOS says the value, the others the name.
+            if let Some(text) = node.label().filter(|text| cfg!(target_os = "macos") && !text.is_empty()).map(str::to_owned) {
+                node.set_value(text);
+            }
+        })
+    }
+}
+
+/// A part of the window that a panel can cover: a screen reader does not go to it then.
+pub(crate) struct Below {
+    pub part: Stateful<Div>,
+    pub covered: bool,
+}
+
+impl Element for Below {
+    type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
+    type PrepaintState = <Stateful<Div> as Element>::PrepaintState;
+
+    fn id(&self) -> Option<ElementId> {
+        Element::id(&self.part)
+    }
+
+    fn source_location(&self) -> Option<&'static Location<'static>> {
+        self.part.source_location()
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        self.covered.then_some(Role::GenericContainer)
+    }
+
+    fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
+        node.set_hidden();
+    }
+
+    fn request_layout(&mut self, id: Option<&GlobalElementId>, inspector: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, Self::RequestLayoutState) {
+        self.part.request_layout(id, inspector, window, cx)
+    }
+
+    fn prepaint(&mut self, id: Option<&GlobalElementId>, inspector: Option<&InspectorElementId>, bounds: Bounds<Pixels>, layout: &mut Self::RequestLayoutState, window: &mut Window, cx: &mut App) -> Self::PrepaintState {
+        self.part.prepaint(id, inspector, bounds, layout, window, cx)
+    }
+
+    fn paint(&mut self, id: Option<&GlobalElementId>, inspector: Option<&InspectorElementId>, bounds: Bounds<Pixels>, layout: &mut Self::RequestLayoutState, prepaint: &mut Self::PrepaintState, window: &mut Window, cx: &mut App) {
+        self.part.paint(id, inspector, bounds, layout, prepaint, window, cx);
+    }
 }
 
 /// A panel of a button of the status bar, above it.
@@ -612,7 +672,7 @@ impl LetteraWindow {
         Some(
             div()
                 .id("status")
-                .role(Role::Status)
+                .role(Role::Status).spoken()
                 .aria_label(texts.get("statusBar.label"))
                 .flex()
                 .flex_none()
@@ -640,7 +700,7 @@ impl LetteraWindow {
             });
             div()
                 .id(("notice", ix))
-                .role(Role::Alert)
+                .role(Role::Alert).spoken()
                 .aria_label(notice.text.clone())
                 .flex()
                 .items_center()
@@ -826,8 +886,7 @@ impl Render for LetteraWindow {
             .bg(background)
             .text_color(color(colors.foreground))
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| this.mouse_at(event, window, cx)))
-            .child(title)
-            .child(
+            .child(Below { part: div().id("below").flex().flex_col().flex_1().min_h_0().child(title).child(
                 div()
                     .flex()
                     .flex_1()
@@ -840,10 +899,10 @@ impl Render for LetteraWindow {
                     .children(sidebar)
                     .child(main),
             )
-            .children(status)
+            .children(status), covered: self.is_covered() || self.palette.is_some() })
             .children(self.update_banner(&colors, window, cx))
             .child(self.notices(&colors, cx))
-            .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).aria_label(self.said.clone()).absolute().size_0()))
+            .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).spoken().aria_label(self.said.clone()).absolute().size_0()))
             .child(self.format.clone())
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))

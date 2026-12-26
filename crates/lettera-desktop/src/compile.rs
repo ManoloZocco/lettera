@@ -14,6 +14,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::Kind;
 use lettera_workspace::paths::folder;
 
+use crate::ui::Spoken as _;
 use crate::export::Format;
 use crate::look::{self, color};
 use crate::manuscript::{self, Project, Separator, Style, Trouble, is_project, project_of};
@@ -331,7 +332,7 @@ impl CompilePanel {
                     .px_3()
                     .py_1()
                     .text_size(px(12.))
-                    .child(div().id("chapters-count").role(Role::Status).aria_label(about.clone()).child(about))
+                    .child(div().id("chapters-count").role(Role::Status).spoken().aria_label(about.clone()).child(about))
                     .child(
                         button("chapters-all", all.clone(), colors)
                             .debug_selector(|| "chapters-all".to_owned())
@@ -340,7 +341,7 @@ impl CompilePanel {
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_all(cx))),
                     ),
             )
-            .child(div().id("chapter-moved").role(Role::Status).aria_label(self.said.clone()))
+            .child(div().id("chapter-moved").role(Role::Status).spoken().aria_label(self.said.clone()))
             .child(
                 div()
                     .id("chapters-list")
@@ -564,7 +565,7 @@ impl Render for CompilePanel {
         let body = div().flex().h(height).child(chapters).children(pages).child(style).into_any_element();
         let none = is_empty.then(|| {
             let text = texts_get("compile.noDocuments", cx);
-            div().id("compile-none").role(Role::Status).aria_label(text.clone()).flex_1().text_color(color(colors.muted_foreground)).child(text)
+            div().id("compile-none").role(Role::Status).spoken().aria_label(text.clone()).flex_1().text_color(color(colors.muted_foreground)).child(text)
         });
         let export = texts_get("compile.export", cx);
         let formats = FORMATS.map(|(format, name)| {

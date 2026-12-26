@@ -9,6 +9,7 @@ use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 use lettera_workspace::panes::{PreviewStatus, TabId};
 
+use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus;
 use crate::picture_edit::{InsertFromWeb, InsertPlaceholder};
@@ -361,7 +362,13 @@ impl Render for CommandPalette {
         let line = self.query.strip_prefix(':').map(|wanted| SharedString::from(format!("{line} {wanted}")));
         let message = line.or((count == 0).then_some(empty));
         let results = texts.with("command.resultsCount", "count", &count.to_string());
-        let status = message.clone().unwrap_or(results);
+        // The keys stay in the field: which one is chosen is told from here.
+        let chosen = self.found.get(self.selected).map(|ix| self.entries[*ix].label.clone());
+        let status = message.clone().unwrap_or_else(|| match chosen {
+            Some(chosen) if self.selected == 0 => format!("{results}. {chosen}").into(),
+            Some(chosen) => chosen,
+            None => results,
+        });
         let list = match message {
             Some(message) => div().py_6().flex().justify_center().text_size(px(12.)).child(message).into_any_element(),
             None => uniform_list(
@@ -411,7 +418,7 @@ impl Render for CommandPalette {
                             .border_color(color(colors.border))
                             .child(div().h(px(21.)).w_full().child(self.field.clone())),
                     )
-                    .child(div().id("found").role(Role::Status).aria_label(status).absolute().size_0())
+                    .child(div().id("found").role(Role::Status).spoken().aria_label(status).absolute().size_0())
                     .child(div().id("options").role(Role::ListBox).aria_label(title).py_1().child(list)),
             )
     }
