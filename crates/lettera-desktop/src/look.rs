@@ -32,11 +32,10 @@ fn theme(window: &Window, cx: &App) -> Theme {
 
 /// The first font of the list that this computer has.
 fn family(settings: &Settings, cx: &App) -> SharedString {
-    let names = cx.text_system().all_font_names();
     let wanted = lettera_theme::font_families(&settings.font_family);
     let found = wanted.iter().find_map(|wanted| match *wanted {
         "system-ui" | "sans-serif" => Some(".SystemUIFont".to_owned()),
-        name => names.iter().find(|n| n.as_str() == name).cloned(),
+        name => crate::fonts::is_here(name, cx).then(|| name.to_owned()),
     });
     found.unwrap_or_else(|| "Literata".into()).into()
 }

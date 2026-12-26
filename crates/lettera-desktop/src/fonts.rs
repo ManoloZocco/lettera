@@ -2,10 +2,11 @@
 //! `scripts/caratteri-nativi.py` makes them.
 
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
-use gpui::App;
+use gpui::{App, Global};
 use lettera_editor::{Formula, FormulaDrawing, FormulaKind};
 use lettera_pdf::{Drawer, Picture};
 use resvg::usvg::fontdb;
@@ -20,6 +21,8 @@ const FONTS: [&[u8]; 18] = fonts![
     "Inter-SemiBold", "Inter-SemiBoldItalic", "Inter-Bold", "Inter-BoldItalic", "JetBrainsMono-Regular",
     "JetBrainsMono-Italic", "JetBrainsMono-Bold", "JetBrainsMono-BoldItalic",
 ];
+/// Their names.
+const OURS: [&str; 4] = ["Literata", "Inter", "JetBrains Mono", "Special Elite"];
 /// The font of the diagrams.
 const INTER: &[&[u8]] = FONTS.split_at(6).1.split_at(8).0;
 const SPECIAL_ELITE: &[u8] = include_bytes!("../../../public/fonts/special-elite/SpecialElite-Regular.woff2");
@@ -38,8 +41,7 @@ fn decode(files: impl Iterator<Item = &'static [u8]>) -> Vec<Cow<'static, [u8]>>
 /// The files of the fonts for the pages of a PDF, with the one of the formulas, and those of other fonts
 /// of the system.
 pub fn for_pages<'a>(wanted: impl IntoIterator<Item = &'a str>) -> Vec<Vec<u8>> {
-    let ours = ["Literata", "Inter", "JetBrains Mono", "Special Elite"];
-    let others: BTreeSet<&str> = wanted.into_iter().filter(|name| !ours.contains(name)).collect();
+    let others: BTreeSet<&str> = wanted.into_iter().filter(|name| !OURS.contains(name)).collect();
     let system = others.into_iter().flat_map(of_the_system);
     decoded().into_iter().map(Cow::into_owned).chain([FORMULAS.to_vec()]).chain(system).collect()
 }
@@ -85,7 +87,31 @@ fn draw(formula: &Formula) -> Result<FormulaDrawing, String> {
     Ok(FormulaDrawing { width, height, baseline: drawing.baseline, pixels })
 }
 
-pub fn load(cx: &App) {
+/// The fonts of the computer, as they were the last time that somebody asked.
+#[derive(Default)]
+struct Names(RefCell<Option<Vec<String>>>);
+
+impl Global for Names {}
+
+/// The fonts that there are now. A Mac takes some 60 milliseconds to list them.
+pub fn names(cx: &App) -> Vec<String> {
+    let names = cx.text_system().all_font_names();
+    *cx.global::<Names>().0.borrow_mut() = Some(names.clone());
+    names
+}
+
+/// If there is a font with this name. For those of the app nobody has to be asked.
+pub fn is_here(name: &str, cx: &App) -> bool {
+    let has = |names: &Vec<String>| names.iter().any(|one| one == name);
+    if OURS.contains(&name) {
+        return true;
+    }
+    let known = cx.global::<Names>().0.borrow().as_ref().map(has);
+    known.unwrap_or_else(|| has(&names(cx)))
+}
+
+pub fn load(cx: &mut App) {
+    cx.set_global(Names::default());
     if let Err(error) = cx.text_system().add_fonts(decoded()) {
         eprintln!("the fonts of the app are not there: {error}");
     }

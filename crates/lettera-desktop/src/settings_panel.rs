@@ -523,7 +523,7 @@ pub(crate) fn own_fonts(texts: &Texts) -> [(FontFamily, SharedString); 5] {
 /// Those, and then the ones of the computer.
 fn fonts(texts: &Texts, cx: &App) -> Vec<(FontFamily, SharedString)> {
     let own = own_fonts(texts);
-    let mut names = cx.text_system().all_font_names();
+    let mut names = crate::fonts::names(cx);
     // Those with a dot are of the system, for itself.
     names.retain(|name| !name.starts_with('.') && own.iter().all(|(_, own)| own != name));
     names.sort_by_key(|name| name.to_lowercase());

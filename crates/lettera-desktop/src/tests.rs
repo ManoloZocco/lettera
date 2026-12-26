@@ -4696,8 +4696,11 @@ fn the_page_has_the_font_that_was_chosen(cx: &mut TestAppContext) {
     test.open("uno.md");
     assert!(font(&mut test).contains("Literata"));
     test.keys("mod-, down down tab home down escape");
-    // The tests have only the fonts of the system.
-    assert_eq!(font(&mut test), ".SystemUIFont");
+    assert_eq!(font(&mut test), "Inter");
+    // One that this computer does not have.
+    test.cx.update(|_, cx| {
+        assert!(crate::fonts::is_here("Special Elite", cx) && !crate::fonts::is_here("No such font", cx));
+    });
 }
 
 #[gpui::test]
