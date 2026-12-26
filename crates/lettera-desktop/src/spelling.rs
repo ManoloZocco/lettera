@@ -1,5 +1,6 @@
 //! The spelling: the dictionary of the language of the text, and the words that the user taught to it.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Read;
 use std::path::PathBuf;
@@ -30,6 +31,24 @@ struct Spelling {
     taught: Rc<Taught>,
     /// What the editors have, with the language that it is for.
     given: Option<(Language, lettera_editor::Spelling)>,
+    system: Rc<System>,
+}
+
+/// What the system said of the words that are not in the dictionary. It is another process that answers, and the
+/// editors ask while they draw: each word is asked once.
+#[derive(Default)]
+struct System(RefCell<HashMap<String, bool>>);
+
+impl System {
+    fn knows(&self, word: &str, ask: impl Fn(&str) -> bool) -> bool {
+        let mut answers = self.0.borrow_mut();
+        if let Some(known) = answers.get(word) {
+            return *known;
+        }
+        let known = ask(word);
+        answers.insert(word.to_owned(), known);
+        known
+    }
 }
 
 impl Global for Spelling {}
@@ -60,7 +79,7 @@ fn state(cx: &mut App) -> &mut Spelling {
     if !cx.has_global::<Spelling>() {
         let text = std::fs::read(path(cx)).unwrap_or_default();
         let taught = Rc::new(Taught::read(&String::from_utf8_lossy(&text)));
-        cx.set_global(Spelling { found: HashMap::new(), taught, given: None });
+        cx.set_global(Spelling { found: HashMap::new(), taught, given: None, system: Rc::default() });
     }
     cx.global_mut::<Spelling>()
 }
@@ -92,14 +111,21 @@ pub(crate) fn for_the_editor(cx: &mut App) -> Option<lettera_editor::Spelling> {
     if let Some((_, given)) = state.given.as_ref().filter(|(language, _)| *language == speller.language()) {
         return Some(given.clone());
     }
-    let (language, taught) = (speller.language(), state.taught.clone());
+    let (language, taught, system) = (speller.language(), state.taught.clone(), state.system.clone());
     let given = lettera_editor::Spelling::new(move |text| {
         let mut wrong = speller.check(text, &taught);
-        wrong.retain(|word| !system_knows(&text[word.clone()]));
+        wrong.retain(|word| !system.knows(&text[word.clone()], system_knows));
         wrong
     });
     state.given = Some((language, given.clone()));
     Some(given)
+}
+
+/// The user comes back to the app: another one may have taught a word to the system.
+pub(crate) fn ask_again(cx: &mut App) {
+    if cx.has_global::<Spelling>() {
+        state(cx).system.0.borrow_mut().clear();
+    }
 }
 
 /// If the user taught a word to the system, from any app: today's app has the spelling of the system, and would not mark it.
@@ -153,4 +179,22 @@ pub(crate) fn teach(word: &str, known: bool, cx: &mut App) {
     state.given = None;
     let saved = path.parent().is_some_and(|folder| std::fs::create_dir_all(folder).is_ok()) && atomic_write(&path, text.as_bytes()).is_ok();
     changed(false, saved.then_some(()).ok_or(TAUGHT), cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    #[test]
+    fn the_system_is_asked_once_for_each_word() {
+        let (system, asked) = (super::System::default(), Cell::new(0));
+        let ask = |word: &str| {
+            asked.set(asked.get() + 1);
+            word == "sì"
+        };
+        for _ in 0..3 {
+            assert!(system.knows("sì", ask) && !system.knows("no", ask));
+        }
+        assert_eq!(asked.get(), 2);
+    }
 }

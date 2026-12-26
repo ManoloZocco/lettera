@@ -197,6 +197,7 @@ impl LetteraWindow {
         });
         let active = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
+                crate::spelling::ask_again(cx);
                 this.look_at_the_disk(window, cx);
                 // The user may come back from the settings of the system.
                 let now = crate::abbreviations::of_the_system();
