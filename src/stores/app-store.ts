@@ -49,6 +49,8 @@ export interface FileEntry {
   isDirectory: boolean;
   children?: FileEntry[];
   modifiedAt?: number;
+  /** In bytes; a folder has none. */
+  size?: number;
 }
 
 export interface RecentFile {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { analyzeWordFrequency } from "./word-frequency";
+import { Schema } from "@tiptap/pm/model";
+import { analyzeWordFrequency, extractPlainText } from "./word-frequency";
 
 describe("analyzeWordFrequency", () => {
   it("counts words and filters Italian stop-words", () => {
@@ -45,6 +46,32 @@ describe("analyzeWordFrequency", () => {
     expect(words).toContain("ciao");
     expect(words).toContain("disse");
     expect(words).toContain("gatto");
+  });
+
+  it("la punteggiatura separa le parole, apostrofi compresi", () => {
+    const result = analyzeWordFrequency("C'era l'acqua dell'oceano, nord-est: caffe\u0300 fred\u00addo, 12.345 (Don't)", "it");
+
+    expect(result.entries.map((e) => e.word)).toEqual(["acqua", "oceano", "nord", "est", "caffe\u0300", "freddo", "12.345"]);
+    expect(result.totalWords).toBe(10);
+  });
+
+  it("due capoversi e un a capo non fanno una parola sola", () => {
+    const schema = new Schema({
+      nodes: {
+        doc: { content: "paragraph+" },
+        paragraph: { content: "(text | hardBreak)*" },
+        text: {},
+        hardBreak: { inline: true },
+      },
+    });
+    const paragraph = (...content: object[]) => ({ type: "paragraph", content });
+    const text = (value: string) => ({ type: "text", text: value });
+    const doc = schema.nodeFromJSON({
+      type: "doc",
+      content: [paragraph(text("lunedì")), paragraph(text("tram"), { type: "hardBreak" }, text("sette"))],
+    });
+
+    expect(analyzeWordFrequency(extractPlainText({ state: { doc } })).entries.map((e) => e.word)).toEqual(["lunedì", "tram", "sette"]);
   });
 
   it("computes correct percentages", () => {

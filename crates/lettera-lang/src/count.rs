@@ -46,7 +46,7 @@ pub fn reading_minutes(words: usize) -> usize {
     words.div_ceil(200).max(1)
 }
 
-fn is_leaf(node: &Node) -> bool {
+pub(crate) fn is_leaf(node: &Node) -> bool {
     node.kind == NodeType::Text || schema().node(&node.kind).is_some_and(|def| def.content.is_empty())
 }
 

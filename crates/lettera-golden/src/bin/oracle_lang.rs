@@ -69,7 +69,8 @@ fn rust_side(case: &Value) -> Result<Value, String> {
                 "words": count::words(&doc),
                 "characters": count::characters(&doc),
                 "frequency": value(&frequency::analyze(&text, 2))?,
-                "textContent": text,
+                // The space between two blocks is not the same: that there is one is enough.
+                "textContent": text.split_ascii_whitespace().collect::<Vec<_>>().join(" "),
             }))
         }
         "frequency" => {
@@ -319,13 +320,13 @@ fn unknown_to_rust(cases: &mut [Value]) -> Result<BTreeSet<char>, String> {
     if answers.len() != all.len() {
         return Err("the characters and the answers on them do not match".to_owned());
     }
-    let letter = regress::Regex::with_flags(r"[\p{L}\p{N}]", "u").unwrap();
+    let of_word = regress::Regex::with_flags(r"[\p{L}\p{M}\p{N}\p{Cf}]", "u").unwrap();
     Ok(all
         .into_iter()
         .zip(answers)
         .filter(|(c, a)| {
             let one = c.to_string();
-            a[0] != letter.find(&one).is_some() || a[1] != one.to_lowercase()
+            a[0] != of_word.find(&one).is_some() || a[1] != one.to_lowercase()
         })
         .map(|(c, _)| c)
         .collect())

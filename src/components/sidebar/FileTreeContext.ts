@@ -54,8 +54,7 @@ export function sortEntries(
       out.sort((a, b) => (a.modifiedAt ?? 0) - (b.modifiedAt ?? 0));
       break;
     case "size":
-      // FileEntry has no size field in the store; fall back to name.
-      out.sort(byName);
+      out.sort((a, b) => (b.size ?? 0) - (a.size ?? 0) || byName(a, b));
       break;
   }
   return out;

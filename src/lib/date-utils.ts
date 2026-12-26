@@ -3,10 +3,10 @@
  * Localizes output for Italian and English.
  */
 export function relativeDate(timestamp: number, locale: string = "it"): string {
-  const now = Date.now();
   const date = new Date(timestamp * 1000);
-  const diffMs = now - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  // Days of the calendar: what was written late last night is of yesterday.
+  const midnight = (day: Date) => Date.UTC(day.getFullYear(), day.getMonth(), day.getDate());
+  const diffDays = Math.max(0, Math.round((midnight(new Date()) - midnight(date)) / 86_400_000));
 
   const isIt = locale.startsWith("it");
 

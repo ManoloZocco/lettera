@@ -72,13 +72,14 @@ function esegui(c: Caso, editor: Editor): unknown {
       return {
         words: countWords(doc),
         characters: countCharacters(doc),
-        textContent: testo,
+        // Lo spazio fra i blocchi non è lo stesso: conta solo che ci sia.
+        textContent: testo.split(/[ \t\n\f\r]+/).filter(Boolean).join(" "),
         frequency: analyzeWordFrequency(testo),
       };
     }
     case "unicode":
-      // Per ogni carattere: è lettera o cifra, e com'è in minuscolo, per questo motore.
-      return Array.from(c.chars as string, (x) => [/[\p{L}\p{N}]/u.test(x), x.toLowerCase()]);
+      // Per ogni carattere: è parte di una parola, e com'è in minuscolo, per questo motore.
+      return Array.from(c.chars as string, (x) => [/[\p{L}\p{M}\p{N}\p{Cf}]/u.test(x), x.toLowerCase()]);
     case "frequency":
       return analyzeWordFrequency(c.text, "it", c.minLength);
     case "upsert":

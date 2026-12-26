@@ -420,7 +420,7 @@ export function StatsPanel() {
                       {entry.count}
                     </span>
                     <span className="text-caption text-muted-foreground tabular-nums w-10 text-right">
-                      {entry.percent.toFixed(1)}%
+                      {entry.percent.toLocaleString(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
                     </span>
                   </div>
                 );

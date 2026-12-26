@@ -50,8 +50,8 @@ export function createBackend(seed: DemoSeed): Record<string, DemoHandler> {
       .filter((path) => parentOf(path) === dir && !nameOf(path).startsWith("."))
       .map((path) =>
         dirs.has(path)
-          ? { name: nameOf(path), path, isDirectory: true, modifiedAt: MTIME, children: list(path) }
-          : { name: nameOf(path), path, isDirectory: false, modifiedAt: MTIME },
+          ? { name: nameOf(path), path, isDirectory: true, children: list(path) }
+          : { name: nameOf(path), path, isDirectory: false, modifiedAt: MTIME / 1000, size: files.get(path)?.length ?? binaries.get(path)?.length },
       )
       .sort((a, b) => Number(b.isDirectory) - Number(a.isDirectory) || a.name.localeCompare(b.name, "it"));
 

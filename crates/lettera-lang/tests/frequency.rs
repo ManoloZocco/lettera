@@ -50,7 +50,14 @@ fn computes_correct_percentages() {
 }
 
 #[test]
-fn the_text_of_a_document_has_nothing_between_blocks() {
+fn the_words_of_two_blocks_are_not_one() {
     let doc = lettera_formats::html::to_document("<p>uno</p><p>due<br>tre</p>").unwrap();
-    assert_eq!(plain_text(&doc), "unoduetre");
+    assert_eq!(plain_text(&doc), "uno due tre");
+}
+
+#[test]
+fn punctuation_separates_the_words() {
+    let result = analyze("C'era l'acqua dell'oceano, nord-est: caffe\u{300} fred\u{ad}do, 12.345 (Don't)", 2);
+    assert_eq!(words(&result), ["acqua", "oceano", "nord", "est", "caffe\u{300}", "freddo", "12.345"]);
+    assert_eq!(result.total_words, 10);
 }

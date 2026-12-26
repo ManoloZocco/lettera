@@ -22,6 +22,8 @@ pub struct FileEntry {
     pub children: Option<Vec<FileEntry>>,
     #[serde(rename = "modifiedAt")]
     pub modified_at: Option<u64>,
+    /// In bytes. A folder has none.
+    pub size: Option<u64>,
 }
 
 /// What is in a folder, down to `levels` folders inside it: the folders first, then by name. The
@@ -60,6 +62,7 @@ pub fn read_folder(path: &Path, levels: usize) -> Result<Vec<FileEntry>, String>
         // A folder that is too deep has none, not an empty list: who shows it reads it on its own.
         let children = (is_dir && levels > 0).then(|| read_folder(&entry_path, levels - 1).unwrap_or_default());
 
+        let size = metadata.as_ref().filter(|_| !is_dir).map(|m| m.len());
         let modified_at = if !is_dir {
             metadata
                 .and_then(|m| m.modified().ok())
@@ -75,6 +78,7 @@ pub fn read_folder(path: &Path, levels: usize) -> Result<Vec<FileEntry>, String>
             is_directory: is_dir,
             children,
             modified_at,
+            size,
         });
     }
 
@@ -83,6 +87,25 @@ pub fn read_folder(path: &Path, levels: usize) -> Result<Vec<FileEntry>, String>
     entries.sort_by_cached_key(|e| (!e.is_directory, e.name.to_lowercase()));
 
     Ok(entries)
+}
+
+/// How much of a file is read for its preview.
+const PREVIEW_BYTES: u64 = 500;
+
+/// The first two lines of a text, without its frontmatter and the marks of the headings.
+/// `None` if there is nothing to show.
+pub fn preview(path: &Path) -> Option<String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    fs::File::open(path).ok()?.take(PREVIEW_BYTES).read_to_end(&mut bytes).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    // A letter that was cut in two at the end.
+    let text = text.trim_end_matches('\u{fffd}');
+    let body = text.strip_prefix("---").and_then(|rest| Some(&rest[rest.find("\n---")? + 4..])).unwrap_or(text);
+    let lines = body.lines().map(str::trim).filter(|line| !line.is_empty() && *line != "---" && *line != "```");
+    let lines = lines.map(|line| Some(line.trim_start_matches('#').trim()).filter(|line| !line.is_empty()).unwrap_or(line));
+    let lines: Vec<&str> = lines.take(2).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// Distinguishes the temp files of concurrent writers within this process.
@@ -406,6 +429,23 @@ pub fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn a_preview_has_the_first_two_lines() {
+        let folder = tempdir().unwrap();
+        let of = |text: &str| {
+            let path = folder.path().join("uno.md");
+            fs::write(&path, text).unwrap();
+            preview(&path)
+        };
+        assert_eq!(of("---\ntitle: a --- b\n---\n\n# Uno\n\ndue\ntre").as_deref(), Some("Uno\ndue"));
+        assert_eq!(of("---\n\nuno").as_deref(), Some("uno"));
+        assert_eq!(of("\n---\n"), None);
+        // The end of what is read is in the middle of a letter.
+        assert_eq!(of(&format!("a{}", "è".repeat(400))), Some(format!("a{}", "è".repeat(249))));
+        let files = read_folder(folder.path(), 0).unwrap();
+        assert_eq!(files[0].size, Some(801));
+    }
 
     #[test]
     fn a_file_that_cannot_be_deleted_is_not_for_want_of_a_trash() {

@@ -431,7 +431,6 @@ pub async fn get_file_previews(paths: Vec<String>) -> Result<std::collections::H
 }
 
 fn get_file_previews_sync(paths: Vec<String>) -> Result<std::collections::HashMap<String, String>, String> {
-    use std::io::Read;
     let mut result = std::collections::HashMap::new();
 
     for path_str in &paths {
@@ -444,44 +443,8 @@ fn get_file_previews_sync(paths: Vec<String>) -> Result<std::collections::HashMa
             continue;
         }
 
-        // Read first 500 bytes
-        let mut file = match fs::File::open(&path) {
-            Ok(f) => f,
-            Err(_) => continue,
-        };
-        let mut buf = vec![0u8; 500];
-        let n = file.read(&mut buf).unwrap_or(0);
-        buf.truncate(n);
-
-        let text = String::from_utf8_lossy(&buf);
-
-        // Skip YAML frontmatter
-        // `end` is relative to the text after the opening fence, so the body
-        // starts three bytes further on — past the closing fence itself.
-        let content = if let Some(after_open) = text.strip_prefix("---") {
-            match after_open.find("---") {
-                Some(end) => &after_open[end + 3..],
-                None => &text[..],
-            }
-        } else {
-            &text[..]
-        };
-
-        // Extract first 2 non-empty meaningful lines
-        let lines: Vec<&str> = content
-            .lines()
-            .map(|l| l.trim())
-            .filter(|l| !l.is_empty() && *l != "---" && *l != "```")
-            .map(|l| {
-                // Strip markdown heading markers
-                let stripped = l.trim_start_matches('#').trim();
-                if stripped.is_empty() { l } else { stripped }
-            })
-            .take(2)
-            .collect();
-
-        if !lines.is_empty() {
-            result.insert(path_str.clone(), lines.join("\n"));
+        if let Some(preview) = lettera_disk::preview(&path) {
+            result.insert(path_str.clone(), preview);
         }
     }
 

@@ -4,8 +4,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
-use lettera_model::{Node, NodeType};
+use lettera_model::{schema, Node, NodeType};
 use serde::Serialize;
+
+use crate::count::is_leaf;
 
 /// One word and how often it appears.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -29,12 +31,17 @@ pub struct Frequency {
     pub unique_words: usize,
 }
 
-/// The text of the document as `textContent` gives it: the text nodes one after the other, with nothing
-/// between blocks.
+/// The text of the document. Blocks and line breaks are apart: the last word of a paragraph is not one with
+/// the first of the next.
 pub fn plain_text(doc: &Node) -> String {
     fn gather(node: &Node, out: &mut String) {
         if node.kind == NodeType::Text {
-            out.push_str(node.text.as_deref().unwrap_or_default());
+            return out.push_str(node.text.as_deref().unwrap_or_default());
+        }
+        // What is in a formula goes on with the text around it.
+        let goes_on = !is_leaf(node) && schema().node(&node.kind).is_some_and(|def| def.inline);
+        if !goes_on && !out.is_empty() && !out.ends_with(' ') {
+            out.push(' ');
         }
         for child in &node.content {
             gather(child, out);
@@ -45,11 +52,27 @@ pub fn plain_text(doc: &Node) -> String {
     out
 }
 
-/// The characters that stay after `replace(/[^\p{L}\p{N}\s]/gu, "")`, in runs.
-#[allow(clippy::unwrap_used)] // The pattern is a constant that compiles: the tests run it.
-fn kept() -> &'static regress::Regex {
-    static KEPT: OnceLock<regress::Regex> = OnceLock::new();
-    KEPT.get_or_init(|| regress::Regex::with_flags(r"[\p{L}\p{N}\s]+", "u").unwrap())
+/// What is taken away from the text, what is another word, and the words. The patterns are those of
+/// `word-frequency.ts`.
+struct Patterns {
+    unseen: regress::Regex,
+    negative: regress::Regex,
+    word: regress::Regex,
+}
+
+#[allow(clippy::unwrap_used)] // The patterns are constants that compile: the tests run them.
+fn patterns() -> &'static Patterns {
+    static PATTERNS: OnceLock<Patterns> = OnceLock::new();
+    PATTERNS.get_or_init(|| {
+        let regex = |pattern| regress::Regex::with_flags(pattern, "u").unwrap();
+        Patterns {
+            // Soft hyphens and the like are inside a word, and are not seen.
+            unseen: regex(r"\p{Cf}"),
+            // «don't» is one word, and says «not».
+            negative: regex(r"\p{L}+n['\u2019]t(?!\p{L})"),
+            word: regex(r"\p{N}+(?:[.,]\p{N}+)+|[\p{L}\p{M}\p{N}]+"),
+        }
+    })
 }
 
 /// Returns the frequency of the words of `text` that have at least `min_length` UTF-16 code units (the app
@@ -58,19 +81,15 @@ pub fn analyze(text: &str, min_length: usize) -> Frequency {
     static STOP: OnceLock<HashSet<&str>> = OnceLock::new();
     let stop = STOP.get_or_init(|| STOP_WORDS_IT.iter().chain(STOP_WORDS_EN).copied().collect());
 
-    // Typographic quotes and dashes separate words; everything else that is not a letter, a digit or white
-    // space disappears, and its neighbours join.
-    let lower = text.to_lowercase().replace(
-        ['\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{ab}', '\u{bb}', '\u{2013}', '\u{2014}'],
-        " ",
-    );
-    let clean: String = kept().find_iter(&lower).map(|found| &lower[found.range()]).collect();
+    // Punctuation separates the words, apostrophes included, except inside a number.
+    let Patterns { unseen, negative, word } = patterns();
+    let lower = unseen.replace_all(&text.to_lowercase(), "");
+    let lower = negative.replace_all(&lower, "not");
 
     let mut result = Frequency::default();
     let mut positions: HashMap<&str, usize> = HashMap::new();
-    // What is left is only letters, digits and the white space of `\s`: of the characters that Rust calls white
-    // space and JavaScript does not (U+0085), none gets here.
-    for word in clean.split(|c: char| c.is_whitespace() || c == '\u{feff}') {
+    for found in word.find_iter(&lower) {
+        let word = &lower[found.range()];
         let length = word.encode_utf16().count();
         if length <= 1 {
             continue;
@@ -101,7 +120,7 @@ const STOP_WORDS_IT: &[&str] = &[
     "il", "lo", "la", "i", "gli", "le", "l", "un", "uno", "una", "di", "a", "da", "in", "con", "su", "per", "tra",
     "fra", "al", "allo", "alla", "ai", "agli", "alle", "del", "dello", "della", "dei", "degli", "delle", "dal",
     "dallo", "dalla", "dai", "dagli", "dalle", "nel", "nello", "nella", "nei", "negli", "nelle", "sul", "sullo",
-    "sulla", "sui", "sugli", "sulle", "e", "o", "ma", "però", "anche", "né", "che", "se", "come", "quando", "perché",
+    "sulla", "sui", "sugli", "sulle", "all", "dell", "dall", "nell", "sull", "quell", "quest", "anch", "com", "po", "e", "o", "ma", "però", "anche", "né", "che", "se", "come", "quando", "perché",
     "poiché", "mentre", "quindi", "dunque", "oppure", "io", "tu", "lui", "lei", "noi", "voi", "loro", "esso", "essa",
     "mi", "ti", "ci", "vi", "si", "me", "te", "ce", "ve", "se", "questo", "questa", "questi", "queste", "quello",
     "quella", "quelli", "quelle", "chi", "cui", "quale", "quali", "è", "sono", "era", "erano", "sei", "siamo",

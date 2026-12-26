@@ -37,6 +37,8 @@ const STOP_WORDS_IT = new Set([
   "dal", "dallo", "dalla", "dai", "dagli", "dalle",
   "nel", "nello", "nella", "nei", "negli", "nelle",
   "sul", "sullo", "sulla", "sui", "sugli", "sulle",
+  // Before an apostrophe
+  "all", "dell", "dall", "nell", "sull", "quell", "quest", "anch", "com", "po",
   // Conjunctions
   "e", "o", "ma", "però", "anche", "né", "che", "se", "come", "quando",
   "perché", "poiché", "mentre", "quindi", "dunque", "oppure",
@@ -101,22 +103,27 @@ const ALL_STOP_WORDS = new Set([...STOP_WORDS_IT, ...STOP_WORDS_EN]);
  * Extract plain text from a TipTap editor instance.
  * Uses the editor's document to get clean text without HTML tags.
  */
-export function extractPlainText(editor: { state: { doc: { textContent: string } } }): string {
-  return editor.state.doc.textContent;
+export function extractPlainText(editor: {
+  state: { doc: { content: { size: number }; textBetween: (from: number, to: number, block: string, leaf: string) => string } };
+}): string {
+  // Blocks and line breaks are apart: the last word of a paragraph is not one with the first of the next.
+  const { doc } = editor.state;
+  return doc.textBetween(0, doc.content.size, "\n", " ");
 }
 
 /**
- * Tokenize text into lowercase words, stripping punctuation.
+ * Tokenize text into lowercase words. Punctuation separates them, apostrophes
+ * included («c'era» is «c» and «era»), except inside a number.
  */
 function tokenize(text: string): string[] {
-  return text
+  const clean = text
     .toLowerCase()
-    // Replace typographic quotes, dashes, etc. with spaces
-    .replace(/[\u2018\u2019\u201C\u201D\u00AB\u00BB\u2013\u2014]/g, " ")
-    // Keep only word chars (including accented) and spaces
-    .replace(/[^\p{L}\p{N}\s]/gu, "")
-    .split(/\s+/)
-    .filter((w) => w.length > 1); // skip single chars
+    // Soft hyphens and the like are inside a word, and are not seen
+    .replace(/\p{Cf}/gu, "")
+    // «don't» is one word, and says «not»
+    .replace(/\p{L}+n['\u2019]t(?!\p{L})/gu, "not");
+  const words = clean.match(/\p{N}+(?:[.,]\p{N}+)+|[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  return words.filter((w) => w.length > 1); // skip single chars
 }
 
 /**

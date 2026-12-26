@@ -83,6 +83,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Le parole più frequenti, contate bene",
+        description:
+          "Nelle statistiche l'ultima parola di un capoverso si attaccava alla prima del successivo, e «c'era» diventava «cera». Ora la punteggiatura separa le parole, e «dell'» e simili non entrano nel conto. Le percentuali hanno la virgola.",
+      },
+      {
+        tag: "fixed",
+        title: "File in ordine di grandezza, e di ieri",
+        description:
+          "Nella colonna dei file, «Dimensione» li metteva in ordine di nome: ora i più grandi vengono prima. Nella vista con anteprime, un file modificato ieri sera non risulta più di oggi.",
+      },
+      {
+        tag: "fixed",
         title: "Aggiornamenti su Fedora",
         description:
           "Sulle versioni recenti di Fedora l'aggiornamento da dentro l'app non si installava, perché il sistema rifiuta i pacchetti senza una firma propria. Da questa versione in poi funziona. Per arrivarci, se l'aggiornamento non parte, scarica il file .rpm dalla pagina di download e installalo da lì.",
