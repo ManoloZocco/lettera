@@ -1481,7 +1481,7 @@ fn the_blocks_are_where_they_were(cx: &mut TestAppContext) {
 fn a_heading_grows_with_the_text(cx: &mut TestAppContext) {
     let test = open("## Titolo", cx);
     test.view.update_in(test.cx, |view, window, _| {
-        let mut height = |size: f32| {
+        let height = |size: f32| {
             let style = Style {
                 size: px(size),
                 ..Style::default()
