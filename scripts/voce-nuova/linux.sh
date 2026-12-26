@@ -14,6 +14,10 @@ segna() { echo "=== $1" >> "$esiti/orca.txt"; wc -l < "$esiti/orca.txt" > /tmp/d
 # Che cosa ha detto Orca dopo l'ultimo segno.
 detto() { tail -n "+$(cat /tmp/da)" "$esiti/orca.txt" | grep -a "SPEECH OUTPUT" | tee -a "$esiti/detto.txt" | grep -qi -- "$1"; }
 
+# Mozc parte spento: così parte in hiragana.
+mkdir -p ~/.config/mozc
+printf 'engines { name: "mozc-jp" longname: "Mozc" layout: "default" layout_variant: "" layout_option: "" rank: 80 }\nactive_on_launch: True\n' > ~/.config/mozc/ibus_config.textproto
+
 openbox & sleep 1
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
 ibus-daemon --xim --daemonize --replace; sleep 2
@@ -42,7 +46,7 @@ cat prova/voce.md > "$esiti/voce.md"
 grep -q "Scrivo qui\." prova/voce.md; esito "le lettere arrivano nel file" $?
 grep -q "èéü" prova/voce.md; esito "gli accenti morti" $?
 
-ibus engine anthy; sleep 3; ibus engine >> "$esiti/esiti.txt"
+ibus list-engine > "$esiti/motori.txt"; ibus engine mozc-jp; sleep 3; ibus engine >> "$esiti/esiti.txt"
 tasti Return; xdotool type --delay 150 "nihongo"; sleep 1
 import -window root "$esiti/composizione.png"
 tasti space; import -window root "$esiti/candidati.png"; tasti Return; sleep 1
@@ -50,6 +54,11 @@ tasti ctrl+s; sleep 2
 cat prova/voce.md > "$esiti/voce.md"
 grep -q "日本語" prova/voce.md; esito "la scrittura giapponese" $?
 grep -q "nihongo\|にほんご" prova/voce.md; [ $? = 1 ]; esito "niente resti della composizione" $?
+ibus engine libpinyin; sleep 3; ibus engine >> "$esiti/esiti.txt"
+tasti Return; xdotool type --delay 150 "nihao"; sleep 1
+import -window root "$esiti/pinyin.png"; tasti space; tasti ctrl+s; sleep 2
+cat prova/voce.md > "$esiti/voce.md"
+grep -q "你好" prova/voce.md; esito "la scrittura cinese" $?
 import -window root "$esiti/fine.png"
 kill -0 $pid; esito "l'app è ancora aperta" $?
 kill $pid
