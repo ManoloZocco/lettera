@@ -22,7 +22,7 @@ jobs:
       matrix:
         platform: [windows-latest, ubuntu-24.04]
     runs-on: ${{ matrix.platform }}
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -54,15 +54,6 @@ jobs:
           Start-Process ./nvda-setup.exe -ArgumentList "--create-portable-silent", "--portable-path=`"$PWD\nvda`"", "--minimal" -Wait
           Get-ChildItem nvda | Select-Object -First 5
           ./scripts/voce-nuova/windows.ps1 $exe "$PWD\nvda" "$PWD\esiti"
-
-      - name: Chinese (Windows)
-        if: ${{ !cancelled() && runner.os == 'Windows' }}
-        shell: pwsh
-        timeout-minutes: 12
-        run: |
-          Stop-Process -Name nvda -Force -ErrorAction SilentlyContinue
-          $exe = (Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Filter lettera-nuova.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
-          ./scripts/voce-nuova/cinese-windows.ps1 $exe "$PWD\esiti"
 
       - name: Keep what they said
         if: always()

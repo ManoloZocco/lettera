@@ -10,9 +10,9 @@ printf '# Titolo di prova\n\nPrimo paragrafo con la giraffa.\n\nSecondo paragraf
 
 esito() { if [ "$2" = 0 ]; then echo "SÌ  $1"; else echo "NO  $1"; male=1; fi | tee -a "$esiti/esiti.txt"; [ "$2" = 0 ] || male=1; }
 tasti() { xdotool key --clearmodifiers --delay 120 "$@"; sleep 1.2; }
-segna() { wc -l < "$esiti/orca.txt" > /tmp/da; }
-# Che cosa ha detto Orca dopo l'ultimo segno.
-detto() { tail -n "+$(cat /tmp/da)" "$esiti/orca.txt" | grep -a "SPEECH OUTPUT" | tee -a "$esiti/detto.txt" | grep -qi -- "$1"; }
+# Orca scrive il suo registro a blocchi: le attese si segnano con gli orari, e si guardano alla fine.
+segna() { da=$(date +%T.%N); }
+attesa() { echo "$da|$(date +%T.%N)|$1|$2" >> "$esiti/attese.txt"; }
 
 # Mozc parte spento: così parte in hiragana.
 mkdir -p ~/.config/mozc
@@ -34,13 +34,13 @@ grep -q "13 parole" "$esiti/albero.txt"; esito "i conteggi della barra di stato 
 
 # All'apertura Orca ha guardato per ultima la scheda: il primo passo nel testo per lui è un cambio di
 # posto, e non lo legge. Dal secondo in poi sì.
-tasti ctrl+End; segna; tasti ctrl+Home; tasti Down; detto giraffa; esito "Orca legge il paragrafo dove arriva il cursore" $?
-segna; tasti Down; detto cammello; esito "Orca legge il paragrafo dopo" $?
-segna; tasti Home; tasti Right; detto "'e'"; esito "Orca dice la lettera" $?
-segna; tasti ctrl+Right; detto "paragrafo\|secondo"; esito "Orca dice la parola" $?
-segna; tasti ctrl+comma; detto generali; esito "Orca dice dove si arriva nelle impostazioni" $?
+tasti ctrl+End; segna; tasti ctrl+Home; tasti Down; attesa giraffa "Orca legge il paragrafo dove arriva il cursore"
+segna; tasti Down; attesa cammello "Orca legge il paragrafo dopo"
+segna; tasti Home; tasti Right; attesa "'e'" "Orca dice la lettera"
+segna; tasti ctrl+Right; attesa secondo "Orca dice la parola"
+segna; tasti ctrl+comma; attesa generali "Orca dice dove si arriva nelle impostazioni"
 # Il titolo di un riquadro Orca lo dà al braille, e non alla voce.
-tail -n "+$(cat /tmp/da)" "$esiti/orca.txt" | grep -a "BRAILLE LINE" | grep -q "Impostazioni dialog"; esito "Orca sa di essere nelle impostazioni" $?
+attesa "BRAILLE LINE.*Impostazioni dialog" "Orca sa di essere nelle impostazioni"
 import -window root "$esiti/impostazioni.png"; tasti Escape
 
 tasti ctrl+End; tasti Return
@@ -68,5 +68,9 @@ cat prova/voce.md > "$esiti/voce.md"
 grep -q "你好" prova/voce.md; esito "la scrittura cinese" $?
 import -window root "$esiti/fine.png"
 kill -0 $pid; esito "l'app è ancora aperta" $?
-kill $pid
+kill $pid; pkill -TERM -f bin/orca; sleep 4
+grep -a "SPEECH OUTPUT" "$esiti/orca.txt" > "$esiti/detto.txt"
+while IFS='|' read -r da a che nome; do
+  awk -v da="$da" -v a="$a" '$1 >= da && $1 <= a' "$esiti/orca.txt" | grep -a "SPEECH OUTPUT\|BRAILLE LINE" | grep -qi -- "$che"; esito "$nome" $?
+done < "$esiti/attese.txt"
 exit $male

@@ -1,5 +1,6 @@
 # La scrittura cinese di Microsoft (pinyin) nell'app nuova: si installa la lingua, si apre l'app e si
-# scrive con tasti veri. Uso: cinese-windows.ps1 <programma> <cartella degli esiti>
+# scrive con tasti veri. Da lanciare su un PC: nella CI la lingua non finisce mai di installarsi.
+# Uso: cinese-windows.ps1 <programma> <cartella degli esiti>
 param($Exe, $Esiti)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Name Tastiera -Namespace Prova -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, System.UIntPtr extra); [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type); [DllImport("user32.dll")] public static extern System.IntPtr GetForegroundWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr w, System.IntPtr p); [DllImport("user32.dll")] public static extern System.IntPtr GetKeyboardLayout(uint thread);'
