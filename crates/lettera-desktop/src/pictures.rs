@@ -12,6 +12,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::{Kind, Tab, TabId};
 use lettera_workspace::paths::{extension, file_name, folder};
 
+use crate::ui::Reads as _;
 use crate::document::Document;
 use crate::look::color;
 use crate::window::LetteraWindow;
@@ -95,7 +96,7 @@ pub fn viewer(tab: &Tab<Document>, colors: &Palette, missing: SharedString) -> O
                     .max_w_full()
                     .with_fallback(move || div().text_color(muted).child(missing.clone()).into_any_element()),
             )
-            .child(div().id("picture-details").role(gpui::accesskit::Role::Label).aria_label(told.clone()).flex_none().text_size(px(12.)).text_color(muted).child(told)),
+            .child(div().id("picture-details").reads(told.clone()).flex_none().text_size(px(12.)).text_color(muted).child(told)),
     )
 }
 

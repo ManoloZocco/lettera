@@ -14,7 +14,20 @@ pub(crate) enum Step {
     Word,
 }
 
-fn boundary(inline: &Inline, byte: usize, forward: bool, step: Step) -> Option<usize> {
+/// On Windows a step to the right goes past the spaces too, to the start of the next word.
+const TO_THE_NEXT_WORD: bool = cfg!(target_os = "windows");
+
+fn spaces(text: &str) -> usize {
+    text.len() - text.trim_start().len()
+}
+
+fn boundary(
+    inline: &Inline,
+    byte: usize,
+    forward: bool,
+    step: Step,
+    to_the_next: bool,
+) -> Option<usize> {
     let text = inline.text.as_ref();
     let next = match (step, forward) {
         (Step::Character, true) => text[byte..].graphemes(true).next().map(|g| byte + g.len()),
@@ -26,7 +39,14 @@ fn boundary(inline: &Inline, byte: usize, forward: bool, step: Step) -> Option<u
         (Step::Word, true) => text
             .unicode_word_indices()
             .map(|(i, w)| i + w.len())
-            .find(|end| *end > byte),
+            .find(|end| *end > byte)
+            .map(|end| {
+                if to_the_next {
+                    end + spaces(&text[end..])
+                } else {
+                    end
+                }
+            }),
         (Step::Word, false) => text
             .unicode_word_indices()
             .map(|(i, _)| i)
@@ -57,7 +77,8 @@ pub(crate) fn inside(
     let inline = Inline::new(here.parent(), &Look::text(&style), &style);
     let byte = inline.byte(here.parent_offset());
     let start = here.start(here.depth());
-    Ok(boundary(&inline, byte, forward, step).map(|byte| start + inline.unit(byte)))
+    Ok(boundary(&inline, byte, forward, step, TO_THE_NEXT_WORD)
+        .map(|byte| start + inline.unit(byte)))
 }
 
 /// What is selected past the edge of the block where a position is.
@@ -225,4 +246,26 @@ pub(crate) fn flat_text(doc: &Node, from: usize, to: usize) -> String {
     let mut out = String::new();
     walk(doc, 0, from, to, &mut out);
     out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use lettera_formats::markdown;
+
+    use super::*;
+
+    #[test]
+    fn a_word_to_the_right_ends_where_the_system_wants() {
+        let doc = markdown::read("uno, due tre", None).unwrap();
+        let doc = Node::from_model(&doc).unwrap();
+        let style = Style::default();
+        let inline = Inline::new(doc.child(0).unwrap(), &Look::text(&style), &style);
+        let steps = |to_the_next: bool| {
+            let next = |byte: &usize| boundary(&inline, *byte, true, Step::Word, to_the_next);
+            std::iter::successors(Some(0), next).collect::<Vec<_>>()
+        };
+        assert_eq!(steps(false), [0, 3, 8, 12]);
+        assert_eq!(steps(true), [0, 3, 9, 12]);
+    }
 }

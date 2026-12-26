@@ -18,6 +18,8 @@ detto() { tail -n "+$(cat /tmp/da)" "$esiti/orca.txt" | grep -a "SPEECH OUTPUT" 
 mkdir -p ~/.config/mozc
 printf 'engines { name: "mozc-jp" longname: "Mozc" layout: "default" layout_variant: "" layout_option: "" rank: 80 }\nactive_on_launch: True\n' > ~/.config/mozc/ibus_config.textproto
 
+# Senza una scheda audio la sintesi vocale si ferma, e Orca con lei.
+pulseaudio --start --exit-idle-time=-1; pactl load-module module-null-sink > /dev/null
 openbox & sleep 1
 gsettings set org.gnome.desktop.interface toolkit-accessibility true
 ibus-daemon --xim --daemonize --replace; sleep 2
@@ -28,6 +30,7 @@ sleep 12
 import -window root "$esiti/aperta.png"
 timeout 40 python3 "$(dirname "$0")/albero.py" > "$esiti/albero.txt" 2>&1
 grep -q "giraffa" "$esiti/albero.txt"; esito "il testo è nell'albero dell'accessibilità" $?
+grep -q "13 parole" "$esiti/albero.txt"; esito "i conteggi della barra di stato si leggono" $?
 
 segna "su e giù"; tasti ctrl+Home; tasti Down; detto giraffa; esito "Orca legge il paragrafo dove arriva il cursore" $?
 segna "giù"; tasti Down; detto cammello; esito "Orca legge il paragrafo dopo" $?

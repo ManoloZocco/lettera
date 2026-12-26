@@ -2,6 +2,7 @@ name: App nuova
 
 # I pacchetti dell'app in Rust: si costruiscono, si installano, e l'app si apre davvero con un
 # documento. Le foto e i pacchetti restano fra gli allegati del lavoro: non è una release.
+# «Voce nuova» prova questi pacchetti con i lettori di schermo.
 on:
   workflow_dispatch:
   push:

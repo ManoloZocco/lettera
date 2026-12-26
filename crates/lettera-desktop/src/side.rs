@@ -11,7 +11,7 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
-use crate::ui::Spoken as _;
+use crate::ui::{Reads as _, Spoken as _};
 use crate::divider::Edge;
 use crate::look::color;
 use crate::ui::{button, plain};
@@ -122,8 +122,7 @@ fn row(name: impl Into<SharedString>, value: impl Into<SharedString>, colors: &P
     let (name, value) = (name.into(), value.into());
     div()
         .id(name.clone())
-        .role(Role::Label)
-        .aria_label(format!("{name}: {value}"))
+        .reads(format!("{name}: {value}"))
         .flex()
         .justify_between()
         .gap_2()
@@ -145,8 +144,7 @@ fn bar(share: f32, fill: gpui::Hsla, colors: &Palette) -> Div {
 fn figure(value: String, name: SharedString, colors: &Palette) -> Stateful<Div> {
     div()
         .id(name.clone())
-        .role(Role::Label)
-        .aria_label(format!("{name}: {value}"))
+        .reads(format!("{name}: {value}"))
         .flex_1()
         .min_w_0()
         .flex()

@@ -3,7 +3,7 @@
 use gpui::{ClipboardItem, Context, Entity, FocusHandle, Focusable, Role, ScrollHandle, SharedString, Subscription, Window, div, prelude::*, px};
 use lettera_editor::{EditorEvent, EditorView};
 
-use crate::ui::Spoken as _;
+use crate::ui::{Reads as _, Spoken as _};
 use crate::Environment;
 use crate::look::{self, color};
 use crate::palette::field_style;
@@ -98,8 +98,7 @@ impl Render for SyncPanel {
             let label = texts.get("settings.sync.yourSpaceId");
             let id = div()
                 .id("sync-space")
-                .role(Role::Label)
-                .aria_label(format!("{label}: {id}"))
+                .reads(format!("{label}: {id}"))
                 .flex_1()
                 .min_w_0()
                 .truncate()

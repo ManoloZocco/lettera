@@ -41,7 +41,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ./pacchetti/*.deb at-spi2-core dbus-x11 gir1.2-atspi-2.0 gsettings-desktop-schemas ibus ibus-mozc ibus-libpinyin \
-            imagemagick mesa-vulkan-drivers openbox orca python3-gi speech-dispatcher speech-dispatcher-espeak-ng x11-xkb-utils xdotool xvfb
+            imagemagick mesa-vulkan-drivers openbox orca pulseaudio python3-gi speech-dispatcher speech-dispatcher-espeak-ng x11-xkb-utils xdotool xvfb
           xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash scripts/voce-nuova/linux.sh /usr/bin/lettera-nuova esiti
 
       - name: NVDA (Windows)

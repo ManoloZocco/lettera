@@ -1283,6 +1283,31 @@ fn a_screen_reader_does_not_go_below_a_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_texts_of_the_window_have_something_to_read(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno due");
+    test.open("uno.md");
+    // The words are counted a moment later.
+    test.wait(2.);
+    let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
+    let mut texts = Vec::new();
+    let mut left = vec![&tree];
+    while let Some(part) = left.pop() {
+        if part.get("role").and_then(|role| role.as_str()) == Some("Label") {
+            texts.push(part.get("value").and_then(|value| value.as_str()).unwrap_or_default().to_owned());
+        }
+        match part {
+            serde_json::Value::Array(parts) => left.extend(parts),
+            serde_json::Value::Object(parts) => left.extend(parts.values()),
+            _ => {}
+        }
+    }
+    assert!(texts.iter().any(|text| text == "2 parole"), "{texts:?}");
+    assert!(texts.iter().all(|text| !text.is_empty()), "{texts:?}");
+}
+
+#[gpui::test]
 fn the_keyboard_goes_through_the_tabs(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);

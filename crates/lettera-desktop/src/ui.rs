@@ -183,10 +183,23 @@ fn divided(groups: Vec<AnyElement>, colors: &Palette) -> impl Iterator<Item = An
     })
 }
 
+/// A text that is made of more than one part, or is written shorter than it is said.
+pub(crate) trait Reads {
+    fn reads(self, text: impl Into<SharedString>) -> Self;
+}
+
+impl Reads for Stateful<Div> {
+    fn reads(self, text: impl Into<SharedString>) -> Self {
+        let text = text.into();
+        // The screen readers take the value of a text, and not its name.
+        self.role(Role::Label).aria_label(text.clone()).aria_value(text)
+    }
+}
+
 /// A text to read, that a screen reader finds too: gpui gives it only what has a role and a name.
 pub(crate) fn plain(text: impl Into<SharedString>) -> Stateful<Div> {
     let text = text.into();
-    div().id(text.clone()).role(Role::Label).aria_label(text.clone()).child(text)
+    div().id(text.clone()).reads(text.clone()).child(text)
 }
 
 /// A button with a border and its name in it.
@@ -621,7 +634,7 @@ impl LetteraWindow {
                 let said = texts.with(said, "count", &selected.to_string());
                 let label = if selected > 0 { format!("{count}, {said}") } else { count.clone() };
                 let selected = (selected > 0).then(|| div().text_color(color(colors.primary)).child(format!("({})", texts.number(selected))));
-                div().id(id).role(Role::Label).aria_label(label).flex().gap_1().child(count).children(selected).into_any_element()
+                div().id(id).reads(label).flex().gap_1().child(count).children(selected).into_any_element()
             };
             [
                 one("words", counts.words, "common.words", words, "statusBar.selectedWords"),
@@ -646,8 +659,7 @@ impl LetteraWindow {
             let tint = color(if is_paused { colors.destructive } else { colors.muted_foreground });
             div()
                 .id("sync")
-                .role(Role::Label)
-                .aria_label(said)
+                .reads(said)
                 .flex()
                 .items_center()
                 .gap_1()
