@@ -437,15 +437,6 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "scenario:menu-delle-schede"
-gruppo = "C"
-origine = "Il tasto destro su una scheda: mostra nel Finder, apri nell'altro riquadro, sposta, chiudi"
-destinazione = "crates/lettera-desktop/src/tests.rs (a_tab_has_a_menu)"
-stato = "portata"
-motivo = ""
-classificato_da = "persona"
-
-[[voce]]
 id = "scenario:clic-sulla-scheda-attiva"
 gruppo = "C"
 origine = "Un clic sulla scheda già in primo piano ne cambia il nome"
@@ -455,10 +446,37 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "scenario:menu-delle-schede"
+gruppo = "C"
+origine = "Il tasto destro su una scheda: mostra nel Finder, apri nell'altro riquadro, sposta, chiudi"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_tab_has_a_menu)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:progetto-con-il-capitolo"
+gruppo = "C"
+origine = "Aprendo un capitolo senza una cartella aperta si apre anche la cartella del suo progetto, con il titolo"
+destinazione = "crates/lettera-desktop/src/tests.rs (with_a_chapter_comes_its_project)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:pulsanti-della-barra-del-titolo"
 gruppo = "C"
 origine = "Vista divisa, anteprima Markdown e Impostazioni si aprono dalla barra del titolo"
 destinazione = "crates/lettera-desktop/src/tests.rs (the_title_bar_has_the_buttons_of_the_window)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "scenario:vista-con-anteprime"
+gruppo = "C"
+origine = "Nella colonna laterale i file si vedono come albero o come carte, con estensione, data e prime righe"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_files_can_be_cards_with_their_first_lines)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -4593,6 +4611,15 @@ destinazione = "crates/lettera-desktop/src/tests.rs::files_are_made_and_named_in
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/sidebar/FileTreeContext.test.ts#sortEntries > per grandezza mette prima i file più grandi"
+gruppo = "A"
+origine = "src/components/sidebar/FileTreeContext.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_files_can_be_cards_with_their_first_lines)"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
 
 [[voce]]
 id = "test:src/components/sidebar/Sidebar.test.tsx#Sidebar accessibility > exposes its panels as tabs with the open one selected"
@@ -10092,6 +10119,24 @@ destinazione = ""
 stato = "obsoleta"
 motivo = "Content Security Policy della WebView e protocollo IPC di Tauri: il nativo non ha né WebView né IPC."
 classificato_da = "agente"
+
+[[voce]]
+id = "test:src/lib/date-utils.test.ts#relativeDate > conta i giorni del calendario, non le ventiquattro ore"
+gruppo = "A"
+origine = "src/lib/date-utils.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (a_file_is_of_a_day_of_the_calendar)"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
+id = "test:src/lib/date-utils.test.ts#relativeDate > dopo una settimana scrive il giorno, con l'anno se è un altro"
+gruppo = "A"
+origine = "src/lib/date-utils.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (a_file_is_of_a_day_of_the_calendar)"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
 
 [[voce]]
 id = "test:src/lib/debug/perf-monitor.test.ts#PerfMonitor > should record marks and measures correctly"
@@ -16233,7 +16278,7 @@ classificato_da = "persona"
 
 [[voce]]
 id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > computes correct percentages"
-gruppo = "A"
+gruppo = "B"
 origine = "src/lib/word-frequency.test.ts"
 destinazione = "crates/lettera-lang/tests/frequency.rs::computes_correct_percentages"
 stato = "portata"
@@ -16242,7 +16287,7 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > counts words and filters English stop-words"
-gruppo = "A"
+gruppo = "B"
 origine = "src/lib/word-frequency.test.ts"
 destinazione = "crates/lettera-lang/tests/frequency.rs::counts_words_and_filters_english_stop_words"
 stato = "portata"
@@ -16251,7 +16296,7 @@ classificato_da = "import"
 
 [[voce]]
 id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > counts words and filters Italian stop-words"
-gruppo = "A"
+gruppo = "B"
 origine = "src/lib/word-frequency.test.ts"
 destinazione = "crates/lettera-lang/tests/frequency.rs::counts_words_and_filters_italian_stop_words"
 stato = "portata"
@@ -16259,8 +16304,17 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > due capoversi e un a capo non fanno una parola sola"
+gruppo = "B"
+origine = "src/lib/word-frequency.test.ts"
+destinazione = "crates/lettera-lang/tests/frequency.rs::the_words_of_two_blocks_are_not_one"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > handles typographic quotes in text"
-gruppo = "A"
+gruppo = "B"
 origine = "src/lib/word-frequency.test.ts"
 destinazione = "crates/lettera-lang/tests/frequency.rs::handles_typographic_quotes_in_text"
 stato = "portata"
@@ -16268,8 +16322,17 @@ motivo = ""
 classificato_da = "import"
 
 [[voce]]
+id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > la punteggiatura separa le parole, apostrofi compresi"
+gruppo = "B"
+origine = "src/lib/word-frequency.test.ts"
+destinazione = "crates/lettera-lang/tests/frequency.rs::punctuation_separates_the_words"
+stato = "portata"
+motivo = ""
+classificato_da = "import"
+
+[[voce]]
 id = "test:src/lib/word-frequency.test.ts#analyzeWordFrequency > returns empty entries for empty text"
-gruppo = "A"
+gruppo = "B"
 origine = "src/lib/word-frequency.test.ts"
 destinazione = "crates/lettera-lang/tests/frequency.rs::returns_empty_entries_for_empty_text"
 stato = "portata"

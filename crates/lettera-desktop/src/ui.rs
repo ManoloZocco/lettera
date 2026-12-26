@@ -5,10 +5,11 @@ use std::panic::Location;
 use std::rc::Rc;
 
 use gpui::{
-    AccessibleAction, AnyElement, App, BoxShadow, Element, ElementId, GlobalElementId, InspectorElementId, LayoutId, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
-    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
+    AccessibleAction, AnyElement, AnyView, App, BoxShadow, Element, ElementId, Entity, Focusable, GlobalElementId, InspectorElementId, LayoutId, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
+    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Svg, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
 };
 use gpui::accesskit::Live;
+use lettera_editor::EditorView;
 use lettera_model::NodeType;
 use lettera_theme::Palette;
 use lettera_workspace::files::Language;
@@ -45,6 +46,8 @@ const AROUND: f32 = 5.;
 const GAP: f32 = 20.;
 /// Where the first button starts: its icon is after the three of the window, that are 52 wide.
 const TRAFFIC_LIGHTS: f32 = if cfg!(target_os = "macos") { INSET + 52. + GAP - AROUND } else { INSET - AROUND };
+/// The place that is left for a bar that scrolls, also when there is none.
+pub(crate) const SCROLL_BAR: f32 = 6.;
 /// The text goes away in this height before the status bar.
 const FADE: f32 = 40.;
 
@@ -102,11 +105,22 @@ impl Render for Hint {
     }
 }
 
+/// The name of something, for `.tooltip`.
+pub(crate) fn hint(name: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+    let name = name.into();
+    move |_, cx| cx.new(|_| Hint(name.clone())).into()
+}
+
 /// The name of a button that shows an icon only.
 const ICON_BUTTON: &str = "icon-button";
 
 /// A button with an icon alone.
 pub(crate) fn icon_button(id: impl Into<gpui::ElementId>, picture: &'static str, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    small_icon_button(id, (picture, 16.), label, colors)
+}
+
+/// The same, with an icon of another size.
+pub(crate) fn small_icon_button(id: impl Into<gpui::ElementId>, (picture, size): (&'static str, f32), label: SharedString, colors: &Palette) -> Stateful<Div> {
     let (hover, ink, name) = (color(colors.foreground.with_alpha(0.1)), color(colors.foreground), label.clone());
     bare(id, label, colors)
         .tab_index(0)
@@ -114,8 +128,8 @@ pub(crate) fn icon_button(id: impl Into<gpui::ElementId>, picture: &'static str,
         .flex_none()
         .size(px(24.))
         .hover(move |s| s.bg(hover))
-        .tooltip(move |_, cx| cx.new(|_| Hint(name.clone())).into())
-        .child(sized(picture, 16., color(colors.muted_foreground)).group_hover(ICON_BUTTON, move |s| s.text_color(ink)))
+        .tooltip(hint(name))
+        .child(sized(picture, size, color(colors.muted_foreground)).group_hover(ICON_BUTTON, move |s| s.text_color(ink)))
 }
 
 /// The same for what is on or off: it has a color while it is on.
@@ -130,7 +144,7 @@ fn icon_toggle(id: &'static str, picture: &'static str, label: SharedString, on:
         .size(px(24.))
         .bg(background)
         .hover(move |s| s.bg(hover))
-        .tooltip(move |_, cx| cx.new(|_| Hint(name.clone())).into())
+        .tooltip(hint(name))
         .aria_toggled(Toggled::True)
         .child(sized(picture, 16., color(colors.primary)))
 }
@@ -245,6 +259,99 @@ fn divided(groups: Vec<AnyElement>, colors: &Palette) -> impl Iterator<Item = An
         let line = (at > 0).then(|| div().flex_none().w(px(1.)).h(px(14.)).bg(line).into_any_element());
         line.into_iter().chain([group])
     })
+}
+
+/// The name of a group of buttons where an icon takes the color of its text.
+const LIT: &str = "lit";
+
+/// A quiet button, as large as it is told: its text and its icons get the color of the text when the pointer is on it.
+pub(crate) fn quiet_button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    let ink = color(colors.foreground);
+    bare(id, label, colors)
+        .tab_index(0)
+        .group(LIT)
+        .text_color(color(colors.muted_foreground))
+        .hover(move |s| s.text_color(ink))
+}
+
+/// The same, that also gets a background.
+pub(crate) fn ghost_button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+    let (ink, back) = (color(colors.foreground), color(colors.foreground.with_alpha(0.1)));
+    bare(id, label, colors)
+        .tab_index(0)
+        .group(LIT)
+        .text_color(color(colors.muted_foreground))
+        .hover(move |s| s.text_color(ink).bg(back))
+}
+
+/// An icon in one of those.
+pub(crate) fn lit(picture: &'static str, size: f32, colors: &Palette) -> Svg {
+    let ink = color(colors.foreground);
+    sized(picture, size, color(colors.muted_foreground)).group_hover(LIT, move |s| s.text_color(ink))
+}
+
+/// The name of a part of the sidebar.
+pub(crate) fn caption(text: SharedString, colors: &Palette) -> Stateful<Div> {
+    div().id(text.clone()).reads(text.clone()).text_size(px(11.)).text_color(color(colors.muted_foreground)).child(text.to_uppercase())
+}
+
+/// A row of a list of files or headings: quiet, or with the color of what is in front.
+pub(crate) fn list_row(id: impl Into<gpui::ElementId>, is_front: bool, colors: &Palette) -> Stateful<Div> {
+    let (ink, back) = (color(colors.foreground), color(colors.foreground.with_alpha(0.05)));
+    let row = div().id(id).group(LIT).flex().items_center().w_full().rounded_lg().cursor_pointer();
+    if is_front {
+        return row.bg(color(colors.primary.with_alpha(0.1))).text_color(color(colors.primary));
+    }
+    row.text_color(color(colors.muted_foreground)).hover(move |s| s.bg(back).text_color(ink))
+}
+
+/// The square of something that is on or off.
+pub(crate) fn check_mark(on: bool, colors: &Palette) -> Div {
+    let square = div().flex_none().size(px(16.)).rounded_sm().border_1().flex().items_center().justify_center();
+    if on {
+        return square.border_color(color(colors.primary)).bg(color(colors.primary)).child(sized("check", 12., color(colors.primary_foreground)));
+    }
+    square.border_color(color(colors.muted_foreground.with_alpha(0.6))).bg(color(colors.background))
+}
+
+/// What is shown where there is nothing: an icon, with its text below.
+pub(crate) fn nothing(id: &'static str, picture: Option<&'static str>, text: SharedString, colors: &Palette) -> Stateful<Div> {
+    let quiet = color(colors.muted_foreground);
+    div()
+        .id(id)
+        .role(Role::Status)
+        .spoken()
+        .aria_label(text.clone())
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .px_4()
+        .text_size(px(12.))
+        .text_color(quiet)
+        .children(picture.map(|picture| sized(picture, 32., quiet.opacity(0.4))))
+        .child(div().text_center().child(text))
+}
+
+/// The box of a field to look for something.
+pub(crate) fn search_box(field: &Entity<EditorView>, colors: &Palette, window: &Window, cx: &App) -> Div {
+    let has_keys = field.focus_handle(cx).is_focused(window);
+    let (edge, back) = if has_keys { (color(colors.primary.with_alpha(0.3)), 0.03) } else { (gpui::transparent_black(), 0.05) };
+    div()
+        .relative()
+        .flex_none()
+        .h(px(28.))
+        .pl(px(28.))
+        .pr(px(7.))
+        .py(px(4.))
+        .rounded_lg()
+        .border_1()
+        .border_color(edge)
+        .bg(color(colors.foreground.with_alpha(back)))
+        .when(has_keys, |field| field.shadow(ring(colors)))
+        .child(sized("search", 14., color(colors.muted_foreground)).absolute().left(px(7.)).top(px(6.)))
+        .child(field.clone())
 }
 
 /// A text that is made of more than one part, or is written shorter than it is said.
@@ -964,7 +1071,7 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
             .on_action(cx.listener(|this, _: &CompileProject, window, cx| this.compile_project(false, window, cx)))
             .on_action(cx.listener(|this, _: &CreateProject, window, cx| this.compile_project(true, window, cx)))
-            .when(text, |page| page.on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.toggle_versions(window, cx))))
+            .when(text, |page| page.on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.show_versions(window, cx))))
             .on_action(cx.listener(|this, _: &ShowFiles, _, cx| this.open_panel(Panel::Files, cx)))
             .on_action(cx.listener(|this, _: &ShowSearch, window, cx| this.search_folder(window, cx)))
             .on_action(cx.listener(|this, _: &ShowOutline, _, cx| this.open_panel(Panel::Outline, cx)))
@@ -1078,7 +1185,6 @@ impl Render for LetteraWindow {
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
-            .children(self.versions.as_ref().map(|(versions, _)| versions.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.news.as_ref().map(|(news, _)| news.clone()))
             .children(self.welcome.as_ref().map(|(welcome, _)| welcome.clone()))

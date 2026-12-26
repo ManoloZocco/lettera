@@ -21,7 +21,7 @@ use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::OpenFolder;
 use crate::palette::field_style;
-use crate::ui::button;
+use crate::ui::{check_mark, ghost_button, list_row, lit, nothing, quiet_button, ring, search_box, SCROLL_BAR};
 use crate::Environment;
 
 /// How long after a key the search starts.
@@ -29,7 +29,7 @@ const PAUSE: Duration = Duration::from_millis(250);
 /// Nobody looks at more, and they have to be kept in order.
 const MOST: usize = 5000;
 /// How tall a row is.
-const ROW: f32 = 26.;
+const ROW: f32 = 26.5;
 
 /// The user chose a hit.
 #[derive(Debug, Clone)]
@@ -189,15 +189,13 @@ impl SearchPanel {
     ) -> impl IntoElement + use<> {
         let texts = &cx.global::<Environment>().texts;
         let on = *field(&mut self.query.clone());
-        button(sign, texts.get(name), colors)
+        quiet_button(sign, texts.get(name), colors)
             .debug_selector(|| sign.to_owned())
+            .role(Role::CheckBox)
             .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .gap_1p5()
             .text_size(px(11.))
-            .px(px(6.))
-            .py(px(2.))
-            .border_1()
-            .border_color(color(if on { colors.primary } else { colors.border }))
-            .when(on, |button| button.text_color(color(colors.primary)).bg(color(colors.primary.with_alpha(0.12))))
+            .child(check_mark(on, colors))
             .child(texts.get(sign))
             .on_click(cx.listener(move |this, _, _, cx| {
                 let field = field(&mut this.query);
@@ -211,28 +209,34 @@ impl SearchPanel {
             Row::File(name) => div()
                 .h(px(ROW))
                 .flex()
-                .items_center()
-                .px_1()
-                .child(div().truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(name.clone()))
+                // Nearer to its own hits than to those above.
+                .items_end()
+                .pb(px(2.))
+                .px_2()
+                .text_color(color(colors.muted_foreground))
+                .child(div().min_w_0().truncate().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).child(name.to_uppercase()))
                 .into_any_element(),
             Row::Hit(hit) => {
                 let (ix, hit) = (*hit, &self.hits[*hit]);
                 let text = format!("{}{}{}", hit.before, hit.found, hit.after);
                 let found = hit.before.len()..hit.before.len() + hit.found.len();
                 let marked = HighlightStyle {
-                    color: Some(color(colors.primary)),
-                    font_weight: Some(FontWeight::SEMIBOLD),
+                    background_color: Some(color(colors.primary.with_alpha(0.25))),
                     ..HighlightStyle::default()
                 };
                 let quiet = color(colors.muted_foreground);
-                button(("hit", ix), format!("{}: {text}", hit.line).into(), colors)
+                let ring = ring(colors);
+                list_row(("hit", ix), false, colors)
+                    .role(Role::Button)
+                    .aria_label(format!("{}: {text}", hit.line))
+                    .tab_index(0)
+                    .focus_visible(move |s| s.shadow(ring))
                     .debug_selector(|| format!("hit-{ix}"))
                     .h(px(ROW))
-                    .w_full()
-                    .justify_start()
                     .gap_2()
-                    .text_size(px(12.))
-                    .child(div().flex_none().text_size(px(11.)).text_color(quiet).child(hit.line.to_string()))
+                    .px_2()
+                    .text_size(px(11.))
+                    .child(div().flex_none().w(px(32.)).flex().justify_end().text_color(quiet).child(hit.line.to_string()))
                     .child(div().flex_1().min_w_0().truncate().child(StyledText::new(text).with_highlights([(found, marked)])))
                     .on_click(cx.listener(move |this, _, _, cx| this.choose(ix, cx)))
                     .into_any_element()
@@ -256,7 +260,7 @@ impl Render for SearchPanel {
                 text.replace("{{files}}", &texts.number(totals.files as usize)).into()
             }
         };
-        let (results, open) = (texts.get("workspaceSearch.results"), texts.get("start.openFolder"));
+        let (results, open) = (texts.get("workspaceSearch.results"), texts.get("sidebar.openFolder"));
         let options = [
             self.option(("workspaceSearch.options.caseSensitive", "find.caseSensitive"), |q| &mut q.case_sensitive, &colors, cx),
             self.option(("workspaceSearch.options.wholeWord", "find.wholeWord"), |q| &mut q.whole_word, &colors, cx),
@@ -269,44 +273,38 @@ impl Render for SearchPanel {
                 range.filter(|ix| *ix < this.rows.len()).map(|ix| this.row(ix, &colors, cx)).collect::<Vec<_>>()
             }),
         );
+        let Some(_) = self.folder else {
+            let button = ghost_button("search-open-folder", open.clone(), &colors)
+                .gap_2()
+                .h(px(28.))
+                .px_3()
+                .text_size(px(11.))
+                .child(lit("folder-open", 13., &colors))
+                .child(open)
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenFolder), cx));
+            let none = nothing("search-status", Some("search"), status, &colors);
+            return div().size_full().flex().flex_col().items_center().justify_center().gap_3().child(none).child(button);
+        };
+        let field = div().id("search-field").role(Role::Search).aria_label(label).child(search_box(&self.field, &colors, window, cx));
         div()
             .size_full()
             .flex()
             .flex_col()
-            .gap_2()
-            .when(self.folder.is_some(), |panel| {
-                panel
-                    .child(
-                        div()
-                            .id("search-field")
-                            .role(Role::Search)
-                            .aria_label(label)
-                            .px_2()
-                            .py_1()
-                            .flex_none()
-                            .h(px(28.))
-                            .rounded_lg()
-                            .border_1()
-                            .border_color(color(colors.border))
-                            .bg(color(colors.background))
-                            .child(self.field.clone()),
-                    )
-                    .child(div().flex().flex_wrap().gap_1().children(options))
-            })
+            .child(div().flex_none().px_2().pt_2().pb_1().child(field))
+            .child(div().flex().flex_none().flex_wrap().gap_x_3().px_3().pb_1().children(options))
             .child(
                 div()
                     .id("search-status")
-                    .role(Role::Status).spoken()
+                    .role(Role::Status)
+                    .spoken()
                     .aria_label(status.clone())
-                    .px_1()
+                    .flex_none()
+                    .px_3()
+                    .when(!status.is_empty(), |line| line.pb_1())
                     .text_size(px(11.))
                     .text_color(quiet)
                     .child(status),
             )
-            .when(self.folder.is_none(), |panel| {
-                let button = button("search-open-folder", open.clone(), &colors);
-                panel.child(button.child(open).on_click(|_, window, cx| window.dispatch_action(Box::new(OpenFolder), cx)))
-            })
             .child(
                 div()
                     .id("search-hits")
@@ -314,6 +312,9 @@ impl Render for SearchPanel {
                     .aria_label(results)
                     .flex_1()
                     .min_h_0()
+                    .pl_1()
+                    .pr(px(SCROLL_BAR + 4.))
+                    .pb_2()
                     .child(list.track_scroll(&self.scroll).size_full()),
             )
     }

@@ -645,7 +645,7 @@ impl LetteraWindow {
     }
 
     fn show_compile(&mut self, project: Project, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.versions, self.backups) = (None, None, None, None);
+        (self.palette, self.settings, self.backups) = (None, None, None);
         self.compile = CompilePanel::new(project, window, cx).map(|panel| {
             let events = cx.subscribe_in(&panel, window, |this, panel, _: &Closed, window, cx| {
                 panel.update(cx, |panel, cx| panel.save(cx));

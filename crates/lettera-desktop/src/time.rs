@@ -37,6 +37,12 @@ pub fn today() -> Day {
     Day::from_ymd(now.year, now.month, now.day).unwrap_or(Day::EPOCH)
 }
 
+/// The day of a moment, in seconds from 1970.
+pub fn day_of(seconds: i64) -> Option<Day> {
+    let at = local(&Timestamp::from_second(seconds).ok()?.to_zoned(TimeZone::system()));
+    Day::from_ymd(at.year, at.month, at.day)
+}
+
 pub fn now_ms() -> i64 {
     Timestamp::now().as_millisecond()
 }

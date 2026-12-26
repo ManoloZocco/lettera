@@ -1,28 +1,29 @@
-//! The versions of the documents of the vault, in the same folder as today's app, and the panel to
-//! look at them and to take one back.
+//! The versions of the documents of the vault, in the same folder as today's app, and the panel of
+//! the sidebar to look at them and to take one back.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, Global, KeyDownEvent, Role, ScrollStrategy, SharedString,
-    Task, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
-};
+use gpui::{AnyElement, App, Context, Global, Role, SharedString, Subscription, Task, Window, div, prelude::*, px};
 use jiff::Zoned;
 use lettera_project::date::DateTime;
 use lettera_project::history::{
     CHANGE_THRESHOLD_CHARS, IDLE_BEFORE_VERSION_MS, changed_chars, history_dir, parse_version_name, version_name,
     versions_to_purge,
 };
+use lettera_theme::Palette;
+use lettera_workspace::panes::TabId;
 use lettera_workspace::vault;
 
 use crate::ui::Spoken as _;
 use crate::backup::IGNORE_CASE;
 use crate::document::Document;
-use crate::look::{self, color};
-use crate::ui::{PANEL_WIDTH, button, choice, dialog};
+use crate::look::color;
+use crate::side::Panel;
+use crate::ui::{SCROLL_BAR, caption, ghost_button, nothing, small_icon_button};
+use crate::window::LetteraWindow;
 use crate::{Environment, time};
 
 #[derive(Default)]
@@ -136,172 +137,168 @@ pub async fn take_back(version: PathBuf, now: String) -> Result<String, String> 
     Ok(text)
 }
 
-/// What the user did in the panel.
-pub enum Chosen {
-    Nothing,
-    /// The file of a version, and its date.
-    Version(PathBuf, SharedString),
+/// The versions in the sidebar.
+#[derive(Default)]
+pub struct Versions {
+    /// The document they are of; `None` if they have to be read again.
+    of: Option<String>,
+    /// From the newest.
+    all: Vec<(DateTime, PathBuf)>,
+    /// The one that is open, with the lines that only it has, and those that only the document has.
+    open: Option<(PathBuf, Changes)>,
 }
 
-pub struct VersionsPanel {
-    versions: Vec<(DateTime, PathBuf)>,
-    /// Why there is none, if there is none.
-    empty: &'static str,
-    /// The text of the document.
-    now: String,
-    selected: usize,
-    /// The lines that are only in the chosen version, and only in the document.
-    changes: (Vec<SharedString>, Vec<SharedString>),
-    focus: FocusHandle,
-    scroll: UniformListScrollHandle,
-}
+type Changes = (Vec<SharedString>, Vec<SharedString>);
 
-impl EventEmitter<Chosen> for VersionsPanel {}
-
-impl Focusable for VersionsPanel {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
-
-impl VersionsPanel {
-    pub fn new(file: Option<&str>, document: Option<&Document>, cx: &mut App) -> gpui::Entity<Self> {
-        let settings = &cx.global::<Environment>().settings;
-        let empty = if !settings.version_history && !settings.vault_folder.is_empty() {
-            "versions.disabled"
-        } else if file.is_some_and(|file| folder_of(file, cx).is_some()) {
-            "versions.empty"
-        } else {
-            "versions.needsVault"
-        };
-        let versions = file.and_then(|file| folder_of(file, cx)).map(|folder| list(&folder)).unwrap_or_default();
-        let now = document.and_then(|document| document.to_text().ok()).unwrap_or_default();
-        cx.new(|cx| {
-            let mut this = Self {
-                versions,
-                empty,
-                now,
-                selected: 0,
-                changes: Default::default(),
-                focus: cx.focus_handle(),
-                scroll: UniformListScrollHandle::new(),
-            };
-            this.select(0, cx);
-            this
-        })
-    }
-
-    fn select(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some((_, path)) = self.versions.get(at) else { return };
-        self.selected = at;
-        self.changes = std::fs::read_to_string(path).map(|past| compare(&past, &self.now)).unwrap_or_default();
-        self.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
-        cx.notify();
-    }
-
-    fn choose(&self, cx: &mut Context<Self>) {
-        if let Some((at, path)) = self.versions.get(self.selected) {
-            let date = cx.global::<Environment>().texts.date(at);
-            cx.emit(Chosen::Version(path.clone(), date));
-        }
-    }
-
-    fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
-        let last = self.versions.len().saturating_sub(1);
-        match event.keystroke.key.as_str() {
-            "down" => self.select((self.selected + 1).min(last), cx),
-            "up" => self.select(self.selected.saturating_sub(1), cx),
-            "home" => self.select(0, cx),
-            "end" => self.select(last, cx),
-            "enter" => self.choose(cx),
-            _ => return,
-        }
-        cx.stop_propagation();
+impl Versions {
+    pub(crate) fn read_again(&mut self) {
+        self.of = None;
     }
 
     #[cfg(test)]
     pub fn shown(&self) -> (usize, Vec<SharedString>, Vec<SharedString>) {
-        (self.versions.len(), self.changes.0.clone(), self.changes.1.clone())
+        let (gone, new) = self.open.as_ref().map(|(_, changes)| changes.clone()).unwrap_or_default();
+        (self.all.len(), gone, new)
     }
 }
 
-impl Render for VersionsPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let colors = look::palette(window, cx);
-        let texts = &cx.global::<Environment>().texts;
-        let (title, restore) = (texts.get("versions.title"), texts.get("versions.restore"));
+/// When a version is written, the panel has one more.
+pub fn follow(cx: &mut Context<LetteraWindow>) -> Subscription {
+    cx.observe_global::<Kept>(|this, cx| {
+        this.versions.read_again();
+        cx.notify();
+    })
+}
+
+impl LetteraWindow {
+    /// The file of the active document, and the tab where it is written.
+    fn versions_of(&self) -> Option<(TabId, String)> {
+        let tab = self.panes.active()?;
+        Some((self.written_in(tab.id()), tab.path.clone()?))
+    }
+
+    /// If the active document can have versions.
+    pub(crate) fn has_versions(&self, cx: &App) -> bool {
+        self.versions_of().is_some_and(|(_, file)| folder_of(&file, cx).is_some())
+    }
+
+    /// Opens the versions of the active document.
+    pub fn show_versions(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.versions.read_again();
+        self.open_panel(Panel::Versions, cx);
+    }
+
+    fn read_versions(&mut self, cx: &mut Context<Self>) {
+        let file = self.versions_of().map(|(_, file)| file).unwrap_or_default();
+        if self.versions.of.as_ref() == Some(&file) {
+            return;
+        }
+        let all = folder_of(&file, cx).map(|folder| list(&folder)).unwrap_or_default();
+        let is_there = |path: &PathBuf| all.iter().any(|(_, version)| version == path);
+        let open = self.versions.open.take().filter(|(path, _)| is_there(path));
+        self.versions = Versions { of: Some(file), all, open };
+    }
+
+    fn open_version(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        cx.notify();
+        if self.versions.open.take_if(|(open, _)| *open == path).is_some() {
+            return;
+        }
+        let Some((id, _)) = self.versions_of() else { return };
+        let now = self.panes.tab(id).and_then(|tab| tab.content.to_text().ok()).unwrap_or_default();
+        match std::fs::read_to_string(&path) {
+            Ok(past) => self.versions.open = Some((path, compare(&past, &now))),
+            Err(error) => {
+                let text = self.texts(cx).get("versions.readFailed");
+                self.notify("versions", text, Some(error.to_string().into()), None, cx);
+            }
+        }
+    }
+
+    pub(crate) fn versions_panel(&mut self, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        self.read_versions(cx);
+        let texts = self.texts(cx);
+        if self.versions.all.is_empty() {
+            let settings = &cx.global::<Environment>().settings;
+            let text = match () {
+                _ if !settings.version_history && !settings.vault_folder.is_empty() => "versions.disabled",
+                _ if self.has_versions(cx) => "versions.empty",
+                _ => "versions.needsVault",
+            };
+            return nothing("versions-none", Some("history"), texts.get(text), colors).flex_1().into_any_element();
+        }
+        let (restore, same) = (texts.get("versions.restore"), texts.get("versions.identical"));
         let quiet = color(colors.muted_foreground);
-        let body = if self.versions.is_empty() {
-            let message = texts.get(self.empty);
-            div().id("versions-none").role(Role::Status).spoken().aria_label(message.clone()).p_6().text_color(quiet).child(message)
-        } else {
-            let count = self.versions.len();
-            let list = uniform_list(
-                "versions-list",
-                count,
-                cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                    let row = |at: usize| {
-                        let date = cx.global::<Environment>().texts.date(&this.versions[at].0);
-                        let selected = at == this.selected;
-                        choice("version", at, count, selected, date.clone(), &colors)
-                            .child(date)
-                            .on_click(cx.listener(move |this, _, _, cx| this.select(at, cx)))
-                    };
-                    range.map(row).collect::<Vec<_>>()
-                }),
-            );
-            let (gone, new) = &self.changes;
-            let line = |sign: &str, text: &SharedString| div().child(format!("{sign} {text}"));
-            let same = (gone.is_empty() && new.is_empty()).then(|| texts.get("versions.identical"));
+        let changes = |(gone, new): &Changes| {
+            let line = |sign: &str, text: &SharedString| div().line_clamp(2).text_ellipsis().child(format!("{sign} {text}"));
+            let is_same = gone.is_empty() && new.is_empty();
             let spoken = gone.iter().map(|line| format!("− {line}")).chain(new.iter().map(|line| format!("+ {line}")));
-            let spoken = same.clone().unwrap_or_else(|| spoken.collect::<Vec<_>>().join("\n").into());
+            let spoken = if is_same { same.clone() } else { spoken.collect::<Vec<_>>().join("\n").into() };
             div()
-                .id("versions-body")
+                .id("versions-changes")
+                .role(Role::Status)
+                .spoken()
+                .aria_label(spoken)
+                .mx_2()
+                .mt_1()
+                .mb_2()
+                .p_2()
                 .flex()
-                .h(px(340.))
-                .child(
-                    div()
-                        .id("versions-dates")
-                        .role(Role::ListBox)
-                        .aria_label(title.clone())
-                        .track_focus(&self.focus)
-                        .on_key_down(cx.listener(|this, event, _, cx| this.key(event, cx)))
-                        .w(px(190.))
-                        .p_2()
-                        .border_r_1()
-                        .border_color(color(colors.border))
-                        .child(list.track_scroll(&self.scroll).size_full()),
-                )
-                .child(
-                    div()
-                        .id("versions-changes")
-                        .role(Role::Status).spoken()
-                        .aria_label(spoken)
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_y_scroll()
-                        .p_4()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .text_size(px(12.))
-                        .children(same.map(|text| div().text_color(quiet).child(text)))
-                        .children(gone.iter().map(|text| line("−", text)))
-                        .children(new.iter().map(|text| line("+", text).text_color(color(colors.primary)))),
-                )
-        };
-        let foot = (!self.versions.is_empty()).then(|| {
-            let action = button("versions-restore", restore.clone(), &colors)
-                .debug_selector(|| "versions-restore".to_owned())
+                .flex_col()
+                .gap_1()
+                .rounded_lg()
                 .border_1()
-                .border_color(color(colors.border))
-                .child(restore)
-                .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
-            div().flex().justify_end().px_4().py_2().border_t_1().border_color(color(colors.border)).child(action)
+                .border_color(color(colors.border.with_alpha(0.6)))
+                .text_size(px(11.))
+                .when(is_same, |all| all.child(div().text_color(quiet).child(same.clone())))
+                .children(gone.iter().map(|text| line("−", text).text_color(color(colors.destructive))))
+                .children(new.iter().map(|text| line("+", text).text_color(color(colors.success))))
+        };
+        let rows = self.versions.all.iter().enumerate().map(|(ix, (at, path))| {
+            let (name, date) = (texts.moment(at), texts.date(at));
+            let open = self.versions.open.as_ref().filter(|(open, _)| open == path);
+            let (shown, back) = (path.clone(), path.clone());
+            let row = div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(
+                    ghost_button(("version", ix), date.clone(), colors)
+                        .debug_selector(|| format!("version-{ix}"))
+                        .aria_expanded(open.is_some())
+                        .flex_1()
+                        .h(px(28.))
+                        .px_2()
+                        .text_size(px(12.))
+                        .child(name)
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_version(shown.clone(), cx))),
+                )
+                .child(
+                    small_icon_button(("version-restore", ix), ("rotate-ccw", 12.), restore.clone(), colors)
+                        .debug_selector(|| format!("version-restore-{ix}"))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if let Some((id, _)) = this.versions_of() {
+                                this.give_keys(window, cx);
+                                this.take_back(id, back.clone(), &date, window, cx);
+                            }
+                        })),
+                );
+            div().child(row).children(open.map(|(_, found)| changes(found)))
         });
-        // With no version there is nothing else for the keys.
-        let focus = self.versions.is_empty().then_some(&self.focus);
-        let content = [Some(body.into_any_element()), foot.map(IntoElement::into_any_element)].into_iter().flatten().collect();
-        dialog(("versions", title, PANEL_WIDTH), focus, (|cx| cx.emit(Chosen::Nothing), |_, _, _, _| {}), &colors, content, cx)
+        let rows: Vec<_> = rows.collect();
+        div()
+            .id("versions")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .pl_2()
+            .pr(px(SCROLL_BAR + 8.))
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(caption(texts.get("versions.title"), colors).px_1().pt_1().pb_1())
+            .children(rows)
+            .into_any_element()
     }
 }

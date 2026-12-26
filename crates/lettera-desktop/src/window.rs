@@ -23,7 +23,7 @@ use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
 use crate::preview::Following;
-use crate::versions::{self, VersionsPanel};
+use crate::versions::{self, Versions};
 use lettera_workspace::files::{Language, OpenKind, open_kind};
 use lettera_workspace::panes::{Kind, Panes, Split, Tab, TabId};
 use lettera_workspace::paths::{self, extension, file_name, folder};
@@ -121,7 +121,7 @@ pub struct LetteraWindow {
     /// What the panel of the statistics shows.
     pub(crate) view: View,
     /// The panels and the views, for the arrows.
-    pub(crate) panel_focus: [FocusHandle; 5],
+    pub(crate) panel_focus: [FocusHandle; 6],
     pub(crate) view_focus: [FocusHandle; 4],
     pub(crate) search: Option<(Entity<SearchPanel>, Subscription)>,
     pub(crate) outline: Vec<Heading>,
@@ -159,7 +159,7 @@ pub struct LetteraWindow {
     /// What a screen reader hears of something that was done.
     pub(crate) said: SharedString,
     pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
-    pub(crate) versions: Option<(Entity<VersionsPanel>, Subscription)>,
+    pub(crate) versions: Versions,
     pub(crate) news: Option<(Entity<NewsPanel>, Subscription)>,
     pub(crate) welcome: Option<(Entity<Welcome>, Subscription)>,
     pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
@@ -213,6 +213,7 @@ impl LetteraWindow {
         });
         let light = cx.observe_window_appearance(window, |this, window, cx| this.restyle(window, cx));
         cx.observe_global::<crate::pomodoro::Timer>(|_, cx| cx.notify()).detach();
+        versions::follow(cx).detach();
         let quit = cx.on_app_quit(|this, cx| {
             this.rescue(cx);
             std::future::ready(())
@@ -292,7 +293,7 @@ impl LetteraWindow {
             pomodoro: None,
             said: SharedString::default(),
             settings: None,
-            versions: None,
+            versions: Versions::default(),
             backups: None,
             news: None,
             welcome: None,
@@ -542,7 +543,7 @@ impl LetteraWindow {
 
     /// Opens the settings, or closes them.
     pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.versions, self.backups, self.compile) = (None, None, None, None);
+        (self.palette, self.backups, self.compile) = (None, None, None);
         (self.news, self.welcome) = (None, None);
         if self.settings.take().is_none()
             && let Some(panel) = SettingsPanel::new(window, cx)
@@ -568,36 +569,9 @@ impl LetteraWindow {
         }
     }
 
-    /// Opens the versions of the active document, or closes them.
-    pub fn toggle_versions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.backups, self.compile) = (None, None, None, None);
-        (self.news, self.welcome) = (None, None);
-        if self.versions.take().is_none() {
-            let (id, file, document) = match self.panes.active() {
-                Some(tab) => {
-                    let id = self.written_in(tab.id());
-                    (Some(id), tab.path.clone(), self.panes.tab(id).map(|tab| tab.content.clone()))
-                }
-                None => (None, None, None),
-            };
-            let panel = VersionsPanel::new(file.as_deref(), document.as_ref(), cx);
-            let events = cx.subscribe_in(&panel, window, move |this, _, chosen, window, cx| {
-                this.versions = None;
-                this.give_keys(window, cx);
-                cx.notify();
-                if let (versions::Chosen::Version(version, date), Some(id)) = (chosen, id) {
-                    this.take_back(id, version.clone(), date, window, cx);
-                }
-            });
-            self.versions = Some((panel, events));
-        }
-        self.give_keys(window, cx);
-        cx.notify();
-    }
-
     /// Opens what is new.
     pub fn show_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.versions, self.backups, self.compile, self.welcome) = (None, None, None, None, None, None);
+        (self.palette, self.settings, self.backups, self.compile, self.welcome) = (None, None, None, None, None);
         let panel = NewsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, _: &news::Closed, window, cx| {
             this.news = None;
@@ -611,7 +585,7 @@ impl LetteraWindow {
 
     /// Opens the first settings, with a sheet to try them on.
     pub fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.versions, self.backups, self.compile, self.news) = (None, None, None, None, None, None);
+        (self.palette, self.settings, self.backups, self.compile, self.news) = (None, None, None, None, None);
         let Some(panel) = Welcome::new(window, cx) else { return };
         let events = cx.subscribe_in(&panel, window, |this, _, _: &welcome::Done, window, cx| {
             this.welcome = None;
@@ -625,7 +599,7 @@ impl LetteraWindow {
 
     /// Opens the backups, to take a file back.
     pub fn show_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.versions, self.compile) = (None, None, None, None);
+        (self.palette, self.settings, self.compile) = (None, None, None);
         (self.news, self.welcome) = (None, None);
         let panel = BackupsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, chosen: &restore::Chosen, window, cx| match chosen {
@@ -701,7 +675,7 @@ impl LetteraWindow {
     }
 
     /// Puts a version in the document of a tab, after asking. The text of now becomes a version too.
-    fn take_back(&mut self, id: TabId, version: PathBuf, date: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn take_back(&mut self, id: TabId, version: PathBuf, date: &str, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
         let question = texts.with("versions.restoreConfirm", "date", date);
         let buttons = [PromptButton::ok(texts.get("versions.restore")), PromptButton::cancel(texts.get("common.cancel"))];
@@ -812,8 +786,6 @@ impl LetteraWindow {
             dialog.focus_handle(cx)
         } else if let Some((settings, _)) = &self.settings {
             settings.focus_handle(cx)
-        } else if let Some((versions, _)) = &self.versions {
-            versions.focus_handle(cx)
         } else if let Some((backups, _)) = &self.backups {
             backups.focus_handle(cx)
         } else if let Some((news, _)) = &self.news {
@@ -832,7 +804,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     pub(crate) fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.versions.is_some() || self.backups.is_some() || self.news.is_some() || self.welcome.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
+        self.settings.is_some() || self.backups.is_some() || self.news.is_some() || self.welcome.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.
@@ -1252,6 +1224,11 @@ impl LetteraWindow {
                     this.panes.open(pane, &path, document.kind(), document);
                     this.panes.focus(pane);
                     cx.global_mut::<Environment>().change(|settings| recent::add(settings, &path, recent::now()));
+                    // With a chapter comes its project.
+                    if let Some(project) = crate::manuscript::project_of(folder(&path)).filter(|_| this.folder.is_none()) {
+                        this.sidebar_open = true;
+                        this.open_folder(project.to_string_lossy().into_owned(), cx);
+                    }
                     this.tabs_changed(window, cx);
                 }
                 Err(error) => this.cannot_open(&path, &error, cx),
@@ -1360,6 +1337,7 @@ impl LetteraWindow {
         if self.folder.as_ref() != Some(&folder) {
             self.set_files(Vec::new(), cx);
             self.expanded.clear();
+            self.tree.is_new = true;
         }
         self.folder = Some(folder);
         self.read_files(cx);

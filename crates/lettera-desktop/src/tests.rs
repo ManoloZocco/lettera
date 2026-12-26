@@ -1427,7 +1427,7 @@ fn the_files_of_the_last_times_are_there_the_next_time(cx: &mut TestAppContext) 
             screen.read(cx).query_focus(cx).is_focused(window)
         })
     };
-    let stops = (1..12).find(|_| in_the_field(test.keys("tab"))).unwrap();
+    let stops = (1..20).find(|_| in_the_field(test.keys("tab"))).unwrap();
     test.keys("tab");
     assert!(!in_the_field(&mut test), "after {stops} stops");
     test.keys("shift-tab");
@@ -1824,7 +1824,8 @@ fn a_file_opens_with_a_click_in_the_folder(cx: &mut TestAppContext) {
     let sidebar = folder.path().to_string_lossy().into_owned();
     test.window.update_in(test.cx, |this, _, cx| this.open_folder(sidebar, cx));
     test.cx.run_until_parked();
-    for row in ["file-capitoli", "file-uno.md"] {
+    // The folder is open already: it closes, and opens again.
+    for row in ["file-capitoli", "file-capitoli", "file-uno.md"] {
         let place = test.cx.debug_bounds(row).unwrap().center();
         test.cx.simulate_click(place, Default::default());
         test.cx.run_until_parked();
@@ -2169,14 +2170,12 @@ fn a_version_is_kept_and_taken_back(cx: &mut TestAppContext) {
     assert_eq!(kept(&test), 1);
     test.write(&" e poi".repeat(80)).wait(2.1);
     assert_eq!(kept(&test), 2, "a big one does not");
-    test.window.update_in(test.cx, |this, window, cx| this.toggle_versions(window, cx));
-    test.keys("down");
-    let shown = |test: &mut Test| {
-        test.window.read_with(test.cx, |this, cx| this.versions.as_ref().unwrap().0.read(cx).shown())
-    };
+    test.window.update_in(test.cx, |this, window, cx| this.show_versions(window, cx));
+    test.click("version-1");
+    let shown = |test: &mut Test| test.window.read_with(test.cx, |this, _| this.versions.shown());
     let (count, gone, new) = shown(&mut test);
     assert_eq!((count, gone, new.len()), (2, vec!["prima".into()], 1));
-    test.keys("enter").answer("Ripristina questa versione");
+    test.click("version-restore-1").answer("Ripristina questa versione");
     assert_eq!((test.shown(0), test.tabs(0)), ("prima".into(), vec!["uno*".to_owned()]));
     assert_eq!(kept(&test), 3, "the text that was there is a version too");
     test.wait(2.1);
@@ -2192,7 +2191,7 @@ fn without_a_vault_there_are_no_versions(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
     test.open("uno.md");
-    test.window.update_in(test.cx, |this, window, cx| this.toggle_versions(window, cx));
+    test.window.update_in(test.cx, |this, window, cx| this.show_versions(window, cx));
     assert!(test.spoken().contains("Le versioni valgono per i documenti nel vault"));
     test.keys("escape").write("1 ");
     assert_eq!(test.shown(0), "1 uno");
@@ -2489,8 +2488,9 @@ impl Test<'_> {
 fn the_keys_go_around_the_tree(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = tree(&folder, &[("parte/a/b/c/d/fondo.md", "in fondo"), ("uno.md", "uno")], cx);
-    assert_eq!(test.tree(), ["parte", "uno.md"]);
-    test.keys("down right right right right right right");
+    // The folders of the first level are open.
+    assert_eq!(test.tree(), ["parte", "a", "uno.md"]);
+    test.keys("down right right right right right");
     test.cx.run_until_parked();
     test.keys("right");
     // This one was too deep: it is read now.
@@ -2607,20 +2607,20 @@ fn several_files_are_chosen_and_thrown_away_together(cx: &mut TestAppContext) {
     // To choose is not to open.
     assert_eq!(test.tabs(0), ["a"]);
     test.click_with("file-b.md", command).choose("file-a.md", "Elimina (2)").answer("Annulla");
-    assert_eq!(test.tree().len(), 6);
+    assert_eq!(test.tree().len(), 7);
     test.choose("file-a.md", "Elimina (2)").answer("Sposta nel Cestino");
-    assert_eq!(test.tree(), ["parte", "b.md", "d.md", "senza cestino.md"]);
+    assert_eq!(test.tree(), ["parte", "x.md", "b.md", "d.md", "senza cestino.md"]);
     assert!(test.tabs(0).is_empty());
     assert_eq!(test.notices(), ["Spostato nel Cestino"]);
     // One of them has no trash: the user is asked only for that one.
     test.click("file-b.md").write("altro ").click_with("file-senza cestino.md", command);
     test.choose("file-b.md", "Elimina (2)").answer("Sposta nel Cestino").answer("Annulla").wait(3.);
-    assert_eq!(test.tree(), ["parte", "d.md", "senza cestino.md"]);
+    assert_eq!(test.tree(), ["parte", "x.md", "d.md", "senza cestino.md"]);
     assert!(!folder.path().join("libro/b.md").exists());
     // A file that is not one of them has its own menu.
     test.click("file-d.md").click_with("file-senza cestino.md", command).click_with("file-d.md", command);
     test.choose("file-d.md", "Elimina").answer("Sposta nel Cestino");
-    assert_eq!(test.tree(), ["parte", "senza cestino.md"]);
+    assert_eq!(test.tree(), ["parte", "x.md", "senza cestino.md"]);
 }
 
 #[gpui::test]
@@ -2641,11 +2641,65 @@ fn the_tree_is_filtered_and_sorted(cx: &mut TestAppContext) {
     test.choose("file-zolla.md", "Metti in evidenza");
     assert!(test.names("Group").contains(&"In evidenza".to_owned()));
     test.click("tree-sort").click("menu-1");
-    assert_eq!(test.tree(), ["parte", "zolla.md", "alba.md"]);
+    assert_eq!(test.tree(), ["parte", "Lago.md", "zolla.md", "alba.md"]);
     let filter = test.window.read_with(test.cx, |this, cx| this.tree.filter_focus(cx).unwrap());
     test.cx.update(|window, cx| window.focus(&filter, cx));
     test.write("lago");
     assert_eq!(test.tree(), ["parte", "Lago.md"]);
+}
+
+#[gpui::test]
+fn the_files_can_be_cards_with_their_first_lines(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = tree(&folder, &[("parte/Lago.md", "# Il lago\n\nEra fermo."), ("alba.txt", "Prima luce"), ("lungo.md", &"a".repeat(3000))], cx);
+    test.click("files-view");
+    assert_eq!(test.settings_now().sidebar_file_view, lettera_config::settings::SidebarFileView::Card);
+    let previews = |test: &mut Test| test.window.read_with(test.cx, |this, _| this.tree.previews());
+    assert_eq!(previews(&mut test)[..2], ["Il lago Era fermo.", "Prima luce"]);
+    assert!(test.names("Button").contains(&"Lago.md, Oggi".to_owned()), "{:?}", test.names("Button"));
+    // A folder closes, and a card opens its file.
+    test.click("file-parte").click("file-alba.txt");
+    assert_eq!(test.tabs(0), ["alba"]);
+    assert!(!test.names("Button").contains(&"Lago.md, Oggi".to_owned()));
+    // The largest is the first.
+    test.click("files-view").click("tree-sort").click("menu-4");
+    assert_eq!(test.tree(), ["parte", "lungo.md", "alba.txt"]);
+}
+
+#[gpui::test]
+fn with_a_chapter_comes_its_project(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir_all(folder.path().join("libro/capitoli")).unwrap();
+    test.put("libro/lettera.json", r#"{"binderVersion": "1", "title": "Il lago", "tree": []}"#);
+    test.put("libro/capitoli/uno.md", "uno");
+    test.open("libro/capitoli/uno.md");
+    assert_eq!(test.tree(), ["capitoli", "uno.md", "lettera.json"]);
+    let title = test.window.read_with(test.cx, |this, _| this.tree.title());
+    assert_eq!(title.as_deref(), Some("Il lago"));
+    // Another one does not take its place.
+    std::fs::create_dir(folder.path().join("altro")).unwrap();
+    test.put("altro/lettera.json", r#"{"binderVersion": "1", "title": "Altro", "tree": []}"#);
+    test.put("altro/due.md", "due");
+    test.open("altro/due.md");
+    assert_eq!(test.tree().len(), 3);
+}
+
+#[gpui::test]
+fn only_the_rows_on_the_screen_are_made(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let names: Vec<String> = (0..400).map(|n| format!("{n:03}.md")).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), "")).collect();
+    let mut test = tree(&folder, &files, cx);
+    assert!(test.tree().len() < 100);
+    test.keys("end");
+    let seen = test.tree();
+    assert!(seen.len() < 100 && seen.last().is_some_and(|name| name == "399.md"), "{seen:?}");
+    let last = test.cx.debug_bounds("file-399.md").unwrap();
+    let height = test.cx.update(|window, _| window.viewport_size().height);
+    assert!(last.bottom() <= height, "{last:?}");
+    test.keys("home");
+    assert_eq!(test.tree()[0], "000.md");
 }
 
 #[gpui::test]
@@ -3138,9 +3192,9 @@ fn the_versions_of_a_source_are_its_text_as_it_is(cx: &mut TestAppContext) {
     // Asked from the preview, they are those of the source.
     test.window.update_in(test.cx, |this, window, cx| {
         this.focus_pane(1, window, cx);
-        this.toggle_versions(window, cx);
+        this.show_versions(window, cx);
     });
-    test.keys("down").keys("enter").answer("Ripristina questa versione").wait(0.2);
+    test.click("version-restore-1").answer("Ripristina questa versione").wait(0.2);
     assert_eq!((test.shown(0), test.shown(1)), ("Titolo======* a".into(), "Titoloa".into()));
     assert_eq!((test.tabs(0), test.tabs(1)), (vec!["uno*".to_owned()], vec!["uno".to_owned()]));
 }

@@ -177,6 +177,17 @@ pub fn project_of(folder: &str) -> Option<PathBuf> {
     project_candidates(folder, ABOVE).into_iter().map(PathBuf::from).find(|folder| is_project(folder))
 }
 
+/// The title of a project, or the name of its folder.
+pub fn title(folder: &Path) -> String {
+    let name = || folder.file_name().map_or("Manuscript".into(), |name| name.to_string_lossy().into_owned());
+    read_manifest(folder).ok().and_then(|manifest| title_in(&manifest)).unwrap_or_else(name)
+}
+
+fn title_in(manifest: &Manifest) -> Option<String> {
+    let title = manifest.json().get("title").and_then(Json::as_str).filter(|title| !title.trim().is_empty());
+    title.map(|title| title.into_owned())
+}
+
 /// A project that is open, to make its manuscript.
 pub struct Project {
     pub folder: PathBuf,
@@ -244,9 +255,8 @@ impl Project {
         }
         let (order, chosen) = compile::saved_choice(&manifest).map_err(unreadable)?;
         let choice = compile::selection(&names, &order, &chosen);
-        let title = manifest.json().get("title").and_then(Json::as_str).filter(|title| !title.trim().is_empty());
         Ok(Self {
-            title: title.map_or(name, |title| title.into_owned()),
+            title: title_in(&manifest).unwrap_or(name),
             chapters: choice.order.iter().filter_map(|id| all.remove(id)).collect(),
             chosen: choice.selected.into_iter().collect(),
             style: Style::of(&manifest),

@@ -1,36 +1,42 @@
 //! The files of the folder in the sidebar: to open them, and to make, name, move and throw them away.
 
-use std::collections::HashSet;
+use std::cell::Cell;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Modifiers, MouseButton,
-    MouseDownEvent, PathPromptOptions, Pixels, Point, PromptButton, PromptLevel, Role, ScrollStrategy, SharedString, Subscription,
-    UniformListScrollHandle, Window, div, point, prelude::*, px, uniform_list,
+    AnyElement, App, AppContext, BoxShadow, Context, Div, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Modifiers,
+    MouseButton, MouseDownEvent, PathPromptOptions, Pixels, Point, PromptButton, PromptLevel, Role, ScrollHandle, SharedString,
+    Stateful, Subscription, Transformation, Window, canvas, div, point, prelude::*, px, radians,
 };
-use lettera_disk::{FileEntry, NO_TRASH, free_name, read_folder};
+use lettera_config::settings::SidebarFileView;
+use lettera_disk::{FileEntry, NO_TRASH, free_name, preview, read_folder};
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_theme::Palette;
-use lettera_workspace::files::{new_in_tree, renamed_in_tree};
+use lettera_workspace::files::{self, Icon, is_searched, new_in_tree, renamed_in_tree};
 use lettera_workspace::paths::{self, file_name, folder};
 
-use crate::ui::Spoken as _;
+use crate::icons::sized;
 use crate::look::{self, color};
 use crate::manuscript;
 use crate::menus::RenameTab;
 use crate::notices::Remedy;
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{Done, Item, Popup};
-use crate::ui::button;
+use crate::ui::{SCROLL_BAR, ghost_button, hint, list_row, lit, nothing, quiet_button, ring, search_box, small_icon_button};
 use crate::window::LetteraWindow;
-use crate::{Environment, recent, sync};
+use crate::{Environment, recent, sync, time};
 
 /// How deep the folder is read at once: what is deeper, when it opens.
 const LEVELS: usize = 3;
 /// How many of the last files are in the sidebar.
 const RECENT: usize = 6;
-const ROW: f32 = 26.;
+/// How tall a row of the tree is.
+const ROW: f32 = 24.;
+/// How many rows are made over and under those that can be seen.
+const MORE: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sort {
@@ -39,6 +45,7 @@ pub enum Sort {
     NameBack,
     Newest,
     Oldest,
+    Largest,
 }
 
 /// What the menu of a file does.
@@ -80,10 +87,17 @@ pub struct Tree {
     /// The files that the user chose together, and the row where that began.
     chosen: HashSet<String>,
     anchor: Option<String>,
-    /// If the open folder is a project.
-    is_project: bool,
+    /// The name of the project, if the open folder is of one.
+    project: Option<SharedString>,
+    /// If the folder was just opened: what is in it is shown with its own folders open.
+    pub(crate) is_new: bool,
+    /// The first lines of the files, by their path, for the cards.
+    previews: HashMap<String, SharedString>,
+    are_recents_closed: bool,
     pub(crate) focus: FocusHandle,
-    scroll: UniformListScrollHandle,
+    scroll: ScrollHandle,
+    /// Where the first row is, from the top of what scrolls.
+    top: Rc<Cell<Pixels>>,
     naming: Option<(Naming, Entity<EditorView>, [Subscription; 2])>,
     pub(crate) menu: Option<(Entity<Popup<Act>>, Subscription)>,
 }
@@ -98,9 +112,13 @@ impl Tree {
             at: None,
             chosen: HashSet::new(),
             anchor: None,
-            is_project: false,
+            project: None,
+            is_new: false,
+            previews: HashMap::new(),
+            are_recents_closed: false,
             focus: cx.focus_handle(),
-            scroll: UniformListScrollHandle::new(),
+            scroll: ScrollHandle::new(),
+            top: Rc::default(),
             naming: None,
             menu: None,
         }
@@ -114,6 +132,34 @@ impl Tree {
     #[cfg(test)]
     pub fn filter_focus(&self, cx: &App) -> Option<FocusHandle> {
         self.filter.as_ref().map(|(field, _)| field.focus_handle(cx))
+    }
+
+    #[cfg(test)]
+    pub fn previews(&self) -> Vec<String> {
+        let mut previews: Vec<_> = self.previews.values().map(ToString::to_string).collect();
+        previews.sort();
+        previews
+    }
+
+    #[cfg(test)]
+    pub fn title(&self) -> Option<SharedString> {
+        self.project.clone()
+    }
+
+    /// The rows that are on the screen, and a few more.
+    fn seen(&self, count: usize, window: &Window) -> Range<usize> {
+        let above = -self.scroll.offset().y - self.top.get();
+        let first = (f32::from(above) / ROW).max(0.) as usize;
+        let many = (f32::from(window.viewport_size().height) / ROW) as usize;
+        first.saturating_sub(MORE).min(count)..(first + many + MORE).min(count)
+    }
+
+    /// Scrolls until a row is on the screen.
+    fn show_row(&self, at: usize) {
+        let (offset, height) = (self.scroll.offset(), self.scroll.bounds().size.height);
+        let top = self.top.get() + px(ROW * at as f32);
+        let least = height - top - px(ROW);
+        self.scroll.set_offset(point(offset.x, offset.y.min(least).max(-top)));
     }
 
     pub fn restyle(&mut self, window: &Window, cx: &mut App) {
@@ -162,6 +208,17 @@ pub fn read_tree(folder: &str, open: &HashSet<String>) -> Vec<FileEntry> {
     files
 }
 
+/// The first lines of the files that can be seen: the texts, in the folders that are open.
+fn read_previews(files: &[FileEntry], open: &HashSet<String>, previews: &mut HashMap<String, SharedString>) {
+    for file in files {
+        if open.contains(&file.path) {
+            read_previews(file.children.as_deref().unwrap_or_default(), open, previews);
+        } else if !file.is_directory && is_searched(&file.path) && let Some(text) = preview(Path::new(&file.path)) {
+            previews.insert(file.path.clone(), text.replace('\n', " ").into());
+        }
+    }
+}
+
 /// Only the files with `wanted` in the name, and the folders that have some.
 fn filtered(files: &[FileEntry], wanted: &str) -> Vec<FileEntry> {
     let keep = |file: &FileEntry| {
@@ -184,6 +241,7 @@ fn sort(files: &mut [FileEntry], by: Sort) {
             // The folders have no date.
             Sort::Newest => b.modified_at.cmp(&a.modified_at).then_with(|| name(a).cmp(&name(b))),
             Sort::Oldest => a.modified_at.cmp(&b.modified_at).then_with(|| name(a).cmp(&name(b))),
+            Sort::Largest => b.size.cmp(&a.size).then_with(|| name(a).cmp(&name(b))),
         };
         b.is_directory.cmp(&a.is_directory).then(order)
     });
@@ -234,18 +292,31 @@ pub(crate) fn reveal_name() -> &'static str {
 impl LetteraWindow {
     pub(crate) fn read_files(&mut self, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else { return };
-        let (open, by) = (self.expanded.clone(), self.tree.sort);
+        let (mut open, by, is_new) = (self.expanded.clone(), self.tree.sort, self.tree.is_new);
+        let has_cards = cx.global::<Environment>().settings.sidebar_file_view == SidebarFileView::Card;
         cx.spawn(async move |this, cx| {
             let path = folder.clone();
             let files = cx.background_spawn(async move {
                 let mut files = read_tree(&path, &open);
                 sort(&mut files, by);
-                (files, manuscript::project_of(&path).is_some())
+                if is_new {
+                    open.extend(files.iter().filter(|file| file.is_directory).map(|file| file.path.clone()));
+                }
+                let mut previews = HashMap::new();
+                if has_cards {
+                    read_previews(&files, &open, &mut previews);
+                }
+                let project = manuscript::project_of(&path).map(|project| manuscript::title(&project).into());
+                (files, open, previews, project)
             });
-            let (files, is_project) = files.await;
+            let (files, open, previews, project) = files.await;
             this.update(cx, |this, cx| {
                 if this.folder == Some(folder) {
-                    this.tree.is_project = is_project;
+                    // Only the first time: later the user may have closed some.
+                    if is_new && std::mem::take(&mut this.tree.is_new) {
+                        this.expanded.extend(open);
+                    }
+                    (this.tree.project, this.tree.previews) = (project, previews);
                     this.set_files(files, cx);
                 }
             })
@@ -393,7 +464,7 @@ impl LetteraWindow {
             self.tree.anchor = None;
         }
         self.tree.at = Some(there);
-        self.tree.scroll.scroll_to_item(to, ScrollStrategy::Nearest);
+        self.tree.show_row(to);
         cx.stop_propagation();
         cx.notify();
     }
@@ -431,8 +502,8 @@ impl LetteraWindow {
         let texts = self.texts(cx);
         let trash = format!("{} ({count})", texts.get("sidebar.contextMenu.delete")).into();
         let items = vec![
-            Item::new(trash, Act::TrashChosen),
-            Item::new(texts.get("sidebar.contextMenu.pin"), Act::PinChosen),
+            Item::new(trash, Act::TrashChosen).icon("trash2").red(),
+            Item::new(texts.get("sidebar.contextMenu.pin"), Act::PinChosen).icon("pin"),
         ];
         self.tree.at = Some(path.clone());
         self.popup(items, at, (path, false), window, cx);
@@ -442,18 +513,18 @@ impl LetteraWindow {
         let pinned = cx.global::<Environment>().settings.pinned_files.contains(&path);
         let is_root = self.folder.as_deref() == Some(path.as_str());
         let acts = [
-            (Act::NewFile, "sidebar.contextMenu.newFile", true),
-            (Act::NewFolder, "sidebar.contextMenu.newFolder", true),
-            (Act::Duplicate, "sidebar.contextMenu.duplicate", !is_folder),
-            (Act::Reveal, reveal_name(), true),
-            (Act::Pin, if pinned { "sidebar.contextMenu.unpin" } else { "sidebar.contextMenu.pin" }, !is_folder),
-            (Act::Move, "sidebar.contextMenu.moveTo", !is_root),
-            (Act::Rename, "sidebar.contextMenu.rename", !is_root),
-            (Act::Trash, "sidebar.contextMenu.delete", !is_root),
+            (Act::NewFile, "sidebar.contextMenu.newFile", "file-plus", true),
+            (Act::NewFolder, "sidebar.contextMenu.newFolder", "folder-plus", true),
+            (Act::Duplicate, "sidebar.contextMenu.duplicate", "copy", !is_folder),
+            (Act::Reveal, reveal_name(), "external-link", true),
+            (Act::Pin, if pinned { "sidebar.contextMenu.unpin" } else { "sidebar.contextMenu.pin" }, if pinned { "pin-off" } else { "pin" }, !is_folder),
+            (Act::Move, "sidebar.contextMenu.moveTo", "folder-input", !is_root),
+            (Act::Rename, "sidebar.contextMenu.rename", "pencil", !is_root),
         ];
         let texts = self.texts(cx);
-        let items = acts.into_iter().filter(|(.., can)| *can).map(|(does, key, _)| Item::new(texts.get(key), does));
-        let items = items.collect();
+        let items = acts.into_iter().filter(|(.., can)| *can).map(|(does, key, icon, _)| Item::new(texts.get(key), does).icon(icon));
+        let trash = Item::new(texts.get("sidebar.contextMenu.delete"), Act::Trash).icon("trash2").red().apart(true);
+        let items = items.chain((!is_root).then_some(trash)).collect();
         self.tree.at = Some(path.clone());
         self.popup(items, at, (path, is_folder), window, cx);
     }
@@ -465,6 +536,7 @@ impl LetteraWindow {
             (Sort::NameBack, "sidebar.sort.nameDesc"),
             (Sort::Newest, "sidebar.sort.modifiedDesc"),
             (Sort::Oldest, "sidebar.sort.modifiedAsc"),
+            (Sort::Largest, "sidebar.sort.size"),
         ];
         let items = ways.map(|(by, key)| Item::new(texts.get(key), Act::Sort(by)).on(by == self.tree.sort));
         self.popup(items.into(), at, (String::new(), true), window, cx);
@@ -727,7 +799,7 @@ impl LetteraWindow {
         self.tree.naming = Some((naming, field, [events, blur]));
         let files = self.tree.shown.clone();
         if let Some(at) = self.tree_rows(&files).iter().position(|(_, file)| file.is_none()) {
-            self.tree.scroll.scroll_to_item(at, ScrollStrategy::Nearest);
+            self.tree.show_row(at);
         }
         cx.notify();
     }
@@ -777,65 +849,46 @@ impl LetteraWindow {
 
     // How it looks.
 
-    fn name_field(&self, level: usize, colors: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let (_, field, _) = self.tree.naming.as_ref()?;
+    /// The field for the name of a file, in the place of its row.
+    fn name_field(&self, file: Option<&FileEntry>, level: usize, colors: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (naming, field, _) = self.tree.naming.as_ref()?;
+        let is_folder = match naming {
+            Naming::Old { is_folder, .. } | Naming::New { is_folder, .. } => *is_folder,
+        };
+        let name = file.map_or("a.md", |file| file.name.as_str());
         let field = div()
             .key_context("Overlay")
             .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.end_naming(false, window, cx)))
-            .ml(px(20. + 14. * level as f32))
-            .h(px(ROW))
+            .flex_1()
+            .min_w_0()
+            .h(px(20.))
             .px_1()
-            .py(px(3.))
-            .rounded_lg()
+            .rounded_sm()
             .border_1()
-            .border_color(color(colors.primary))
+            .border_color(color(colors.primary.with_alpha(0.4)))
             .bg(color(colors.background))
+            .text_color(color(colors.foreground))
             .child(field.clone());
-        Some(field.into_any_element())
+        let row = row_of(div().flex().items_center().w_full(), level).children(marks(name, is_folder, false, None, colors)).child(field);
+        Some(row.into_any_element())
     }
 
-    fn file_row(&self, (level, file): Row, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let Some(file) = file else { return self.name_field(level, colors, cx) };
-        if matches!(&self.tree.naming, Some((Naming::Old { path, .. }, ..)) if *path == file.path) {
-            return self.name_field(level, colors, cx);
-        }
-        let open = self.is_open(file);
-        let mark = if !file.is_directory { "" } else if open { "▾" } else { "▸" };
-        let (path, is_folder, hover) = (file.path.clone(), file.is_directory, color(colors.sidebar_accent));
-        let several = self.tree.chosen.len() > 1;
-        let selected = match several {
-            true => self.tree.chosen.contains(&file.path),
-            false => self.panes.active().and_then(|tab| tab.path.as_deref()) == Some(file.path.as_str()),
-        };
-        let at = self.tree.focus.is_focused(window) && self.tree.at.as_ref() == Some(&file.path);
-        let unsaved = self.panes.tabs().any(|tab| tab.unsaved && tab.path.as_deref() == Some(file.path.as_str()));
-        let label = if unsaved { format!("{}, {}", file.name, self.texts(cx).get("tabs.unsaved")) } else { file.name.clone() };
-        let row = div()
-            .id(SharedString::from(file.path.clone()))
-            .debug_selector(|| format!("file-{}", file.name))
-            .role(Role::TreeItem)
-            .aria_label(label)
-            .aria_level(level + 1)
-            .aria_selected(selected)
-            .when(is_folder, |row| row.aria_expanded(open))
-            .when(at, |row| row.aria_active_descendant())
-            .flex()
-            .items_center()
-            .w_full()
-            .h(px(ROW))
-            .pl(px(8. + 14. * level as f32))
-            .pr_2()
-            .rounded_lg()
-            .border_1()
-            .border_color(if at { color(colors.primary) } else { gpui::transparent_black() })
-            .cursor_pointer()
-            .hover(move |s| s.bg(hover))
-            .when(selected, |row| row.bg(hover))
-            .child(div().w(px(16.)).flex_none().child(mark))
-            .child(div().flex_1().truncate().child(file.name.clone()))
-            .when(unsaved, |row| row.child(div().size(px(6.)).flex_none().rounded_full().bg(color(colors.primary))))
-            .on_drag(Dragged { path: path.clone(), colors: *colors }, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
-            .when(is_folder, |row| row.drag_over::<Dragged>(move |s, _, _, _| s.bg(hover)))
+    fn is_unsaved(&self, path: &str) -> bool {
+        self.panes.tabs().any(|tab| tab.unsaved && tab.path.as_deref() == Some(path))
+    }
+
+    /// If it is the file in front.
+    fn is_front(&self, path: &str) -> bool {
+        self.panes.active().and_then(|tab| tab.path.as_deref()) == Some(path)
+    }
+
+    /// What a row and a card do: they can be dragged, get what is dragged, and have a menu.
+    fn with_file(&self, row: Stateful<Div>, file: &FileEntry, colors: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let (path, is_folder) = (file.path.clone(), file.is_directory);
+        let (over, line) = (color(colors.primary.with_alpha(0.05)), color(colors.primary.with_alpha(0.4)));
+        let line = vec![BoxShadow::new(px(0.), px(0.), line).spread_radius(px(1.)).inset()];
+        row.on_drag(Dragged { path: path.clone(), colors: *colors }, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .when(is_folder, |row| row.drag_over::<Dragged>(move |s, _, _, _| s.bg(over).shadow(line.clone())))
             .on_drop(cx.listener({
                 // On a file, it goes beside it.
                 let to = if is_folder { path.clone() } else { folder(&path).to_owned() };
@@ -844,49 +897,224 @@ impl LetteraWindow {
                     this.move_into(&dragged.path, &to, window, cx);
                 }
             }))
-            .on_mouse_down(MouseButton::Right, cx.listener({
-                let path = path.clone();
-                move |this, event: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    this.open_row_menu(path.clone(), is_folder, event.position, window, cx);
-                }
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                cx.stop_propagation();
+                // The row would take the keys from the menu.
+                window.prevent_default();
+                this.open_row_menu(path.clone(), is_folder, event.position, window, cx);
             }))
-            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
-                this.click_row(&path, is_folder, event.modifiers(), window, cx);
-            }));
+    }
+
+    fn file_row(&self, (level, file): Row, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let Some(file) = file else { return self.name_field(None, level, colors, cx) };
+        if matches!(&self.tree.naming, Some((Naming::Old { path, .. }, ..)) if *path == file.path) {
+            return self.name_field(Some(file), level, colors, cx);
+        }
+        let (open, is_folder, is_front) = (self.is_open(file), file.is_directory, self.is_front(&file.path));
+        let several = self.tree.chosen.len() > 1;
+        let is_chosen = several && self.tree.chosen.contains(&file.path);
+        let selected = if several { is_chosen } else { is_front };
+        let at = self.tree.focus.is_focused(window) && self.tree.at.as_ref() == Some(&file.path);
+        let unsaved = self.is_unsaved(&file.path);
+        let label = if unsaved { format!("{}, {}", file.name, self.texts(cx).get("tabs.unsaved")) } else { file.name.clone() };
+        let ink = is_front.then(|| color(colors.primary)).or(is_chosen.then(|| color(colors.foreground)));
+        let row = list_row(SharedString::from(file.path.clone()), is_front, colors)
+            .debug_selector(|| format!("file-{}", file.name))
+            .role(Role::TreeItem)
+            .aria_label(label)
+            .aria_level(level + 1)
+            .aria_selected(selected)
+            .when(is_folder, |row| row.aria_expanded(open))
+            .when(at, |row| row.aria_active_descendant().shadow(ring(colors)))
+            .when(is_chosen && !is_front, |row| row.bg(color(colors.foreground.with_alpha(0.06))).text_color(color(colors.foreground)))
+            .tooltip(hint(file.name.clone()));
+        let row = row_of(row, level)
+            .children(marks(&file.name, is_folder, open, ink, colors))
+            .when(unsaved, |row| row.child(div().size(px(6.)).flex_none().rounded_full().bg(color(colors.primary))))
+            .child(div().flex_1().min_w_0().truncate().child(file.name.clone()));
+        let path = file.path.clone();
+        let row = self.with_file(row, file, colors, cx).on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+            this.click_row(&path, is_folder, event.modifiers(), window, cx);
+        }));
         Some(row.into_any_element())
     }
 
-    /// Some files of the settings, with the name of the list.
-    fn shortcuts(&self, key: &'static str, files: Vec<String>, colors: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if files.is_empty() {
-            return None;
+    /// The files as cards, with their first lines.
+    fn file_cards(&self, inside: &str, files: &[FileEntry], colors: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let is_new = matches!(&self.tree.naming, Some((Naming::New { inside: here, .. }, ..)) if here == inside);
+        let mut cards: Vec<AnyElement> = is_new.then(|| self.name_field(None, 0, colors, cx)).flatten().into_iter().collect();
+        for (ix, file) in files.iter().enumerate() {
+            if matches!(&self.tree.naming, Some((Naming::Old { path, .. }, ..)) if *path == file.path) {
+                cards.extend(self.name_field(Some(file), 0, colors, cx));
+                continue;
+            }
+            if file.is_directory {
+                let open = self.is_open(file);
+                cards.push(self.folder_card(file, open, colors, cx));
+                if open {
+                    cards.extend(self.file_cards(&file.path, file.children.as_deref().unwrap_or_default(), colors, cx));
+                }
+            } else {
+                cards.push(self.file_card(file, ix + 1 == files.len(), colors, cx));
+            }
         }
-        let title = self.texts(cx).get(key);
+        cards
+    }
+
+    fn folder_card(&self, file: &FileEntry, open: bool, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let card = quiet_button(SharedString::from(file.path.clone()), file.name.clone().into(), colors)
+            .debug_selector(|| format!("file-{}", file.name))
+            .aria_expanded(open)
+            .rounded_none()
+            .justify_start()
+            .gap_1()
+            .w_full()
+            .px_3()
+            .h(px(26.))
+            .text_size(px(12.))
+            .child(lit(if open { "chevron-down" } else { "chevron-right" }, 12., colors))
+            .child(lit("folder", 14., colors))
+            .child(div().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(file.name.clone()));
+        let path = file.path.clone();
+        self.with_file(card, file, colors, cx)
+            .on_click(cx.listener(move |this, _, window, cx| this.open_row(&path, true, window, cx)))
+            .into_any_element()
+    }
+
+    fn file_card(&self, file: &FileEntry, is_last: bool, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+        let texts = self.texts(cx);
+        let title = paths::title_of(&file.name).to_owned();
+        let kind = Path::new(&file.name).extension().map(|kind| format!(".{}", kind.to_string_lossy()).to_uppercase());
+        let date = file.modified_at.map(|at| texts.changed_on(at, time::today())).unwrap_or_default();
+        let preview = self.tree.previews.get(&file.path).cloned();
+        let (is_front, unsaved) = (self.is_front(&file.path), self.is_unsaved(&file.path));
+        let label = [Some(file.name.clone()), unsaved.then(|| texts.get("tabs.unsaved").to_string()), Some(date.to_string())];
+        let label = label.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
+        let (hover, ring) = (color(colors.sidebar_accent), ring(colors));
         let quiet = color(colors.muted_foreground);
-        let active = self.panes.active().and_then(|tab| tab.path.clone());
+        let card = div()
+            .id(SharedString::from(file.path.clone()))
+            .debug_selector(|| format!("file-{}", file.name))
+            .role(Role::Button)
+            .aria_label(label)
+            .aria_selected(is_front)
+            .tab_index(0)
+            .focus_visible(move |s| s.shadow(ring))
+            .w_full()
+            .px_3()
+            .py(px(10.))
+            .cursor_pointer()
+            .border_color(color(colors.border))
+            .when(!is_last, |card| card.border_b_1())
+            .hover(move |s| s.bg(hover))
+            .when(is_front, |card| {
+                let line = div().absolute().left_0().top_0().bottom_0().w(px(2.)).bg(color(colors.primary));
+                card.relative().bg(color(colors.primary.with_alpha(0.08))).child(line)
+            })
+            .child(
+                div()
+                    .flex()
+                    .justify_between()
+                    .items_center()
+                    .mb(px(2.))
+                    .text_size(px(11.))
+                    .line_height(px(16.5))
+                    .text_color(quiet)
+                    .child(kind.unwrap_or_default())
+                    .child(date),
+            )
+            .child(
+                div()
+                    .mb(px(2.))
+                    .truncate()
+                    .text_size(px(13.))
+                    .line_height(px(17.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            )
+            .children(preview.map(|text| div().text_size(px(11.)).line_height(px(15.4)).text_color(quiet).line_clamp(2).text_ellipsis().child(text)));
+        let path = file.path.clone();
+        self.with_file(card, file, colors, cx)
+            .on_click(cx.listener(move |this, _, window, cx| this.open_row(&path, false, window, cx)))
+            .into_any_element()
+    }
+
+    /// Some files of the settings, one below the other.
+    fn shortcuts(&self, key: &'static str, files: Vec<String>, colors: &Palette, cx: &mut Context<Self>) -> Div {
         let files = files.into_iter().enumerate().map(|(ix, path)| {
-            let (name, selected) = (SharedString::from(file_name(&path).to_owned()), active.as_ref() == Some(&path));
-            let menu = path.clone();
-            button((key, ix), name.clone(), colors)
+            let (name, is_front) = (SharedString::from(file_name(&path).to_owned()), self.is_front(&path));
+            let (menu, ring) = (path.clone(), ring(colors));
+            list_row((key, ix), is_front, colors)
                 .debug_selector(|| format!("{key}-{ix}"))
-                .justify_start()
-                .h(px(ROW))
-                .when(selected, |row| row.bg(color(colors.sidebar_accent)))
-                .child(div().truncate().child(name))
+                .role(Role::Button)
+                .aria_label(name.clone())
+                .tab_index(0)
+                .focus_visible(move |s| s.shadow(ring))
+                .h(px(24.5))
+                .px_2()
+                .text_size(px(11.))
+                .when(is_front, |row| row.font_weight(FontWeight::MEDIUM))
+                .tooltip(hint(path.clone()))
+                .child(div().min_w_0().truncate().child(name))
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
                     this.open_menu(menu.clone(), false, event.position, window, cx);
                 }))
                 .on_click(cx.listener(move |this, _, window, cx| this.open(&path, None, window, cx).detach()))
         });
-        let list = div()
-            .id(key)
-            .role(Role::Group)
-            .aria_label(title.clone())
-            .flex_none()
-            .child(div().px_2().py_1().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).text_color(quiet).child(title))
-            .children(files.collect::<Vec<_>>());
-        Some(list.into_any_element())
+        div().flex().flex_col().gap_0p5().children(files.collect::<Vec<_>>())
+    }
+
+    /// The files that the user keeps at hand.
+    fn pinned(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let files = cx.global::<Environment>().settings.pinned_files.clone();
+        if files.is_empty() {
+            return None;
+        }
+        let (name, quiet) = (self.texts(cx).get("sidebar.pinned"), color(colors.muted_foreground));
+        let title = div()
+            .flex()
+            .items_center()
+            .text_size(px(11.))
+            .line_height(px(16.5))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(quiet)
+            .gap_1p5()
+            .px_2()
+            .mb_1p5()
+            .child(sized("pin", 10., quiet).with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_4))))
+            .child(name.to_uppercase());
+        let rows = self.shortcuts("sidebar.pinned", files, colors, cx);
+        Some(div().id("pinned").role(Role::Group).aria_label(name).px_2().mb_4().child(title).child(rows).into_any_element())
+    }
+
+    /// The last files, that the user can put away.
+    fn recents(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let files: Vec<String> = cx.global::<Environment>().settings.recent_files.iter().take(RECENT).map(|file| file.path.clone()).collect();
+        if files.is_empty() {
+            return None;
+        }
+        let (name, open) = (self.texts(cx).get("sidebar.recent.title"), !self.tree.are_recents_closed);
+        let title = quiet_button("recents", name.clone(), colors)
+            .debug_selector(|| "recents".to_owned())
+            .aria_expanded(open)
+            .justify_start()
+            .gap_1()
+            .w_full()
+            .px_1()
+            .mb_1()
+            .text_size(px(11.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(lit(if open { "chevron-down" } else { "chevron-right" }, 10., colors))
+            .child(lit("clock", 10., colors))
+            .child(name.to_uppercase())
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.tree.are_recents_closed = !this.tree.are_recents_closed;
+                cx.notify();
+            }));
+        let rows = open.then(|| self.shortcuts("sidebar.recent.title", files, colors, cx));
+        Some(div().id("recent").role(Role::Group).aria_label(name).px_2().mb_3().child(title).children(rows).into_any_element())
     }
 
     fn filter_field(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<EditorView>> {
@@ -907,127 +1135,218 @@ impl LetteraWindow {
         self.tree.filter.as_ref().map(|(field, _)| field.clone())
     }
 
-    /// The files of the folder.
-    pub(crate) fn files_panel(&mut self, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let filter = self.folder.is_some().then(|| self.filter_field(window, cx)).flatten();
-        let settings = &cx.global::<Environment>().settings;
-        let pinned = settings.pinned_files.clone();
-        let last = settings.recent_files.iter().take(RECENT).map(|file| file.path.clone()).collect();
+    /// The button to show the files as cards, or as a tree.
+    pub(crate) fn view_button(&self, colors: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
+        let has_cards = cx.global::<Environment>().settings.sidebar_file_view == SidebarFileView::Card;
+        let (picture, key) = if has_cards { ("list", "sidebar.treeView") } else { ("layout-list", "sidebar.cardView") };
+        small_icon_button("files-view", (picture, 13.), self.texts(cx).get(key), colors)
+            .debug_selector(|| "files-view".to_owned())
+            .on_click(cx.listener(move |this, _, _, cx| {
+                let view = if has_cards { SidebarFileView::Tree } else { SidebarFileView::Card };
+                cx.global_mut::<Environment>().change(|settings| settings.sidebar_file_view = view);
+                this.read_files(cx);
+                cx.notify();
+            }))
+    }
+
+    /// What can be done to the open folder.
+    fn tools(&self, root: &str, has_cards: bool, colors: &Palette, cx: &mut Context<Self>) -> Div {
         let texts = self.texts(cx);
-        let open = texts.get("start.openFolder");
-        let hint = texts.get(match () {
-            _ if self.folder.is_none() => "sidebar.openFolder",
-            _ if self.files.is_empty() => "sidebar.emptyFolder",
-            _ => "sidebar.noResults",
-        });
-        let tree = texts.get("sidebar.treeLabel");
-        let files = self.tree.shown.clone();
-        let count = self.tree_rows(&files).len();
-        let colors_ = *colors;
-        // Only those that are on the screen are made.
-        let rows = uniform_list(
-            "files",
-            count,
-            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
-                let files = this.tree.shown.clone();
-                let rows = this.tree_rows(&files);
-                let shown = rows.get(range).unwrap_or_default();
-                shown.iter().map(|row| this.file_row(*row, &colors_, window, cx).unwrap_or_else(|| div().into_any_element())).collect::<Vec<_>>()
-            }),
-        );
-        let bar = self.folder.clone().map(|root| {
-            let texts = self.texts(cx);
-            let names = ["newFile", "newFolder", "sort", "collapseAll"].map(|key| texts.get(&format!("sidebar.toolbar.{key}")));
-            let [file, folder, sort, collapse] = names;
-            let tool = |id: &'static str, sign: &'static str, label| {
-                button(id, label, colors).debug_selector(|| id.to_owned()).px(px(6.)).text_color(color(colors.muted_foreground)).child(sign)
-            };
-            let act = |act: Act| {
-                let root = root.clone();
-                cx.listener(move |this, _: &gpui::ClickEvent, window, cx| this.act(act, &root, true, window, cx))
-            };
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .child(div().flex_1().min_w_0().px_2().truncate().font_weight(FontWeight::SEMIBOLD).child(file_name(&root).to_owned()))
-                .child(tool("tree-new-file", "+", file).on_click(act(Act::NewFile)))
-                .child(tool("tree-new-folder", "⊞", folder).on_click(act(Act::NewFolder)))
-                .child(tool("tree-sort", "⇅", sort).on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                    this.open_sort_menu(event.position(), window, cx);
-                })))
-                .child(tool("tree-collapse", "⊟", collapse).on_click(cx.listener(|this, _, _, cx| {
+        let [file, folder, sort, collapse] = ["newFile", "newFolder", "sort", "collapseAll"].map(|key| texts.get(&format!("sidebar.toolbar.{key}")));
+        let tool = |id: &'static str, picture, label| small_icon_button(id, (picture, 14.), label, colors).debug_selector(|| id.to_owned());
+        let act = |act: Act| {
+            let root = root.to_owned();
+            cx.listener(move |this, _: &gpui::ClickEvent, window, cx| this.act(act, &root, true, window, cx))
+        };
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_end()
+            .gap_0p5()
+            .px_2()
+            .pb_1()
+            .child(tool("tree-new-file", "file-plus", file).on_click(act(Act::NewFile)))
+            .child(tool("tree-new-folder", "folder-plus", folder).on_click(act(Act::NewFolder)))
+            .child(tool("tree-sort", "arrow-down-up", sort).on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+                this.open_sort_menu(event.position(), window, cx);
+            })))
+            .when(!has_cards, |tools| {
+                tools.child(tool("tree-collapse", "chevrons-down-up", collapse).on_click(cx.listener(|this, _, _, cx| {
                     this.expanded.clear();
                     cx.notify();
                 })))
-        });
-        let root = self.folder.clone().unwrap_or_default();
-        // To make a manuscript of the folder.
-        let project = self.folder.is_some().then(|| {
-            let (key, creating) = if self.tree.is_project { ("compile.title", false) } else { ("project.create.action", true) };
-            let name = self.texts(cx).get(key);
-            button("project", name.clone(), colors)
-                .debug_selector(|| "project".to_owned())
-                .flex_none()
-                .border_t_1()
-                .border_color(color(colors.border))
-                .child(name)
-                .on_click(cx.listener(move |this, _, window, cx| this.compile_project(creating, window, cx)))
-        });
+            })
+    }
+
+    /// The rows of the tree. Only those that are on the screen are made.
+    fn tree_part(&self, root: &str, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let files = self.tree.shown.clone();
+        let rows = self.tree_rows(&files);
+        let seen = self.tree.seen(rows.len(), window);
+        let made: Vec<_> = seen
+            .clone()
+            .map(|ix| {
+                let row = self.file_row(rows[ix], colors, window, cx);
+                div().absolute().left_0().right_0().top(px(ROW * ix as f32)).h(px(ROW)).children(row)
+            })
+            .collect();
+        let (top, scroll, root) = (self.tree.top.clone(), self.tree.scroll.clone(), root.to_owned());
+        let look = canvas(
+            move |bounds, window, _| {
+                let now = bounds.top() - scroll.bounds().top() - scroll.offset().y;
+                // What is above it has another height.
+                if (top.replace(now) - now).abs() > px(ROW) {
+                    window.refresh();
+                }
+            },
+            |_, _, _, _| {},
+        );
         div()
-            .flex()
-            .flex_col()
+            .id("tree")
+            .role(Role::Tree)
+            .aria_label(self.texts(cx).get("sidebar.treeLabel"))
+            .track_focus(&self.tree.focus)
+            .tab_index(0)
+            .on_key_down(cx.listener(|this, event, window, cx| {
+                // Not those of a name that is being written.
+                if this.tree.focus.is_focused(window) {
+                    this.tree_key(event, window, cx);
+                }
+            }))
+            .on_action(cx.listener(|this, _: &RenameTab, window, cx| {
+                let path = this.tree.at.clone().filter(|path| Path::new(path).exists());
+                if let Some(path) = path {
+                    let is_folder = Path::new(&path).is_dir();
+                    this.act(Act::Rename, &path, is_folder, window, cx);
+                }
+            }))
+            .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| this.move_into(&dragged.path, &root, window, cx)))
+            .relative()
+            .h(px(ROW * rows.len() as f32))
+            .child(look.absolute().size_full())
+            .children(made)
+    }
+
+    /// The folder has nothing in it, or nothing with that name.
+    fn no_files(&self, root: &str, colors: &Palette, cx: &mut Context<Self>) -> Div {
+        let texts = self.texts(cx);
+        if !self.files.is_empty() {
+            return div().py_6().child(nothing("no-files", None, texts.get("sidebar.noResults"), colors));
+        }
+        let (name, root) = (texts.get("sidebar.newFile"), root.to_owned());
+        let new = ghost_button("empty-new-file", name.clone(), colors)
+            .gap_1p5()
+            .px_3()
+            .h(px(28.))
+            .rounded_xl()
+            .text_size(px(12.))
+            .child(lit("file-plus", 13., colors))
+            .child(name)
+            .on_click(cx.listener(move |this, _, window, cx| this.act(Act::NewFile, &root, true, window, cx)));
+        let text = nothing("no-files", Some("folder-open"), texts.get("sidebar.emptyFolder"), colors);
+        div().flex().flex_col().items_center().gap_3().py_8().child(text).child(new)
+    }
+
+    /// The files of the folder, or what to open when there is none.
+    pub(crate) fn files_panel(&mut self, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let filter = self.folder.is_some().then(|| self.filter_field(window, cx)).flatten();
+        let has_cards = cx.global::<Environment>().settings.sidebar_file_view == SidebarFileView::Card;
+        let files = self.tree.shown.clone();
+        let texts = self.texts(cx);
+        let (open, kind) = (texts.get("sidebar.openFolder"), texts.get("sidebar.binderProject"));
+        let scrolls = div()
+            .id("files")
             .flex_1()
             .min_h_0()
-            .gap_1()
-            .children(filter.map(|field| {
-                div().flex_none().h(px(28.)).px_2().py_1().rounded_lg().border_1().border_color(color(colors.border)).child(field)
+            .overflow_y_scroll()
+            .track_scroll(&self.tree.scroll)
+            .pl_1()
+            .pr(px(SCROLL_BAR + 4.))
+            .pb_2()
+            .when(self.folder.is_none(), |all| all.pt_2())
+            .children(self.pinned(colors, cx))
+            .children(self.recents(colors, cx));
+        let panel = div().flex().flex_col().flex_1().min_h_0();
+        let menu = self.tree.menu.as_ref().map(|(menu, _)| menu.clone());
+        let Some(root) = self.folder.clone() else {
+            let button = ghost_button("open-folder", open.clone(), colors)
+                .flex_col()
+                .gap_2()
+                .px_4()
+                .py_3()
+                .text_size(px(12.))
+                .child(lit("folder-open", 28., colors).opacity(0.5))
+                .child(open)
+                .on_click(cx.listener(|this, _, window, cx| this.ask_folder(window, cx)));
+            return panel.child(scrolls).child(div().flex().flex_none().justify_center().px_2().py_3().child(button)).children(menu);
+        };
+        let project = self.tree.project.clone().filter(|_| !has_cards).map(|title| {
+            div()
+                .child(div().p_2().text_size(px(16.)).line_height(px(24.)).font_weight(FontWeight::MEDIUM).text_color(color(colors.primary)).child(title))
+                .child(div().px_2().mb_2().text_size(px(12.)).line_height(px(16.)).italic().text_color(color(colors.muted_foreground)).child(kind))
+        });
+        let is_making = matches!(&self.tree.naming, Some((Naming::New { .. }, ..)));
+        let below = root.clone();
+        let scrolls = scrolls
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                window.prevent_default();
+                this.open_menu(below.clone(), true, event.position, window, cx);
             }))
-            .children(self.shortcuts("sidebar.pinned", pinned, colors, cx))
-            .children(self.shortcuts("sidebar.recent.title", last, colors, cx))
-            .children(bar)
-            .when(count == 0, |side| {
-                side.child(div().id("no-files").role(Role::Status).spoken().aria_label(hint.clone()).px_2().text_color(color(colors.muted_foreground)).child(hint))
-            })
-            .when(self.folder.is_none(), |side| {
-                side.child(button("open-folder", open.clone(), colors).child(open).on_click(cx.listener(|this, _, window, cx| {
-                    this.ask_folder(window, cx);
-                })))
-            })
-            .when(self.folder.is_some(), |side| {
-                let menu = root.clone();
-                side.child(
-                    div()
-                        .id("tree")
-                        .role(Role::Tree)
-                        .aria_label(tree)
-                        .track_focus(&self.tree.focus)
-                        .tab_index(0)
-                        .on_key_down(cx.listener(|this, event, window, cx| {
-                            // Not those of a name that is being written.
-                            if this.tree.focus.is_focused(window) {
-                                this.tree_key(event, window, cx);
-                            }
-                        }))
-                        .on_action(cx.listener(|this, _: &RenameTab, window, cx| {
-                            let path = this.tree.at.clone().filter(|path| Path::new(path).exists());
-                            if let Some(path) = path {
-                                let is_folder = Path::new(&path).is_dir();
-                                this.act(Act::Rename, &path, is_folder, window, cx);
-                            }
-                        }))
-                        .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| this.move_into(&dragged.path, &root, window, cx)))
-                        .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                            this.open_menu(menu.clone(), true, event.position, window, cx);
-                        }))
-                        .flex_1()
-                        .min_h_0()
-                        .child(rows.track_scroll(&self.tree.scroll).size_full()),
-                )
-            })
             .children(project)
-            .children(self.tree.menu.as_ref().map(|(menu, _)| menu.clone()))
+            .map(|all| match has_cards {
+                true => all.children(self.file_cards(&root, &files, colors, cx)),
+                false => all.child(self.tree_part(&root, colors, window, cx)),
+            })
+            .when(files.is_empty() && !is_making, |all| all.child(self.no_files(&root, colors, cx)));
+        panel
+            .children(filter.map(|field| div().flex_none().px_2().pt_2().pb_1().child(search_box(&field, colors, window, cx))))
+            .child(self.tools(&root, has_cards, colors, cx))
+            .child(scrolls)
+            .children(menu)
     }
+
+    /// The button to make a manuscript of the folder, under all the panels.
+    pub(crate) fn project_button(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        self.folder.as_ref()?;
+        let texts = self.texts(cx);
+        let creating = self.tree.project.is_none();
+        let name = texts.get(if creating { "project.create.action" } else { "compile.title" });
+        let button = ghost_button("project", name.clone(), colors)
+            .debug_selector(|| "project".to_owned())
+            .w_full()
+            .h(px(28.))
+            .gap_2()
+            .px_3()
+            .text_size(px(11.))
+            .font_weight(FontWeight::MEDIUM)
+            .when(creating, |button| button.tooltip(hint(texts.get("project.create.hint"))))
+            .child(lit("book-open", 14., colors).opacity(0.6))
+            .child(name)
+            .on_click(cx.listener(move |this, _, window, cx| this.compile_project(creating, window, cx)));
+        Some(div().flex_none().p_2().border_t_1().border_color(color(colors.border)).child(button).into_any_element())
+    }
+}
+
+/// The place of a row of the tree.
+fn row_of<E: Styled>(row: E, level: usize) -> E {
+    row.h(px(ROW)).pl(px(6. + 12. * level as f32)).pr(px(6.)).gap_1().text_size(px(12.))
+}
+
+/// What is before the name of a file: if it is open, and what it is. Without an `ink` they follow the pointer.
+fn marks(name: &str, is_folder: bool, open: bool, ink: Option<gpui::Hsla>, colors: &Palette) -> [AnyElement; 2] {
+    let mark = |picture, size| ink.map_or_else(|| lit(picture, size, colors), |ink| sized(picture, size, ink)).into_any_element();
+    if is_folder {
+        return [mark(if open { "chevron-down" } else { "chevron-right" }, 12.), mark("folder", 14.)];
+    }
+    let picture = match files::icon(name) {
+        Icon::Document => "file-text",
+        Icon::Image => "file-image",
+        Icon::Code => "file-code",
+        Icon::Table => "file-spreadsheet",
+        Icon::Other => "file",
+    };
+    [div().w(px(12.)).flex_none().into_any_element(), mark(picture, 14.)]
 }
 
 #[cfg(test)]

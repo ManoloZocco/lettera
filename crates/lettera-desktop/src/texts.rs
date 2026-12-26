@@ -7,6 +7,8 @@ use lettera_config::{Json, json};
 use lettera_lang::date::Day;
 use lettera_project::date::DateTime;
 
+use crate::time;
+
 const ENGLISH: &str = include_str!("../../../src/locales/en.json");
 const ITALIAN: &str = include_str!("../../../src/locales/it.json");
 
@@ -126,6 +128,30 @@ impl Texts {
         .into()
     }
 
+    /// A moment of the last months, for people.
+    pub fn moment(&self, at: &DateTime) -> SharedString {
+        let index = (at.month as usize).saturating_sub(1).min(11);
+        let time = format!("{:02}:{:02}", at.hour, at.minute);
+        match self.italian {
+            true => format!("{:02} {}, {time}", at.day, ITALIAN_MONTHS[index]),
+            false => format!("{} {:02}, {time}", ENGLISH_MONTHS[index], at.day),
+        }
+        .into()
+    }
+
+    /// The day when a file was changed, in seconds from 1970: the last ones have a name.
+    pub fn changed_on(&self, seconds: u64, today: Day) -> SharedString {
+        let Some(day) = i64::try_from(seconds).ok().and_then(time::day_of) else { return SharedString::default() };
+        let past = (0..7_i64).find(|past| day >= today.plus(-past));
+        match past {
+            Some(0) => self.get("stats.today"),
+            Some(1) => self.get("start.timeAgo.yesterday"),
+            Some(past) => self.with("start.timeAgo.daysAgo", "count", &past.to_string()),
+            None if day.ymd().0 == today.ymd().0 => self.day(day).into(),
+            None => self.date_of(&day.key()),
+        }
+    }
+
     /// The same, with a list of things in the place called `name`.
     pub fn with_list(&self, key: &str, name: &str, values: &[String]) -> SharedString {
         let list = match values {
@@ -181,5 +207,18 @@ mod tests {
         assert!(start(1).starts_with("Salva o chiudi «a»: "));
         assert!(start(2).starts_with("Salva o chiudi «a» e «b»: "));
         assert!(start(3).starts_with("Salva o chiudi «a», «b» e «c»: "));
+    }
+
+    #[test]
+    fn a_file_is_of_a_day_of_the_calendar() {
+        let today = Day::parse("2026-12-26").unwrap();
+        let of = |texts: &Texts, (year, month, day, hour): (i64, u32, u32, u32)| {
+            let at = DateTime { year, month, day, hour, minute: 0, second: 0 };
+            texts.changed_on(u64::try_from(time::epoch(&at).unwrap() / 1000).unwrap(), today).to_string()
+        };
+        let (italian, english) = (Texts::new("it"), Texts::new("en"));
+        let found = [(2026, 12, 26, 1), (2026, 12, 25, 23), (2026, 12, 24, 10), (2026, 12, 19, 10)].map(|at| of(&italian, at));
+        assert_eq!(found, ["Oggi", "Ieri", "2 giorni fa", "19 dic"]);
+        assert_eq!(of(&english, (2025, 1, 3, 10)), "Jan 3, 2025");
     }
 }

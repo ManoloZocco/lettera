@@ -11,10 +11,10 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
-use crate::ui::{Reads as _, Spoken as _};
 use crate::divider::Edge;
 use crate::look::color;
-use crate::ui::{button, plain};
+use crate::icons::sized;
+use crate::ui::{SCROLL_BAR, Reads as _, button, caption, list_row, lit, nothing, plain, quiet_button, ring};
 use crate::window::LetteraWindow;
 use crate::writing::Writing;
 use crate::{Environment, settings_panel, tables, time};
@@ -28,6 +28,8 @@ pub enum Panel {
     Search,
     Outline,
     Statistics,
+    /// The versions of the document: only for one that can have them.
+    Versions,
     /// The look of a table: only for who is in one.
     Table,
     /// The texts and the width of a picture: only when it is selected.
@@ -43,20 +45,20 @@ pub enum View {
     Words,
 }
 
-const PANELS: [(Panel, &str); 4] = [
-    (Panel::Files, "sidebar.files"),
-    (Panel::Search, "sidebar.tab.search"),
-    (Panel::Outline, "sidebar.outline"),
-    (Panel::Statistics, "sidebar.stats"),
+/// One of a few names in a row: what it shows, the key of its name, its icon.
+type Tab<T> = (T, &'static str, Option<&'static str>);
+
+const PANELS: [Tab<Panel>; 4] = [
+    (Panel::Files, "sidebar.files", Some("files")),
+    (Panel::Search, "sidebar.tab.search", Some("search")),
+    (Panel::Outline, "sidebar.outline", Some("list-tree")),
+    (Panel::Statistics, "sidebar.stats", Some("chart-column")),
 ];
-/// With the one for what the cursor is in.
-const WITH_TABLE: [(Panel, &str); 5] = [PANELS[0], PANELS[1], PANELS[2], PANELS[3], (Panel::Table, "sidebar.tableSettings")];
-const WITH_PICTURE: [(Panel, &str); 5] = [PANELS[0], PANELS[1], PANELS[2], PANELS[3], (Panel::Picture, "sidebar.pictureSettings")];
-const VIEWS: [(View, &str); 4] = [
-    (View::Today, "stats.today"),
-    (View::Week, "stats.week"),
-    (View::Month, "stats.month"),
-    (View::Words, "stats.frequency"),
+const VIEWS: [Tab<View>; 4] = [
+    (View::Today, "stats.today", None),
+    (View::Week, "stats.week", None),
+    (View::Month, "stats.month", None),
+    (View::Words, "stats.frequency", None),
 ];
 
 /// A heading of a document.
@@ -118,16 +120,47 @@ fn arrow(event: &KeyDownEvent, at: usize, count: usize) -> Option<usize> {
 }
 
 /// A row with a name, and a value at the end.
-fn row(name: impl Into<SharedString>, value: impl Into<SharedString>, colors: &Palette) -> Stateful<Div> {
-    let (name, value) = (name.into(), value.into());
+fn row(name: SharedString, value: impl Into<SharedString>, size: f32, colors: &Palette) -> Stateful<Div> {
+    let value = value.into();
+    let is_big = size > 12.;
     div()
         .id(name.clone())
         .reads(format!("{name}: {value}"))
         .flex()
+        .items_center()
         .justify_between()
         .gap_2()
-        .child(div().text_color(color(colors.muted_foreground)).child(name))
+        .child(div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(name.to_uppercase()))
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(size))
+                .line_height(relative(1.45))
+                .when(is_big, |value| value.font_weight(FontWeight::MEDIUM))
+                .when(!is_big, |value| value.text_color(color(colors.muted_foreground)))
+                .child(value),
+        )
+}
+
+/// A row of the summary, with its icon.
+fn total(picture: &'static str, name: SharedString, value: String, colors: &Palette) -> Stateful<Div> {
+    let quiet = color(colors.muted_foreground);
+    div()
+        .id(name.clone())
+        .reads(format!("{name}: {value}"))
+        .flex()
+        .items_center()
+        .justify_between()
+        .text_size(px(11.))
+        .line_height(px(16.5))
+        .text_color(quiet)
+        .child(div().flex().items_center().gap_1().child(sized(picture, 10., quiet)).child(name))
         .child(value)
+}
+
+/// The title of a part, after an icon.
+fn part(picture: &'static str, ink: gpui::Hsla, name: SharedString, colors: &Palette) -> Div {
+    div().flex().items_center().gap_1p5().child(sized(picture, 12., ink)).child(caption(name, colors))
 }
 
 /// A bar that fills up with `share`.
@@ -141,7 +174,7 @@ fn bar(share: f32, fill: gpui::Hsla, colors: &Palette) -> Div {
 }
 
 /// A number with its name below.
-fn figure(value: String, name: SharedString, colors: &Palette) -> Stateful<Div> {
+fn figure(value: String, name: SharedString, size: f32, colors: &Palette) -> Stateful<Div> {
     div()
         .id(name.clone())
         .reads(format!("{name}: {value}"))
@@ -153,8 +186,8 @@ fn figure(value: String, name: SharedString, colors: &Palette) -> Stateful<Div> 
         .p_2()
         .rounded_xl()
         .bg(color(colors.foreground.with_alpha(0.05)))
-        .child(div().font_weight(FontWeight::MEDIUM).child(value))
-        .child(div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(name))
+        .child(div().text_size(px(size)).line_height(relative(1.45)).font_weight(FontWeight::MEDIUM).child(value))
+        .child(div().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(name))
 }
 
 impl LetteraWindow {
@@ -184,66 +217,100 @@ impl LetteraWindow {
     /// Some names of which one is chosen.
     fn tabs<T: Copy + PartialEq + 'static>(
         &self,
-        (label, all): (&str, &'static [(T, &'static str)]),
+        (label, all): (&str, Vec<Tab<T>>),
         now: T,
         focus: &[FocusHandle],
         show: fn(&mut Self, T, &mut Context<Self>),
         colors: &Palette,
         cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<T> {
+    ) -> Stateful<Div> {
         let texts = self.texts(cx);
         let label = texts.get(label);
-        let names: Vec<_> = all.iter().map(|(_, key)| texts.get(key)).collect();
-        let tabs = names.into_iter().enumerate().map(|(ix, name)| {
-            let selected = all[ix].0 == now;
-            let focus_ = focus.to_vec();
-            button(all[ix].1, name.clone(), colors)
-                .debug_selector(|| all[ix].1.to_owned())
+        let count = all.len();
+        let ways: Vec<(T, FocusHandle)> = all.iter().zip(focus).map(|((shows, ..), focus)| (*shows, focus.clone())).collect();
+        let tabs = all.into_iter().enumerate().map(|(ix, (shows, key, picture))| {
+            let (name, selected, ways) = (texts.get(key), shows == now, ways.clone());
+            let ink = color(colors.foreground);
+            quiet_button(key, name.clone(), colors)
+                .debug_selector(|| key.to_owned())
                 .role(Role::Tab)
                 .aria_selected(selected)
                 .aria_position_in_set(ix + 1)
-                .aria_size_of_set(all.len())
+                .aria_size_of_set(count)
                 .track_focus(&focus[ix])
                 .tab_stop(selected)
-                .text_size(px(12.))
-                .px(px(5.))
-                .when(selected, |tab| tab.bg(color(colors.sidebar_accent)).font_weight(FontWeight::MEDIUM))
-                .when(!selected, |tab| tab.text_color(color(colors.muted_foreground)))
+                .flex_none()
+                .gap_1()
+                .h(px(24.5))
+                .px_2()
+                .text_size(px(11.))
+                .when(selected, |tab| tab.bg(color(colors.foreground.with_alpha(0.05))).text_color(ink).font_weight(FontWeight::MEDIUM))
+                .children(picture.map(|picture| if selected { sized(picture, 12., ink) } else { lit(picture, 12., colors) }))
                 .child(name)
-                .on_click(cx.listener(move |this, _, _, cx| show(this, all[ix].0, cx)))
+                .on_click(cx.listener(move |this, _, _, cx| show(this, shows, cx)))
                 .on_key_down(cx.listener(move |this, event, window: &mut Window, cx| {
-                    if let Some(to) = arrow(event, ix, all.len()) {
+                    if let Some((shows, focus)) = arrow(event, ix, count).and_then(|to| ways.get(to)) {
                         cx.stop_propagation();
-                        window.focus(&focus_[to], cx);
-                        show(this, all[to].0, cx);
+                        window.focus(focus, cx);
+                        show(this, *shows, cx);
                     }
                 }))
         });
-        div().id(label.clone()).role(Role::TabList).aria_label(label).flex().flex_none().flex_wrap().gap_1().children(tabs.collect::<Vec<_>>())
+        div().id(label.clone()).role(Role::TabList).aria_label(label).flex().items_center().children(tabs.collect::<Vec<_>>())
+    }
+
+    /// The panels that there are now.
+    fn panels(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Tab<Panel>> {
+        let mut all = PANELS.to_vec();
+        let view = self.active_view(window, cx);
+        // One can be selected in a cell: it comes first.
+        match view.as_ref().map(|view| view.read(cx)) {
+            Some(view) if view.can_write() && view.selected_picture().is_some() => {
+                all.insert(1, (Panel::Picture, "sidebar.pictureSettings", Some("image")));
+            }
+            Some(view) if tables::table_of(view).is_some() => {
+                all.insert(1, (Panel::Table, "sidebar.tableSettings", Some("table2")));
+            }
+            _ => {}
+        }
+        // Who asks for the versions where there are none is told why.
+        if self.has_versions(cx) || self.panel == Panel::Versions {
+            all.push((Panel::Versions, "sidebar.versions", Some("history")));
+        }
+        all
     }
 
     pub(crate) fn sidebar(&mut self, colors: &Palette, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let label = self.texts(cx).get("sidebar.landmark");
         let width = self.sidebar_width(window, cx);
         let edge = self.edge(Edge::Sidebar, colors, window, cx);
-        let view = self.active_view(window, cx);
-        let view = view.as_ref().map(|view| view.read(cx));
-        // One can be selected in a cell: it comes first.
-        let all = match view {
-            Some(view) if view.can_write() && view.selected_picture().is_some() => &WITH_PICTURE[..],
-            Some(view) if tables::table_of(view).is_some() => &WITH_TABLE[..],
-            _ => &PANELS[..],
-        };
+        let has_tabs = self.folder.is_some() || self.panes.active().is_some() || self.panel != Panel::Files;
+        let all = self.panels(window, cx);
         // Out of the table there is no panel for it, but who goes back in finds it again.
-        let now = if all.iter().any(|(panel, _)| *panel == self.panel) { self.panel } else { Panel::Files };
-        let tabs = self.tabs(("sidebar.tabsLabel", all), now, &self.panel_focus, Self::show_panel, colors, cx);
+        let now = if has_tabs && all.iter().any(|(panel, ..)| *panel == self.panel) { self.panel } else { Panel::Files };
+        let tabs = has_tabs.then(|| {
+            let tabs = self.tabs(("sidebar.tabsLabel", all), now, &self.panel_focus, Self::show_panel, colors, cx);
+            let view = (now == Panel::Files && self.folder.is_some()).then(|| self.view_button(colors, cx));
+            div()
+                .flex()
+                .flex_none()
+                .items_start()
+                .gap_1()
+                .px_2()
+                .pt_2()
+                .pb_1()
+                .child(tabs.flex_1().min_w_0().flex_wrap().gap_1())
+                .children(view)
+        });
+        let inset = |panel: AnyElement| div().flex_1().min_h_0().flex().flex_col().px_2().pt_1().child(panel).into_any_element();
         let panel = match now {
             Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
             Panel::Search => div().flex_1().min_h_0().children(self.search_panel(window, cx)).into_any_element(),
             Panel::Outline => self.outline_panel(colors, cx),
-            Panel::Statistics => self.statistics_panel(colors, cx),
-            Panel::Table => self.table_panel(colors, window, cx),
-            Panel::Picture => self.picture_panel(colors, window, cx),
+            Panel::Statistics => self.statistics_panel(colors, window, cx),
+            Panel::Versions => self.versions_panel(colors, cx),
+            Panel::Table => inset(self.table_panel(colors, window, cx)),
+            Panel::Picture => inset(self.picture_panel(colors, window, cx)),
         };
         div()
             .id("side")
@@ -255,12 +322,11 @@ impl LetteraWindow {
             .flex_none()
             .w(px(width))
             .h_full()
-            .p_2()
-            .gap_2()
             .bg(color(colors.background))
             .text_color(color(colors.sidebar_foreground))
-            .child(tabs)
+            .children(tabs)
             .child(panel)
+            .children(self.project_button(colors, cx))
             .child(edge)
     }
 
@@ -275,9 +341,9 @@ impl LetteraWindow {
         let texts = self.texts(cx);
         let quiet = color(colors.muted_foreground);
         if self.outline.is_empty() {
-            let text = self.panes.active().filter(|tab| !tab.content.is_plain());
-            let text = texts.get(if text.is_some() { "sidebar.outlineEmpty" } else { "sidebar.noOutline" });
-            return div().id("no-outline").role(Role::Status).spoken().aria_label(text.clone()).p_2().text_color(quiet).child(text).into_any_element();
+            let has_text = self.panes.active().is_some_and(|tab| !tab.content.is_plain());
+            let none = nothing("no-outline", Some("list-tree"), texts.get(if has_text { "sidebar.outlineEmpty" } else { "sidebar.noOutline" }), colors);
+            return none.when(!has_text, |none| none.flex_1()).when(has_text, |none| none.py_8()).into_any_element();
         }
         let now = self.outline.iter().rev().find(|heading| heading.pos <= self.status.cursor).map(|heading| heading.pos);
         let (label, untitled, words) = (texts.get("sidebar.outline"), texts.get("sidebar.untitledHeading"), texts.get("common.words"));
@@ -289,39 +355,47 @@ impl LetteraWindow {
             let closed = self.collapsed.contains(&text);
             let title = texts.with(if closed { "sidebar.outlineExpand" } else { "sidebar.outlineCollapse" }, "title", &name);
             let mark = if parent {
-                button(("fold", ix), title, colors)
+                quiet_button(("fold", ix), title, colors)
                     .debug_selector(|| format!("fold-{ix}"))
                     .aria_expanded(!closed)
-                    .px_0()
-                    .child(if closed { "▸" } else { "▾" })
+                    .flex_none()
+                    .size(px(24.))
+                    .child(lit(if closed { "chevron-right" } else { "chevron-down" }, 10., colors))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.collapsed.remove(&text) {
                             this.collapsed.insert(text.clone());
                         }
                         cx.notify();
                     }))
-                    .w(px(18.))
                     .into_any_element()
             } else {
-                div().w(px(18.)).flex_none().into_any_element()
+                let mark = sized("chevron-right", 10., quiet.opacity(0.4));
+                div().size(px(24.)).flex_none().flex().items_center().justify_center().child(mark).into_any_element()
             };
+            let ring = ring(colors);
             div()
                 .flex()
                 .items_center()
-                .pl(px(10. * heading.level.saturating_sub(1) as f32))
+                .pl(px(12. * heading.level.saturating_sub(1) as f32 + 4.))
                 .child(mark)
                 .child(
-                    button(("heading", ix), format!("{name}, {count} {words}").into(), colors)
+                    list_row(("heading", ix), false, colors)
                         .debug_selector(|| format!("heading-{ix}"))
+                        .role(Role::Button)
+                        .aria_label(format!("{name}, {count} {words}"))
                         .aria_level(heading.level)
                         .aria_selected(selected)
+                        .tab_index(0)
+                        .focus_visible(move |s| s.shadow(ring))
                         .flex_1()
                         .min_w_0()
-                        .justify_between()
-                        .gap_2()
-                        .when(selected, |row| row.bg(color(colors.primary.with_alpha(0.12))))
+                        .h(px(24.))
+                        .gap_1p5()
+                        .px_2()
+                        .text_size(px(12.))
+                        .when(selected, |row| row.bg(color(colors.primary.with_alpha(0.1))).text_color(color(colors.foreground)))
                         .child(div().flex_1().min_w_0().truncate().child(name))
-                        .child(div().flex_none().text_size(px(11.)).text_color(quiet).child(count))
+                        .child(div().flex_none().text_size(px(11.)).text_color(quiet).child(format!("{count}w")))
                         .on_click(cx.listener(move |this, _, window, cx| this.go_to_heading(pos, window, cx))),
                 )
         }).collect();
@@ -332,16 +406,21 @@ impl LetteraWindow {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .pl_1()
+            .pr(px(SCROLL_BAR + 4.))
+            .pt_1()
+            .pb_2()
             .children(rows)
             .into_any_element()
     }
 
-    fn statistics_panel(&self, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
-        let tabs = self.tabs(("stats.viewsLabel", &VIEWS), self.view, &self.view_focus, Self::show_view, colors, cx);
+    fn statistics_panel(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let tabs = self.tabs(("stats.viewsLabel", VIEWS.to_vec()), self.view, &self.view_focus, Self::show_view, colors, cx);
         let texts = self.texts(cx);
         let writing = cx.global::<Writing>();
         let goal = cx.global::<Environment>().settings.daily_word_goal;
         let stats = &writing.stats;
+        let quiet = color(colors.muted_foreground);
         let number = |value: f64| texts.number(value as usize);
         let body = match self.view {
             View::Today => {
@@ -352,21 +431,31 @@ impl LetteraWindow {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_2()
-                    .child(row(texts.get("stats.wordsToday"), texts.number(words), colors).debug_selector(|| "words-today".into()))
+                    .gap_4()
+                    .child(row(texts.get("stats.wordsToday"), texts.number(words), 14., colors).debug_selector(|| "words-today".into()))
                     .when(goal > 0., |body| {
                         let label = texts.with("stats.goalLabel", "count", &number(goal));
-                        let reached = (words as f64 >= goal).then(|| texts.get("stats.goalReached"));
-                        body.child(self.progress(words, goal, colors, cx).w_full())
-                            .child(div().flex().justify_end().gap_1().text_size(px(11.)).children(reached.map(plain)).child(plain(label)))
+                        let reached = (words as f64 >= goal).then(|| plain(texts.get("stats.goalReached")).text_color(color(colors.foreground)));
+                        let ends = div()
+                            .flex()
+                            .justify_between()
+                            .text_size(px(11.))
+                            .text_color(quiet)
+                            .child("0")
+                            .child(div().flex().gap_1().children(reached).child(plain(label)));
+                        // Nearer to its number than to what comes next.
+                        body.child(div().flex().flex_col().gap_1().mt(px(-10.)).child(self.progress(words, goal, colors, cx).w_full()).child(ends))
                     })
-                    .child(row(texts.get("stats.activeTime"), format_duration(record.map_or(0., |record| record.active_seconds)), colors))
+                    .child(row(texts.get("stats.activeTime"), format_duration(record.map_or(0., |record| record.active_seconds)), 12., colors))
                     .when(!files.is_empty(), |body| {
-                        body.child(plain(texts.get("stats.files")).text_color(color(colors.muted_foreground))).children(names)
+                        let names = names.map(|name| name.text_size(px(11.)).text_color(quiet));
+                        body.child(div().flex().flex_col().gap_0p5().child(caption(texts.get("stats.files"), colors).mb_0p5()).children(names))
                     })
             }
             View::Week | View::Month => {
                 let week = self.view == View::Week;
+                // Six in a row.
+                let side = (self.sidebar_width(window, cx) - 2. * 12. - 5. * 4.) / 6.;
                 let days = last_n_days(&stats.daily, if week { 7 } else { 30 }, time::today());
                 let total = days.iter().map(|(_, words)| words).sum();
                 let most = days.iter().map(|(_, words)| *words).fold(1., f64::max);
@@ -385,29 +474,45 @@ impl LetteraWindow {
                             .flex()
                             .flex_col()
                             .items_center()
-                            .text_size(px(10.))
-                            .child(div().h(px(14.)).children((words > 0.).then(|| number(words))))
+                            .gap_0p5()
+                            .text_size(px(11.))
+                            .line_height(px(16.5))
+                            .text_color(quiet)
+                            .child(div().h(px(16.5)).children((words > 0.).then(|| number(words))))
                             .child(
                                 div().flex().items_end().w_full().h(px(60.)).child(
                                     div().w_full().h(relative(height)).rounded_t_sm().bg(color(colors.primary.with_alpha(0.6))),
                                 ),
                             )
-                            .child(div().text_color(color(colors.muted_foreground)).child(short))
+                            .child(short)
                     } else {
                         // Five shades, from none to the best day.
                         let shade = if words <= 0. { colors.foreground.with_alpha(0.05) } else {
                             colors.primary.with_alpha(0.2 * (share * 4.).floor().min(3.) + 0.2)
                         };
-                        day.size(px(26.)).rounded_sm().bg(color(shade))
+                        day.h(px(side)).w(px(side)).rounded_sm().bg(color(shade))
                     })
                 });
                 let days: Vec<_> = days.collect();
+                let shades = [colors.foreground.with_alpha(0.05), colors.primary.with_alpha(0.2), colors.primary.with_alpha(0.4), colors.primary.with_alpha(0.6), colors.primary.with_alpha(0.8)];
+                let legend = (!week).then(|| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap_1()
+                        .text_size(px(11.))
+                        .text_color(quiet)
+                        .child(texts.get("stats.less"))
+                        .children(shades.map(|shade| div().size(px(10.)).rounded_sm().bg(color(shade))))
+                        .child(texts.get("stats.more"))
+                });
                 let days = div().id("days").role(Role::List).aria_label(name.clone()).flex().gap_1().children(days);
                 let total = format!("{} {}", number(total), texts.get("common.words"));
-                div().flex().flex_col().gap_3().child(row(name, total, colors)).child(if week { days } else { days.flex_wrap() })
+                div().flex().flex_col().gap_4().child(row(name, total, 14., colors)).child(if week { days } else { days.flex_wrap() }).children(legend)
             }
             View::Words => match self.frequency.as_ref().filter(|frequency| !frequency.entries.is_empty()) {
-                None => div().child(plain(texts.get("stats.freqEmpty")).text_color(color(colors.muted_foreground))),
+                None => div().py_4().text_size(px(11.)).text_color(quiet).text_center().child(plain(texts.get("stats.freqEmpty"))),
                 Some(frequency) => {
                     let figures = [
                         (frequency.total_words, "stats.freqTotal"),
@@ -425,19 +530,27 @@ impl LetteraWindow {
                             .flex()
                             .items_center()
                             .gap_2()
-                            .text_size(px(12.))
-                            .child(div().w(px(84.)).flex_none().truncate().child(entry.word.clone()))
-                            .child(bar(entry.count as f32 / most, color(colors.primary.with_alpha(0.5)), colors).flex_1())
-                            .child(div().w(px(28.)).flex().justify_end().child(texts.number(entry.count)))
-                            .child(div().w(px(40.)).flex().justify_end().text_color(color(colors.muted_foreground)).child(percent))
+                            .py(px(2.))
+                            .text_size(px(11.))
+                            .line_height(px(16.5))
+                            .text_color(quiet)
+                            .child(div().w(px(16.)).flex_none().flex().justify_end().child(texts.number(ix + 1)))
+                            .child(div().w(px(96.)).flex_none().truncate().text_color(color(colors.foreground)).font_weight(FontWeight::MEDIUM).child(entry.word.clone()))
+                            .child(
+                                div().flex_1().h(px(12.)).rounded_sm().overflow_hidden().bg(color(colors.foreground.with_alpha(0.05))).child(
+                                    div().h_full().rounded_sm().w(relative(entry.count as f32 / most)).bg(color(colors.primary.with_alpha(0.4))),
+                                ),
+                            )
+                            .child(div().w(px(32.)).flex_none().flex().justify_end().child(texts.number(entry.count)))
+                            .child(div().w(px(40.)).flex_none().flex().justify_end().child(percent))
                     });
                     let name = texts.get("stats.freqTopWords");
                     div()
                         .flex()
                         .flex_col()
-                        .gap_2()
-                        .child(div().flex().gap_1().children(figures.map(|(n, key)| figure(texts.number(n), texts.get(key), colors))))
-                        .child(div().text_color(color(colors.muted_foreground)).child(name.clone()))
+                        .gap_4()
+                        .child(div().flex().gap_2().children(figures.map(|(n, key)| figure(texts.number(n), texts.get(key), 14., colors))))
+                        .child(part("chart-column", color(colors.primary), name.clone(), colors).mb(px(-6.)))
                         .child(div().id("words").role(Role::List).aria_label(name).flex().flex_col().gap_0p5().children(entries))
                 }
             },
@@ -448,34 +561,33 @@ impl LetteraWindow {
                 .flex()
                 .flex_col()
                 .gap_2()
-                .pt_2()
+                .pt_3()
                 .border_t_1()
                 .border_color(color(colors.border))
-                .child(plain(texts.get("stats.streaks")))
+                .child(part("flame", color(colors.warning), texts.get("stats.streaks"), colors))
                 .child(
                     div()
                         .flex()
-                        .gap_1()
-                        .child(figure(texts.number(now), texts.get("stats.current"), colors))
-                        .child(figure(number(stats.longest_streak), texts.get("stats.longest"), colors)),
+                        .gap_2()
+                        .child(figure(texts.number(now), texts.get("stats.current"), 18., colors))
+                        .child(figure(number(stats.longest_streak), texts.get("stats.longest"), 18., colors)),
                 )
         });
         let summary = div()
             .flex()
             .flex_col()
-            .gap_1()
-            .pt_2()
+            .gap_1p5()
+            .pt_3()
             .border_t_1()
             .border_color(color(colors.border))
-            .child(row(texts.get("stats.daysTracked"), texts.number(stats.daily.len()), colors))
-            .child(row(texts.get("stats.allTimeWords"), number(all_time_words(stats)), colors));
+            .child(total("calendar", texts.get("stats.daysTracked"), texts.number(stats.daily.len()), colors))
+            .child(total("trending-up", texts.get("stats.allTimeWords"), number(all_time_words(stats)), colors));
         div()
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(tabs)
+            .child(tabs.flex_none().gap_0p5().px_3().py_2().border_b_1().border_color(color(colors.border)))
             .child(
                 div()
                     .id("statistics")
@@ -487,7 +599,7 @@ impl LetteraWindow {
                     .flex()
                     .flex_col()
                     .gap_4()
-                    .px_1()
+                    .p_3()
                     .child(body)
                     .children(streaks)
                     .child(summary),
