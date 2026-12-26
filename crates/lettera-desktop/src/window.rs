@@ -47,6 +47,7 @@ use crate::search::{Chosen as Place, SearchPanel};
 use crate::settings_panel::{Done, Section, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
+use crate::status_bar::Bar;
 use crate::mixer::Mixer;
 use crate::pomodoro::PomodoroPanel;
 use crate::format_bar::FormatBar;
@@ -106,6 +107,7 @@ pub struct LetteraWindow {
     /// One save at a time, so that the last text is the last to be written.
     pub(crate) turn: Arc<Mutex<()>>,
     pub(crate) saving: usize,
+    pub(crate) bar: Bar,
     /// The questions that are on the screen: a key pressed twice does not ask twice.
     asking: HashSet<Option<TabId>>,
     pub(crate) notices: Vec<Notice>,
@@ -254,6 +256,7 @@ impl LetteraWindow {
             switching: false,
             turn: Arc::default(),
             saving: 0,
+            bar: Bar::default(),
             asking: HashSet::new(),
             notices: Vec::new(),
             folder: None,
@@ -1667,7 +1670,10 @@ impl LetteraWindow {
                 this.saving -= 1;
                 cx.notify();
                 match written {
-                    Ok(modified) => this.saved(id, &path, &document, modified, window, cx),
+                    Ok(modified) => {
+                        this.say_saved(cx);
+                        this.saved(id, &path, &document, modified, window, cx)
+                    }
                     Err(error) => {
                         if !again {
                             this.report(&error, &path, cx);

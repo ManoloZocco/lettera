@@ -473,6 +473,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "scenario:pulsanti-della-barra-di-stato"
+gruppo = "C"
+origine = "StatusBar.tsx, StatusBarDocument.tsx: obiettivo, zoom, modalità di scrittura, card, «Mostra nel Finder» e stato di salvataggio nella barra"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_bar_changes_the_goal_the_text_and_the_way_of_writing, the_bars_line_up_with_the_edges_of_the_window)"
+stato = "portata"
+motivo = "nessun test vitest per i pulsanti"
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:vista-con-anteprime"
 gruppo = "C"
 origine = "Nella colonna laterale i file si vedono come albero o come carte, con estensione, data e prime righe"

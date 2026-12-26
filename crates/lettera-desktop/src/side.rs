@@ -14,10 +14,10 @@ use lettera_workspace::paths::file_name;
 use crate::divider::Edge;
 use crate::look::color;
 use crate::icons::sized;
-use crate::ui::{SCROLL_BAR, Reads as _, button, caption, list_row, lit, nothing, plain, quiet_button, ring};
+use crate::ui::{SCROLL_BAR, Reads as _, caption, list_row, lit, nothing, plain, quiet_button, ring};
 use crate::window::LetteraWindow;
 use crate::writing::Writing;
-use crate::{Environment, settings_panel, tables, time};
+use crate::{Environment, tables, time};
 
 /// How many of the words are shown.
 const MOST_FREQUENT: usize = 50;
@@ -314,6 +314,7 @@ impl LetteraWindow {
         };
         div()
             .id("side")
+            .debug_selector(|| "side".into())
             .role(Role::Complementary)
             .aria_label(label)
             .relative()
@@ -608,7 +609,7 @@ impl LetteraWindow {
     }
 
     /// How far the words of today are from the goal.
-    fn progress(&self, words: usize, goal: f64, colors: &Palette, cx: &App) -> Stateful<Div> {
+    pub(crate) fn progress(&self, words: usize, goal: f64, colors: &Palette, cx: &App) -> Stateful<Div> {
         let done = words as f64 >= goal;
         div()
             .id("goal")
@@ -620,33 +621,6 @@ impl LetteraWindow {
             .child(bar((words as f64 / goal) as f32, color(if done { colors.success } else { colors.primary }), colors))
     }
 
-    /// The goal of the day, for the status bar.
-    pub(crate) fn goal(&self, colors: &Palette, cx: &App) -> Option<impl IntoElement + use<>> {
-        let environment = cx.global::<Environment>();
-        let goal = environment.settings.daily_word_goal;
-        if goal <= 0. {
-            return None;
-        }
-        let texts = &environment.texts;
-        let words = cx.global::<Writing>().words_today();
-        let percent = (words as f64 / goal * 100.).round().min(100.);
-        let clear = texts.get("status.clearGoal");
-        let text = format!("{percent}% ({}/{})", texts.number(words), texts.number(goal as usize));
-        Some(
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(self.progress(words, goal, colors, cx).w(px(64.)))
-                .child(text)
-                .child(
-                    button("clear-goal", clear, colors)
-                        .debug_selector(|| "clear-goal".into())
-                        .child("×")
-                        .on_click(|_, _, cx| settings_panel::change(cx, |settings| settings.daily_word_goal = 0.)),
-                ),
-        )
-    }
 }
 
 #[cfg(test)]

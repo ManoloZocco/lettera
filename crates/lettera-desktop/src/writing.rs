@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use gpui::{App, Global};
-use lettera_lang::session::{Session, apply_flush};
+use lettera_lang::session::{Session, SessionStats, apply_flush};
 use lettera_lang::stats::{self, DeviceCount, WritingStats, apply_retention, upsert_daily_record};
 
 use crate::{Environment, time};
@@ -26,6 +26,11 @@ impl Global for Writing {}
 impl Writing {
     pub fn words_today(&self) -> usize {
         self.session.words_today(&self.stats, time::today()) as usize
+    }
+
+    /// What was written since the app opened.
+    pub fn session(&self) -> SessionStats {
+        self.session.stats(time::now_ms())
     }
 
     fn change(&mut self, folder: &Path, change: impl FnOnce(&WritingStats, &str) -> WritingStats) {

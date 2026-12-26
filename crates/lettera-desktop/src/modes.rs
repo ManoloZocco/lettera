@@ -15,11 +15,10 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::{Kind, TabId};
 
 use crate::Environment;
-use crate::look::{self, color};
-use crate::popup::{Done, Item, Popup};
+use crate::look;
+use crate::popup::{Done, Item, Place, Popup};
 use crate::settings_panel;
 use crate::time;
-use crate::ui::button;
 use crate::window::LetteraWindow;
 
 /// Only one at a time.
@@ -42,6 +41,20 @@ impl Mode {
         (Self::Dialogue, "status.dialogueFocus", "status.mode.short.dialogue"),
         (Self::Page, "status.distractionFree", "status.mode.short.distraction"),
     ];
+
+    /// Its name where there is little space.
+    pub(crate) fn short_name(self) -> &'static str {
+        Self::ALL.into_iter().find(|(mode, ..)| *mode == self).unwrap_or(Self::ALL[0]).2
+    }
+
+    pub(crate) fn icon(self) -> &'static str {
+        match self {
+            Self::Normal => "pen",
+            Self::Focus => "eye",
+            Self::Dialogue => "message-square-quote",
+            Self::Page => "maximize",
+        }
+    }
 }
 
 /// What the menus of the status bar and of the tabs do.
@@ -72,7 +85,7 @@ pub struct Modes {
 /// How close to an edge the mouse has to be.
 const EDGE: Pixels = px(24.);
 pub const TITLE_HEIGHT: Pixels = px(36.);
-pub const STATUS_HEIGHT: Pixels = px(28.);
+pub const STATUS_HEIGHT: Pixels = px(36.);
 
 impl Modes {
     pub fn is_page(&self) -> bool {
@@ -212,54 +225,22 @@ impl LetteraWindow {
         div().flex_none().h(height).when(height == TITLE_HEIGHT, |bar| bar.window_control_area(WindowControlArea::Drag))
     }
 
-    /// The way of writing of now, in the status bar: it opens the menu of the others.
-    pub(crate) fn mode_button(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(crate) fn open_modes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
-        let (_, _, short) = Mode::ALL.into_iter().find(|(mode, ..)| *mode == self.modes.mode).unwrap_or(Mode::ALL[0]);
-        let mut now = texts.get(short).to_string();
-        if self.modes.typewriter {
-            now = format!("{now} · {}", texts.get("settings.tabs.typewriter"));
-        }
-        let on = self.modes.typewriter || self.modes.mode != Mode::Normal;
-        let label: SharedString = format!("{}: {now}", texts.get("status.writingMode")).into();
-        button("mode", label, colors)
-            .debug_selector(|| "mode".into())
-            .when(on, |button| button.text_color(color(colors.primary)))
-            .child(now)
-            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| this.open_modes(event.position(), window, cx)))
-    }
-
-    fn open_modes(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let texts = self.texts(cx);
-        let mode = |(mode, name, _)| Item::new(texts.get(name), Choice::Mode(mode)).on(mode == self.modes.mode);
+        let mode = |(mode, name, _): (Mode, _, _)| Item::new(texts.get(name), Choice::Mode(mode)).on(mode == self.modes.mode).icon(mode.icon());
         let mut items: Vec<_> = Mode::ALL.into_iter().map(mode).collect();
-        items.push(Item::new(texts.get("status.typewriter"), Choice::Typewriter).on(self.modes.typewriter));
+        items.push(Item::new(texts.get("status.typewriter"), Choice::Typewriter).on(self.modes.typewriter).icon("align-center").apart(true));
         let label = texts.get("status.writingMode");
-        self.open_choices(label, items, at, window, cx);
+        self.open_choices(label, items, Place::Above(self.bar.mode.get()), window, cx);
     }
 
-    /// The language of the text, in the status bar: it opens the menu of the others.
-    pub(crate) fn language_button(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let (texts, now) = (self.texts(cx), cx.global::<Environment>().settings.spellcheck_language);
-        let name = texts.get(&format!("statusBar.spellcheck.{}", now.as_str()));
-        let label: SharedString = format!("{}: {name}", texts.get("statusBar.spellcheck")).into();
-        let short = match now {
-            SpellcheckLanguage::Disabled => texts.get("statusBar.spellcheck.short.off"),
-            language => language.as_str().to_uppercase().into(),
-        };
-        button("language", label, colors)
-            .debug_selector(|| "language".into())
-            .child(short)
-            .on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| this.open_languages(event.position(), window, cx)))
-    }
-
-    fn open_languages(&mut self, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_languages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (texts, now) = (self.texts(cx), cx.global::<Environment>().settings.spellcheck_language);
         let items = SpellcheckLanguage::ALL.iter().map(|language| {
             Item::new(texts.get(&format!("statusBar.spellcheck.{}", language.as_str())), Choice::Language(*language)).on(*language == now)
         });
         let (label, items) = (texts.get("statusBar.spellcheck"), items.collect());
-        self.open_choices(label, items, at, window, cx);
+        self.open_choices(label, items, Place::Above(self.bar.language.get()), window, cx);
     }
 
     /// What can be done with a tab.
@@ -277,7 +258,7 @@ impl LetteraWindow {
             items.push(Item::new(texts.get("split.moveToOtherPane"), Choice::MoveToOther(id)).icon("arrow-right-left"));
         }
         items.push(Item::new(texts.get("tabs.close"), Choice::Close(id)).icon("x").red().apart(!items.is_empty()));
-        self.open_choices(texts.get("tabs.menuLabel"), items, at, window, cx);
+        self.open_choices(texts.get("tabs.menuLabel"), items, Place::At(at), window, cx);
     }
 
     /// Shows the document of a tab in the other pane too, that opens if there is one only.
@@ -295,7 +276,7 @@ impl LetteraWindow {
         self.notify("split", text, None, None, cx);
     }
 
-    fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: Place, window: &mut Window, cx: &mut Context<Self>) {
         let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
         let events = cx.subscribe_in(&menu, window, |this, menu, Done(choice), window, cx| {
             // A menu that closes loses the keys, and says it again.

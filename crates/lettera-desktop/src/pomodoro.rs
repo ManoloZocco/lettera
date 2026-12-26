@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use gpui::{
     App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Global, Role, SharedString, Stateful,
-    Subscription, SystemNotification, Task, Window, div, prelude::*, px,
+    Subscription, SystemNotification, Task, Window, div, prelude::*, px, relative,
 };
 use lettera_config::settings::Settings;
 use lettera_lang::pomodoro::{Lengths, Phase, Pomodoro, clock};
@@ -16,7 +16,9 @@ use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::Dismiss;
 use crate::settings_panel::change;
-use crate::ui::{Step, button, floating_panel, is_in_status_bar, outlined, step_inside, steps};
+use crate::status_bar::{self, Ink, Spot};
+use crate::icons::sized;
+use crate::ui::{Step, bare, close_steps, floating_panel, hint, step_inside};
 use crate::{Environment, LetteraWindow, time, writing};
 
 #[derive(Default)]
@@ -118,6 +120,11 @@ fn file_in_front(cx: &App) -> Option<String> {
     window.read(cx).ok()?.panes.active()?.path.clone()
 }
 
+/// If there is a session, or a break.
+pub(crate) fn is_going(cx: &App) -> bool {
+    cx.try_global::<Timer>().is_some_and(|timer| timer.going.is_some())
+}
+
 fn tint(going: Option<&Pomodoro>, colors: &Palette) -> gpui::Hsla {
     color(match going.map(Pomodoro::phase) {
         None => colors.muted_foreground,
@@ -149,6 +156,8 @@ fn state(cx: &App) -> SharedString {
 pub struct Closed;
 
 pub struct PomodoroPanel {
+    /// The button that opens it.
+    spot: Spot,
     focus: FocusHandle,
     first: FocusHandle,
     _watching: [Subscription; 2],
@@ -163,10 +172,10 @@ impl Focusable for PomodoroPanel {
 }
 
 impl PomodoroPanel {
-    fn new(cx: &mut Context<Self>) -> Self {
+    fn new(spot: Spot, cx: &mut Context<Self>) -> Self {
         cx.default_global::<Timer>();
         let watching = [cx.observe_global::<Timer>(|_, cx| cx.notify()), cx.observe_global::<Environment>(|_, cx| cx.notify())];
-        PomodoroPanel { focus: cx.focus_handle(), first: cx.focus_handle().tab_index(0).tab_stop(true), _watching: watching }
+        PomodoroPanel { spot, focus: cx.focus_handle(), first: cx.focus_handle().tab_index(0).tab_stop(true), _watching: watching }
     }
 
     fn step(&self, next: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -184,18 +193,38 @@ impl Render for PomodoroPanel {
         let title = texts.get("pomodoro.title");
         let left = if going.is_some() { timer.left } else { (environment.settings.pomodoro_work_duration * 60_000.) as i64 };
         let tint = tint(going, &colors);
+        let strong = color(colors.foreground);
         let act = |id: &'static str, key: &str| {
-            outlined(id, texts.get(key), &colors).debug_selector(|| id.into())
+            let name = texts.get(key);
+            bare(id, name.clone(), &colors).debug_selector(|| id.into()).tab_index(0).gap_1().rounded_sm().tooltip(hint(name))
+        };
+        let quiet = |id: &'static str, key: &str, picture: &'static str| {
+            act(id, key).px(px(10.)).h(px(24.)).bg(strong.opacity(0.08)).hover(move |s| s.bg(strong.opacity(0.15))).child(sized(picture, 10., strong))
         };
         // The first button is the same one, so that it keeps the keys.
         let first = match going {
-            None => act("pomodoro-first", "pomodoro.start").on_click(|_, _, cx| start(cx)),
-            Some(going) => act("pomodoro-first", if going.is_paused() { "pomodoro.resume" } else { "pomodoro.pause" }).on_click(|_, _, cx| pause(cx)),
+            None => {
+                let (ink, back) = (color(colors.warning_foreground), color(colors.warning));
+                act("pomodoro-first", "pomodoro.start")
+                    .px_3()
+                    .h(px(28.))
+                    .bg(back)
+                    .hover(move |s| s.bg(back.opacity(0.9)))
+                    .text_color(ink)
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(sized("play", 10., ink))
+                    .child(texts.get("pomodoro.start"))
+                    .on_click(|_, _, cx| start(cx))
+            }
+            Some(going) => {
+                let (key, picture) = if going.is_paused() { ("pomodoro.resume", "play") } else { ("pomodoro.pause", "pause") };
+                quiet("pomodoro-first", key, picture).on_click(|_, _, cx| pause(cx))
+            }
         };
         let first = first.track_focus(&self.first);
         let focus = self.first.clone();
         let stop = going.map(|_| {
-            act("pomodoro-stop", "pomodoro.stop").on_click(move |_, window, cx| {
+            quiet("pomodoro-stop", "pomodoro.stop", "square").on_click(move |_, window, cx| {
                 stop(cx);
                 window.focus(&focus, cx);
             })
@@ -204,34 +233,39 @@ impl Render for PomodoroPanel {
         let numbers = LENGTHS.map(|(id, name, most, field)| {
             let (value, name) = (*field(&mut settings), texts.get(name));
             let step: Step = std::rc::Rc::new(move |up, _, cx| change(cx, |settings| step_length(field(settings), up, most)));
-            let steps = steps(id, name.clone(), (value, value.to_string().into()), (1., most), step, &colors);
+            let steps = close_steps(id, name.clone(), (value, value.to_string().into()), (1., most), step, &colors);
             div().flex().items_center().gap_2().child(div().flex_1().child(name)).child(steps)
         });
         let said = state(cx);
-        floating_panel("pomodoro-panel", title, px(280.), &colors)
+        self.spot.place(floating_panel("pomodoro-panel", title, &colors), px(224.), false, window)
             .key_context("Overlay Lettera")
             .track_focus(&self.focus)
             .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Closed)))
             .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step(false, window, cx)))
-            .on_mouse_down_out(cx.listener(|_, event: &gpui::MouseDownEvent, window, cx| {
-                if !is_in_status_bar(event, window) {
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                if !this.spot.has(event) {
                     cx.emit(Closed);
                 }
             }))
-            .flex()
-            .flex_col()
-            .gap_3()
+            .p_3()
+            .text_size(px(11.))
+            .line_height(relative(1.5))
+            .text_color(color(colors.muted_foreground))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .child(div().text_size(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(tint).child(clock(left)))
-                    .child(div().id("pomodoro-state").role(Role::Status).spoken().aria_label(said.clone()).child(said)),
+                    .mb_2()
+                    .text_center()
+                    .font_family("JetBrains Mono")
+                    .text_size(px(24.))
+                    .line_height(px(32.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(tint)
+                    .child(clock(left)),
             )
-            .child(div().flex().justify_center().gap_2().child(first).children(stop))
-            .children(numbers)
+            .child(div().id("pomodoro-state").role(Role::Status).spoken().aria_label(said.clone()).mb_3().text_center().child(said))
+            .child(div().flex().justify_center().gap_2().mb_3().child(first).children(stop))
+            .child(div().flex().flex_col().gap_1p5().pt_2().border_t_1().border_color(color(colors.border)).children(numbers))
     }
 }
 
@@ -249,7 +283,7 @@ impl LetteraWindow {
         }
         // They are in the same place.
         self.close_mixer(window, cx);
-        let panel: Entity<PomodoroPanel> = cx.new(PomodoroPanel::new);
+        let panel: Entity<PomodoroPanel> = cx.new(|cx| PomodoroPanel::new(self.bar.pomodoro.clone(), cx));
         let events = cx.subscribe_in(&panel, window, |this, _, _: &Closed, window, cx| this.close_pomodoro(window, cx));
         window.focus(&panel.focus_handle(cx), cx);
         self.pomodoro = Some((panel, events));
@@ -270,18 +304,22 @@ impl LetteraWindow {
         let timer = cx.try_global::<Timer>();
         let going = timer.and_then(|timer| timer.going.as_ref());
         let name = environment.texts.get("status.pomodoro");
-        let (label, shown): (SharedString, SharedString) = match (going, timer) {
+        let (label, shown, sessions) = match (going, timer) {
             (Some(going), Some(timer)) => {
-                let shown = format!("{} · {}/{}", clock(timer.left), going.session(), environment.settings.pomodoro_sessions_until_long_break);
-                (format!("{name}, {}, {}", state(cx), clock(timer.left)).into(), shown.into())
+                let left = clock(timer.left);
+                let sessions = format!("{}/{}", going.session(), environment.settings.pomodoro_sessions_until_long_break);
+                (format!("{name}, {}, {left}", state(cx)).into(), left.into(), Some(sessions))
             }
-            _ => (name.clone(), name),
+            _ => (name.clone(), name, None),
         };
-        button("pomodoro", label, colors)
-            .debug_selector(|| "pomodoro".into())
+        let ink = if going.is_some() { Ink::On(tint(going, colors)) } else { Ink::Lit };
+        status_bar::item("pomodoro", label, &ink, colors)
             .aria_expanded(self.pomodoro.is_some())
-            .when(going.is_some(), |button| button.text_color(tint(going, colors)))
-            .child(shown)
+            .gap_1p5()
+            .child(self.bar.pomodoro.mark())
+            .child(status_bar::picture("timer", 10., &ink, colors))
+            .child(div().font_weight(FontWeight::MEDIUM).child(shown))
+            .children(sessions.map(|sessions| status_bar::after_a_line(sessions, &ink, colors)))
             .on_click(cx.listener(|this, _, window, cx| this.toggle_pomodoro(window, cx)))
     }
 }

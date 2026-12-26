@@ -1870,6 +1870,15 @@ impl Test<'_> {
         self
     }
 
+    fn turn_the_wheel(&mut self, over: &'static str, by: f32) -> &mut Self {
+        let position = self.cx.debug_bounds(over).unwrap_or_else(|| panic!("{over} is not there")).center();
+        let delta = gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(by)));
+        self.cx.simulate_mouse_move(position, None, Default::default());
+        self.cx.simulate_event(gpui::ScrollEvent { position, delta, ..Default::default() });
+        self.cx.run_until_parked();
+        self
+    }
+
     /// The names of the rows of the settings.
     fn rows(&mut self) -> Vec<String> {
         self.window.read_with(self.cx, |this, cx| this.settings.as_ref().unwrap().0.read(cx).labels(cx))
@@ -3245,7 +3254,7 @@ fn only_the_page(cx: &mut TestAppContext) {
     test.put("uno.md", "uno");
     test.open("uno.md").keys("mod-alt-enter");
     let bars = |test: &mut Test| {
-        (test.names("TabList").len(), test.names("Status").len())
+        (test.names("TabList").len(), test.names("Group").iter().filter(|name| *name == "Barra di stato").count())
     };
     // The bar with the way back is there for a while.
     assert_eq!(bars(&mut test), (0, 1));
@@ -3778,6 +3787,7 @@ fn a_sound_is_downloaded_and_then_plays(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
+    test.cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1600.)));
     test.open("uno.md");
     let network = test.network();
     network.store(false, Ordering::Relaxed);
@@ -3798,12 +3808,12 @@ fn a_sound_is_downloaded_and_then_plays(cx: &mut TestAppContext) {
     assert!(test.loudness() > 0.);
     assert!(test.names("Button").contains(&"Suoni ambientali, 1 suono attivo".to_owned()), "{:?}", test.names("Button"));
     // Another take of it, and a noise, that has nothing to download.
-    test.click("mixer-rain-take-1").click("mixer-noise").click("mixer-noise-volume+");
+    test.click("mixer-rain-take-1").turn_the_wheel("mixer-rain", -5000.).click("mixer-noise").click("mixer-noise-volume").keys("right");
     let mix = test.mix().ambient_mix;
     assert_eq!((mix[Channel::Rain].variant.id(), mix[Channel::Noise].volume), ("rain-courtyard", 0.55));
     assert_eq!((test.status(Channel::Rain), test.status(Channel::Noise)), (Status::Playing, Status::Playing));
     // Off: it fades away.
-    test.click("mixer-play");
+    test.turn_the_wheel("mixer-noise", 5000.).click("mixer-play");
     for _ in 0..10 {
         test.loudness();
     }
@@ -3895,19 +3905,21 @@ fn a_mix_is_saved_with_a_name(cx: &mut TestAppContext) {
     let mut test = start(&folder, with_noise, cx);
     let names = |test: &mut Test| test.mix().ambient_mixes.iter().map(|mix| mix.name.lossy().into_owned()).collect::<Vec<_>>();
     test.put("uno.md", "uno");
-    test.open("uno.md").keys("mod-,").click("settings.tabs.sounds").click("mix-new").keys("enter");
+    test.open("uno.md").keys("mod-,").click("settings.tabs.sounds").click("mixes").click("menu-0").keys("enter");
     assert_eq!(names(&mut test), ["Mix 1"]);
     let change = |test: &mut Test, change: fn(&mut Settings)| {
         test.cx.update(|_, cx| crate::settings_panel::change(cx, change));
         test.cx.run_until_parked();
     };
     change(&mut test, |settings| settings.ambient_mix[Channel::Noise].volume = 0.8);
-    test.click("mix-new").write("mix 1").keys("enter");
+    test.click("mixes").click("menu-1").write("mix 1").keys("enter");
     assert!(test.names("Alert").contains(&"Esiste già un mix con questo nome.".to_owned()));
     // Escape is for the name, and not for the settings.
     test.keys("escape");
     assert!(test.has_settings());
-    test.click("mix-new").write("Forte").keys("enter").click("mix-0");
+    test.click("mixes").click("menu-1").write("Forte").keys("enter");
+    // The saved ones are at the end of the page.
+    test.turn_the_wheel("mixes", -5000.).click("mix-0");
     assert_eq!((names(&mut test), test.mix().ambient_mix[Channel::Noise].volume), (vec!["Mix 1".to_owned(), "Forte".into()], 0.5));
     // F2 is for what has the keys, and not for the tab.
     test.keys("f2").write("Piano").keys("enter").click("mix-rename-1").write("Altro").keys("escape").click("mix-delete-0");
@@ -3916,7 +3928,11 @@ fn a_mix_is_saved_with_a_name(cx: &mut TestAppContext) {
     assert_eq!(names(&mut test), ["Piano", "Forte"]);
     assert_eq!(Environment::load(folder.path().join("config")).settings.ambient_mixes.len(), 2);
     change(&mut test, |settings| settings.ambient_mix[Channel::Noise].on = false);
-    assert!(test.names("Button").iter().all(|name| name != "Salva come nuovo mix…"), "there is nothing to save");
+    test.turn_the_wheel("mix-0", 5000.).click("mixes").click("menu-2").press("up enter").keys("escape");
+    assert_eq!(names(&mut test).len(), 2, "there is nothing to save");
+    assert!(test.window.read_with(test.cx, |this, _| this.settings.is_some()), "the menu closed, and not the settings");
+    test.click("mixes").click("menu-1");
+    assert_eq!(test.mix().ambient_mix[Channel::Noise].volume, 0.8);
 }
 
 // The Pomodoro.
@@ -4060,6 +4076,7 @@ fn a_snippet_is_changed_and_deleted(cx: &mut TestAppContext) {
 fn what_has_the_keys_is_in_sight(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
+    test.cx.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(480.)));
     test.keys("mod-,").click("settings.tabs.sounds");
     let height = test.cx.update(|window, _| window.viewport_size().height);
     assert!(test.cx.debug_bounds("mixer-noise").unwrap().top() > height, "it is below");
@@ -5884,16 +5901,62 @@ fn the_bars_line_up_with_the_edges_of_the_window(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
-    test.open("uno.md");
+    test.open("uno.md").keys("mod-\\");
     let width = test.cx.update(|window, _| window.viewport_size().width);
     let inset = gpui::px(crate::ui::INSET);
     let at = |test: &mut Test, name: &'static str| test.cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is not there"));
     assert_eq!(at(&mut test, "status-start").left(), inset);
     assert_eq!(width - at(&mut test, "status-end").right(), inset);
     // The name of a button is where a plain text would be: the lines are as far from each side.
-    let (mode, place) = (at(&mut test, "mode"), at(&mut test, "place"));
-    assert_eq!(place.left() - mode.right(), gpui::px(2. * 10. + 1. - 2. * 8.));
-    assert_eq!(mode.center().y, at(&mut test, "status-end").center().y);
+    let (sounds, place) = (at(&mut test, "sounds"), at(&mut test, "place"));
+    assert_eq!(sounds.left() - place.right(), gpui::px(2. * 12. + 1. - 2. * 6.));
+    assert_eq!(sounds.center().y, at(&mut test, "status-end").center().y);
+    // The sidebar is as tall as the window: the bar is beside it.
+    drop(test);
+    let mut test = tree(&folder, &[("a.md", "a")], cx);
+    test.open("libro/a.md");
+    let (bar, sidebar) = (at(&mut test, "status-start"), at(&mut test, "side"));
+    assert_eq!(bar.left() - sidebar.right(), inset);
+}
+
+#[gpui::test]
+fn the_bar_changes_the_goal_the_text_and_the_way_of_writing(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    // The goal, that one can leave as it is.
+    test.click("set-goal").write("300").keys("escape").write("a ").wait(1.);
+    assert_eq!(test.settings_now().daily_word_goal, 0.);
+    test.click("set-goal").write("1.200").keys("enter").write("b ").wait(1.);
+    assert_eq!(test.settings_now().daily_word_goal, 1200.);
+    test.click("set-goal").write("zero").click("goal-set");
+    assert_eq!(test.settings_now().daily_word_goal, 1200.);
+    test.click("set-goal").write("90").click("goal-set");
+    assert_eq!(test.settings_now().daily_word_goal, 90.);
+    // What was written is counted, and saved.
+    assert!(test.names("Label").contains(&"Parole scritte in questa sessione: +2".to_owned()), "{:?}", test.names("Label"));
+    let said = |test: &mut Test| test.names("Status").into_iter().find(|text| text.contains("alvat"));
+    assert_eq!(said(&mut test).as_deref(), Some("Non salvato"));
+    test.wait(2.1);
+    assert_eq!(said(&mut test).as_deref(), Some("Salvato"));
+    test.wait(2.1);
+    assert_eq!(said(&mut test), None);
+    // The size of the text.
+    test.click("zoom-in").click("zoom-in").click("zoom-out");
+    assert_eq!(test.settings_now().editor_zoom, 1.1);
+    test.click("zoom");
+    assert_eq!(test.settings_now().editor_zoom, 1.);
+    // A menu is above its button, and ends where it does.
+    test.click("mode");
+    let bounds = |test: &mut Test, name: &'static str| test.cx.debug_bounds(name).unwrap();
+    let (button, last) = (bounds(&mut test, "mode"), bounds(&mut test, "menu-4"));
+    assert!(last.bottom() < button.top() && (last.right() - button.right()).abs() <= gpui::px(1.), "{last:?} {button:?}");
+    test.keys("escape");
+    // The cards, and then the button is not there.
+    test.click("cards");
+    assert!(test.window.read_with(test.cx, |this, _| this.panes.active().unwrap().kind == lettera_workspace::panes::Kind::Cards));
+    assert!(test.cx.debug_bounds("cards").is_none());
 }
 
 #[gpui::test]

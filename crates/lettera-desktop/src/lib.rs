@@ -12,6 +12,7 @@ mod cards;
 mod cards_export;
 mod cards_panel;
 mod compile;
+mod controls;
 mod divider;
 mod document;
 mod environment;
@@ -57,6 +58,7 @@ mod spelling;
 mod sync;
 mod sync_panel;
 mod start_screen;
+mod status_bar;
 mod synonyms;
 mod tables;
 #[cfg(test)]

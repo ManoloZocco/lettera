@@ -12,10 +12,10 @@ use gpui::accesskit::Live;
 use lettera_editor::EditorView;
 use lettera_model::NodeType;
 use lettera_theme::Palette;
-use lettera_workspace::files::Language;
 use lettera_workspace::MainView;
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
+use crate::controls::{Size, Tone, action};
 use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
@@ -38,8 +38,6 @@ use crate::window::LetteraWindow;
 
 /// How far from the sides of the window is what the bars show.
 pub(crate) const INSET: f32 = 14.;
-/// What a button has around its name.
-const PADDING: f32 = 8.;
 /// How much of a button is around its icon.
 const AROUND: f32 = 5.;
 /// Between the groups of the title bar.
@@ -66,7 +64,7 @@ pub(crate) fn ring(colors: &Palette) -> Vec<BoxShadow> {
     vec![BoxShadow::new(px(0.), px(0.), color(colors.ring)).spread_radius(px(2.)).inset()]
 }
 
-fn bare(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
+pub(crate) fn bare(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     let ring = ring(colors);
     div()
         .id(id)
@@ -158,7 +156,7 @@ pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, 
         .aria_position_in_set(at + 1)
         .aria_size_of_set(count)
         .w_full()
-        .h(STATUS_HEIGHT)
+        .h(px(28.))
         .justify_start()
         .when(selected, |row| {
             row.aria_active_descendant().bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary))
@@ -174,13 +172,15 @@ pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &P
         .child(
             div()
                 .flex()
-                .w(px(34.))
-                .h(px(20.))
-                .p(px(2.))
+                .flex_none()
+                .w(px(40.))
+                .h(px(24.))
+                .p(px(3.))
                 .rounded_full()
-                .bg(color(if on { colors.primary } else { colors.muted_foreground }))
-                .when(on, |track| track.justify_end())
-                .child(div().size(px(16.)).rounded_full().bg(color(colors.background))),
+                .border_2()
+                .border_color(color(if on { colors.primary } else { colors.muted_foreground }))
+                .when(on, |track| track.justify_end().bg(color(colors.primary)))
+                .child(div().size(px(14.)).rounded_full().bg(color(if on { colors.primary_foreground } else { colors.muted_foreground }))),
         )
 }
 
@@ -199,9 +199,19 @@ pub(crate) fn option((id, ix): (&'static str, usize), label: SharedString, selec
 pub(crate) type Step = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 
 /// A number with its text, between two signs.
-pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, SharedString), range: (f64, f64), step: Step, colors: &Palette) -> Stateful<Div> {
+pub(crate) fn steps(id: &'static str, label: SharedString, now: (f64, SharedString), range: (f64, f64), step: Step, colors: &Palette) -> Stateful<Div> {
+    steps_as_wide_as((48., 8.), id, label, now, range, step, colors)
+}
+
+/// The same, where there is little place.
+pub(crate) fn close_steps(id: &'static str, label: SharedString, now: (f64, SharedString), range: (f64, f64), step: Step, colors: &Palette) -> Stateful<Div> {
+    steps_as_wide_as((24., 4.), id, label, now, range, step, colors).text_color(color(colors.foreground))
+}
+
+fn steps_as_wide_as((width, gap): (f32, f32), id: &'static str, label: SharedString, (value, text): (f64, SharedString), range: (f64, f64), step: Step, colors: &Palette) -> Stateful<Div> {
     let sign = |sign: &'static str| {
-        let (step, hover) = (step.clone(), color(colors.muted));
+        let (step, hover) = (step.clone(), color(colors.foreground).opacity(0.1));
+        let is_at_the_end = if sign == "+" { value >= range.1 } else { value <= range.0 };
         // Not for the keys nor for a screen reader: for them there is one thing, with its arrows.
         div()
             .id((id, usize::from(sign == "+")))
@@ -213,14 +223,15 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
             .rounded_lg()
             .cursor_pointer()
             .hover(move |s| s.bg(hover))
-            .child(sign)
+            .when(is_at_the_end, |sign| sign.opacity(0.4))
+            .child(sized(if sign == "+" { "plus" } else { "minus" }, 14., color(colors.muted_foreground)))
             .on_click(move |_, window, cx| step(sign == "+", window, cx))
     };
     let by_voice = |more: bool| {
         let step = step.clone();
         move |_: Option<&gpui::accesskit::ActionData>, window: &mut Window, cx: &mut App| step(more, window, cx)
     };
-    let (less, more, ring) = (sign("−"), sign("+"), color(colors.primary));
+    let (less, more, ring) = (sign("−"), sign("+"), ring(colors));
     div()
         .id(id)
         .role(Role::Slider)
@@ -234,10 +245,9 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
         .tab_index(0)
         .flex()
         .items_center()
+        .gap(px(gap))
         .rounded_lg()
-        .border_1()
-        .border_color(color(colors.border))
-        .focus_visible(move |s| s.border_color(ring))
+        .focus_visible(move |s| s.shadow(ring))
         .on_key_down(move |event, window, cx| {
             let more = match event.keystroke.key.as_str() {
                 "left" | "down" => false,
@@ -248,17 +258,8 @@ pub(crate) fn steps(id: &'static str, label: SharedString, (value, text): (f64, 
             step(more, window, cx);
         })
         .child(less)
-        .child(div().min_w(px(56.)).flex().justify_center().child(text))
+        .child(div().min_w(px(width)).flex().justify_center().child(text))
         .child(more)
-}
-
-/// The groups of a bar, with a thin line between them.
-fn divided(groups: Vec<AnyElement>, colors: &Palette) -> impl Iterator<Item = AnyElement> + use<> {
-    let line = color(colors.border);
-    groups.into_iter().enumerate().flat_map(move |(at, group)| {
-        let line = (at > 0).then(|| div().flex_none().w(px(1.)).h(px(14.)).bg(line).into_any_element());
-        line.into_iter().chain([group])
-    })
 }
 
 /// The name of a group of buttons where an icon takes the color of its text.
@@ -375,7 +376,7 @@ pub(crate) fn plain(text: impl Into<SharedString>) -> Stateful<Div> {
 
 /// A button with a border and its name in it.
 pub(crate) fn outlined(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
-    button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
+    action(id, label.clone(), Tone::Outline, Size::Medium, colors).child(label)
 }
 
 /// Before telling what was found, while one types: VoiceOver says the letter, and would leave out the rest.
@@ -439,23 +440,19 @@ impl Element for Below {
     }
 }
 
-/// A panel of a button of the status bar, above it.
-pub(crate) fn floating_panel(id: &'static str, title: SharedString, width: Pixels, colors: &Palette) -> Stateful<Div> {
+/// A panel of a button of the status bar, that a `Spot` puts above it.
+pub(crate) fn floating_panel(id: &'static str, title: SharedString, colors: &Palette) -> Stateful<Div> {
     div()
         .id(id)
         .role(Role::Dialog)
         .aria_label(title)
         .aria_orientation(gpui::accesskit::Orientation::Vertical)
         .absolute()
-        .bottom(px(36.))
-        .right(px(12.))
-        .w(width)
-        .max_h(relative(0.85))
         .overflow_y_scroll()
         .occlude()
         .p_4()
-        .rounded_2xl()
-        .shadow_xl()
+        .rounded_xl()
+        .shadow_lg()
         .border_1()
         .border_color(color(colors.border))
         .bg(color(colors.background))
@@ -463,9 +460,18 @@ pub(crate) fn floating_panel(id: &'static str, title: SharedString, width: Pixel
         .text_size(px(13.))
 }
 
-/// If a click is where the button of such a panel is: that closes it by itself.
-pub(crate) fn is_in_status_bar(event: &MouseDownEvent, window: &Window) -> bool {
-    event.position.y >= window.viewport_size().height - crate::modes::STATUS_HEIGHT
+/// The title of one of them.
+pub(crate) fn panel_title(id: &'static str, title: SharedString, colors: &Palette) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Heading)
+        .aria_level(2)
+        .aria_label(title.clone())
+        .mb_3()
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(color(colors.muted_foreground))
+        .child(title.to_uppercase())
 }
 
 /// Parts of something that scrolls: the one that gets the keys comes in sight.
@@ -888,85 +894,6 @@ impl LetteraWindow {
             .into_any_element()
     }
 
-    fn status_bar(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement> {
-        let tab = self.panes.active().filter(|tab| tab.kind != Kind::Image)?;
-        let mode = self.mode_button(colors, cx).into_any_element();
-        let language = (tab.kind == Kind::Rich).then(|| self.language_button(colors, cx).into_any_element());
-        let texts = self.texts(cx);
-        let state = if self.saving > 0 {
-            "statusBar.saving"
-        } else if tab.unsaved {
-            "statusBar.unsaved"
-        } else {
-            "statusBar.saved"
-        };
-        let counts = self.status.counts.map(|counts| {
-            let minutes = lettera_lang::count::reading_minutes(counts.words);
-            let (words, characters) = self.status.selected;
-            let one = |id: &'static str, all: usize, unit: &str, selected: usize, said: &str| {
-                let count = format!("{} {}", texts.number(all), texts.get(unit));
-                let said = texts.with(said, "count", &selected.to_string());
-                let label = if selected > 0 { format!("{count}, {said}") } else { count.clone() };
-                let selected = (selected > 0).then(|| div().text_color(color(colors.primary)).child(format!("({})", texts.number(selected))));
-                div().id(id).reads(label).flex().gap_1().child(count).children(selected).into_any_element()
-            };
-            [
-                one("words", counts.words, "common.words", words, "statusBar.selectedWords"),
-                one("characters", counts.characters, "common.chars", characters, "statusBar.selectedChars"),
-                plain(format!("{minutes} {}", texts.get("status.minRead"))).into_any_element(),
-            ]
-        });
-        let place = format!(
-            "{} {} · {} {}",
-            texts.get("statusBar.ln"), self.status.line, texts.get("statusBar.col"), self.status.column
-        );
-        let place = button("place", format!("{}: {place}", texts.get("statusBar.cursorPosition")).into(), colors)
-            .debug_selector(|| "place".into())
-            .child(place)
-            .on_click(cx.listener(|this, _, window, cx| this.toggle_palette(":", window, cx)));
-        let code = tab.content.is_plain().then(|| {
-            let language = tab.path.as_deref().and_then(Language::of).map(Language::label);
-            let language = language.map_or_else(|| texts.get("code.language.plain"), SharedString::from);
-            div().flex().gap_4().child(plain(language)).children(tab.content.old_encoding())
-        });
-        // The name of a button is as far from the others as a plain text.
-        let button = |button: AnyElement| div().mx(px(-PADDING)).child(button).into_any_element();
-        let left: Vec<AnyElement> = code
-            .map(IntoElement::into_any_element)
-            .into_iter()
-            .chain(counts.into_iter().flatten())
-            .chain(self.goal(colors, cx).map(IntoElement::into_any_element))
-            .collect();
-        let mut right: Vec<AnyElement> = language.map(button).into_iter().collect();
-        right.extend([
-            button(self.sounds_button(colors, cx).into_any_element()),
-            button(self.pomodoro_button(colors, cx).into_any_element()),
-            button(mode),
-            button(place.into_any_element()),
-        ]);
-        if tab.path.is_some() || tab.unsaved {
-            right.push(div().child(texts.get(state)).into_any_element());
-        }
-        Some(
-            div()
-                .id("status")
-                .role(Role::Status).spoken()
-                .aria_label(texts.get("statusBar.label"))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(10.))
-                .h(STATUS_HEIGHT)
-                .px(px(INSET))
-                .text_size(px(12.))
-                .bg(color(colors.background))
-                .text_color(color(colors.muted_foreground))
-                .child(div().debug_selector(|| "status-start".into()).flex().items_center().gap(px(10.)).children(divided(left, colors)))
-                .child(div().flex_1())
-                .child(div().debug_selector(|| "status-end".into()).flex().items_center().gap(px(10.)).children(divided(right, colors))),
-        )
-    }
-
     fn notices(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
         let close = self.texts(cx).get("common.close");
         let notices: Vec<_> = self.notices.iter().enumerate().map(|(ix, notice)| {
@@ -1045,7 +972,7 @@ impl Render for LetteraWindow {
         } else {
             self.title_bar(&colors, window, cx).into_any_element()
         };
-        let status = self.status_bar(&colors, cx).map(|bar| {
+        let status = self.status_bar(&colors, window, cx).map(|bar| {
             if page && !self.modes.bottom && self.modes.menu.is_none() {
                 Self::hidden_bar(STATUS_HEIGHT).into_any_element()
             } else {
@@ -1175,9 +1102,8 @@ impl Render for LetteraWindow {
                         }
                     }))
                     .children(sidebar)
-                    .child(main),
-            )
-            .children(status), covered: self.is_covered() || self.palette.is_some() })
+                    .child(div().flex().flex_col().flex_1().min_w_0().min_h_0().child(main).children(status)),
+            ), covered: self.is_covered() || self.palette.is_some() })
             .children(self.update_banner(&colors, window, cx))
             .child(self.notices(&colors, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).spoken().aria_label(self.said.clone()).absolute().size_0()))

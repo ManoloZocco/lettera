@@ -1,8 +1,8 @@
 //! A menu that opens where the user clicked.
 
 use gpui::{
-    App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseButton, Pixels, Point, Role, SharedString, Window,
-    accesskit::Toggled, anchored, deferred, div, prelude::*, px,
+    Anchor, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Window,
+    accesskit::Toggled, anchored, deferred, div, point, prelude::*, px,
 };
 
 use crate::icons::sized;
@@ -20,11 +20,13 @@ pub struct Item<T> {
     pub icon: Option<&'static str>,
     /// It takes something away.
     pub is_red: bool,
+    /// Why it cannot be done now.
+    pub why_not: Option<SharedString>,
 }
 
 impl<T> Item<T> {
     pub fn new(label: SharedString, does: T) -> Self {
-        Self { label, does, apart: false, on: None, icon: None, is_red: false }
+        Self { label, does, apart: false, on: None, icon: None, is_red: false, why_not: None }
     }
 
     pub fn apart(self, apart: bool) -> Self {
@@ -39,8 +41,28 @@ impl<T> Item<T> {
         Self { icon: Some(icon), ..self }
     }
 
+    pub fn why_not(self, why_not: Option<SharedString>) -> Self {
+        Self { why_not, ..self }
+    }
+
     pub fn red(self) -> Self {
         Self { is_red: true, ..self }
+    }
+}
+
+/// Where a menu opens.
+#[derive(Clone, Copy)]
+pub enum Place {
+    At(Point<Pixels>),
+    /// Above a button, and it ends where the button does.
+    Above(Bounds<Pixels>),
+    /// Below the button of a choice from a list, and at least as wide.
+    Below(Bounds<Pixels>),
+}
+
+impl From<Point<Pixels>> for Place {
+    fn from(at: Point<Pixels>) -> Self {
+        Self::At(at)
     }
 }
 
@@ -50,9 +72,10 @@ pub struct Done<T>(pub Option<T>);
 pub struct Popup<T> {
     label: SharedString,
     items: Vec<Item<T>>,
-    at: Point<Pixels>,
+    at: Place,
     selected: usize,
     focus: FocusHandle,
+    scroll: ScrollHandle,
 }
 
 impl<T: 'static> EventEmitter<Done<T>> for Popup<T> {}
@@ -64,12 +87,12 @@ impl<T: 'static> Focusable for Popup<T> {
 }
 
 impl<T: Clone + 'static> Popup<T> {
-    pub fn new(label: SharedString, items: Vec<Item<T>>, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(label: SharedString, items: Vec<Item<T>>, at: impl Into<Place>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(Done(None))).detach();
         let selected = items.iter().position(|item| item.on == Some(true)).unwrap_or(0);
-        Self { label, items, at, selected, focus }
+        Self { label, items, at: at.into(), selected, focus, scroll: ScrollHandle::new() }
     }
 
     #[cfg(test)]
@@ -84,7 +107,12 @@ impl<T: Clone + 'static> Popup<T> {
             "up" => self.selected = (self.selected + count - 1) % count,
             "home" => self.selected = 0,
             "end" => self.selected = count - 1,
-            "enter" | "space" => cx.emit(Done(self.items.get(self.selected).map(|item| item.does.clone()))),
+            "enter" | "space" => {
+                let item = self.items.get(self.selected);
+                if item.is_none_or(|item| item.why_not.is_none()) {
+                    cx.emit(Done(item.map(|item| item.does.clone())));
+                }
+            }
             _ => return,
         }
         cx.stop_propagation();
@@ -95,6 +123,11 @@ impl<T: Clone + 'static> Popup<T> {
 impl<T: Clone + 'static> Render for Popup<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
+        // The list of a choice has its own look.
+        let list = match self.at {
+            Place::Below(button) => Some(button.size.width),
+            _ => None,
+        };
         let items = self.items.iter().enumerate().flat_map(|(ix, item)| {
             let (does, selected) = (item.does.clone(), ix == self.selected);
             let quiet = if item.is_red { colors.destructive } else { colors.muted_foreground };
@@ -106,24 +139,43 @@ impl<T: Clone + 'static> Render for Popup<T> {
                 .role(if item.on.is_some() { Role::MenuItemRadio } else { Role::MenuItem })
                 .aria_label(item.label.clone())
                 .when_some(item.on, |row, on| row.aria_toggled(if on { Toggled::True } else { Toggled::False }))
-                .text_color(color(quiet))
-                .when(selected, |row| row.aria_active_descendant().bg(color(lit)).text_color(color(ink)))
+                .when(selected, |row| row.aria_active_descendant())
                 .flex()
                 .items_center()
                 .gap_2()
-                .px_3()
-                .h(px(28.))
-                .cursor_pointer()
-                .when(item.on.is_some(), |row| row.child(div().w(px(12.)).children((item.on == Some(true)).then(|| sized("check", 12., color(colors.primary))))))
-                .children(item.icon.map(|name| sized(name, 13., color(if item.is_red { quiet } else { quiet.with_alpha(0.6) }))))
-                .child(item.label.clone())
+                .cursor_pointer();
+            let row = if list.is_some() {
+                let is_on = item.on == Some(true);
+                let ink = if is_on { colors.primary } else { colors.foreground };
+                row.flex_wrap()
+                    .px_2()
+                    .py(px(5.))
+                    .rounded_sm()
+                    .text_color(color(ink))
+                    .when(is_on, |row| row.font_weight(FontWeight::MEDIUM))
+                    .when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1))))
+                    .children(item.icon.map(|name| sized(name, 13., color(ink)).when(item.why_not.is_some(), |icon| icon.opacity(0.5))))
+                    .child(div().flex_1().min_w_0().truncate().when(item.why_not.is_some(), |text| text.opacity(0.5)).child(item.label.clone()))
+                    .when(is_on, |row| row.child(sized("check", 12., color(ink))))
+            } else {
+                let on = item.on.map(|on| div().w(px(12.)).children(on.then(|| sized("check", 12., color(colors.primary)))));
+                row.px_3()
+                    .h(px(28.))
+                    .text_color(color(quiet))
+                    .when(selected, |row| row.bg(color(lit)).text_color(color(ink)))
+                    .children(on)
+                    .children(item.icon.map(|name| sized(name, 13., color(if item.is_red { quiet } else { quiet.with_alpha(0.6) }))))
+                    .child(item.label.clone())
+            };
+            let row = row
+                .children(item.why_not.clone().map(|why| div().w_full().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(why)))
                 .on_mouse_move(cx.listener(move |this, _, _, cx| {
                     if this.selected != ix {
                         this.selected = ix;
                         cx.notify();
                     }
                 }))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(Done(Some(does.clone())))));
+                .when(item.why_not.is_none(), |row| row.on_click(cx.listener(move |_, _, _, cx| cx.emit(Done(Some(does.clone()))))));
             line.into_iter().chain([row.into_any_element()])
         });
         let menu = div()
@@ -137,15 +189,19 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Done(None))))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
-            .min_w(px(160.))
-            .py_1()
-            .rounded_xl()
+            .min_w(list.unwrap_or_default().max(px(if list.is_some() { 140. } else { 160. })))
+            .map(|menu| if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(px(288.)).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
             .shadow_lg()
             .border_1()
             .border_color(color(colors.border))
             .bg(color(colors.popover))
             .text_size(px(12.))
             .children(items);
-        deferred(anchored().position(self.at).snap_to_window_with_margin(px(8.)).child(menu)).with_priority(1)
+        let place = match self.at {
+            Place::At(at) => anchored().position(at),
+            Place::Above(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(6.))),
+            Place::Below(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
+        };
+        deferred(place.snap_to_window_with_margin(px(8.)).child(menu)).with_priority(1)
     }
 }

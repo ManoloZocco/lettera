@@ -741,7 +741,7 @@ impl SettingsPanel {
         }
         let query = cx.new(|cx| EditorView::field(doc, placeholder.clone(), placeholder, style, window, cx));
         let scroll = ScrollHandle::new();
-        let mixer = cx.new(|cx| Mixer::new(false, scroll.clone(), cx));
+        let mixer = cx.new(|cx| Mixer::new(None, scroll.clone(), cx));
         let snippets = cx.new(|cx| SnippetList::new(scroll.clone(), cx));
         let sync = SyncPanel::new(scroll.clone(), window, cx);
         Some(cx.new(|cx| {
