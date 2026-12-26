@@ -117,7 +117,10 @@ mod heard {
                 let view: Option<Retained<AnyObject>> = msg_send![&window, contentView];
                 let Some(view) = view else { continue };
                 all(&view, 0);
-                let focus: Option<Retained<AnyObject>> = msg_send![&view, accessibilityFocusedUIElement];
+                // The window asks who has the keyboard, and not the view of the content.
+                let first: Option<Retained<AnyObject>> = msg_send![&window, firstResponder];
+                let Some(first) = first else { continue };
+                let focus: Option<Retained<AnyObject>> = msg_send![&first, accessibilityFocusedUIElement];
                 println!("focus:");
                 if let Some(focus) = focus {
                     row(&focus, 2);

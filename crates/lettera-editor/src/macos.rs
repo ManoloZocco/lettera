@@ -1,8 +1,9 @@
 //! What macOS asks to a view of text, and GPUI does not answer: the services (the menu Services, the
-//! panel of the Writing Tools) and the texts with a format on the clipboard.
+//! panel of the Writing Tools), the texts with a format on the clipboard and which element has the
+//! focus.
 //!
-//! The view of GPUI is an Objective-C class: the methods of `NSServicesMenuRequestor` are added to
-//! it, and they speak with the editor that had the focus last.
+//! The view of GPUI is an Objective-C class: the methods are added to it, and those of
+//! `NSServicesMenuRequestor` speak with the editor that had the focus last.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::CStr;
@@ -92,6 +93,25 @@ extern "C-unwind" fn read_selection(_: &AnyObject, _: Sel, board: &AnyObject) ->
     Bool::new(done.unwrap_or(false))
 }
 
+/// What has the keyboard, for a screen reader. macOS asks the view that takes the keys, but AccessKit
+/// answers from the one around it: without this VoiceOver knows only the window, and reads its first
+/// button instead of the text.
+extern "C-unwind" fn focused_element(this: &AnyObject, _: Sel) -> *mut AnyObject {
+    // SAFETY: methods of NSView and NSWindow, on the main thread, with the types that they declare.
+    unsafe {
+        let window: *mut AnyObject = msg_send![this, window];
+        if window.is_null() {
+            return window;
+        }
+        let around: *mut AnyObject = msg_send![window, contentView];
+        if around.is_null() || std::ptr::eq(around, this) {
+            return window;
+        }
+        let focused: *mut AnyObject = msg_send![around, accessibilityFocusedUIElement];
+        if focused.is_null() { window } else { focused }
+    }
+}
+
 fn write(board: &AnyObject, rich: &Rich, clear: bool) {
     let mut texts = Vec::new();
     if clear {
@@ -159,14 +179,14 @@ pub(crate) fn clipboard() -> Option<Rich> {
     (rich.rtf.is_some() || rich.html.is_some()).then_some(rich)
 }
 
-/// Turns on the services and the texts with a format on the clipboard. To be called once, on the
-/// main thread, after the first window is open. False if the view of GPUI is not there.
+/// Turns on the services, the texts with a format on the clipboard and what a screen reader asks about
+/// the focus. To be called once, on the main thread, after the first window is open. False if the view of GPUI is not there.
 pub fn install() -> bool {
     let Some(view) = AnyClass::get(c"GPUIView") else {
         return false;
     };
     let view = std::ptr::from_ref(view).cast_mut();
-    // SAFETY: the signatures are those of `NSServicesMenuRequestor`, and `types` says the same to
+    // SAFETY: the signatures are those of `NSServicesMenuRequestor` and `NSAccessibility`, and `types` says the same to
     // the runtime. Adding a method to a class that has it already does nothing.
     unsafe {
         let add = |name: Sel, method: Imp, types: &CStr| {
@@ -205,6 +225,14 @@ pub fn install() -> bool {
                 Imp,
             >(read_selection),
             c"B@:@",
+        );
+        add(
+            sel!(accessibilityFocusedUIElement),
+            std::mem::transmute::<
+                extern "C-unwind" fn(&'static AnyObject, Sel) -> *mut AnyObject,
+                Imp,
+            >(focused_element),
+            c"@@:",
         );
         let types: Vec<_> = [RTF, PLAIN].map(NSString::from_str).into();
         let types = NSArray::from_retained_slice(&types);
