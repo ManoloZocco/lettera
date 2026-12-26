@@ -19,6 +19,8 @@ pub(crate) struct Look {
     pub size: Pixels,
     pub color: Hsla,
     pub background: Option<Hsla>,
+    /// The line around it, with a little space inside: that of the code.
+    pub edge: Option<Hsla>,
     pub underline: bool,
     pub strike: bool,
     /// How much it is raised, in pixels.
@@ -34,6 +36,7 @@ impl Look {
             size: style.size,
             color: style.colors.text,
             background: None,
+            edge: None,
             underline: false,
             strike: false,
             raise: Pixels::ZERO,
@@ -45,6 +48,14 @@ impl Look {
             font: font(style.code_font.clone()),
             size: style.size * 0.78,
             ..Look::text(style)
+        }
+    }
+
+    /// The space between the line around it and the text, with the line.
+    pub fn inset(&self) -> Pixels {
+        match self.edge {
+            Some(_) => self.size * 0.35 + gpui::px(1.),
+            None => Pixels::ZERO,
         }
     }
 
@@ -65,9 +76,9 @@ impl Look {
             MarkType::Underline => self.underline = true,
             MarkType::Strike => self.strike = true,
             MarkType::Code => {
-                let (weight, italic) = (self.font.weight, self.font.style);
                 self.font = font(style.code_font.clone());
-                (self.font.weight, self.font.style) = (weight, italic);
+                self.font.weight = FontWeight::SEMIBOLD;
+                self.edge = Some(style.colors.border);
                 self.size *= 0.85;
                 self.background = Some(style.colors.surface);
             }
@@ -78,6 +89,9 @@ impl Look {
             MarkType::Link => {
                 self.color = style.colors.accent;
                 self.underline = true;
+                if self.font.weight < FontWeight::MEDIUM {
+                    self.font.weight = FontWeight::MEDIUM;
+                }
             }
             MarkType::Superscript | MarkType::Subscript => {
                 let up = if *mark.kind() == MarkType::Superscript {

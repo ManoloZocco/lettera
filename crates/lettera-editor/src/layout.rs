@@ -124,6 +124,12 @@ impl Line {
     pub fn bottom(&self) -> Pixels {
         self.top + self.height
     }
+
+    /// Where the text of the line starts and ends.
+    pub fn ends(&self) -> (Pixels, Pixels) {
+        let x = |stop: Option<&Stop>| stop.map_or(Pixels::ZERO, |stop| stop.x);
+        (x(self.stops.first()), x(self.stops.last()))
+    }
 }
 
 /// The lines of a text.
@@ -145,6 +151,8 @@ pub(crate) struct Caret {
 struct Shaped {
     glyphs: Vec<(usize, Glyph)>,
     stops: Vec<Stop>,
+    /// Where a text with an edge begins, and its space before the text.
+    insets: Vec<(usize, Pixels)>,
 }
 
 impl Shaped {
@@ -158,12 +166,23 @@ impl Shaped {
     fn x(&self, byte: usize) -> Pixels {
         self.stops[self.stop(byte)].x
     }
+
+    /// The x where a line that begins with a byte begins.
+    fn start(&self, byte: usize) -> Pixels {
+        let inset = self.insets.iter().find(|(at, _)| *at == byte);
+        self.x(byte) - inset.map_or(Pixels::ZERO, |(_, inset)| *inset)
+    }
 }
 
 fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> Shaped {
     let mut shaped = Shaped {
         glyphs: Vec::new(),
         stops: Vec::new(),
+        insets: Vec::new(),
+    };
+    let edged = |ix: Option<usize>| {
+        ix.and_then(|ix| inline.items.get(ix))
+            .is_some_and(|item| item.look.edge.is_some())
     };
     let mut x = Pixels::ZERO;
     let mut first = inline
@@ -190,6 +209,10 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
             first += 1;
             continue;
         }
+        if edged(Some(first)) && at == item.bytes.start && !edged(first.checked_sub(1)) {
+            x += item.look.inset();
+            shaped.insets.push((at, item.look.inset()));
+        }
         // The pieces with the same size are shaped together.
         let start = at;
         let first_item = first;
@@ -199,6 +222,7 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
                 || next.drawn.is_some()
                 || next.look.size != item.look.size
                 || next.look.raise != item.look.raise
+                || next.look.edge != item.look.edge
             {
                 break;
             }
@@ -279,6 +303,9 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
             });
         }
         x += line.width;
+        if edged(Some(first_item)) && first > first_item && !edged(Some(first)) {
+            x += item.look.inset();
+        }
     }
     shaped.stops.push(Stop { byte: piece.end, x });
     // A node is a single thing: the cursor does not stop inside.
@@ -317,14 +344,14 @@ fn break_lines(
         let end = piece.start + offset;
         // The spaces at the end of a line do not count.
         let ink = |from: usize| from + text[from..end].trim_end_matches(' ').len();
-        if shaped.x(ink(start)) - shaped.x(start) > room(ends.len()) {
+        if shaped.x(ink(start)) - shaped.start(start) > room(ends.len()) {
             if fit > start {
                 ends.push(fit);
                 start = fit;
             }
             // A word longer than the line is broken where it has to be.
-            while shaped.x(ink(start)) - shaped.x(start) > room(ends.len()) {
-                let limit = shaped.x(start) + room(ends.len());
+            while shaped.x(ink(start)) - shaped.start(start) > room(ends.len()) {
+                let limit = shaped.start(start) + room(ends.len());
                 let from = shaped.stop(start);
                 let over = from + shaped.stops[from..].partition_point(|stop| stop.x <= limit);
                 let cut = shaped.stops[(over - 1).max(from + 1).min(shaped.stops.len() - 1)].byte;
@@ -374,7 +401,7 @@ impl Paragraph {
                 let bytes = from..end;
                 from = end;
                 let ink = bytes.start + text[bytes.clone()].trim_end_matches(' ').len();
-                let origin = shaped.x(bytes.start);
+                let origin = shaped.start(bytes.start);
                 let indent = if lines.is_empty() {
                     how.indent
                 } else {
@@ -532,6 +559,22 @@ impl Paragraph {
                     continue;
                 };
                 let baseline = line.top + line.baseline - look.raise;
+                if let Some(edge) = look.edge {
+                    let begins =
+                        line.bytes.start < inline.items[*item].bytes.start || *from >= look.inset();
+                    let left = if begins { look.inset() } else { Pixels::ZERO };
+                    let corners = Bounds::from_corners(
+                        point(*from - left, baseline - look.size * 1.17 - px(1.)),
+                        point(*to, baseline + look.size * 0.45 + px(1.)),
+                    );
+                    window.paint_quad(
+                        fill(corners + origin, color)
+                            .corner_radii(px(4.))
+                            .border_widths(px(1.))
+                            .border_color(edge),
+                    );
+                    continue;
+                }
                 let corners = Bounds::from_corners(
                     point(*from - px(1.), baseline - look.size * 1.),
                     point(*to + px(1.), baseline + look.size * 0.32),

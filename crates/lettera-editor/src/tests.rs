@@ -1421,6 +1421,77 @@ fn a_document_is_measured_with_another_look(cx: &mut TestAppContext) {
     });
 }
 
+/// Where the blocks end in the app of today, that a browser draws, with the same text and width.
+#[gpui::test]
+fn the_blocks_are_where_they_were(cx: &mut TestAppContext) {
+    let blocks = [
+        ("# Titolo", 41.6),
+        ("Un paragrafo.\\\nDue righe.", 117.),
+        ("Un secondo.", 158.7),
+        ("## Titolo", 223.1),
+        ("Testo", 264.7),
+        ("### Titolo", 316.7),
+        ("Testo", 354.4),
+        ("#### Titolo", 414.4),
+        ("Testo", 452.1),
+        ("##### Titolo", 499.1),
+        ("Testo", 536.8),
+        ("###### Titolo", 581.1),
+        ("Testo", 618.8),
+        ("- uno\n- due\n  - tre\n  - quattro\n- cinque", 803.2),
+        ("Testo", 844.9),
+        ("1. uno\n2. due", 920.3),
+        ("- [ ] uno\n- [x] due", 995.7),
+        ("> Uno\n>\n> Due", 1097.),
+        ("Testo", 1156.7),
+        ("```js\nuno\ndue\n```", 1259.5),
+        ("---", 1292.5),
+        ("| a | b |\n| --- | --- |\n| c | d |\n| e | f |", 1445.7),
+        ("Testo", 1499.4),
+        ("> [!NOTE]\n> Uno", 1585.),
+        ("Testo", 1639.),
+    ];
+    let style = Style {
+        line_height: 1.65,
+        ..Style::default()
+    };
+    let mut text = String::new();
+    let mut wrong = Vec::new();
+    let mut before = (0., 0.);
+    for (block, bottom) in blocks {
+        text += block;
+        text += "\n\n";
+        let test = open(&text, cx);
+        let height = test.view.update_in(test.cx, |view, window, _| {
+            view.height_with(&style, px(677.4), window)
+        });
+        let now = (bottom, f32::from(height));
+        let (want, is) = (now.0 - before.0, now.1 - before.1);
+        // Each line is on a whole pixel, and a table does not have a double edge.
+        let edge = if block.starts_with('|') { 2. } else { 0. };
+        if (want - edge - is).abs() > 1.3 {
+            wrong.push((block, want, is));
+        }
+        before = now;
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[gpui::test]
+fn a_heading_grows_with_the_text(cx: &mut TestAppContext) {
+    let test = open("## Titolo", cx);
+    test.view.update_in(test.cx, |view, window, _| {
+        let mut height = |size: f32| {
+            let style = Style {
+                size: px(size),
+                ..Style::default()
+            };
+            view.height_with(&style, px(1000.), window)
+        };
+        assert_eq!((height(18.), height(36.)), (px(32.5), px(65.)));
+    });
+}
+
 #[gpui::test]
 fn the_edges_of_a_picture_make_it_wider(cx: &mut TestAppContext) {
     let mut t = open("prima\n\n![Un gatto](gatto.png)\n\ndopo", cx);

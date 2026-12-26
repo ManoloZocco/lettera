@@ -2,7 +2,7 @@
 
 use crate::layout::Align;
 use crate::syntax::Token;
-use gpui::{FontFeatures, Hsla, Pixels, SharedString, hsla, px, rgba};
+use gpui::{FontFeatures, FontWeight, Hsla, Pixels, SharedString, hsla, px, rgba};
 
 /// The look of an editor. Sizes that are not in pixels are relative to [`Style::size`].
 #[derive(Debug, Clone, PartialEq)]
@@ -25,6 +25,8 @@ pub struct Style {
     pub paragraph_gap: f32,
     /// How much the space after a heading grows.
     pub heading_gap: f32,
+    /// If the space above a heading is there at the start of the document, too.
+    pub airy: bool,
     /// How much the space around a list grows.
     pub list_gap: f32,
     /// How much the space between the items of a list grows.
@@ -33,6 +35,8 @@ pub struct Style {
     pub first_indent: f32,
     /// The space at the sides of the document.
     pub side: Pixels,
+    /// The largest part of the width that each of them takes.
+    pub side_share: f32,
     /// The space above the document.
     pub top: Pixels,
     /// The space below the document.
@@ -111,14 +115,16 @@ impl Default for Style {
             line_height: 1.8,
             measure: px(680.),
             align: Align::Left,
-            paragraph_gap: 1.25,
+            paragraph_gap: 0.667,
             heading_gap: 1.,
+            airy: false,
             list_gap: 1.,
             item_gap: 1.,
             first_indent: 0.,
             top: px(48.),
             bottom: px(240.),
             side: px(40.),
+            side_share: 1.,
             colors: Colors::default(),
         }
     }
@@ -153,13 +159,35 @@ impl Default for Colors {
     }
 }
 
-/// The shape of a heading: its size, and the space above and below, relative to its own size.
-pub(crate) fn heading(level: u32) -> (f32, f32, f32) {
-    match level {
-        1 => (2.667, 0.6, 0.6),
-        2 => (1.667, 1.4, 0.8),
-        3 => (1.333, 1.5, 0.6),
-        _ => (1., 1.6, 0.45),
+/// The shape of a heading. Everything but the height of a line is relative to the size of the text.
+pub(crate) struct Heading {
+    pub size: f32,
+    pub above: f32,
+    pub below: f32,
+    pub line_height: f32,
+    pub weight: FontWeight,
+}
+
+pub(crate) fn heading(level: u32) -> Heading {
+    // What it is where the text is of 18 pixels.
+    let (size, above, below, line_height) = match level {
+        1 => (32., 40., 16., 1.3),
+        2 => (24., 32., 12., 1.35),
+        3 => (20., 24., 8., 1.4),
+        4 => (18., 32., 8., 1.556),
+        5 => (18., 20., 8., 1.5),
+        _ => (16.2, 20., 8., 1.5),
+    };
+    Heading {
+        size: size / 18.,
+        above: above / 18.,
+        below: below / 18.,
+        line_height,
+        weight: if level == 1 {
+            FontWeight::BOLD
+        } else {
+            FontWeight::SEMIBOLD
+        },
     }
 }
 

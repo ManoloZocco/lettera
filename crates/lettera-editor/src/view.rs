@@ -922,7 +922,10 @@ impl EditorView {
     }
 
     fn now(&self, cx: &App) -> u64 {
-        cx.background_executor().now().duration_since(self.clock).as_millis() as u64
+        cx.background_executor()
+            .now()
+            .duration_since(self.clock)
+            .as_millis() as u64
     }
 
     fn doc(&self) -> &Node {
@@ -3404,16 +3407,23 @@ impl Render for EditorView {
                     .text_color(*color)
                     .child((ix + 1).to_string())
             });
+            let side = || {
+                div()
+                    .flex_none()
+                    .w(gpui::relative(style.side_share))
+                    .max_w(style.side)
+            };
             div()
                 .w_full()
                 .flex()
                 .justify_center()
-                .px(style.side)
+                .child(side())
                 .when_some(faded, |d, opacity| d.opacity(opacity))
                 .when(ix == 0, |d| d.pt(around.0))
                 .when(ix + 1 == count, |d| d.pb(around.1))
                 .children(number)
                 .child(div().flex_1().min_w_0().max_w(style.measure).child(block))
+                .child(side())
                 .into_any_element()
         });
         root.child(before.absolute().size_full())

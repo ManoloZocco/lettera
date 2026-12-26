@@ -482,6 +482,15 @@ motivo = "nessun test vitest per i pulsanti"
 classificato_da = "persona"
 
 [[voce]]
+id = "scenario:titoli-e-tabelle-come-il-testo"
+gruppo = "C"
+origine = "globals.css: titoli in proporzione al testo anche con lo zoom (0.2.94), bordo delle tabelle di una linea sola con gli angoli arrotondati (0.2.94), misure e margini di ogni blocco"
+destinazione = "crates/lettera-editor/src/tests.rs (the_blocks_are_where_they_were, a_heading_grows_with_the_text)"
+stato = "portata"
+motivo = "nessun test vitest: sono regole CSS"
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:vista-con-anteprime"
 gruppo = "C"
 origine = "Nella colonna laterale i file si vedono come albero o come carte, con estensione, data e prime righe"

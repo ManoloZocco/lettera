@@ -145,6 +145,7 @@ fn style(settings: &Settings, own: &Overrides, size: f64, scale: f64, cx: &App) 
         top: px(0.),
         bottom: px(0.),
         side: px(0.),
+        airy: false,
         colors: Colors { background: gpui::transparent_black(), text, cursor: text, selection: text.opacity(0.22), ..base.colors.clone() },
         ..base
     }

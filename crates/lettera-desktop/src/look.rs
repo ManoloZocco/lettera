@@ -90,6 +90,7 @@ pub fn style(plain: bool, palette: &Palette, cx: &App) -> Style {
         first_indent: 0.,
         top: px(12.),
         side: px(12.),
+        side_share: 1.,
         ..style
     }
 }
@@ -111,6 +112,9 @@ fn editor_style(palette: &Palette, cx: &App) -> Style {
         line_height: lettera_theme::line_height(settings.line_height),
         paragraph_gap: default.paragraph_gap * lettera_theme::spacing(settings.paragraph_spacing),
         heading_gap: lettera_theme::spacing(settings.heading_spacing),
+        side: px(92.),
+        airy: true,
+        side_share: 0.12,
         list_gap: lettera_theme::spacing(settings.list_spacing),
         item_gap: lettera_theme::spacing(settings.list_item_spacing),
         first_indent: if settings.paragraph_indent == ParagraphIndent::None { 0. } else { default.first_indent.max(1.5) },

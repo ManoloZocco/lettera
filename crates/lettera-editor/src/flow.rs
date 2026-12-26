@@ -4,7 +4,10 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{Bounds, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, Window, point, px, size};
+use gpui::{
+    Bounds, Corners, Edges, FontStyle, FontWeight, Hsla, Pixels, Point, TextRun, Window, point, px,
+    size,
+};
 use lettera_doc::{Node, Rect, TableMap};
 use lettera_model::{NodeType, Value};
 
@@ -113,7 +116,7 @@ pub(crate) struct Quad {
     pub fill: Hsla,
     pub border: Hsla,
     pub border_width: Edges<Pixels>,
-    pub radius: Pixels,
+    pub radius: Corners<Pixels>,
 }
 
 /// What something that is not text does.
@@ -217,6 +220,8 @@ struct Around {
     line_height: f32,
     /// How many lists it is in.
     depth: usize,
+    /// The paragraph with the mark that opens a quote, and how wide it is.
+    opens: Option<(usize, Pixels)>,
     /// It is in an item of a list or in a cell, where the paragraphs are close.
     tight: Option<Pixels>,
 }
@@ -305,10 +310,15 @@ pub(crate) fn lay_out(
         align: style.align,
         line_height: style.line_height,
         depth: 0,
+        opens: None,
         tight: None,
     };
     let top = match previous {
         Some(previous) => builder.gap(previous, node, &around),
+        // The space above a heading is there even if nothing is above it.
+        None if style.airy && node.kind() == &NodeType::Heading => {
+            window.pixel_snap(builder.margins(node, &around).0)
+        }
         None => Pixels::ZERO,
     };
     let bottom = builder.block(node, previous, 0, point(px(0.), top), width, &around);
@@ -323,29 +333,30 @@ impl Builder<'_> {
         match node.kind() {
             NodeType::Paragraph => match around.tight {
                 Some(_) => Margins::default(),
-                None => same(em * self.style.paragraph_gap),
+                None => Margins(Pixels::ZERO, em * self.style.paragraph_gap),
             },
             NodeType::Heading => {
-                let (scale, above, below) = heading(number(node, "level").unwrap_or(1.) as u32);
+                let heading = heading(number(node, "level").unwrap_or(1.) as u32);
                 match around.tight {
                     Some(gap) => same(gap),
                     None => Margins(
-                        em * scale * above,
-                        em * scale * below * self.style.heading_gap,
+                        em * heading.above,
+                        em * heading.below * self.style.heading_gap,
                     ),
                 }
             }
             NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList
                 if around.depth > 0 =>
             {
-                Margins(em * 0.25, Pixels::ZERO)
+                Margins(em * 0.667 * self.style.list_gap, Pixels::ZERO)
             }
             NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList => {
                 same(em * 0.667 * self.style.list_gap)
             }
-            NodeType::HorizontalRule => same(em * 1.8),
-            NodeType::Blockquote => same(em * 1.5),
-            NodeType::FootnoteContent => same(em * 0.25),
+            NodeType::HorizontalRule => same(em * 1.778),
+            NodeType::Blockquote => same(em * 1.667),
+            NodeType::FootnoteContent => Margins(em * 0.222, Pixels::ZERO),
+            NodeType::LayoutRow | NodeType::Image => same(em * 0.889),
             _ => same(em * 1.333),
         }
     }
@@ -355,8 +366,10 @@ impl Builder<'_> {
         let paragraphs = [above, below]
             .iter()
             .all(|n| n.kind() == &NodeType::Paragraph);
-        a.1.max(b.0)
-            .max(around.tight.filter(|_| paragraphs).unwrap_or_default())
+        let gap = a.1.max(b.0);
+        // On whole pixels, or the heights of many blocks would not add up to what is drawn.
+        self.window
+            .pixel_snap(gap.max(around.tight.filter(|_| paragraphs).unwrap_or_default()))
     }
 
     /// Lays out the children of a node one below the other. Gives the bottom.
@@ -569,7 +582,7 @@ impl Builder<'_> {
             fill,
             border: gpui::transparent_black(),
             border_width: Edges::default(),
-            radius: Pixels::ZERO,
+            radius: Corners::default(),
         });
         self.flow.quads.len() - 1
     }
@@ -602,19 +615,22 @@ impl Builder<'_> {
                 if follows && around.tight.is_none() {
                     shape.indent = em * self.style.first_indent;
                 }
+                if let Some((_, wide)) = around.opens.filter(|(open, _)| *open == pos) {
+                    shape.indent = wide;
+                }
                 self.text(node, pos + 1, at, shape, false)
             }
             NodeType::Heading => {
                 let level = number(node, "level").unwrap_or(1.) as u32;
                 let mut look = around.look.clone();
-                look.size = em * heading(level).0;
-                look.font.weight = if level == 1 {
-                    FontWeight::EXTRA_BOLD
-                } else {
-                    FontWeight::BOLD
-                };
+                let heading = heading(level);
+                look.size = em * heading.size;
+                look.font.weight = heading.weight;
+                if level > 5 {
+                    look.color = colors.muted;
+                }
                 let shape = Shape {
-                    line_height: 1.3,
+                    line_height: heading.line_height,
                     ..shape(look)
                 };
                 self.text(node, pos + 1, at, shape, false)
@@ -648,7 +664,7 @@ impl Builder<'_> {
                 self.place(text, pos + 1, at, false)
             }
             NodeType::CodeBlock | NodeType::MathBlock | NodeType::MermaidDiagram => {
-                let (x, y) = (em * 1.1, em * 0.9);
+                let (x, y) = (em * 1.111 + px(1.), em * 0.889 + px(1.));
                 let quad = self.quad(Bounds::new(at, size(width, px(0.))), colors.surface);
                 let mut code = Shape {
                     line_height: 1.6,
@@ -661,7 +677,7 @@ impl Builder<'_> {
                 quad.bounds.size.height = bottom - at.y;
                 quad.border = colors.border;
                 quad.border_width = Edges::all(px(1.));
-                quad.radius = px(8.);
+                quad.radius = Corners::all(px(8.));
                 let bounds = quad.bounds;
                 let Some(formula) = formula else {
                     return bottom;
@@ -704,12 +720,34 @@ impl Builder<'_> {
                 }
             }
             NodeType::Blockquote => {
-                let bar = self.quad(Bounds::new(at, size(px(4.), px(0.))), colors.border);
+                let bar = self.quad(Bounds::new(at, size(px(3.), px(0.))), colors.border);
                 let mut inner = around.clone();
                 inner.look.color = colors.muted;
                 inner.look.font.style = FontStyle::Italic;
+                inner.look.font.weight = FontWeight::MEDIUM;
                 inner.tight = None;
-                let indent = em;
+                let indent = em * 0.889 + px(3.);
+                let (first, last) = quoted(node, pos + 1);
+                let mark = |text: &str| {
+                    let shape = Shape {
+                        width: px(0.),
+                        align: Align::Left,
+                        ..shape(inner.look.clone())
+                    };
+                    (text.to_owned(), shape)
+                };
+                let (open, close) = (mark("“"), mark("”"));
+                let run = TextRun {
+                    len: open.0.len(),
+                    font: inner.look.font.clone(),
+                    color: inner.look.color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let system = self.window.text_system();
+                let wide = system.layout_line(&open.0, em, &[run], None).width;
+                inner.opens = first.map(|first| (first, wide));
                 let bottom = self.children(
                     node,
                     pos + 1,
@@ -717,14 +755,32 @@ impl Builder<'_> {
                     width - indent,
                     &inner,
                 );
+                // Around the first and the last paragraph, as a browser does.
+                let find = |flow: &Flow, start: usize| {
+                    let text = flow
+                        .texts
+                        .iter()
+                        .find(|t| !t.label && t.start == start + 1)?;
+                    let lines = &text.text.paragraph.lines;
+                    let (from, to) = (lines.first()?, lines.last()?);
+                    Some((
+                        text.at + point(from.ends().0 - wide, from.top),
+                        text.at + point(to.ends().1, to.top),
+                    ))
+                };
+                if let Some((place, _)) = first.and_then(|first| find(&self.flow, first)) {
+                    self.label(open.0, place, open.1);
+                }
+                if let Some((_, place)) = last.and_then(|last| find(&self.flow, last)) {
+                    self.label(close.0, place, close.1);
+                }
                 self.flow.quads[bar].bounds.size.height = bottom - at.y;
                 bottom
             }
             NodeType::Callout => {
                 let color = callout(string(node, "type").unwrap_or("info"));
                 let back = self.quad(Bounds::new(at, size(width, px(0.))), color.opacity(0.08));
-                let bar = self.quad(Bounds::new(at, size(px(4.), px(0.))), color);
-                let (x, y) = (em * 1.1, em * 0.9);
+                let (x, y) = (em * 1.111, em * 0.889);
                 let inner = Around {
                     tight: None,
                     ..around.clone()
@@ -736,10 +792,11 @@ impl Builder<'_> {
                     width - x * 2. - px(4.),
                     &inner,
                 ) + y;
-                self.flow.quads[back].radius = px(8.);
-                for quad in [back, bar] {
-                    self.flow.quads[quad].bounds.size.height = bottom - at.y;
-                }
+                let back = &mut self.flow.quads[back];
+                back.radius = Corners::all(px(8.));
+                back.border = color;
+                back.border_width.left = px(4.);
+                back.bounds.size.height = bottom - at.y;
                 bottom
             }
             NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList => {
@@ -825,7 +882,7 @@ impl Builder<'_> {
         };
         if own.is_none() {
             let quad = self.quad(bounds, self.style.colors.surface);
-            self.flow.quads[quad].radius = PICTURE_RADIUS;
+            self.flow.quads[quad].radius = Corners::all(PICTURE_RADIUS);
             let size = match (number(node, "phWidth"), number(node, "phHeight")) {
                 (Some(w), Some(h)) if placeholder => Some(format!("{w} × {h}")),
                 _ => None,
@@ -858,21 +915,20 @@ impl Builder<'_> {
         let colors = &self.style.colors;
         let mut inner = around.clone();
         inner.depth += 1;
-        inner.tight = Some(em * 0.5);
+        inner.tight = Some(em * 0.444);
         let task = list.kind() == &NodeType::TaskList;
-        let indent = em * if task { 1.8 } else { 1.6 };
+        let indent = em * if task { 2.222 } else { 1.778 };
         let start = number(list, "start").unwrap_or(1.) as i64;
         let mut item_pos = pos + 1;
         let mut y = at.y;
         for (ix, item) in list.content().iter().enumerate() {
             if ix > 0 {
-                y += em * 0.25 * self.style.item_gap;
+                y += em * 0.222 * self.style.item_gap;
             }
-            let line = em * around.line_height;
             if task {
                 let done = item.attrs().get("checked") == Some(&Value::Bool(true));
-                let side = em;
-                let bounds = Bounds::new(point(at.x, y + (line - side) / 2.), size(side, side));
+                let side = em * 1.333;
+                let bounds = Bounds::new(point(at.x + em * 0.444, y), size(side, side));
                 let quad = self.quad(
                     bounds,
                     if done {
@@ -884,7 +940,7 @@ impl Builder<'_> {
                 let quad = &mut self.flow.quads[quad];
                 quad.border = if done { colors.accent } else { colors.muted };
                 quad.border_width = Edges::all(px(1.5));
-                quad.radius = px(4.);
+                quad.radius = Corners::all(px(4.));
                 self.flow.parts.push(Placed {
                     bounds: bounds.dilate(AROUND_CHECK),
                     pos: item_pos,
@@ -893,13 +949,15 @@ impl Builder<'_> {
                 });
             } else {
                 let ordered = list.kind() == &NodeType::OrderedList;
-                let marker = match (ordered, around.depth) {
-                    (true, _) => marker(start + ix as i64, string(list, "type")),
-                    (false, 0) => "•".to_owned(),
-                    (false, 1) => "◦".to_owned(),
-                    (false, _) => "▪".to_owned(),
+                if !ordered {
+                    self.bullet(point(at.x + indent - em * 0.444, y), around);
+                }
+                let marker = if ordered {
+                    marker(start + ix as i64, string(list, "type"))
+                } else {
+                    "•".to_owned()
                 };
-                let gap = em * 0.4;
+                let gap = em * 0.7;
                 let room = indent + em * 2.;
                 let shape = Shape {
                     width: room - gap,
@@ -907,7 +965,12 @@ impl Builder<'_> {
                     line_height: around.line_height,
                     indent: Pixels::ZERO,
                     base: Look {
-                        color: colors.muted,
+                        // The point is drawn: this is for who listens.
+                        color: if ordered {
+                            colors.muted
+                        } else {
+                            gpui::transparent_black()
+                        },
                         ..around.look.clone()
                     },
                 };
@@ -925,6 +988,24 @@ impl Builder<'_> {
         y
     }
 
+    /// The point of an item, that ends before `at`: as large and as far as a browser makes it.
+    fn bullet(&mut self, at: Point<Pixels>, around: &Around) {
+        let em = self.style.size;
+        let system = self.window.text_system();
+        let font = system.resolve_font(&around.look.font);
+        let (ascent, descent) = (system.ascent(font, em), system.descent(font, em).abs());
+        let baseline = at.y + (em * around.line_height - ascent - descent) / 2. + ascent;
+        let part = ascent * (2. / 3.);
+        let side = (part / 2.).round();
+        let place = point(at.x - part - px(8.), baseline - ascent / 2.);
+        let quad = self.quad(
+            Bounds::new(place.map(|side| side.round()), size(side, side)),
+            self.style.colors.muted,
+        );
+        let quad = &mut self.flow.quads[quad];
+        quad.radius = Corners::all(side / 2.);
+    }
+
     fn columns(
         &mut self,
         row: &Node,
@@ -933,7 +1014,7 @@ impl Builder<'_> {
         width: Pixels,
         around: &Around,
     ) -> Pixels {
-        let gap = self.style.size * 1.5;
+        let gap = self.style.size * 1.333;
         let count = row.child_count().max(1) as f32;
         let shares: Vec<_> = row
             .content()
@@ -987,10 +1068,12 @@ impl Builder<'_> {
             Some("bottom") => 1.,
             _ => 0.,
         };
-        let padding = px(number(table, "padding").unwrap_or(8.));
-        let xs = column_edges(table, &map, width);
+        let padding = px(number(table, "padding").unwrap_or(8.)) + line / 2.;
+        let xs = column_edges(table, &map, width - sides);
         let mut inner = around.clone();
-        inner.tight = Some(em * 0.3);
+        inner.tight = Some(em * 0.311);
+        inner.look.size = em * 0.889;
+        let em = inner.look.size;
         inner.line_height = number(table, "lineHeight").unwrap_or(1.4);
         inner.align = align(string(table, "align")).unwrap_or(Align::Left);
         // The bottom of each row, as tall as what is in it.
@@ -1069,18 +1152,38 @@ impl Builder<'_> {
         for (quad, rect, start, size, (from, to, end)) in boxes {
             self.flow.lower(from, to, (ys[rect.bottom] - end) * lift);
             let bounds = Bounds::from_corners(
-                point(at.x + xs[rect.left], ys[rect.top]),
+                // After the line of the cell before, or the fill would cover it.
+                point(
+                    at.x + xs[rect.left] + if rect.left == 0 { px(0.) } else { sides },
+                    ys[rect.top] + if rect.top == 0 { px(0.) } else { tops },
+                ),
                 // They have a line in common, or those between two cells would be double.
                 point(at.x + xs[rect.right] + sides, ys[rect.bottom] + tops),
             );
             let quad = &mut self.flow.quads[quad];
             quad.bounds = bounds;
             quad.border = border;
+            // Those that see through would be darker where two of them are one over the other.
+            let (first, top) = (rect.left == 0, rect.top == 0);
+            let (last, bottom) = (rect.right == map.width, rect.bottom == map.height);
             quad.border_width = Edges {
-                top: tops,
+                top: if top { tops } else { Pixels::ZERO },
                 right: sides,
                 bottom: tops,
-                left: sides,
+                left: if first { sides } else { Pixels::ZERO },
+            };
+            let round = |is_corner: bool| {
+                if is_corner && sides > Pixels::ZERO {
+                    px(10.)
+                } else {
+                    Pixels::ZERO
+                }
+            };
+            quad.radius = Corners {
+                top_left: round(first && top),
+                top_right: round(last && top),
+                bottom_right: round(last && bottom),
+                bottom_left: round(first && bottom),
             };
             self.flow.parts.push(Placed {
                 bounds,
@@ -1091,6 +1194,21 @@ impl Builder<'_> {
         }
         ys[map.height]
     }
+}
+
+/// Where the first and the last paragraph of a quote are, if there is something in them.
+fn quoted(quote: &Node, mut pos: usize) -> (Option<usize>, Option<usize>) {
+    let mut paragraphs = Vec::new();
+    for child in quote.content().iter() {
+        if child.kind() == &NodeType::Paragraph {
+            paragraphs.push((child.content().size() > 0).then_some(pos));
+        }
+        pos += child.size();
+    }
+    (
+        paragraphs.first().copied().flatten(),
+        paragraphs.last().copied().flatten(),
+    )
 }
 
 /// The left side of each column, and the right one of the last.

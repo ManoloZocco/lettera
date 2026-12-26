@@ -123,7 +123,7 @@ fn kinds() -> &'static [(Scope, Option<Token>)] {
         ("entity.name.namespace", Some(Token::Builtin)),
         ("entity.name.tag", Some(Token::Meta)),
         ("entity.name.section", Some(Token::Meta)),
-        ("entity.other.attribute-name", Some(Token::Variable)),
+        ("entity.other.attribute-name", Some(Token::String)),
         ("variable", Some(Token::Variable)),
         ("markup.heading", Some(Token::Meta)),
         ("markup.raw", Some(Token::String)),
@@ -140,6 +140,19 @@ fn kinds() -> &'static [(Scope, Option<Token>)] {
 fn kind(scopes: &ScopeStack) -> Option<Token> {
     let known = |scope: &Scope| kinds().iter().find(|(known, _)| known.is_prefix_of(*scope));
     scopes.scopes.iter().rev().find_map(known)?.1
+}
+
+fn is_variable(scope: &Scope) -> bool {
+    static VARIABLE: OnceLock<Option<Scope>> = OnceLock::new();
+    let variable = VARIABLE.get_or_init(|| Scope::new("variable.other").ok());
+    variable.is_some_and(|variable| variable.is_prefix_of(*scope))
+}
+
+/// If there is a `$` or a `@` at the start of a name, or before it.
+fn is_marked(line: &str, name: &Range<usize>) -> bool {
+    let before = line[..name.start].trim_end_matches('{');
+    let marks = ['$', '@'];
+    before.ends_with(marks) || line[name.clone()].starts_with(marks)
 }
 
 /// Where a grammar is between a line and the next.
@@ -184,6 +197,11 @@ impl State {
             let Some(kind) = kind(scopes).filter(|_| !bytes.is_empty()) else {
                 return;
             };
+            // A name is of the text around it, unless a sign says that it is a variable.
+            let is_name = scopes.scopes.last().is_some_and(is_variable);
+            if is_name && !is_marked(line, &bytes) {
+                return;
+            }
             match tokens.last_mut() {
                 Some((last, same)) if *same == kind && last.end == bytes.start => {
                     last.end = bytes.end;
@@ -339,6 +357,8 @@ mod tests {
         has("rust", "fn main() {} // è", "// è", Token::Comment);
         has("cpp", "int a = 2;", "int", Token::Keyword);
         has("json", "{\"a\": true}", "true", Token::Number);
+        has("bash", "echo $a ${b}", "a", Token::Variable);
+        assert_eq!(kinds_of("js", "a = b"), []);
         has("html", "<p class=\"a\">", "p", Token::Meta);
         has("css", "p { color: red }", "color", Token::Variable);
         has("yaml", "a: \"b\"", "\"b\"", Token::String);

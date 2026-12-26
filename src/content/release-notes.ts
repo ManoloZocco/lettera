@@ -95,6 +95,17 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Titoli che crescono con il testo",
+        description:
+          "Con lo zoom o con un carattere più grande cresceva solo il testo, e un titolo poteva finire più piccolo di un paragrafo. Ora i titoli crescono in proporzione.",
+      },
+      {
+        tag: "fixed",
+        title: "Angoli delle tabelle",
+        description: "Il bordo esterno era doppio e agli angoli le celle sporgevano. Ora è una linea sola, con gli angoli arrotondati.",
+      },
+      {
+        tag: "fixed",
         title: "Aggiornamenti su Fedora",
         description:
           "Sulle versioni recenti di Fedora l'aggiornamento da dentro l'app non si installava, perché il sistema rifiuta i pacchetti senza una firma propria. Da questa versione in poi funziona. Per arrivarci, se l'aggiornamento non parte, scarica il file .rpm dalla pagina di download e installalo da lì.",
