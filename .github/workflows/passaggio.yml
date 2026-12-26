@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev \
-            libxkbcommon-x11-dev libssl-dev libfuse2t64 mesa-vulkan-drivers imagemagick openbox xdotool xvfb
+            libxkbcommon-x11-dev libssl-dev patchelf libfuse2t64 mesa-vulkan-drivers imagemagick openbox xdotool xvfb
           curl -fsSL -o nfpm.deb https://github.com/goreleaser/nfpm/releases/download/v2.43.0/nfpm_2.43.0_amd64.deb
           sudo dpkg -i nfpm.deb
 

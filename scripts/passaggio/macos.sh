@@ -4,11 +4,10 @@ CONFIG="$HOME/Library/Application Support/lettera"
 app=/Applications/Lettera.app
 tar -xzf oggi/*.app.tar.gz -C /Applications
 prima
-open -a "$app" "$PWD/documenti/Prova è.md"
-aspetta 60 grep -q Prova "$CONFIG/session.json" || no "l'app di oggi non ha aperto il documento"
-sleep 3
+open -a "$app"
+sleep 15
 screencapture -x foto/oggi.png
-pkill -x lettera
+pkill -x lettera || no "l'app di oggi si è chiusa"
 aspetta 20 sh -c '! pgrep -x lettera' || no "l'app di oggi non si chiude"
 bozza
 

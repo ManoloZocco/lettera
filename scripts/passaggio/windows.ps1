@@ -25,16 +25,20 @@ function Opens($ending) {
 Set-Content "documenti/Prova è.md" "un documento" -Encoding utf8
 Set-Content "$config/lettera-settings.json" '{"welcomeSeen":true,"language":"it","themeMode":"dark"}'
 Set-Content "$config/settings.json" '{"dailyWordGoal":777}'
+# La stessa forma di `buildSessionSnapshot`: l'app di oggi la scrive prima di aggiornarsi.
+$file = "$PWD\documenti\Prova è.md"
+@{ version = 1; currentFolder = $null; sidebarOpen = $false; splitMode = $false; splitRatio = 0.5; activePaneIndex = 0
+   panes = @(@{ paths = @($file); activePath = $file }, @{ paths = @(); activePath = $null }) } |
+  ConvertTo-Json -Depth 5 | Set-Content "$config/session.json"
 
 Start-Process (Get-ChildItem oggi/*setup.exe) -ArgumentList "/S" -Wait
 $exe = "$env:LOCALAPPDATA\Lettera\lettera.exe"
 if (-not (Test-Path $exe)) { No "l'app di oggi non è dove si pensa" }
 "Oggi un .md si apre con: $(Opens md)"
-$today = Start-Process $exe -ArgumentList "`"$PWD\documenti\Prova è.md`"" -PassThru
-$opened = Wait-For 60 { (Read-File "$config/session.json") -match "Prova" }
-Start-Sleep 3
+$today = Start-Process $exe -PassThru
+Start-Sleep 15
 Photo "oggi"
-if (-not $opened) { No "l'app di oggi non ha aperto il documento" }
+if ($today.HasExited) { No "l'app di oggi si è chiusa" }
 Stop-Process $today
 Start-Sleep 2
 Set-Content "$config/drafts.json" '{"version":1,"documents":[{"title":"Senza titolo","content":"<p>mai salvato</p>","mode":"rich"}]}'

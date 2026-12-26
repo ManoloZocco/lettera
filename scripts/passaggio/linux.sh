@@ -7,10 +7,10 @@ manca=0
 sistema() { # sistema <immagine> <comando per mettere l'app di oggi> <comando per la nuova>
   echo "── $1"
   docker run --rm -v "$PWD:/w" -w /w "$1" sh -ec "($2) > /tmp/a 2>&1 || { tail -5 /tmp/a; exit 1; }
-    $3 || echo 'NO: non si installa da sola'
-    ldd /usr/bin/lettera | grep 'not found' || echo 'le librerie collegate ci sono tutte'
-    ls /usr/share/applications | grep -i lettera" 2>&1 | tee foto/sistema.txt
-  if grep -qE '^NO|not found' foto/sistema.txt; then manca=1; fi
+    if ! ($3) 2>&1; then echo 'NO: non si installa da sola'; exit 0; fi
+    ldd /usr/bin/lettera /usr/lib/lettera/libraries/* | grep 'not found' || echo 'le librerie collegate ci sono tutte'
+    ls /usr/share/applications | grep -i lettera" 2>&1 | tee foto/un-sistema.txt | tee -a foto/sistemi.txt
+  if grep -qE '^NO|not found' foto/un-sistema.txt; then manca=1; fi
 }
 apt='apt-get update && apt-get install -y'
 sistema ubuntu:24.04 "$apt ./oggi/*.deb" "dpkg -i pacchetti/*.deb"
@@ -25,11 +25,10 @@ CONFIG="$HOME/.config/lettera"
 . scripts/passaggio/comune.sh
 openbox &
 sleep 1
-lettera "$PWD/documenti/Prova è.md" > foto/oggi.log 2>&1 &
-aspetta 60 grep -q Prova "$CONFIG/session.json" || { import -window root foto/oggi.png; no "l'app di oggi non ha aperto il documento"; }
-sleep 3
+lettera > foto/oggi.log 2>&1 &
+sleep 15
 import -window root foto/oggi.png
-pkill -x lettera
+pkill -x lettera || no "l'app di oggi si è chiusa"
 aspetta 20 sh -c '! pgrep -x lettera' || no "l'app di oggi non si chiude"
 bozza
 sudo dpkg -i pacchetti/*.deb

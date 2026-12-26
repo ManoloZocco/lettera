@@ -29,6 +29,24 @@ await mkdir(contents, { recursive: true });
 await cp(await build(flags.includes("--debug")), join(out, windows ? `${EXECUTABLE}.exe` : EXECUTABLE));
 await writeContents(contents);
 
+/**
+ * L'app di oggi si aggiorna con `dpkg -i` e `rpm -U`, che non scaricano niente: ciò che lei non ha
+ * portato nel sistema va nel pacchetto. Sono queste due librerie, piccole e con licenza MIT.
+ */
+const CARRIED = ["libxkbcommon-x11.so.0", "libxcb-xkb.so.1"];
+if (!windows) {
+  const libraries = join(contents, "libraries");
+  await mkdir(libraries);
+  for (const name of CARRIED) {
+    const from = (await $`realpath /usr/lib/${process.arch === "arm64" ? "aarch64" : "x86_64"}-linux-gnu/${name}`.text()).trim();
+    await cp(from, join(libraries, name));
+    await $`patchelf --set-rpath ${"$ORIGIN"} ${join(libraries, name)}`;
+    const owner = (await $`dpkg -S ${from}`.text()).split(":")[0]!;
+    await cp(`/usr/share/doc/${owner}/copyright`, join(contents, "licenses", `${owner}.txt`), { dereference: true });
+  }
+  await $`patchelf --set-rpath ${`$ORIGIN/../lib/${EXECUTABLE}/libraries`} ${join(out, EXECUTABLE)}`;
+}
+
 // La voce del menu di Linux è quella provata dai test, con il nome di questa app.
 const entry = await Bun.file(join(root, "crates/lettera-desktop/linux/lettera.desktop")).text();
 await Bun.write(
@@ -76,12 +94,12 @@ const config = {
   outDir: out,
   binaries: [{ path: EXECUTABLE, main: true }],
   icons: icons.map((name) => join(root, "src-tauri/icons", name)),
-  resources: ["thesaurus", "dictionaries", "sounds", "licenses"].map((name) => ({ src: join(contents, name), target: name })),
+  resources: ["thesaurus", "dictionaries", "sounds", "licenses", ...(windows ? [] : ["libraries"])].map((name) => ({ src: join(contents, name), target: name })),
   ...(windows && IN_PLACE ? { fileAssociations: associations.map(({ ext, name }) => ({ extensions: ext, name })) } : {}),
   deb: {
     desktopTemplate: join(out, "lettera.desktop"),
     // Ciò che GPUI apre mentre gira, e che il programma non dichiara.
-    depends: ["libasound2t64 | libasound2", "libfontconfig1", "libwayland-client0", "libxkbcommon-x11-0", "libx11-xcb1", "libvulkan1"],
+    depends: ["libasound2t64 | libasound2", "libfontconfig1", "libwayland-client0", "libx11-xcb1", "libvulkan1"],
   },
   nsis: {
     installMode: "currentUser",
@@ -116,7 +134,7 @@ if (!windows && IN_PLACE) {
   await rm(tree, { recursive: true, force: true });
   await $`dpkg-deb -x ${join(out, deb[0]!)} ${tree}`;
   const files = [...new Bun.Glob("**/*").scanSync({ cwd: tree, onlyFiles: true })].sort();
-  const libraries = ["libasound.so.2", "libfontconfig.so.1", "libwayland-client.so.0", "libxkbcommon-x11.so.0", "libX11-xcb.so.1", "libvulkan.so.1"];
+  const libraries = ["libasound.so.2", "libfontconfig.so.1", "libwayland-client.so.0", "libX11-xcb.so.1", "libvulkan.so.1"];
   const rpm = {
     name: EXECUTABLE,
     arch: "amd64",

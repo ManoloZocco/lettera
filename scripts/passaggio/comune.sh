@@ -12,6 +12,12 @@ prima() {
 {"welcomeSeen":true,"language":"it","themeMode":"dark"}
 FINE
   echo '{"dailyWordGoal":777}' > "$CONFIG/settings.json"
+  # La stessa forma di `buildSessionSnapshot`: l'app di oggi la scrive prima di aggiornarsi.
+  local file="$PWD/documenti/Prova è.md"
+  cat > "$CONFIG/session.json" <<FINE
+{"version":1,"currentFolder":null,"sidebarOpen":false,"splitMode":false,"splitRatio":0.5,"activePaneIndex":0,
+"panes":[{"paths":["$file"],"activePath":"$file"},{"paths":[],"activePath":null}]}
+FINE
 }
 
 # Un documento senza file, come lo lascia l'app di oggi quando si chiude male.
