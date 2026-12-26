@@ -4274,7 +4274,10 @@ fn the_text_has_a_menu(cx: &mut TestAppContext) {
     let mut expected = vec!["Taglia", "Copia", "Incolla", "Incolla senza formattazione", "Collegamento", "Sinonimi"];
     // Only a Mac with macOS 15.2 or later, that can run them, has these.
     #[cfg(target_os = "macos")]
-    if lettera_editor::macos::has_writing_tools() {
+    let has_tools = lettera_editor::macos::has_writing_tools();
+    #[cfg(not(target_os = "macos"))]
+    let has_tools = false;
+    if has_tools {
         expected.push("Strumenti di scrittura…");
     }
     assert_eq!(test.names("MenuItem"), expected);
