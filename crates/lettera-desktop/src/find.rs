@@ -1,7 +1,7 @@
 //! The panel that finds a text in the document in front, and puts another one in its place.
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, SharedString, Stateful, Subscription, Window, div,
+    App, Context, Entity, EventEmitter, FocusHandle, Focusable, Role, SharedString, Stateful, Subscription, Task, Window, div,
     prelude::*, px,
 };
 use lettera_doc::Selection;
@@ -28,6 +28,8 @@ pub struct FindPanel {
     pub(crate) current: usize,
     /// The panel is changing the document: the news of it are its own.
     writing: bool,
+    /// Letters are coming: what was found is told when they stop.
+    typing: Option<Task<()>>,
     _fields: Subscription,
 }
 
@@ -75,6 +77,7 @@ impl FindPanel {
                 found: Vec::new(),
                 current: 0,
                 writing: false,
+                typing: None,
                 _fields: events,
             }
         }))
@@ -153,6 +156,14 @@ impl FindPanel {
     }
 
     fn search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.typing = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(crate::ui::AFTER_THE_LETTER).await;
+            this.update(cx, |this, cx| {
+                this.typing = None;
+                cx.notify();
+            })
+            .ok();
+        }));
         self.find(0, cx);
         self.reveal(window, cx);
     }
@@ -160,6 +171,7 @@ impl FindPanel {
     fn step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
         let count = self.found.len();
         if count > 0 {
+            self.typing = None;
             self.current = (self.current + if forward { 1 } else { count - 1 }) % count;
             self.show(cx);
             self.reveal(window, cx);
@@ -244,6 +256,7 @@ impl Render for FindPanel {
         let count = self.found.len();
         let place = if count > 0 { format!("{}/{count}", self.current + 1) } else { "0/0".into() };
         let spoken = match (count, self.query.text.trim().is_empty()) {
+            _ if self.typing.is_some() => SharedString::default(),
             (0, true) => SharedString::default(),
             (0, false) => t("find.noMatches"),
             _ => {

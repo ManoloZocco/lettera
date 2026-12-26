@@ -1408,7 +1408,7 @@ fn the_files_of_the_last_times_are_there_the_next_time(cx: &mut TestAppContext) 
     test.keys("shift-tab");
     test.write("uno");
     assert_eq!(found(&mut test), ["uno.md"]);
-    assert!(test.spoken().contains("1 file trovati"));
+    assert!(test.spoken().contains("1 file trovato"));
     test.keys("enter");
     assert_eq!(test.tabs(0), ["uno"]);
 }
@@ -3579,8 +3579,11 @@ fn the_palette_is_read_out_loud_and_has_the_preview_where_it_can_be(cx: &mut Tes
     test.keys("escape").open("uno.md").keys("mod-k").write("anteprima");
     let found = test.found().unwrap();
     assert_eq!(found.len(), 1);
+    // Not over the letter that a screen reader is saying.
+    assert!(!test.names("Status").iter().any(|said| said.contains("risultat")), "{:?}", test.names("Status"));
+    test.wait(1.);
     assert!(test.names("Dialog").contains(&"Palette dei comandi".to_owned()), "{:?}", test.names("Dialog"));
-    assert_eq!((test.names("ListBoxOption"), test.names("Status").contains(&"1 risultati. Anteprima Markdown".to_owned())), (found, true), "{:?}", test.names("Status"));
+    assert_eq!((test.names("ListBoxOption"), test.names("Status").contains(&"1 risultato. Anteprima Markdown".to_owned())), (found, true), "{:?}", test.names("Status"));
     test.keys("enter").keys("mod-k").write("scorrimento");
     assert_eq!(test.found().unwrap().len(), 1);
     let follows = |test: &mut Test| test.cx.update(|_, cx| cx.global::<Environment>().settings.markdown_preview_scroll_sync);

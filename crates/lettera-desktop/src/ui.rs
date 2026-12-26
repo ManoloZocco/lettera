@@ -194,6 +194,9 @@ pub(crate) fn outlined(id: impl Into<gpui::ElementId>, label: SharedString, colo
     button(id, label.clone(), colors).border_1().border_color(color(colors.border)).child(label)
 }
 
+/// Before telling what was found, while one types: VoiceOver says the letter, and would leave out the rest.
+pub(crate) const AFTER_THE_LETTER: std::time::Duration = std::time::Duration::from_millis(600);
+
 /// What is told as soon as it is there or changes, without going to it.
 pub(crate) trait Spoken {
     /// To be used with the roles `Status` and `Alert`: by themselves they say only what it is.
@@ -615,7 +618,7 @@ impl LetteraWindow {
             let (words, characters) = self.status.selected;
             let one = |id: &'static str, all: usize, unit: &str, selected: usize, said: &str| {
                 let count = format!("{} {}", texts.number(all), texts.get(unit));
-                let said = texts.with(&format!("{said}{}", if selected == 1 { "_one" } else { "" }), "count", &selected.to_string());
+                let said = texts.with(said, "count", &selected.to_string());
                 let label = if selected > 0 { format!("{count}, {said}") } else { count.clone() };
                 let selected = (selected > 0).then(|| div().text_color(color(colors.primary)).child(format!("({})", texts.number(selected))));
                 div().id(id).role(Role::Label).aria_label(label).flex().gap_1().child(count).children(selected).into_any_element()

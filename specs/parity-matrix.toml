@@ -16394,6 +16394,51 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/locales/singolare.test.ts#one thing alone > is in the singular in command.resultsCount"
+gruppo = "A"
+origine = "src/locales/singolare.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (one_thing_alone_has_its_words)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/locales/singolare.test.ts#one thing alone > is in the singular in fileMenu.deleteSomeFailed"
+gruppo = "A"
+origine = "src/locales/singolare.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (one_thing_alone_has_its_words)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/locales/singolare.test.ts#one thing alone > is in the singular in start.resultsCount"
+gruppo = "A"
+origine = "src/locales/singolare.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (one_thing_alone_has_its_words)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/locales/singolare.test.ts#one thing alone > is in the singular in start.timeAgo.hoursAgo"
+gruppo = "A"
+origine = "src/locales/singolare.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (one_thing_alone_has_its_words)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/locales/singolare.test.ts#one thing alone > is in the singular in workspaceSearch.matches"
+gruppo = "A"
+origine = "src/locales/singolare.test.ts"
+destinazione = "crates/lettera-desktop/src/texts.rs (one_thing_alone_has_its_words)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/stores/ambient-sound-migration.test.ts#ambient settings from before the mixer > are migrated when they arrive from the settings window too"
 gruppo = "A"
 origine = "src/stores/ambient-sound-migration.test.ts"
