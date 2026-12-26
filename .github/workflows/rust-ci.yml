@@ -49,7 +49,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # Senza i dati per il debug le dodici cache stanno nei 10 GB che GitHub concede: oltre, ne butta
+  # Senza i dati per il debug le cache stanno nei 10 GB che GitHub concede: oltre, ne butta
   # via alcune, e quei lavori ricompilano tutto (24 minuti invece di 2).
   CARGO_PROFILE_DEV_DEBUG: 0
 
@@ -90,7 +90,9 @@ jobs:
       - name: Install Rust
         run: rustup toolchain install
 
+      # L'editor si compila da capo in 4 minuti, meno di quanto durano gli altri: il suo posto serve a loro.
       - name: Cache cargo
+        if: matrix.crate != 'lettera-editor'
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: "crates/${{ matrix.crate }} -> target"
