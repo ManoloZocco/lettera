@@ -2,30 +2,22 @@
  * Costruisce «Lettera nuova.app», l'app in Rust (crates/lettera-desktop), con tutto ciò che le
  * serve accanto: dizionario dei sinonimi, dizionari del correttore, suoni, licenze.
  *
- *   bun scripts/app-nuova/pacchetto-macos.ts <cartella> [--debug]
+ *   bun scripts/app-nuova/pacchetto-macos.ts <cartella> [--debug] [--al-posto]
  *
  * Versione, tipi di file e macOS minimo vengono da src-tauri, così i due pacchetti non si
- * allontanano. L'identificativo è diverso da quello dell'app di oggi: possono stare insieme.
+ * allontanano. L'identificativo è diverso da quello dell'app di oggi: possono stare insieme. Con
+ * `--al-posto` è lo stesso, e c'è anche l'archivio che l'aggiornatore di oggi scarica.
  * La firma è ad hoc, come quella dell'app di oggi.
  */
 import { $ } from "bun";
 import { cp, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
-import { EXECUTABLE, IDENTITY, NAME, build, root, version, writeContents } from "./comune";
+import { EXECUTABLE, IDENTITY, IN_PLACE, NAME, associations, build, root, version, writeContents } from "./comune";
 
 const [where, ...flags] = process.argv.slice(2);
-if (!where) throw new Error("uso: bun scripts/app-nuova/pacchetto-macos.ts <cartella> [--debug]");
+if (!where) throw new Error("uso: bun scripts/app-nuova/pacchetto-macos.ts <cartella> [--debug] [--al-posto]");
 
-interface Association {
-  ext: string[];
-  name: string;
-  role: string;
-  rank: string;
-  contentTypes?: string[];
-}
-const today = await Bun.file(join(root, "src-tauri/tauri.conf.json")).json();
-const associations: Association[] = today.bundle.fileAssociations;
 const minimum = /<key>LSMinimumSystemVersion<\/key>\s*<string>([^<]+)/.exec(
   await Bun.file(join(root, "src-tauri/Info.plist")).text(),
 )?.[1];
@@ -73,7 +65,7 @@ const info: Plist = {
     ...(one.contentTypes ? { LSItemContentTypes: one.contentTypes } : {}),
     CFBundleTypeName: one.name,
     CFBundleTypeRole: one.role,
-    LSHandlerRank: "Alternate",
+    LSHandlerRank: IN_PLACE ? one.rank : "Alternate",
   })),
 };
 await Bun.write(
@@ -91,3 +83,10 @@ await $`codesign --verify --strict --deep ${app}`;
 
 const size = (await $`du -sh ${app}`.text()).split("\t")[0];
 console.log(`${app}: ${size}, versione ${version}`);
+
+if (IN_PLACE) {
+  // COPYFILE_DISABLE: senza, tar aggiunge i file «._» che romperebbero la firma.
+  const archive = join(resolve(where), `${NAME}.app.tar.gz`);
+  await $`tar -czf ${archive} -C ${resolve(where)} ${NAME}.app`.env({ ...process.env, COPYFILE_DISABLE: "1" });
+  console.log(archive);
+}

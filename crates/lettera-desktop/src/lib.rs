@@ -72,11 +72,15 @@ pub use environment::Environment;
 pub use texts::Texts;
 pub use window::LetteraWindow;
 
-/// What the system knows this app by. It is not that of today's app: the two can be installed together.
-const IDENTITY: &str = "com.lettera.editor.native";
+/// If this is the version that an update puts in the place of today's app: for the system it is that one, and it goes on
+/// with its files. The other versions can be installed beside it.
+const IN_PLACE: bool = option_env!("LETTERA_IN_PLACE").is_some();
+
+/// What the system knows this app by.
+const IDENTITY: &str = if IN_PLACE { "com.lettera.editor" } else { "com.lettera.editor.native" };
 
 /// The name of the program in the packages, and of the entry that Linux has for it.
-const PROGRAM: &str = "lettera-nuova";
+const PROGRAM: &str = if IN_PLACE { "lettera" } else { "lettera-nuova" };
 
 /// The folder of today's app, as in `app_config_dir` of `src-tauri`.
 const TODAY: &str = "lettera";
@@ -86,6 +90,9 @@ const TODAY: &str = "lettera";
 fn config_dir() -> PathBuf {
     if let Some(folder) = std::env::var_os("LETTERA_CONFIG") {
         return folder.into();
+    }
+    if IN_PLACE {
+        return folder_of(TODAY);
     }
     let folder = folder_of(IDENTITY);
     if let Err(error) = environment::take_over(&folder_of(TODAY), &folder) {

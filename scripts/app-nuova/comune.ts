@@ -9,17 +9,39 @@ import { dirname, join, resolve } from "node:path";
 export const root = resolve(import.meta.dir, "../..");
 const crate = join(root, "crates/lettera-desktop");
 
-export const NAME = "Lettera nuova";
-export const EXECUTABLE = "lettera-nuova";
-export const IDENTITY = "com.lettera.editor.native";
+/**
+ * `--al-posto`: la versione che un aggiornamento mette al posto dell'app di oggi. Per il sistema è
+ * la stessa app: stesso nome, stesso identificativo, stesso programma (l'aggiornatore riapre quello)
+ * e stessa cartella delle impostazioni. Senza, le due possono stare insieme.
+ */
+export const IN_PLACE = process.argv.includes("--al-posto");
+
+export const NAME = IN_PLACE ? "Lettera" : "Lettera nuova";
+export const EXECUTABLE = IN_PLACE ? "lettera" : "lettera-nuova";
+export const IDENTITY = IN_PLACE ? "com.lettera.editor" : "com.lettera.editor.native";
 export const version: string = (await Bun.file(join(root, "package.json")).json()).version;
 
 /** Compila il programma e dice dov'è. */
 export async function build(debug: boolean, env: Record<string, string> = {}): Promise<string> {
-  await $`cargo build --locked ${debug ? [] : ["--release"]}`.cwd(crate).env({ ...process.env, ...env });
+  await $`cargo build --locked ${debug ? [] : ["--release"]}`.cwd(crate).env({
+    ...process.env,
+    ...(IN_PLACE ? { LETTERA_IN_PLACE: "1", LETTERA_UPDATES: "1" } : {}),
+    ...env,
+  });
   const name = process.platform === "win32" ? "lettera-desktop.exe" : "lettera-desktop";
   return join((await metadata()).target_directory, debug ? "debug" : "release", name);
 }
+
+export interface Association {
+  ext: string[];
+  name: string;
+  role: string;
+  rank: string;
+  contentTypes?: string[];
+}
+/** I tipi di file dell'app di oggi. */
+export const associations: Association[] = (await Bun.file(join(root, "src-tauri/tauri.conf.json")).json()).bundle
+  .fileAssociations;
 
 const metadata = () => $`cargo metadata --locked --format-version 1`.cwd(crate).json();
 

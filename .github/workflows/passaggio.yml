@@ -1,0 +1,118 @@
+name: Passaggio
+
+# Dall'app di oggi a quella in Rust: si installa l'ultima versione pubblicata, la si apre, e sopra le
+# si mette l'app in Rust con gli stessi comandi del suo aggiornatore (tauri-plugin-updater). Deve
+# restare un'app sola, con le impostazioni e i documenti di prima. La firma e il manifesto non si
+# provano qui: restano quelli di oggi. Non pubblica niente.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["fase2/**"]
+    paths:
+      - "scripts/passaggio/**"
+      - ".github/workflows/passaggio.yml"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  passaggio:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, ubuntu-24.04, macos-15]
+
+    runs-on: ${{ matrix.platform }}
+
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev \
+            libxkbcommon-x11-dev libssl-dev libfuse2t64 mesa-vulkan-drivers imagemagick openbox xdotool xvfb
+          curl -fsSL -o nfpm.deb https://github.com/goreleaser/nfpm/releases/download/v2.43.0/nfpm_2.43.0_amd64.deb
+          sudo dpkg -i nfpm.deb
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install Rust
+        working-directory: crates/lettera-desktop
+        run: rustup toolchain install
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "crates/lettera-desktop -> target"
+          key: passaggio-${{ matrix.platform }}
+          cache-on-failure: true
+
+      - name: Install cargo-packager
+        if: runner.os != 'macOS'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-packager@0.11.8
+
+      # L'aggiornamento dev'essere più nuovo di ciò che c'è.
+      - name: Build the packages
+        run: |
+          bun -e 'const p = await Bun.file("package.json").json(); p.version = "0.99.0"; await Bun.write("package.json", JSON.stringify(p, null, 2) + "\n")'
+          if [ "$RUNNER_OS" = macOS ]; then
+            bun scripts/app-nuova/pacchetto-macos.ts pacchetti --al-posto
+          else
+            bun scripts/app-nuova/pacchetto-altri.ts pacchetti --al-posto
+          fi
+          ls -l pacchetti
+
+      - name: Download today's app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$RUNNER_OS" in
+            macOS) what='*aarch64.app.tar.gz' ;;
+            Windows) what='*-setup.exe' ;;
+            *) what='*' ;;
+          esac
+          gh release download -R ManoloZocco/Lettera -p "$what" -D oggi
+
+      - name: From one to the other (macOS)
+        if: runner.os == 'macOS'
+        run: bash scripts/passaggio/macos.sh
+
+      - name: From one to the other (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/passaggio/linux.sh
+
+      - name: From one to the other (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/passaggio/windows.ps1
+
+      - name: Keep the photographs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: passaggio-${{ matrix.platform }}
+          path: foto/
+
+      - name: Keep the packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: al-posto-${{ matrix.platform }}
+          retention-days: 14
+          path: |
+            pacchetti/*.deb
+            pacchetti/*.rpm
+            pacchetti/*.AppImage
+            pacchetti/*setup.exe
+            pacchetti/*.app.tar.gz
