@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use gpui::App;
+use lettera_formats::{html, markdown};
 
 use crate::Environment;
 use crate::document::Document;
@@ -67,6 +68,49 @@ pub fn kept(cx: &App) -> Vec<Kept> {
         Some(Kept { path, title, document })
     };
     files.into_iter().filter_map(read).collect()
+}
+
+/// Where today's app keeps the same: when this one takes its place, it finds them there.
+const OF_TODAY: &str = "drafts.json";
+
+/// Puts what today's app had aside among the others. Its file stays, with another name.
+pub fn take_from_today(cx: &App) {
+    let file = cx.global::<Environment>().config_dir.join(OF_TODAY);
+    let Ok(text) = std::fs::read_to_string(&file) else { return };
+    let drafts = match drafts(&text) {
+        Ok(drafts) => drafts,
+        Err(error) => return eprintln!("{OF_TODAY} cannot be read: {error}"),
+    };
+    if keep(&drafts, cx).is_some()
+        && let Err(error) = std::fs::rename(&file, file.with_added_extension("old"))
+    {
+        eprintln!("the documents of {OF_TODAY} will come back again: {error}");
+    }
+}
+
+/// The documents of a file of today's app: as its editor writes them, or as their file would be if it showed the source or the cards.
+fn drafts(text: &str) -> Result<Vec<(String, Document)>, String> {
+    let file: serde_json::Value = serde_json::from_str(text).map_err(|error| error.to_string())?;
+    let documents = file.get("documents").and_then(|documents| documents.as_array()).ok_or("it has no documents")?;
+    let read = |draft: &serde_json::Value| -> Result<(String, Document), String> {
+        let text = |name: &str| draft.get(name).and_then(|value| value.as_str());
+        let content = text("content").ok_or("a document has no text")?;
+        let frontmatter = text("frontmatter").filter(|frontmatter| !frontmatter.is_empty());
+        let is_code = text("kind") == Some("code");
+        let document = if is_code && text("codeLanguage") != Some("markdown") {
+            Document::plain(content)?
+        } else if is_code || draft.get("isCardMode").and_then(|cards| cards.as_bool()) == Some(true) {
+            let above = frontmatter.filter(|above| !content.starts_with(above)).map(|above| format!("{above}\n\n"));
+            Document::parse(&(above.unwrap_or_default() + content))?
+        } else {
+            let model = html::to_document(content).map_err(|error| error.to_string())?;
+            Document::parse(&markdown::write(&model, frontmatter).map_err(|error| error.to_string())?)?
+        };
+        Ok((text("title").unwrap_or_default().to_owned(), document))
+    };
+    // One that cannot be read does not keep the others away: it stays in the file.
+    let left_out = |error: &String| eprintln!("a document of {OF_TODAY} is left out: {error}");
+    Ok(documents.iter().filter_map(|draft| read(draft).inspect_err(left_out).ok()).collect())
 }
 
 /// The user decided about these documents, or they were put aside again.

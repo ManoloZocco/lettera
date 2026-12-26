@@ -1977,6 +1977,7 @@ impl LetteraWindow {
 
     /// Opens again what was open the last time.
     pub fn restore(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        recovery::take_from_today(cx);
         for Kept { path, title, document } in recovery::kept(cx) {
             let kind = document.kind();
             let id = self.panes.open_new(Some(&title), document);

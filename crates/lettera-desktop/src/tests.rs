@@ -6045,6 +6045,44 @@ fn a_folder_that_changes_its_capitals_elsewhere_changes_them_here(cx: &mut TestA
     assert_eq!(test.on_disk("vault/capitoli/due.md"), "due");
 }
 
+#[gpui::test]
+fn what_todays_app_had_without_a_file_is_opened(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let config = folder.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let drafts = serde_json::json!({ "version": 1, "documents": [
+        { "title": "Lettera", "content": "<p>Caro <strong>Ugo</strong>, è tardi</p>", "frontmatter": "---\nautore: io\n---" },
+        { "title": "Sorgente", "content": "# Uno\n\ndue", "kind": "code", "codeLanguage": "markdown" },
+        { "title": "prova", "content": "a <b>\n  c", "kind": "code", "codeLanguage": "python" },
+        { "title": "senza testo" },
+    ]});
+    std::fs::write(config.join("drafts.json"), drafts.to_string()).unwrap();
+    let copies = || {
+        let files = std::fs::read_dir(config.join("recovery")).unwrap().map(|file| file.unwrap().path());
+        let mut texts: Vec<_> = files.map(|file| std::fs::read_to_string(file).unwrap()).collect();
+        texts.sort();
+        texts
+    };
+    let mut test = start(&folder, settings(), cx);
+    assert_eq!(test.tabs(0), ["Lettera*", "Sorgente*", "prova*"]);
+    assert_eq!(copies(), ["# Uno\n\ndue", "---\nautore: io\n---\n\nCaro **Ugo**, è tardi", "a <b>\n  c"]);
+    assert!(!config.join("drafts.json").exists() && config.join("drafts.json.old").exists());
+    // They come back once.
+    test.window.update(test.cx, |this, cx| this.rescue(cx));
+    let mut test = start(&folder, settings(), cx);
+    assert_eq!(test.tabs(0).len(), 3);
+}
+
+#[gpui::test]
+fn a_file_of_todays_app_that_cannot_be_read_stays(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("config/drafts.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "{\"documents\": [{\"title\": \"uno\"").unwrap();
+    let mut test = start(&folder, settings(), cx);
+    assert!(test.tabs(0).is_empty() && file.exists());
+}
+
 #[test]
 fn the_settings_of_todays_app_are_taken_once() {
     let folder = tempfile::tempdir().unwrap();
