@@ -30,6 +30,9 @@ use crate::{Environment, resources, time};
 const RATE: u32 = 48_000;
 /// After this long without a sound the card rests.
 const REST: Duration = Duration::from_secs(30);
+/// How many samples the card asks for at a time, on a Mac: a key can only be heard from the next time on. The 512
+/// that it asks for by itself are 10 milliseconds, and the ear can tell.
+const FRAMES: u32 = 128;
 /// Before looking for a card again, where there was none.
 const RETRY: i64 = 5000;
 
@@ -675,8 +678,11 @@ fn open(engine: Shares, broken: UnboundedSender<()>) -> Result<cpal::Stream, cpa
         engine.typing.set_rate(config.sample_rate());
         engine.ambient.set_rate(config.sample_rate());
     }
-    let format = config.sample_format();
-    let config = config.into();
+    let (format, frames) = (config.sample_format(), *config.buffer_size());
+    let mut config: cpal::StreamConfig = config.into();
+    if let (true, cpal::SupportedBufferSize::Range { min, max }) = (cfg!(target_os = "macos"), frames) {
+        config.buffer_size = cpal::BufferSize::Fixed(FRAMES.max(min).min(max));
+    }
     let stream = match format {
         SampleFormat::F32 => stream::<f32>(&device, config, engine, broken),
         SampleFormat::I16 => stream::<i16>(&device, config, engine, broken),
