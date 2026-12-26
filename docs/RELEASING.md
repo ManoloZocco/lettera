@@ -69,6 +69,11 @@ Repeat this section for every new version.
    `.github/workflows/release-build.yml`. It builds macOS (Apple Silicon and
    Intel), Windows and Linux, signs the bundles, and attaches them plus the
    updater manifest (`latest.json`) to the release (see section 6).
+   The last job, `updater-manifest`, puts the plain download addresses in
+   `latest.json` (`scripts/release/indirizzi.ts`), because `tauri-action` 1.x
+   writes those of GitHub's API; it is red if a platform is missing there.
+   Write the release notes on GitHub after the whole run: `tauri-action`
+   empties them if a job is run again.
 
 5. **Nothing to publish by hand.** The release goes public as soon as the
    first job uploads to it (`releaseDraft: false`). Tags containing `test`,

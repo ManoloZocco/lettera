@@ -120,7 +120,8 @@ jobs:
       - name: Install frontend deps
         run: bun install
 
-      - uses: tauri-apps/tauri-action@v0
+      # 1.0.1. Pinned: it writes the release and holds the signing key.
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb
         # Shared with "Build for Intel Macs" below.
         env: &tauri_env
           GITHUB_TOKEN: ${{ github.token }}
@@ -141,7 +142,7 @@ jobs:
           # Each job merges its own platform entry into the release's
           # latest.json rather than replacing it, so the builds accumulate
           # into one updater manifest.
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           # Windows and macOS can update latest.json in the same second: the one
           # that finds it gone (404) has to try again. It left Windows out of 0.2.92.
           retryAttempts: 4
@@ -194,7 +195,7 @@ jobs:
       # built, so it is not built again.
       - name: Build for Intel Macs
         if: runner.os == 'macOS'
-        uses: tauri-apps/tauri-action@v0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb
         env: *tauri_env
         with:
           tagName: ${{ inputs.tag_name }}
@@ -202,8 +203,26 @@ jobs:
           releaseDraft: false
           prerelease: ${{ inputs.prerelease }}
           releaseCommitish: main
-          includeUpdaterJson: true
+          uploadUpdaterJson: true
           retryAttempts: 4
           args: >-
             --target x86_64-apple-darwin
             --config '{"build":{"beforeBuildCommand":""}}'
+
+  # tauri-action writes the addresses of GitHub's API in latest.json: 60
+  # requests an hour for each network. This puts back the plain ones, after
+  # all the platforms, and is red if one of them is missing.
+  updater-manifest:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun scripts/release/indirizzi.ts "$TAG"
+        env:
+          TAG: ${{ inputs.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}

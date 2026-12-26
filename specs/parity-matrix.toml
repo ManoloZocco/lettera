@@ -554,6 +554,42 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:scripts/release/indirizzi.test.ts#indirizzi di latest.json > dice quali sistemi mancano"
+gruppo = "D"
+origine = "scripts/release/indirizzi.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "Riguarda la pubblicazione delle release su GitHub, non l'app: lo script resta quello"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:scripts/release/indirizzi.test.ts#indirizzi di latest.json > mette quelli da cui si scarica, e lascia il resto com'è"
+gruppo = "D"
+origine = "scripts/release/indirizzi.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "Riguarda la pubblicazione delle release su GitHub, non l'app: lo script resta quello"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:scripts/release/indirizzi.test.ts#indirizzi di latest.json > non cambia quelli già normali"
+gruppo = "D"
+origine = "scripts/release/indirizzi.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "Riguarda la pubblicazione delle release su GitHub, non l'app: lo script resta quello"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:scripts/release/indirizzi.test.ts#indirizzi di latest.json > si ferma se un file non è nella release"
+gruppo = "D"
+origine = "scripts/release/indirizzi.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "Riguarda la pubblicazione delle release su GitHub, non l'app: lo script resta quello"
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/ambient/AmbientMixer.test.tsx#AmbientMixer > downloads a sound before turning it on, showing progress"
 gruppo = "C"
 origine = "src/components/ambient/AmbientMixer.test.tsx"
