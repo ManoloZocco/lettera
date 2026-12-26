@@ -49,6 +49,9 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Senza i dati per il debug le dodici cache stanno nei 10 GB che GitHub concede: oltre, ne butta
+  # via alcune, e quei lavori ricompilano tutto (24 minuti invece di 2).
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
   # L'editor nativo, il PDF e l'app nuova, fuori dal workspace.
