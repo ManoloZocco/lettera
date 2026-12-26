@@ -32,6 +32,7 @@ import { registerContentFlusher } from "@/lib/editor-content-flush";
 import { findTab } from "@/lib/tab-text";
 
 import { useAppStore } from "@/stores/app-store";
+import { RETRY_MS } from "@/hooks/useAutoSave";
 import { saveText } from "@/lib/tauri";
 import { dateToWriteOver } from "@/lib/conflict";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -157,6 +158,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   /** Set while there are edits the tab does not have yet. */
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const writesRef = useRef(Promise.resolve());
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** The editor of the last card the caret was in. */
   const cardEditorRef = useRef<Editor | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -247,7 +249,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
     useAppStore.getState().updateTab(tabId, { content: raw });
   }, [tabId, others]);
 
-  const writeTab = useCallback(async () => {
+  const writeTab = useCallback(async (isRetry = false) => {
     const tab = findTab(tabId);
     // An untitled document has no file: its cards stay in the tab, unsaved.
     if (!tab?.isCardMode || tab.path === NEW_FILE) return;
@@ -264,6 +266,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
         if (before) updateTab(tabId, { beforeCards: { ...before, isUnsaved: true } });
         written = await saveText(path, raw, known);
       }
+      if (findTab(tabId)?.saveFailed) updateTab(tabId, { saveFailed: false });
       // Cards edited during the write are not on disk: the tab stays unsaved, and their own save is due.
       if (!saveTimerRef.current && findTab(tabId)?.content === raw) updateTab(tabId, { isUnsaved: false });
 
@@ -273,7 +276,15 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
       }, 2000);
     } catch (err) {
       console.error("Card mode save failed:", err);
-      useAppStore.getState().setSaveState("idle");
+      setSaveState("idle");
+      if (!findTab(tabId)?.saveFailed) updateTab(tabId, { saveFailed: true });
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      // Also with the view gone: its last edits are in the tab.
+      retryTimerRef.current = setTimeout(() => {
+        if (findTab(tabId)?.saveFailed) writesRef.current = writesRef.current.then(() => writeTab(true));
+      }, RETRY_MS);
+      // The user knows since the first time.
+      if (isRetry) return;
       toast.error(t("cardMode.saveFailed"), {
         description: err instanceof Error ? err.message : String(err),
       });
@@ -285,7 +296,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
     // One write at a time: an older one must not land after a newer one.
-    writesRef.current = writesRef.current.then(writeTab);
+    writesRef.current = writesRef.current.then(() => writeTab());
   }, [syncTab, writeTab]);
 
   const scheduleSave = useCallback(() => {

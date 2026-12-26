@@ -8,6 +8,9 @@ import { NEW_FILE } from "@/lib/path-utils";
 /** Continuous typing, without a pause as long as the interval, still saves this often. */
 const MAX_WAIT_MS = 30_000;
 
+/** A save that failed is tried again this often: the disk can be back, and nobody types. */
+export const RETRY_MS = 10_000;
+
 /**
  * Saves the document a while after the last edit. `onEdit` lets the editor
  * report each edit, so that the save waits for a pause in the typing, as the
@@ -28,11 +31,12 @@ export function useAutoSave(
   const autoSaveInterval = useAppStore((s) => s.settings.autoSaveInterval);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savingRef = useRef(false);
   // Goes up when a save ends with text still to be saved: another one is due.
   const [round, setRound] = useState(0);
 
-  const save = useCallback(async () => {
+  const attempt = useCallback(async (isRetry: boolean) => {
     if (savingRef.current) return;
     const state = useAppStore.getState();
     const activePaneIndex = paneIndex ?? state.activePaneIndex;
@@ -73,12 +77,19 @@ export function useAutoSave(
         useAppStore.getState().setSaveState("idle");
       }, 2000);
     } catch (err) {
-      void reportSaveError(err, currentFile, tab.kind === "code" ? tab.textEncoding : undefined);
+      // The user knows since the first time.
+      if (!isRetry) void reportSaveError(err, currentFile, tab.kind === "code" ? tab.textEncoding : undefined);
       useAppStore.getState().setSaveState("idle");
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
+        // Who saves by hand decides when.
+        if (useAppStore.getState().settings.autoSaveInterval > 0) void attempt(true);
+      }, RETRY_MS);
     } finally {
       savingRef.current = false;
     }
   }, [paneIndex]);
+  const save = useCallback(() => attempt(false), [attempt]);
 
   // Debounced auto-save: configurable interval after the last edit (0 = disabled),
   // at the latest MAX_WAIT_MS after the first unsaved one
@@ -119,10 +130,11 @@ export function useAutoSave(
       document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [save]);
 
-  // Clean up flash timer on unmount
+  // Clean up the other timers on unmount
   useEffect(() => {
     return () => {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
   }, []);
 

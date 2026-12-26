@@ -54,6 +54,12 @@ describe("drafts", () => {
     expect(draftsOf(panes()).map((d) => d.title)).toEqual(["a"]);
   });
 
+  it("takes also the changes of a file that cannot be written", async () => {
+    const { draftsOf } = await start();
+    open([draft("disco staccato", { path: "/x/uno.md", saveFailed: true }), draft("tornato", { path: "/x/due.md", saveFailed: true, isUnsaved: false })]);
+    expect(draftsOf(panes()).map((d) => d.title)).toEqual(["disco staccato"]);
+  });
+
   it("takes also the changes of a file, if the user saves by hand", async () => {
     let drafts = await start();
     useAppStore.setState((s) => ({ settings: { ...s.settings, autoSaveInterval: 0 } }));

@@ -646,9 +646,17 @@ export async function saveTab(
     }
   } catch (err) {
     if (err instanceof ChangedMeanwhile) return false;
+    await noteSaveFailed(tab.id, true);
     throw err;
   }
+  await noteSaveFailed(tab.id, false);
   return markTabSaved(tab.id, text, path);
+}
+
+async function noteSaveFailed(tabId: string, saveFailed: boolean): Promise<void> {
+  const [{ useAppStore }, { findTab }] = await Promise.all([import("@/stores/app-store"), import("@/lib/tab-text")]);
+  const tab = findTab(tabId);
+  if (tab && (tab.saveFailed ?? false) !== saveFailed) useAppStore.getState().updateTab(tabId, { saveFailed });
 }
 
 export async function atomicWriteFile(path: string, content: string): Promise<void> {

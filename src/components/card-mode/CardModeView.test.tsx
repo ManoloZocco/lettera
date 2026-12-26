@@ -99,6 +99,29 @@ describe("Card Mode writes in its own tab", () => {
     expect(tabOf("a")).toMatchObject({ content: "<p>uno</p>", isUnsaved: false });
   });
 
+  it("tries again by itself when the file could not be written, as when its disk is away", async () => {
+    const card = cards("carte", "/doc/carte.md");
+    seed({ tabs: [card], activeTabId: "carte" });
+    await mount(card);
+    const normal = vi.mocked(invoke).getMockImplementation()!;
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (args && "content" in args) throw new Error("no disk");
+      return normal(command, args);
+    });
+    await type("<p>nuova</p>");
+    await wait(2500);
+    expect(tabOf("carte")).toMatchObject({ isUnsaved: true, saveFailed: true });
+    await wait(10_000);
+    expect(tabOf("carte").isUnsaved).toBe(true);
+    vi.mocked(invoke).mockImplementation(normal);
+    vi.mocked(invoke).mockClear();
+    await wait(10_000);
+    expect(lastWritten()).toContain("nuova");
+    expect(tabOf("carte")).toMatchObject({ isUnsaved: false, saveFailed: false });
+    await wait(20_000);
+    expect(written()).toHaveLength(1);
+  });
+
   it("saves what was just typed when the user goes to another tab", async () => {
     const card = cards("carte", "/doc/carte.md");
     seed({ tabs: [card, sheet("a", "/doc/a.md", "<p>uno</p>")], activeTabId: "carte" });

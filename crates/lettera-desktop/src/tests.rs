@@ -1649,6 +1649,34 @@ fn after_a_crash_the_changes_of_who_saves_by_hand_come_back(cx: &mut TestAppCont
     assert_eq!(std::fs::read_dir(after.path().join("config/recovery")).unwrap().count(), 0);
 }
 
+#[gpui::test]
+fn a_disk_that_went_away_gets_the_changes_when_it_is_back(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let copies = || std::fs::read_dir(folder.path().join("config/recovery")).map_or(0, |files| files.filter(|f| f.as_ref().unwrap().path().extension().unwrap() == "md").count());
+    let mut test = start(&folder, settings(), cx);
+    let (disk, away) = (folder.path().join("disco"), folder.path().join("via"));
+    std::fs::create_dir(&disk).unwrap();
+    test.put("disco/uno.md", "uno");
+    test.open("disco/uno.md").write("1 ").wait(2.1);
+    assert_eq!((test.on_disk("disco/uno.md"), copies()), ("1 uno".to_owned(), 0));
+    std::fs::rename(&disk, &away).unwrap();
+    test.write("2 ").wait(2.1);
+    let notices = |test: &mut Test| test.window.read_with(test.cx, |this, _| this.notices.len());
+    assert_eq!((test.tabs(0), notices(&mut test)), (vec!["uno*".to_owned()], 1));
+    // A crash now would not take the changes away, nor those that come next.
+    test.wait(2.1);
+    assert_eq!(copies(), 1);
+    test.write("3 ").wait(2.1);
+    let copy = std::fs::read_dir(folder.path().join("config/recovery")).unwrap().map(|f| f.unwrap().path()).find(|f| f.extension().unwrap() == "md").unwrap();
+    assert_eq!(std::fs::read_to_string(copy).unwrap(), "1 2 3 uno");
+    // It is tried again, but said once.
+    test.wait(30.);
+    assert_eq!((test.tabs(0), notices(&mut test)), (vec!["uno*".to_owned()], 0));
+    std::fs::rename(&away, &disk).unwrap();
+    test.wait(10.1).wait(2.1);
+    assert_eq!((test.on_disk("disco/uno.md"), test.tabs(0), copies()), ("1 2 3 uno".to_owned(), vec!["uno".to_owned()], 0));
+}
+
 // Other apps.
 
 #[gpui::test]

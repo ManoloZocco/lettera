@@ -65,6 +65,8 @@ const LONGEST_WAIT: Duration = Duration::from_secs(30);
 const PAUSE: Duration = Duration::from_millis(300);
 /// How much of a document without a file a crash can take away.
 const ASIDE: Duration = Duration::from_secs(2);
+/// A save that failed is tried again this often: the disk can be back, and nobody types.
+const AGAIN: Duration = Duration::from_secs(10);
 
 /// The editor of a tab. The document is in the tab: an editor is made when the tab is shown.
 pub(crate) struct Shown {
@@ -95,6 +97,9 @@ pub struct LetteraWindow {
     /// Those of the tabs that are decks of cards: they have an editor for each card.
     pub(crate) decks: HashMap<TabId, (Entity<CardsView>, Subscription)>,
     waiting: HashMap<TabId, Waiting>,
+    /// The tabs whose file could not be written the last time.
+    failed: HashSet<TabId>,
+    trying_again: Option<Task<()>>,
     pub(crate) previews: HashMap<TabId, Following>,
     /// A document is becoming its source, or the other way round.
     pub(crate) switching: bool,
@@ -241,6 +246,8 @@ impl LetteraWindow {
             shown: HashMap::new(),
             decks: HashMap::new(),
             waiting: HashMap::new(),
+            failed: HashSet::new(),
+            trying_again: None,
             previews: HashMap::new(),
             switching: false,
             turn: Arc::default(),
@@ -759,6 +766,7 @@ impl LetteraWindow {
         });
         self.decks.retain(|id, _| self.panes.tab(*id).is_some_and(|tab| tab.content.deck.is_some()));
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
+        self.failed.retain(|id| self.panes.tab(*id).is_some());
         self.aside_changed(cx);
         self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
         for id in self.panes.tabs().map(Tab::id) {
@@ -1506,6 +1514,9 @@ impl LetteraWindow {
         if self.leaving {
             return;
         }
+        if self.failed.contains(&id) {
+            self.put_aside_later(cx);
+        }
         let interval = Duration::from_millis(interval as u64);
         let now = cx.background_executor().now();
         let since = self.waiting.get(&id).map_or(now, |waiting| waiting.since);
@@ -1522,12 +1533,30 @@ impl LetteraWindow {
         self.waiting.insert(id, Waiting { since, _save: save });
     }
 
-    /// The documents that are not saved and will not be by themselves, each once: those without a file, and all of
-    /// them if the user saves by hand.
+    /// Saves again, after a while, what could not be written.
+    fn try_again_later(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Who saves by hand decides when.
+        if self.trying_again.is_some() || self.leaving || cx.global::<Environment>().settings.auto_save_interval <= 0. {
+            return;
+        }
+        self.trying_again = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(AGAIN).await;
+            this.update_in(cx, |this, window, cx| {
+                this.trying_again = None;
+                for id in this.failed.clone() {
+                    this.write(id, true, window, cx).detach();
+                }
+            })
+            .ok();
+        }));
+    }
+
+    /// The documents that are not saved and will not be by themselves, each once: those without a file or with one that
+    /// cannot be written, and all of them if the user saves by hand.
     fn homeless(&self, cx: &gpui::App) -> Vec<TabId> {
         let by_hand = cx.global::<Environment>().settings.auto_save_interval <= 0.;
         let mut tabs: Vec<&Tab<Document>> = Vec::new();
-        for tab in self.panes.tabs().filter(|tab| (by_hand || tab.path.is_none()) && self.panes.needs_confirmation(tab.id())) {
+        for tab in self.panes.tabs().filter(|tab| (by_hand || tab.path.is_none() || self.failed.contains(&tab.id())) && self.panes.needs_confirmation(tab.id())) {
             if !tabs.iter().any(|other| other.is_same_document(tab)) {
                 tabs.push(tab);
             }
@@ -1590,6 +1619,11 @@ impl LetteraWindow {
 
     /// Writes a tab to its file. True if the file has all of the document then.
     pub fn save(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
+        self.write(id, false, window, cx)
+    }
+
+    /// `again` is a save that failed before: the user knows.
+    fn write(&mut self, id: TabId, again: bool, window: &mut Window, cx: &mut Context<Self>) -> Task<bool> {
         let turn = self.turn.clone();
         cx.spawn_in(window, async move |this, cx| {
             let mut _turn = turn.lock().await;
@@ -1599,6 +1633,7 @@ impl LetteraWindow {
             };
             let Ok(Some((path, document, unsaved))) = this.read_with(cx, now) else { return false };
             if !unsaved {
+                this.update(cx, |this, _| this.failed.remove(&id)).ok();
                 return true;
             }
             if is_newer(&path, &document, cx).await {
@@ -1620,7 +1655,13 @@ impl LetteraWindow {
                     }
                 }
                 let is_wanted = overwrite(&this, &path, cx).await;
-                this.update(cx, |this, _| this.overwriting.remove(&id)).ok();
+                this.update(cx, |this, _| {
+                    this.overwriting.remove(&id);
+                    if !is_wanted {
+                        this.failed.remove(&id);
+                    }
+                })
+                .ok();
                 if !is_wanted {
                     return false;
                 }
@@ -1644,7 +1685,12 @@ impl LetteraWindow {
                 match written {
                     Ok(modified) => this.saved(id, &path, &document, modified, window, cx),
                     Err(error) => {
-                        this.report(&error, &path, cx);
+                        if !again {
+                            this.report(&error, &path, cx);
+                        }
+                        this.failed.insert(id);
+                        this.aside_changed(cx);
+                        this.try_again_later(window, cx);
                         false
                     }
                 }
@@ -1674,6 +1720,7 @@ impl LetteraWindow {
             if self.panes.tab(id).is_some_and(|tab| tab.content.is_plain() != document.is_plain()) {
                 continue;
             }
+            self.failed.remove(&id);
             self.panes.update(id, false, |tab| {
                 tab.content.modified = modified;
                 tab.unsaved = !tab.content.is_same(document);

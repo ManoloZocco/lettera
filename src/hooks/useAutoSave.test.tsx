@@ -2,6 +2,7 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAppStore, type Tab } from "@/stores/app-store";
+import { reportSaveError } from "@/lib/tauri";
 import { useAutoSave } from "./useAutoSave";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,6 +68,20 @@ describe("useAutoSave while the user keeps typing", () => {
     expect(saveTab).not.toHaveBeenCalled();
     await advance(1000);
     expect(saveTab).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries again by itself after a save that failed, and says so once", async () => {
+    mount(2000);
+    saveTab.mockRejectedValueOnce(new Error("no disk")).mockRejectedValueOnce(new Error("no disk"));
+    vi.mocked(reportSaveError).mockClear();
+    await advance(2000);
+    expect(saveTab).toHaveBeenCalledTimes(1);
+    await advance(20_000);
+    expect(saveTab).toHaveBeenCalledTimes(3);
+    expect(useAppStore.getState().panes[0].tabs[0]!.isUnsaved).toBe(false);
+    expect(reportSaveError).toHaveBeenCalledTimes(1);
+    await advance(20_000);
+    expect(saveTab).toHaveBeenCalledTimes(3);
   });
 
   it("without edit signals, saves after the interval as before", async () => {

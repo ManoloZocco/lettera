@@ -83,6 +83,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Se il disco si stacca mentre scrivi",
+        description:
+          "Quando un file non si può salvare, per esempio perché hai staccato il disco esterno, Lettera riprova da sola ogni 10 secondi: appena il disco torna, salva anche se non stai scrivendo. Nel frattempo tiene una copia delle modifiche, che si riapre se l'app si chiude di colpo.",
+      },
+      {
+        tag: "fixed",
         title: "I file eliminati spariscono anche dai «Recenti»",
         description:
           "Un file spostato nel Cestino, da questo dispositivo o da un altro, restava fra i recenti e fra quelli fissati, ma non si poteva più aprire. Vale anche per i file di una cartella eliminata.",

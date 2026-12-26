@@ -968,6 +968,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > tries again by itself when the file could not be written, as when its disk is away"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_disk_that_went_away_gets_the_changes_when_it_is_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/card-mode/CardModeView.test.tsx#Card Mode writes in its own tab > turns into cards the document it was asked for, even if another tab is shown by then"
 gruppo = "C"
 origine = "src/components/card-mode/CardModeView.test.tsx"
@@ -5792,6 +5801,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/hooks/useAutoSave.test.tsx#useAutoSave while the user keeps typing > tries again by itself after a save that failed, and says so once"
+gruppo = "C"
+origine = "src/hooks/useAutoSave.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_disk_that_went_away_gets_the_changes_when_it_is_back"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/hooks/useAutoSave.test.tsx#useAutoSave while the user keeps typing > waits for a pause in the typing, as the setting says"
 gruppo = "C"
 origine = "src/hooks/useAutoSave.test.tsx"
@@ -10341,6 +10359,15 @@ id = "test:src/lib/drafts.test.ts#drafts > opens again, after a crash, the docum
 gruppo = "A"
 origine = "src/lib/drafts.test.ts"
 destinazione = "crates/lettera-desktop/src/tests.rs: after_a_crash_the_documents_without_a_file_come_back, when_the_system_closes_the_app_nothing_is_lost"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/drafts.test.ts#drafts > takes also the changes of a file that cannot be written"
+gruppo = "A"
+origine = "src/lib/drafts.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_disk_that_went_away_gets_the_changes_when_it_is_back"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

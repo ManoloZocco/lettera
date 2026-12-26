@@ -258,6 +258,8 @@ export interface Tab {
   content: string;     // HTML content for TipTap, raw markdown for Card Mode, exact file text for code tabs
   title: string;       // display title (filename without extension)
   isUnsaved: boolean;
+  /** The last write of its file failed (a disk that is not there, say): what is unsaved has a copy among the drafts. */
+  saveFailed?: boolean;
   isCardMode?: boolean; // true if file has cardMode: true in frontmatter
   /**
    * The document that the cards were made of, while they are shown, and the cards as they were made:

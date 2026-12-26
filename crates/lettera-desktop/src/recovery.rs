@@ -1,4 +1,4 @@
-//! The documents that no file has. There is a copy of them while they are open: they come back the next
+//! The documents that no file has, or whose file cannot be written. There is a copy of them while they are open: they come back the next
 //! time, if the app ends without asking what to do with them.
 
 use std::path::{Path, PathBuf};

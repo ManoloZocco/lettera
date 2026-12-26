@@ -1,6 +1,6 @@
 /**
  * The documents that no file has yet, and the changes that no file has if the
- * user saves by hand. A copy of them stays in drafts.json (in the config dir)
+ * user saves by hand or the file cannot be written. A copy of them stays in drafts.json (in the config dir)
  * while they are open: if the app ends without asking, with a crash or a power
  * cut, they come back at the next start.
  */
@@ -19,7 +19,7 @@ export function draftsOf(panes: readonly PaneState[]): Draft[] {
   const byHand = useAppStore.getState().settings.autoSaveInterval <= 0;
   const tabs = panes
     .flatMap((pane) => pane.tabs)
-    .filter((tab) => (byHand || tab.path === NEW_FILE) && tab.isUnsaved && !isPreviewTab(tab) && !isDiscardableDraft(tab, null, false));
+    .filter((tab) => (byHand || tab.saveFailed || tab.path === NEW_FILE) && tab.isUnsaved && !isPreviewTab(tab) && !isDiscardableDraft(tab, null, false));
   return tabs
     .filter((tab, i) => !tabs.slice(0, i).some((other) => isSameDocument(tab, other)))
     .map((tab) => ({
