@@ -579,8 +579,7 @@ impl LetteraWindow {
         let count = Channel::ALL.into_iter().filter(|channel| settings.ambient_mix[*channel].on).count();
         let count = if settings.ambient_playing { count } else { 0 };
         let title = texts.get("ambient.title");
-        let key = if count == 1 { "ambient.activeCount_one" } else { "ambient.activeCount" };
-        let label = if count > 0 { format!("{title}, {}", texts.with(key, "count", &count.to_string())).into() } else { title };
+        let label = if count > 0 { format!("{title}, {}", texts.with("ambient.activeCount", "count", &count.to_string())).into() } else { title };
         button("sounds", label, colors)
             .debug_selector(|| "sounds".into())
             .aria_expanded(self.mixer.is_some())

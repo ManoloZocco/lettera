@@ -60,6 +60,18 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "0.2.94",
+    date: "2026-12-26",
+    highlights: [
+      {
+        tag: "fixed",
+        title: "«1 risultato», non «1 risultati»",
+        description:
+          "Nella palette dei comandi, nella ricerca nel vault, nella schermata iniziale e negli avvisi del Cestino, quando la cosa è una sola il testo è al singolare.",
+      },
+    ],
+  },
+  {
     version: "0.2.93",
     date: "2026-12-26",
     highlights: [

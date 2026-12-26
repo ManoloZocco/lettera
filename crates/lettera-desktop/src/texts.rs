@@ -51,7 +51,11 @@ impl Texts {
     /// The words of a translation that the user has, over those of the app.
     pub fn of_the_community(language: &str, source: &str) -> Self {
         let mut texts = Self::new(language);
-        add(&mut texts.texts, source);
+        let mut own = HashMap::new();
+        add(&mut own, source);
+        // A translation that says nothing of one thing alone says it as of many, and not in English.
+        texts.texts.retain(|key, _| key.strip_suffix("_one").is_none_or(|many| !own.contains_key(many)));
+        texts.texts.extend(own);
         texts
     }
 
@@ -64,9 +68,10 @@ impl Texts {
         self.texts.get(key).cloned().unwrap_or_else(|| key.to_owned().into())
     }
 
-    /// The same, with `value` in the place called `name`.
+    /// The same, with `value` in the place called `name`. One thing alone has its own words, if there are any.
     pub fn with(&self, key: &str, name: &str, value: &str) -> SharedString {
-        self.get(key).replace(&format!("{{{{{name}}}}}"), value).into()
+        let one = (name == "count" && value == "1").then(|| self.texts.get(&format!("{key}_one")).cloned()).flatten();
+        one.unwrap_or_else(|| self.get(key)).replace(&format!("{{{{{name}}}}}"), value).into()
     }
 
     /// The day of the week, in three letters.
@@ -155,6 +160,16 @@ mod tests {
         assert_eq!((en.weekday(day), en.day(day)), ("Thu", "Dec 24".to_owned()));
         assert_eq!([999, 1234, 12345].map(|n| it.number(n)), ["999", "1234", "12.345"]);
         assert_eq!([1234, 1_234_567].map(|n| en.number(n)), ["1,234", "1,234,567"]);
+    }
+
+    #[test]
+    fn one_thing_alone_has_its_words() {
+        let results = |texts: &Texts, count| texts.with("command.resultsCount", "count", count);
+        let it = Texts::new("it");
+        assert_eq!([results(&it, "0"), results(&it, "1"), results(&it, "2")], ["0 risultati", "1 risultato", "2 risultati"]);
+        assert_eq!(it.with("settings.saving.snapshotFiles", "count", "1"), "1 file");
+        let theirs = Texts::of_the_community("fr", r#"{"command.resultsCount": "{{count}} résultat(s)"}"#);
+        assert_eq!((results(&theirs, "1"), theirs.with("thesaurus.results", "count", "1")), ("1 résultat(s)".into(), "1 synonym".into()));
     }
 
     #[test]

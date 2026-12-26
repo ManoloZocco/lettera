@@ -223,10 +223,7 @@ impl SynonymsPanel {
                 texts.with("thesaurus.unsupported", "language", &name)
             }
             Found::Ready(_) if self.rows.is_empty() => texts.with("thesaurus.empty", "word", &self.target.text),
-            Found::Ready(_) => {
-                let key = if self.rows.len() == 1 { "thesaurus.results_one" } else { "thesaurus.results" };
-                texts.with(key, "count", &self.rows.len().to_string())
-            }
+            Found::Ready(_) => texts.with("thesaurus.results", "count", &self.rows.len().to_string()),
         }
     }
 

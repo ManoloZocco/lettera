@@ -3,7 +3,7 @@
 
 use gpui::{
     Action, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyBinding, Pixels, Role, ScrollStrategy,
-    SharedString, UniformListScrollHandle, Window, actions, div, prelude::*, px, rgba, uniform_list,
+    SharedString, Task, UniformListScrollHandle, Window, actions, div, prelude::*, px, rgba, uniform_list,
 };
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
@@ -228,6 +228,8 @@ pub struct CommandPalette {
     /// How many of them do not depend on what is written.
     own: usize,
     found: Vec<usize>,
+    /// Letters are coming: what was found is told when they stop.
+    typing: Option<Task<()>>,
     selected: usize,
     query: String,
     scroll: UniformListScrollHandle,
@@ -269,6 +271,7 @@ impl CommandPalette {
                 own: entries.len(),
                 entries,
                 found: Vec::new(),
+                typing: None,
                 selected: 0,
                 query: String::new(),
                 scroll: UniformListScrollHandle::new(),
@@ -293,6 +296,14 @@ impl CommandPalette {
             found(&self.entries, &query)
         };
         (self.selected, self.query) = (0, query);
+        self.typing = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(crate::ui::AFTER_THE_LETTER).await;
+            this.update(cx, |this, cx| {
+                this.typing = None;
+                cx.notify();
+            })
+            .ok();
+        }));
         self.scroll.scroll_to_item(0, ScrollStrategy::Top);
         cx.notify();
     }
@@ -314,6 +325,7 @@ impl CommandPalette {
     }
 
     fn step(&mut self, down: bool, cx: &mut Context<Self>) {
+        self.typing = None;
         let last = self.found.len().saturating_sub(1);
         self.selected = if down { (self.selected + 1).min(last) } else { self.selected.saturating_sub(1) };
         self.scroll.scroll_to_item(self.selected, ScrollStrategy::Nearest);
@@ -365,6 +377,7 @@ impl Render for CommandPalette {
         // The keys stay in the field: which one is chosen is told from here.
         let chosen = self.found.get(self.selected).map(|ix| self.entries[*ix].label.clone());
         let status = message.clone().unwrap_or_else(|| match chosen {
+            _ if self.typing.is_some() => SharedString::default(),
             Some(chosen) if self.selected == 0 => format!("{results}. {chosen}").into(),
             Some(chosen) => chosen,
             None => results,
