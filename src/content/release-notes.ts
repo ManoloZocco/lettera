@@ -61,7 +61,7 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "0.2.93",
-    date: "2026-12-25",
+    date: "2026-12-26",
     highlights: [
       {
         tag: "new",
