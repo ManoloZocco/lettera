@@ -186,8 +186,13 @@ fn deleting(cx: &mut TestAppContext) {
 fn moving_to_the_sides(cx: &mut TestAppContext) {
     let mut t = open("uno **due** $x+y$ fine\n\ntre", cx);
     t.keys("alt-right alt-right");
-    assert_eq!(t.before(), "uno due");
-    t.keys("right right");
+    if cfg!(target_os = "windows") {
+        assert_eq!(t.before(), "uno due ", "the space too");
+    } else {
+        assert_eq!(t.before(), "uno due");
+        t.keys("right");
+    }
+    t.keys("right");
     assert_eq!(
         t.before(),
         "uno due \n￼x+y\n".replace('￼', ""),
@@ -631,7 +636,10 @@ fn text_with_a_format(cx: &mut TestAppContext) {
     assert_eq!(t.markdown(), "## Il **gatto** nero\n\nfine");
     // From a page: the format, without its colors.
     let mut t = open("prima dopo", cx);
-    t.keys("alt-right right");
+    t.keys("alt-right");
+    if !cfg!(target_os = "windows") {
+        t.keys("right");
+    }
     let html = "<span style=\"color: rgb(31, 31, 31)\">una <b>parola</b>,</span>";
     paste(&mut t, rich(Some("{\\rtf1 no}"), Some(html)));
     assert_eq!(t.markdown(), "prima una **parola**,dopo");
