@@ -11,6 +11,7 @@ use gpui::{
 };
 use lettera_pdf::{A4, Pages};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::look::{self, color};
@@ -199,7 +200,7 @@ impl Render for PagesView {
                 let scale = window.scale_factor();
                 let page = |page: usize| {
                     let picture = this.picture(page, scale, cx);
-                    let sheet = div().w(WIDTH).h(height).bg(gpui::white()).shadow_md().children(picture.map(|picture| img(picture).size_full()));
+                    let sheet = div().w(WIDTH).h(height).bg(gpui::white()).shade(Shade::Medium).children(picture.map(|picture| img(picture).size_full()));
                     let number = format!("{} / {count}", page + 1);
                     div().id(("page", page)).role(Role::Image).aria_label(number).w_full().h(height + GAP).flex().justify_center().child(sheet).into_any_element()
                 };

@@ -32,6 +32,10 @@ mod mixer;
 mod modes;
 mod keys;
 mod news;
+mod prose;
+mod shade;
+mod templates;
+mod title;
 mod welcome;
 mod picture_dialog;
 mod picture_edit;
@@ -118,6 +122,7 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     fonts::load(cx);
     fonts::draw_formulas(cx);
     cx.set_global(environment);
+    cx.set_reduce_motion(moves_little());
     menus::install(cx);
     backup::schedule(cx);
     writing::start(cx);
@@ -130,6 +135,36 @@ pub fn prepare(environment: Environment, cx: &mut App) {
     }
     #[cfg(test)]
     tests::sounds(cx);
+}
+
+/// If the user asked the system for less motion. In the tests nothing moves.
+fn moves_little() -> bool {
+    #[cfg(all(target_os = "macos", not(test)))]
+    {
+        use objc2::rc::Retained;
+        use objc2::runtime::{AnyObject, Bool};
+        use objc2::{class, msg_send};
+        // SAFETY: two methods of AppKit without arguments: the first answers an object, the other a BOOL.
+        unsafe {
+            let workspace: Retained<AnyObject> = msg_send![class!(NSWorkspace), sharedWorkspace];
+            let little: Bool = msg_send![&*workspace, accessibilityDisplayShouldReduceMotion];
+            little.as_bool()
+        }
+    }
+    #[cfg(all(windows, not(test)))]
+    {
+        const CLIENT_AREA_ANIMATION: u32 = 0x1042;
+        #[link(name = "user32")]
+        unsafe extern "system" {
+            fn SystemParametersInfoW(action: u32, param: u32, value: *mut std::ffi::c_void, changes: u32) -> i32;
+        }
+        let mut moves = 1_i32;
+        // SAFETY: this question writes a BOOL, that is an i32, where it is told.
+        let answered = unsafe { SystemParametersInfoW(CLIENT_AREA_ANIMATION, 0, (&raw mut moves).cast(), 0) };
+        answered != 0 && moves == 0
+    }
+    #[cfg(any(test, not(any(target_os = "macos", windows))))]
+    cfg!(test)
 }
 
 /// The web, for the pictures.

@@ -12,6 +12,7 @@ use lettera_config::settings::UpdateChannel;
 use lettera_theme::Palette;
 use lettera_update::{RELEASES, STABLE, Update};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::color;
 use crate::ui::button;
@@ -292,7 +293,7 @@ impl LetteraWindow {
             .py_2()
             .overflow_hidden()
             .rounded_2xl()
-            .shadow_xl()
+            .shade(Shade::Larger)
             .occlude()
             .bg(color(colors.background))
             .text_color(color(colors.foreground))

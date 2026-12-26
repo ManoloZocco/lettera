@@ -11,6 +11,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_theme::Palette;
 use lettera_thesaurus::{Form, Item, Lookup, lookup_in};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
@@ -391,7 +392,7 @@ impl Render for SynonymsPanel {
             .flex_col()
             .overflow_hidden()
             .rounded_2xl()
-            .shadow_xl()
+            .shade(Shade::Larger)
             .border_1()
             .border_color(border)
             .bg(color(colors.popover))

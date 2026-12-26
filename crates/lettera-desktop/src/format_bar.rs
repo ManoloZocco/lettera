@@ -12,6 +12,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_model::{NodeType, Attrs, MarkType, Value};
 use lettera_theme::Palette;
 
+use crate::shade::{Shade, Shaded as _};
 use crate::icons::icon;
 use crate::look::{self, color};
 use crate::menus::{ContextMenu, EditLink, Synonyms};
@@ -601,7 +602,7 @@ impl Render for FormatBar {
                 .gap_0p5()
                 .map(|bar| if is_table { bar.flex_col().p_0p5() } else { bar.h(HEIGHT).px_1() })
                 .rounded_xl()
-                .shadow_lg()
+                .shade(Shade::Large)
                 .border_1()
                 .border_color(color(colors.border))
                 .bg(color(colors.background))

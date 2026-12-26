@@ -482,6 +482,15 @@ motivo = "nessun test vitest per i pulsanti"
 classificato_da = "persona"
 
 [[voce]]
+id = "scenario:schermata-iniziale-come-oggi"
+gruppo = "C"
+origine = "StartScreen.tsx: quattro riquadri con le scorciatoie, nome del progetto accanto ai recenti, piè di pagina con vault, Impostazioni e Scorciatoie; colonna chiusa alla prima apertura; ⌘/ per le scorciatoie"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_window_starts_with_what_one_can_do, many_recent_files_do_not_push_the_foot_away)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "scenario:titoli-e-tabelle-come-il-testo"
 gruppo = "C"
 origine = "globals.css: titoli in proporzione al testo anche con lo zoom (0.2.94), bordo delle tabelle di una linea sola con gli angoli arrotondati (0.2.94), misure e margini di ogni blocco"
@@ -2277,6 +2286,24 @@ id = "test:src/components/editor/TableHandles.test.tsx#TableHandles table settin
 gruppo = "C"
 origine = "src/components/editor/TableHandles.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs::a_table_is_made_grows_and_goes,::a_table_has_its_look"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/TemplateSelector.test.tsx#TemplateSelector > starts a document in the language of the app (en)"
+gruppo = "C"
+origine = "src/components/editor/TemplateSelector.test.tsx"
+destinazione = "crates/lettera-desktop/src/templates.rs (each_has_its_text_in_the_language_of_the_app) e tests.rs (a_window_starts_with_what_one_can_do)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/TemplateSelector.test.tsx#TemplateSelector > starts a document in the language of the app (it)"
+gruppo = "C"
+origine = "src/components/editor/TemplateSelector.test.tsx"
+destinazione = "crates/lettera-desktop/src/templates.rs (each_has_its_text_in_the_language_of_the_app) e tests.rs (a_window_starts_with_what_one_can_do)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -4821,11 +4848,11 @@ classificato_da = "persona"
 
 [[voce]]
 id = "test:src/components/start-screen/StartScreen.test.tsx#StartScreen > stops morphing the title after five seconds"
-gruppo = "D"
+gruppo = "C"
 origine = "src/components/start-screen/StartScreen.test.tsx"
-destinazione = ""
-stato = "obsoleta"
-motivo = "Il titolo nativo è fermo, non c'è animazione da interrompere"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_title_stops_after_five_seconds)"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]

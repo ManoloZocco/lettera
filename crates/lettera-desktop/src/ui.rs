@@ -15,19 +15,20 @@ use lettera_theme::Palette;
 use lettera_workspace::MainView;
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::controls::{Size, Tone, action};
 use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowAbout, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowAbout, ShowShortcuts, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
 use crate::frame;
 use crate::palette::Dismiss;
 use crate::pictures;
-use crate::icons::sized;
+use crate::icons::{sized, thin_path};
 use crate::settings_panel;
 use crate::side::Panel;
 use crate::{sound, sync};
@@ -94,7 +95,7 @@ impl Render for Hint {
             .rounded_sm()
             .border_1()
             .border_color(color(colors.border))
-            .shadow_md()
+            .shade(Shade::Medium)
             .bg(color(colors.popover))
             .text_color(color(colors.popover_foreground))
             .font_family("Inter")
@@ -263,7 +264,7 @@ fn steps_as_wide_as((width, gap): (f32, f32), id: &'static str, label: SharedStr
 }
 
 /// The name of a group of buttons where an icon takes the color of its text.
-const LIT: &str = "lit";
+pub(crate) const LIT: &str = "lit";
 
 /// A quiet button, as large as it is told: its text and its icons get the color of the text when the pointer is on it.
 pub(crate) fn quiet_button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
@@ -331,7 +332,7 @@ pub(crate) fn nothing(id: &'static str, picture: Option<&'static str>, text: Sha
         .px_4()
         .text_size(px(12.))
         .text_color(quiet)
-        .children(picture.map(|picture| sized(picture, 32., quiet.opacity(0.4))))
+        .children(picture.map(|picture| sized(picture, 32., quiet.opacity(0.4)).path(thin_path(picture))))
         .child(div().text_center().child(text))
 }
 
@@ -452,7 +453,7 @@ pub(crate) fn floating_panel(id: &'static str, title: SharedString, colors: &Pal
         .occlude()
         .p_4()
         .rounded_xl()
-        .shadow_lg()
+        .shade(Shade::Large)
         .border_1()
         .border_color(color(colors.border))
         .bg(color(colors.background))
@@ -544,7 +545,48 @@ pub(crate) fn dialog<T: 'static>(
     content: Vec<AnyElement>,
     cx: &mut Context<T>,
 ) -> impl IntoElement + use<T> {
-    let border = color(colors.border);
+    let head = div()
+        .px_4()
+        .py_2p5()
+        .border_b_1()
+        .border_color(color(colors.border))
+        .font_weight(FontWeight::MEDIUM)
+        .child(title.clone())
+        .into_any_element();
+    sheet((id, title, width), focus, (cancel, step), colors, std::iter::once(head).chain(content).collect(), cx)
+}
+
+/// The top of a panel: its title, and what closes it.
+pub(crate) fn sheet_title<T: 'static>(title: SharedString, close: fn(&mut Context<T>), colors: &Palette, cx: &mut Context<T>) -> AnyElement {
+    let name = cx.global::<crate::Environment>().texts.get("common.close");
+    div()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px_5()
+        .py_3()
+        .border_b_1()
+        .border_color(color(colors.border))
+        .child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(title))
+        .child(
+            ghost_button("sheet-close", name, colors)
+                .debug_selector(|| "sheet-close".into())
+                .size(px(24.))
+                .child(lit("x", 16., colors))
+                .on_click(cx.listener(move |_, _, _, cx| close(cx))),
+        )
+        .into_any_element()
+}
+
+/// The same as [`dialog`], with nothing of its own in it.
+pub(crate) fn sheet<T: 'static>(
+    (id, title, width): (&'static str, SharedString, Pixels),
+    focus: Option<&FocusHandle>,
+    (cancel, step): Keys<T>,
+    colors: &Palette,
+    content: Vec<AnyElement>,
+    cx: &mut Context<T>,
+) -> impl IntoElement + use<T> {
     div()
         .key_context("Overlay")
         .on_action(cx.listener(move |_, _: &Dismiss, _, cx| cancel(cx)))
@@ -553,7 +595,7 @@ pub(crate) fn dialog<T: 'static>(
         .absolute()
         .inset_0()
         .occlude()
-        .bg(rgba(0x00000033))
+        .bg(rgba(0x0000004d))
         .flex()
         .items_center()
         .justify_center()
@@ -562,7 +604,7 @@ pub(crate) fn dialog<T: 'static>(
             div()
                 .id(id)
                 .role(Role::Dialog)
-                .aria_label(title.clone())
+                .aria_label(title)
                 .when_some(focus, |panel, focus| panel.track_focus(focus))
                 .occlude()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -570,11 +612,10 @@ pub(crate) fn dialog<T: 'static>(
                 .max_w(relative(0.96))
                 .overflow_hidden()
                 .rounded_2xl()
-                .shadow_xl()
+                .shade(Shade::Largest)
                 .bg(color(colors.background))
                 .border_1()
-                .border_color(border)
-                .child(div().px_4().py_2p5().border_b_1().border_color(border).font_weight(FontWeight::MEDIUM).child(title))
+                .border_color(color(colors.border))
                 .children(content),
         )
 }
@@ -913,7 +954,7 @@ impl LetteraWindow {
                 .max_w(px(460.))
                 .p_3()
                 .rounded_xl()
-                .shadow_lg()
+                .shade(Shade::Large)
                 .occlude()
                 .bg(color(colors.popover))
                 .text_color(color(colors.popover_foreground))
@@ -955,7 +996,7 @@ impl Render for LetteraWindow {
                     }))
                     .children(self.find.as_ref().map(|(find, _)| find.clone())).into_any_element()
             }
-            MainView::Start => div().flex_1().min_w_0().children(self.start_screen(window, cx)).into_any_element(),
+            MainView::Start => div().flex_1().min_w_0().min_h_0().children(self.start_screen(window, cx)).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
         };
         // The menus of what cannot be done now are off.
@@ -993,6 +1034,8 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
             .on_action(cx.listener(|this, _: &ShowAbout, window, cx| this.show_about(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| this.show_shortcuts(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowTemplates, window, cx| this.show_templates(window, cx)))
             .on_action(cx.listener(|this, _: &ShowNews, window, cx| this.show_news(window, cx)))
             .on_action(cx.listener(|this, _: &ShowWelcome, window, cx| this.show_welcome(window, cx)))
             .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
@@ -1113,6 +1156,7 @@ impl Render for LetteraWindow {
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
             .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.news.as_ref().map(|(news, _)| news.clone()))
+            .children(self.templates.as_ref().map(|(templates, _)| templates.clone()))
             .children(self.welcome.as_ref().map(|(welcome, _)| welcome.clone()))
             .children(self.picture_dialog.as_ref().map(|(dialog, _)| dialog.clone()))
             .children(self.compile.as_ref().map(|(compile, _)| compile.clone()))

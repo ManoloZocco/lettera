@@ -5080,6 +5080,7 @@ dependencies = [
  "block2 0.6.2",
  "cpal",
  "embed-resource",
+ "fastrand",
  "flate2",
  "futures",
  "gpui",

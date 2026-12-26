@@ -12,6 +12,7 @@ use lettera_editor::{Colors, EditorEvent, EditorView, Style};
 use lettera_theme::{Palette, Theme};
 use lettera_workspace::panes::{Kind, Tab, TabId};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::cards_panel::{Fields, Section};
@@ -630,7 +631,7 @@ impl CardsView {
                             this.activate(ix, window, cx);
                         }
                     }))
-                    .child(self.card(ix, scale, cx).rounded_lg().shadow_md()),
+                    .child(self.card(ix, scale, cx).rounded_lg().shade(Shade::Medium)),
             )
             .into_any_element()
     }

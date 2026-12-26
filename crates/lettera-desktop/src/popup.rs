@@ -5,6 +5,7 @@ use gpui::{
     accesskit::Toggled, anchored, deferred, div, point, prelude::*, px,
 };
 
+use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::{self, color};
 use crate::palette::Dismiss;
@@ -191,7 +192,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .occlude()
             .min_w(list.unwrap_or_default().max(px(if list.is_some() { 140. } else { 160. })))
             .map(|menu| if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(px(288.)).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
-            .shadow_lg()
+            .shade(Shade::Large)
             .border_1()
             .border_color(color(colors.border))
             .bg(color(colors.popover))

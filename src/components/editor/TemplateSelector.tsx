@@ -23,7 +23,7 @@ interface TemplateSelectorProps {
 }
 
 export function TemplateSelector({ visible, onClose, onSelect }: TemplateSelectorProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
 
   const TEMPLATES: Template[] = useMemo(() => [
     {
@@ -38,37 +38,37 @@ export function TemplateSelector({ visible, onClose, onSelect }: TemplateSelecto
       label: t("templates.essay"),
       description: t("templates.essayDesc"),
       icon: BookOpen,
-      content: `# Title\n\n## Introduction\n\nWrite your opening paragraph here. State your thesis and introduce the main points.\n\n## Body\n\n### First Point\n\nDevelop your first argument here.\n\n### Second Point\n\nDevelop your second argument here.\n\n### Third Point\n\nDevelop your third argument here.\n\n## Conclusion\n\nSummarize your main points and restate your thesis.\n`,
+      content: t("templates.essayContent"),
     },
     {
       id: "blog",
       label: t("templates.blog"),
       description: t("templates.blogDesc"),
       icon: Newspaper,
-      content: `# Your Blog Post Title\n\n*A compelling subtitle that hooks the reader.*\n\n---\n\nWrite your introduction here — grab attention in the first two sentences.\n\n## The Problem\n\nDescribe what challenge your readers face.\n\n## The Solution\n\nExplain your approach step by step.\n\n## Key Takeaways\n\n- First takeaway\n- Second takeaway\n- Third takeaway\n\n## What's Next\n\nEnd with a call to action or a question for your readers.\n`,
+      content: t("templates.blogContent"),
     },
     {
       id: "story",
       label: t("templates.story"),
       description: t("templates.storyDesc"),
       icon: ScrollText,
-      content: `# Story Title\n\n*by Author Name*\n\n---\n\n## Chapter 1\n\nThe story begins here. Set the scene, introduce the protagonist, and establish the world.\n\n---\n\n## Chapter 2\n\nRaise the stakes. Introduce conflict or a turning point.\n\n---\n\n## Chapter 3\n\nBring the story to its climax and resolution.\n`,
+      content: t("templates.storyContent"),
     },
     {
       id: "meeting",
       label: t("templates.meeting"),
       description: t("templates.meetingDesc"),
       icon: Presentation,
-      content: `# Meeting Notes — ${new Date().toLocaleDateString()}\n\n**Attendees:** \n\n**Agenda:**\n\n## Discussion Points\n\n### Topic 1\n\n- \n\n### Topic 2\n\n- \n\n## Action Items\n\n- [ ] Action item 1 — *Owner*\n- [ ] Action item 2 — *Owner*\n- [ ] Action item 3 — *Owner*\n\n## Next Meeting\n\n- Date: \n- Topics: \n`,
+      content: t("templates.meetingContent", { date: new Date().toLocaleDateString(i18n.language, { dateStyle: "medium" }) }),
     },
     {
       id: "research",
       label: t("templates.research"),
       description: t("templates.researchDesc"),
       icon: GraduationCap,
-      content: `# Research: Topic\n\n## Research Question\n\nWhat are you trying to find out?\n\n## Sources\n\n1. Source 1 — [link]()\n2. Source 2 — [link]()\n3. Source 3 — [link]()\n\n## Key Findings\n\n### Finding 1\n\n\n\n### Finding 2\n\n\n\n## Analysis\n\nWhat patterns emerge? What conclusions can you draw?\n\n## Open Questions\n\n- \n- \n`,
+      content: t("templates.researchContent"),
     },
-  ], [t]);
+  ], [t, i18n.language]);
 
   const handleSelect = (template: Template) => {
     onSelect(template.content);

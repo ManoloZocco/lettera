@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Modelli nella tua lingua",
+        description:
+          "«Da template», nella schermata iniziale, apriva documenti con i testi in inglese anche con l'app in italiano. Ora saggio, articolo, racconto, note di riunione e di ricerca sono scritti nella lingua dell'app.",
+      },
+      {
+        tag: "fixed",
         title: "«1 risultato», non «1 risultati»",
         description:
           "Nella palette dei comandi, nella ricerca nel vault, nella schermata iniziale e negli avvisi del Cestino, quando la cosa è una sola il testo è al singolare.",

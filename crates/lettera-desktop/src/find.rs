@@ -9,6 +9,7 @@ use lettera_doc::find::{Query, replace};
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::look::{self, color};
@@ -305,7 +306,7 @@ impl Render for FindPanel {
             .gap_1p5()
             .occlude()
             .rounded_xl()
-            .shadow_lg()
+            .shade(Shade::Large)
             .bg(color(colors.background))
             .border_1()
             .border_color(color(colors.border))

@@ -17,6 +17,11 @@ pub fn palette(window: &Window, cx: &App) -> Palette {
     theme(window, cx).palette(cx.global::<Environment>().settings.accent_color)
 }
 
+/// If the page is dark, whatever the theme is.
+pub fn is_dark(window: &Window, cx: &App) -> bool {
+    color(palette(window, cx).background).l < 0.5
+}
+
 /// If the lines are to be whole, and not to go away at their ends.
 pub fn has_high_contrast(window: &Window, cx: &App) -> bool {
     theme(window, cx).has_fixed_palette()

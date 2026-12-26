@@ -10,6 +10,7 @@ use gpui::{
 };
 use lettera_theme::Palette;
 
+use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::color;
 use crate::ui::{bare, ring};
@@ -142,7 +143,7 @@ pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: boo
         .border_2()
         .border_color(color(colors.primary))
         .bg(color(colors.background))
-        .shadow_sm();
+        .shade(Shade::Small);
     let place = div().absolute().top(px(2.)).left_0().right(px(THUMB)).h(px(THUMB)).child(div().absolute().left(relative(share)).child(thumb));
     let slider = div()
         .id(id)

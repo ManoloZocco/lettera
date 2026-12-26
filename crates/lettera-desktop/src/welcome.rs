@@ -11,6 +11,7 @@ use lettera_formats::html;
 use lettera_lang::count;
 use lettera_theme::Palette;
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
@@ -335,7 +336,7 @@ impl Welcome {
         let counts = counts.map(|(key, value)| div().debug_selector(|| format!("welcome-{key}-{value}")).child(format!("{} {}", texts.number(value), text(key))));
         let foot = bar().border_t_1().border_color(border).children(counts).child(div().flex_1()).child(text("hint"));
         let sheet = if is_card {
-            let card = div().w(px(300.)).h(px(375.)).max_h_full().overflow_hidden().rounded_2xl().shadow_lg().border_1().border_color(border);
+            let card = div().w(px(300.)).h(px(375.)).max_h_full().overflow_hidden().rounded_2xl().shade(Shade::Large).border_1().border_color(border);
             let card = card.bg(color(colors.background)).relative().child(self.sheet.clone());
             let number = div().absolute().bottom(px(10.)).w_full().text_center().text_size(px(10.)).text_color(color(colors.muted_foreground));
             div().size_full().flex().items_center().justify_center().bg(color(colors.muted)).child(card.child(number.child("1 / 4")))
@@ -501,7 +502,7 @@ impl Render for Welcome {
                     .when(is_narrow, |panel| panel.flex_col())
                     .overflow_hidden()
                     .rounded_2xl()
-                    .shadow_xl()
+                    .shade(Shade::Larger)
                     .border_1()
                     .border_color(color(colors.border))
                     .bg(color(colors.background))

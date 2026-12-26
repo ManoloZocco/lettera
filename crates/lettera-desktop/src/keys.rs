@@ -63,6 +63,7 @@ pub const ALL: &[Shortcut] = shortcuts! {
     "format.h3", "Mod+Alt+3", editor::Heading3;
     "view.toggleSidebar", "Mod+\\", menus::ToggleSidebar;
     "view.commandPalette", "Mod+K", menus::CommandPalette;
+    "view.shortcuts", "Mod+/", menus::ShowShortcuts;
     "view.splitToggle", "Mod+Shift+\\", menus::ToggleSplit;
     "view.splitOrientation", "Mod+Alt+\\", menus::ToggleOrientation;
     "view.swapPanes", "Mod+Alt+S", menus::SwapPanes;

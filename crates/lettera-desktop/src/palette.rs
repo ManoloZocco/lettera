@@ -9,6 +9,7 @@ use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 use lettera_workspace::panes::{PreviewStatus, TabId};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus;
@@ -191,6 +192,7 @@ pub fn commands(rich: bool, (text, split, in_table): (bool, bool, bool),
     let words = ["project", "binder", "progetto", "crea", "create", "manifest", "manoscritto"];
     add("command.createProject", "file", &words, Box::new(menus::CreateProject));
     add("command.openSettings", "app", &["preferences", "preferenze", "impostazioni"], Box::new(menus::OpenSettings));
+    add("command.keyboardShortcuts", "app", &[], Box::new(menus::ShowShortcuts));
     add("help.whatsNew", "app", &["novità", "news", "release", "versione", "version"], Box::new(menus::ShowNews));
     if crate::update::OFFERED {
         add("about.checkForUpdates", "app", &["update", "aggiorna", "versione", "version"], Box::new(menus::CheckForUpdates));
@@ -419,7 +421,7 @@ impl Render for CommandPalette {
                     .w(px(440.))
                     .overflow_hidden()
                     .rounded_2xl()
-                    .shadow_xl()
+                    .shade(Shade::Larger)
                     .bg(color(colors.background))
                     .border_1()
                     .border_color(color(colors.border))

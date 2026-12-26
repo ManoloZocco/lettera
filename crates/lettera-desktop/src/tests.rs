@@ -1366,6 +1366,7 @@ fn the_name_goes_to_the_tab_it_was_for(cx: &mut TestAppContext) {
 fn a_screen_reader_hears_the_tabs(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
+    test.keys("mod-\\");
     test.put("uno.md", "uno");
     test.put("due.md", "due");
     test.open("uno.md").write("x").open("due.md");
@@ -1436,6 +1437,72 @@ fn the_files_of_the_last_times_are_there_the_next_time(cx: &mut TestAppContext) 
     assert!(test.spoken().contains("1 file trovato"));
     test.keys("enter");
     assert_eq!(test.tabs(0), ["uno"]);
+}
+
+#[gpui::test]
+fn a_window_starts_with_what_one_can_do(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    // As in today's app: the sidebar has nothing to show yet.
+    assert!(!test.window.read_with(test.cx, |this, _| this.sidebar_open));
+    test.click("start-shortcuts");
+    assert!(test.spoken().contains("Scorciatoie"));
+    test.keys("escape");
+    test.click("start-template");
+    let spoken = test.spoken();
+    for words in ["Nuovo da modello", "Saggio", "Agenda, partecipanti, azioni da intraprendere"] {
+        assert!(spoken.contains(words), "{words}: {spoken}");
+    }
+    test.click("sheet-close");
+    assert!(test.cx.debug_bounds("template-essay").is_none());
+    assert!(test.tabs(0).is_empty());
+
+    test.click("start-template");
+    test.click("template-essay");
+    assert_eq!(test.tabs(0).len(), 1);
+    assert!(test.shown(0).contains("Presenta la tesi e anticipa i punti principali."), "{}", test.shown(0));
+    // The keys are in the document.
+    test.write("Il mio ");
+    assert!(test.shown(0).contains("Il mio Titolo"), "{}", test.shown(0));
+}
+
+#[gpui::test]
+fn many_recent_files_do_not_push_the_foot_away(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let recent = (0..30).map(|ix| lettera_config::settings::RecentFile { path: format!("/prova/{ix}.md"), ..Default::default() });
+    let mut test = start(&folder, Settings { recent_files: recent.collect(), ..settings() }, cx);
+    let height = test.cx.update(|window, _| window.viewport_size().height);
+    assert!(test.cx.debug_bounds("start-settings").unwrap().bottom() < height);
+    assert!(test.cx.debug_bounds("recent-29").unwrap().top() > height);
+    test.turn_the_wheel("start-new", -9000.);
+    let last = test.cx.debug_bounds("recent-29").unwrap();
+    assert!(last.bottom() < test.cx.debug_bounds("start-settings").unwrap().top());
+}
+
+#[gpui::test]
+fn the_title_stops_after_five_seconds(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let test = start(&folder, settings(), cx);
+    let title = |test: &mut Test| {
+        let screen = test.window.update_in(test.cx, |this, window, cx| this.start_screen(window, cx)).unwrap();
+        screen.read_with(test.cx, |screen, _| screen.title().clone())
+    };
+    let mut test = test;
+    let still = title(&mut test);
+    assert!(still.read_with(test.cx, |title, _| title.is_still()), "who wants less motion has none");
+
+    let moving = test.cx.update(|window, cx| {
+        cx.set_reduce_motion(false);
+        gpui::AppContext::new(cx, |cx| crate::title::Title::new(window, cx))
+    });
+    let is_still = |test: &mut Test| moving.read_with(test.cx, |title, _| title.is_still());
+    assert!(!is_still(&mut test));
+    test.cx.executor().advance_clock(Duration::from_millis(4900));
+    test.cx.run_until_parked();
+    assert!(!is_still(&mut test));
+    test.cx.executor().advance_clock(Duration::from_millis(200));
+    test.cx.run_until_parked();
+    assert!(is_still(&mut test));
 }
 
 #[gpui::test]
@@ -1799,7 +1866,7 @@ fn the_next_window_finds_what_was_open(cx: &mut TestAppContext) {
     again.window.read_with(again.cx, |this, _| {
         assert_eq!(this.panes.split(), Some(Split::Vertical));
         assert_eq!(this.panes.focused(), 1);
-        assert!(!this.sidebar_open);
+        assert!(this.sidebar_open, "it was closed at first");
         assert!(this.files.iter().any(|file| file.name == "uno.md"));
         assert_eq!(this.panes.active().unwrap().kind, Kind::Rich);
     });
@@ -1819,6 +1886,7 @@ fn who_does_not_want_the_session_starts_from_nothing(cx: &mut TestAppContext) {
 fn a_file_opens_with_a_click_in_the_folder(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
+    test.keys("mod-\\");
     std::fs::create_dir(folder.path().join("capitoli")).unwrap();
     test.put("capitoli/uno.md", "uno");
     let sidebar = folder.path().to_string_lossy().into_owned();
@@ -2285,6 +2353,7 @@ impl Test<'_> {
 fn the_words_of_today_are_counted_and_kept(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, Settings { daily_word_goal: 4., ..settings() }, cx);
+    test.keys("mod-\\");
     test.put("uno.md", "queste parole non contano");
     test.put("codice.rs", "fn a() {}");
     test.open("uno.md").write("ma queste sì ").wait(1.);
@@ -2322,6 +2391,7 @@ fn statistics_that_cannot_be_read_stay_as_they_are(cx: &mut TestAppContext) {
 fn the_statistics_are_read_out_loud(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
+    test.keys("mod-\\");
     test.keys("mod-n").write("il lago e il lago").wait(1.).click("sidebar.stats").click("stats.week");
     let days = test.names("ListItem");
     assert_eq!(days.len(), 7);
@@ -2336,6 +2406,7 @@ fn the_statistics_are_read_out_loud(cx: &mut TestAppContext) {
 fn the_headings_lead_to_their_place(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
+    test.keys("mod-\\");
     test.put("uno.md", "# Uno\n\nuna parola\n\n## Due\n\ntesto\n\n# Tre\n");
     test.open("uno.md").wait(1.).click("sidebar.outline").click("heading-1").write("Il ");
     assert_eq!(test.shown(0), "Unouna parolaIl DuetestoTre");
@@ -5901,7 +5972,7 @@ fn the_bars_line_up_with_the_edges_of_the_window(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
-    test.open("uno.md").keys("mod-\\");
+    test.open("uno.md");
     let width = test.cx.update(|window, _| window.viewport_size().width);
     let inset = gpui::px(crate::ui::INSET);
     let at = |test: &mut Test, name: &'static str| test.cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is not there"));

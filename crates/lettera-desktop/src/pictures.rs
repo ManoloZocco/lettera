@@ -27,7 +27,7 @@ pub struct Addresses(pub Option<web::Web>);
 impl AssetSource for Addresses {
     fn load(&self, address: &str) -> anyhow::Result<Option<Cow<'static, [u8]>>> {
         if let Some(icon) = icons::find(address) {
-            return Ok(Some(Cow::Borrowed(icon)));
+            return Ok(Some(icon));
         }
         if let Some(web) = self.0.as_ref().filter(|_| web::is_address(address)) {
             return Ok(web.picture(address).ok().map(Cow::Owned));

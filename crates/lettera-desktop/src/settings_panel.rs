@@ -17,6 +17,7 @@ use lettera_config::{Json, json};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::{Color, Palette, Theme};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::mixer::Mixer;
@@ -1317,7 +1318,7 @@ impl Render for SettingsPanel {
                     .max_h(gpui::relative(0.92))
                     .overflow_hidden()
                     .rounded_2xl()
-                    .shadow_xl()
+                    .shade(Shade::Larger)
                     .bg(color(colors.background))
                     .border_1()
                     .border_color(color(colors.border))

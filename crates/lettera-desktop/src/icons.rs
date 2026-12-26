@@ -1,5 +1,7 @@
 //! The icons of Lucide, that are in `icons/` with their licence.
 
+use std::borrow::Cow;
+
 use gpui::{Hsla, Svg, prelude::*, px, svg};
 
 macro_rules! icons {
@@ -30,9 +32,17 @@ const ALL: &[(&str, &[u8])] = icons! {
 /// What is before their names, among the other addresses.
 const PREFIX: &str = "icons/";
 
-pub fn find(address: &str) -> Option<&'static [u8]> {
+/// What is after them, if their lines are to be thinner.
+const THIN: &str = "~";
+
+pub fn find(address: &str) -> Option<Cow<'static, [u8]>> {
     let name = address.strip_prefix(PREFIX)?;
-    ALL.iter().find(|(icon, _)| *icon == name).map(|(_, file)| *file)
+    let whole = name.strip_suffix(THIN);
+    let (_, file) = ALL.iter().find(|(icon, _)| *icon == whole.unwrap_or(name))?;
+    Some(match whole {
+        Some(_) => String::from_utf8_lossy(file).replace("stroke-width=\"2\"", "stroke-width=\"1.5\"").into_bytes().into(),
+        None => (*file).into(),
+    })
 }
 
 /// An icon as tall as the text beside it.
@@ -42,4 +52,26 @@ pub fn icon(name: &'static str, color: Hsla) -> Svg {
 
 pub fn sized(name: &'static str, size: f32, color: Hsla) -> Svg {
     svg().path(format!("{PREFIX}{name}")).size(px(size)).flex_none().text_color(color)
+}
+
+/// Where it is with thinner lines, for the large ones.
+pub fn thin_path(name: &str) -> String {
+    format!("{PREFIX}{name}{THIN}")
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thin_icon_has_the_same_lines() {
+        let read = |address: &str| String::from_utf8(find(address).unwrap().into_owned()).unwrap();
+        for (name, _) in ALL.iter().filter(|(name, _)| *name != "markdown") {
+            let (thick, thin) = (read(&format!("{PREFIX}{name}")), read(&thin_path(name)));
+            assert_eq!(thin.replace("\"1.5\"", "\"2\""), thick);
+            assert_ne!(thin, thick, "{name}");
+        }
+        assert!(find("icons/none").is_none());
+    }
 }
