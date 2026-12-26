@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { leaveForNextApp } from "@/lib/next-app";
 import type { SyncPauseReason } from "@/lib/vault-sync";
 
 export interface SyncStatus {
@@ -40,6 +41,7 @@ function loadSavedTicket(): string | null {
 }
 
 function saveTicket(ticket: string | null) {
+  void leaveForNextApp("sync-ticket", ticket);
   try {
     if (ticket) {
       localStorage.setItem(TICKET_KEY, ticket);
@@ -218,6 +220,8 @@ export const useSyncStore = create<SyncState>((set, get) => ({
     // Resume the saved space, if any. A ticket created by this device also
     // works here: the backend filters our own id out of the bootstrap list.
     const savedTicket = loadSavedTicket();
+    // Also when the space cannot be reached now.
+    void leaveForNextApp("sync-ticket", savedTicket);
     if (savedTicket) {
       console.log("[Sync] Resuming saved space");
       await get().joinSpace(savedTicket);

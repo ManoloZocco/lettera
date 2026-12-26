@@ -253,9 +253,65 @@ pub fn get_config_dir() -> Result<String, String> {
         .ok_or_else(|| "Config dir path is not valid UTF-8".to_string())
 }
 
+/// What the app in Rust looks for in this folder when it takes the place of this one.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ForNextApp {
+    SyncTicket,
+    DeviceId,
+}
+
+/// Leaves on the disk what only the WebView has; without a value, takes it away.
+#[tauri::command]
+pub fn leave_for_next_app(name: ForNextApp, value: Option<String>) -> Result<(), String> {
+    leave_in(&app_config_dir(), name, value.as_deref()).map_err(|e| e.to_string())
+}
+
+fn leave_in(folder: &Path, name: ForNextApp, value: Option<&str>) -> std::io::Result<()> {
+    let path = folder.join(match name {
+        ForNextApp::SyncTicket => "sync-ticket",
+        ForNextApp::DeviceId => "device-id",
+    });
+    let Some(value) = value else {
+        return match fs::remove_file(path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    };
+    if fs::read(&path).is_ok_and(|old| old == value.as_bytes()) {
+        return Ok(());
+    }
+    // Who has the ticket can enter the space: only the user can read it.
+    let mut options = fs::File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    std::io::Write::write_all(&mut options.open(path)?, value.as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leaves_the_ticket_for_the_next_app_and_takes_it_away() {
+        let folder = tempfile::tempdir().unwrap();
+        let ticket = folder.path().join("sync-ticket");
+        for value in ["uno", "due", "due"] {
+            leave_in(folder.path(), ForNextApp::SyncTicket, Some(value)).unwrap();
+            assert_eq!(fs::read_to_string(&ticket).unwrap(), value);
+        }
+        #[cfg(unix)]
+        {
+            let mode = std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&ticket).unwrap().permissions());
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        leave_in(folder.path(), ForNextApp::DeviceId, Some("qui")).unwrap();
+        for _ in 0..2 {
+            leave_in(folder.path(), ForNextApp::SyncTicket, None).unwrap();
+            assert!(!ticket.exists() && folder.path().join("device-id").exists());
+        }
+    }
 
     #[test]
     fn deserializes_legacy_settings_without_welcome_fields() {

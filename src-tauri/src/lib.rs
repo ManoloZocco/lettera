@@ -327,6 +327,7 @@ pub fn run() {
             settings::load_settings,
             settings::save_settings,
             settings::get_config_dir,
+            settings::leave_for_next_app,
             clipboard::read_clipboard_text,
             clipboard::write_clipboard_text,
             menu_commands::update_menu_enabled,

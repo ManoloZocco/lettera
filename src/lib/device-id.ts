@@ -1,3 +1,5 @@
+import { leaveForNextApp } from "@/lib/next-app";
+
 /**
  * An identifier for this installation, so counts that travel between devices
  * can say who counted what.
@@ -18,6 +20,7 @@ export function getDeviceId(): string {
       cached = crypto.randomUUID();
       localStorage.setItem(STORAGE_KEY, cached);
     }
+    void leaveForNextApp("device-id", cached);
   } catch {
     // No storage: an id for this run is still one that nobody else has.
     cached ??= crypto.randomUUID();

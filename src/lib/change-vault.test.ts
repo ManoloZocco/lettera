@@ -52,7 +52,7 @@ describe("another vault", () => {
     mocks.answer = i18n.t("sync.otherVault.leave");
     saved.set("lettera.sync.ticket", "x");
     await changeVault("/secondo");
-    expect([vault(), mocks.calls]).toEqual(["/secondo", ["sync_has_another_vault", "sync_stop", "sync_forget_vault"]]);
+    expect([vault(), mocks.calls]).toEqual(["/secondo", ["sync_has_another_vault", "sync_stop", "leave_for_next_app", "sync_forget_vault"]]);
     expect(saved.size).toBe(0);
   });
 

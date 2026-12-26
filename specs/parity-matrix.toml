@@ -13721,6 +13721,33 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/lib/next-app.test.ts#what is left on the disk for the next app > follows the ticket of the space"
+gruppo = "D"
+origine = "src/lib/next-app.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "serve solo all'app di oggi: lascia i file che la nuova legge (sync-ticket, device-id)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/next-app.test.ts#what is left on the disk for the next app > has the id of this device, and does not stop it if it cannot be written"
+gruppo = "D"
+origine = "src/lib/next-app.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "serve solo all'app di oggi: lascia i file che la nuova legge (sync-ticket, device-id)"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/lib/next-app.test.ts#what is left on the disk for the next app > has the ticket of who was already in a space, also without a network"
+gruppo = "D"
+origine = "src/lib/next-app.test.ts"
+destinazione = ""
+stato = "obsoleta"
+motivo = "serve solo all'app di oggi: lascia i file che la nuova legge (sync-ticket, device-id)"
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/lib/path-utils.test.ts#renamedPath > does not take a dot in the folder for an extension"
 gruppo = "A"
 origine = "src/lib/path-utils.test.ts"
