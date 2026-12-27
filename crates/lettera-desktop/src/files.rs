@@ -18,6 +18,7 @@ use lettera_theme::Palette;
 use lettera_workspace::files::{self, Icon, is_searched, new_in_tree, renamed_in_tree};
 use lettera_workspace::paths::{self, file_name, folder};
 
+use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::{self, color};
 use crate::manuscript;
@@ -99,6 +100,8 @@ pub struct Tree {
     /// Where the first row is, from the top of what scrolls.
     top: Rc<Cell<Pixels>>,
     naming: Option<(Naming, Entity<EditorView>, [Subscription; 2])>,
+    /// Where the name is written, if it is not in the row: by the menu that it was asked from.
+    naming_at: Option<Point<Pixels>>,
     pub(crate) menu: Option<(Entity<Popup<Act>>, Subscription)>,
 }
 
@@ -120,8 +123,14 @@ impl Tree {
             scroll: ScrollHandle::new(),
             top: Rc::default(),
             naming: None,
+            naming_at: None,
             menu: None,
         }
+    }
+
+    /// What is being named in the place of its row.
+    fn named_in_row(&self) -> Option<&Naming> {
+        self.naming.as_ref().filter(|_| self.naming_at.is_none()).map(|(naming, ..)| naming)
     }
 
     /// There is something in it that Escape closes.
@@ -328,7 +337,7 @@ impl LetteraWindow {
     /// The rows that can be seen, among some files.
     fn tree_rows<'a>(&self, files: &'a [FileEntry]) -> Vec<Row<'a>> {
         fn add<'a>(this: &LetteraWindow, inside: &str, files: &'a [FileEntry], level: usize, rows: &mut Vec<Row<'a>>) {
-            if matches!(&this.tree.naming, Some((Naming::New { inside: here, .. }, ..)) if here == inside) {
+            if matches!(this.tree.named_in_row(), Some(Naming::New { inside: here, .. }) if here == inside) {
                 rows.push((level, None));
             }
             for file in files {
@@ -486,6 +495,9 @@ impl LetteraWindow {
             }
             if let Some(act) = *act {
                 this.act(act, &target.0, target.1, window, cx);
+                if this.tree.naming.is_some() {
+                    this.tree.naming_at = Some(at);
+                }
             }
             cx.notify();
         });
@@ -795,7 +807,9 @@ impl LetteraWindow {
         });
         let focus = field.focus_handle(cx);
         window.focus(&focus, cx);
-        let blur = cx.on_blur(&focus, window, |this, window, cx| this.end_naming(true, window, cx));
+        // Who goes elsewhere from the row has written the name, and from the menu gave up.
+        let blur = cx.on_blur(&focus, window, |this, window, cx| this.end_naming(this.tree.naming_at.is_none(), window, cx));
+        self.tree.naming_at = None;
         self.tree.naming = Some((naming, field, [events, blur]));
         let files = self.tree.shown.clone();
         if let Some(at) = self.tree_rows(&files).iter().position(|(_, file)| file.is_none()) {
@@ -806,7 +820,8 @@ impl LetteraWindow {
 
     /// The user wrote the name, or gave up.
     fn end_naming(&mut self, wanted: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((naming, field, _)) = self.tree.naming.take() else { return };
+        let Some((naming, field, events)) = self.tree.naming.take() else { return };
+        let at = self.tree.naming_at.take();
         cx.notify();
         if field.focus_handle(cx).is_focused(window) {
             window.focus(&self.tree.focus, cx);
@@ -816,7 +831,7 @@ impl LetteraWindow {
         if !wanted || name.is_empty() {
             return;
         }
-        let (inside, is_folder) = match naming {
+        let (inside, is_folder) = match naming.clone() {
             Naming::Old { path, is_folder } => {
                 let new = if is_folder {
                     Path::new(folder(&path)).join(&name).to_string_lossy().into_owned()
@@ -838,6 +853,11 @@ impl LetteraWindow {
         });
         let path = path.to_string_lossy().into_owned();
         if made.is_err() {
+            if at.is_some() {
+                // The name can be written again.
+                window.focus(&field.focus_handle(cx), cx);
+                (self.tree.naming, self.tree.naming_at) = (Some((naming, field, events)), at);
+            }
             return self.failed(made, "fileMenu.createFailed", file_name(&path), cx);
         }
         self.read_files(cx);
@@ -871,6 +891,42 @@ impl LetteraWindow {
             .child(field.clone());
         let row = row_of(div().flex().items_center().w_full(), level).children(marks(name, is_folder, false, None, colors)).child(field);
         Some(row.into_any_element())
+    }
+
+    /// The field for the name of a file, by the menu that it was asked from.
+    pub(crate) fn name_box(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let (at, (_, field, _)) = (self.tree.naming_at?, self.tree.naming.as_ref()?);
+        let label = field.read(cx).label()?;
+        let field = div()
+            .w(px(160.))
+            .h(px(26.))
+            .px_2()
+            .py(px(4.))
+            .shadow(vec![BoxShadow::new(px(0.), px(0.), color(colors.ring)).spread_radius(px(2.))])
+            .rounded_sm()
+            .border_1()
+            .border_color(color(colors.primary))
+            .bg(color(colors.secondary))
+            .text_color(color(colors.foreground))
+            .child(field.clone());
+        let title = div().mb(px(5.5)).text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(label.clone());
+        let name_box = div()
+            .id("name-box")
+            .debug_selector(|| "name-box".into())
+            .key_context("Overlay")
+            .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.end_naming(false, window, cx)))
+            .role(Role::Dialog)
+            .aria_label(label)
+            .occlude()
+            .p_2()
+            .rounded_xl()
+            .border_1()
+            .border_color(color(colors.border))
+            .bg(color(colors.background))
+            .shade(Shade::Large)
+            .child(title)
+            .child(field);
+        Some(gpui::deferred(gpui::anchored().position(at).snap_to_window_with_margin(px(8.)).child(name_box)).with_priority(1))
     }
 
     fn is_unsaved(&self, path: &str) -> bool {
@@ -907,7 +963,7 @@ impl LetteraWindow {
 
     fn file_row(&self, (level, file): Row, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Some(file) = file else { return self.name_field(None, level, colors, cx) };
-        if matches!(&self.tree.naming, Some((Naming::Old { path, .. }, ..)) if *path == file.path) {
+        if matches!(self.tree.named_in_row(), Some(Naming::Old { path, .. }) if *path == file.path) {
             return self.name_field(Some(file), level, colors, cx);
         }
         let (open, is_folder, is_front) = (self.is_open(file), file.is_directory, self.is_front(&file.path));
@@ -941,10 +997,10 @@ impl LetteraWindow {
 
     /// The files as cards, with their first lines.
     fn file_cards(&self, inside: &str, files: &[FileEntry], colors: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let is_new = matches!(&self.tree.naming, Some((Naming::New { inside: here, .. }, ..)) if here == inside);
+        let is_new = matches!(self.tree.named_in_row(), Some(Naming::New { inside: here, .. }) if here == inside);
         let mut cards: Vec<AnyElement> = is_new.then(|| self.name_field(None, 0, colors, cx)).flatten().into_iter().collect();
         for (ix, file) in files.iter().enumerate() {
-            if matches!(&self.tree.naming, Some((Naming::Old { path, .. }, ..)) if *path == file.path) {
+            if matches!(self.tree.named_in_row(), Some(Naming::Old { path, .. }) if *path == file.path) {
                 cards.extend(self.name_field(Some(file), 0, colors, cx));
                 continue;
             }
@@ -1286,7 +1342,7 @@ impl LetteraWindow {
                 .child(div().p_2().text_size(px(16.)).line_height(px(24.)).font_weight(FontWeight::MEDIUM).text_color(color(colors.primary)).child(title))
                 .child(div().px_2().mb_2().text_size(px(12.)).line_height(px(16.)).italic().text_color(color(colors.muted_foreground)).child(kind))
         });
-        let is_making = matches!(&self.tree.naming, Some((Naming::New { .. }, ..)));
+        let is_making = matches!(self.tree.named_in_row(), Some(Naming::New { .. }));
         let below = root.clone();
         let scrolls = scrolls
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| {

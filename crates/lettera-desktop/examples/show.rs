@@ -1,6 +1,6 @@
 //! Opens some files and runs some commands, to look at what the app does without a hand on the keys:
 //! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
-//! the name of an action, a text to type after a `=`, a key after a `~`, a click at `^x,y`, the pointer at `?x,y`,
+//! the name of an action, a text to type after a `=`, a key after a `~`, a click at `^x,y`, one of the right button at `>x,y`, the pointer at `?x,y`,
 //! a size of the window as `%900x600`, a picture of it to write after a `@`, or a `!` to print what VoiceOver finds, is done
 //! in order, in the last window that opened; the rest are files. With pictures the app stays behind the others, and ends after the last one.
 #![allow(clippy::unwrap_used)]

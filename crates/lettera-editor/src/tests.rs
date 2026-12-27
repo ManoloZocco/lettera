@@ -1270,8 +1270,14 @@ fn a_text_fills_the_selected_cells(cx: &mut TestAppContext) {
 #[gpui::test]
 fn who_can_go_out_of_a_block_is_told(cx: &mut TestAppContext) {
     let mut t = open("> uno\n\n> [!info]\n> due\n\ntre", cx);
-    t.input(|v, _, _| v.set_exit_hints("fuori dal riquadro", "fuori dalla citazione"));
-    let hint = |t: &mut Test| t.input(|v, _, _| v.exit_hint().map(|hint| hint.to_string()));
+    t.input(|v, _, _| {
+        v.set_hints(crate::Hints {
+            document: "scrivi".into(),
+            callout: "fuori dal riquadro".into(),
+            quote: "fuori dalla citazione".into(),
+        })
+    });
+    let hint = |t: &mut Test| t.input(|v, _, _| v.hint().map(|hint| hint.to_string()));
     assert_eq!(hint(&mut t), None);
     let end = t.position("uno") + 3;
     t.select(Selection::cursor(end)).keys("enter");
@@ -1282,6 +1288,11 @@ fn who_can_go_out_of_a_block_is_told(cx: &mut TestAppContext) {
     t.select(Selection::cursor(end)).keys("enter");
     assert_eq!(hint(&mut t).as_deref(), Some("fuori dal riquadro"));
     t.keys("enter");
+    assert_eq!(hint(&mut t), None);
+    // And who has nothing yet, where to begin.
+    t.keys("cmd-a backspace");
+    assert_eq!(hint(&mut t).as_deref(), Some("scrivi"));
+    t.write("x");
     assert_eq!(hint(&mut t), None);
 }
 

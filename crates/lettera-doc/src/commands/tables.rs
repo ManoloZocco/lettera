@@ -715,6 +715,26 @@ pub fn delete_cell_selection(tr: &mut Transaction) -> Done {
     Ok(true)
 }
 
+/// Deletes the row, if all of it is selected, nothing else is, and it is already empty: the first time
+/// [`delete_cell_selection`] empties it.
+pub fn delete_empty_row(tr: &mut Transaction) -> Done {
+    if !matches!(tr.selection(), Selection::Cells { .. }) {
+        return Ok(false);
+    }
+    let Some(Selected { table, rect, .. }) = selected(tr)? else {
+        return Ok(false);
+    };
+    if rect.bottom - rect.top != 1 || rect.right - rect.left != table.map.width {
+        return Ok(false);
+    }
+    for pos in table.map.cells_in(rect) {
+        if !is_blank(table.cell(pos)?) {
+            return Ok(false);
+        }
+    }
+    delete_row(tr)
+}
+
 /// Deletes the table, if all its cells are selected.
 pub fn delete_selected_table(tr: &mut Transaction) -> Done {
     let cells = tr.selection().cells(tr.doc());

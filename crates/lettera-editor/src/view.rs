@@ -55,6 +55,8 @@ pub enum EditorEvent {
     Variable(usize),
     /// The code of a block was copied.
     CodeCopied,
+    /// The mouse came on a link, or left it: see [`EditorView::link_place`].
+    LinkHovered,
     /// Enter, in a field.
     Submitted,
     /// The size of a picture is known, so that of the document is another.
@@ -307,7 +309,9 @@ pub struct EditorView {
     loaded: HashMap<Name, pictures::Origin>,
     snippets: Rc<[Snippet]>,
     slash: bool,
-    exit_hints: (SharedString, SharedString),
+    hints: Hints,
+    /// The link under the mouse, from its start to its end.
+    over_link: Option<(usize, usize)>,
     sizes: Sizes,
     formulas: Formulas,
     last_block: u64,
@@ -356,6 +360,17 @@ fn copy_button(code: Bounds<Pixels>) -> Bounds<Pixels> {
 
 /// How long the button says that it copied.
 const COPIED: Duration = Duration::from_secs(2);
+
+/// What is said where there is no text yet.
+#[derive(Debug, Clone, Default)]
+pub struct Hints {
+    /// In a document with nothing in it.
+    pub document: SharedString,
+    /// On the empty last line of a callout, where Enter leaves it.
+    pub callout: SharedString,
+    /// The same, in a quote.
+    pub quote: SharedString,
+}
 
 /// The end of a note that is lit.
 struct Flash {
@@ -517,7 +532,8 @@ impl EditorView {
             loaded: HashMap::new(),
             snippets: Rc::new([]),
             slash: false,
-            exit_hints: Default::default(),
+            hints: Hints::default(),
+            over_link: None,
             sizes: Sizes::new(),
             formulas: Formulas {
                 split: false,
@@ -2502,6 +2518,15 @@ impl EditorView {
                 cx.notify();
             }
         }
+        let link = match pressed {
+            true => None,
+            false => self.link_under(ev.position, window),
+        };
+        if link != self.over_link {
+            self.over_link = link;
+            cx.notify();
+            cx.emit(EditorEvent::LinkHovered);
+        }
         let code = self.copy_at(ev.position).filter(|_| !pressed);
         if code != self.on_code {
             self.on_code = code;
@@ -2944,24 +2969,91 @@ impl EditorView {
         }
     }
 
-    /// What to say on the empty last line of a callout or of a quote, where Enter goes out of it.
-    pub fn set_exit_hints(
-        &mut self,
-        callout: impl Into<SharedString>,
-        quote: impl Into<SharedString>,
-    ) {
-        self.exit_hints = (callout.into(), quote.into());
+    /// Sets what is said where there is no text.
+    pub fn set_hints(&mut self, hints: Hints) {
+        self.hints = hints;
     }
 
-    pub(crate) fn exit_hint(&self) -> Option<&SharedString> {
-        if self.read_only.is_some() {
+    /// What is said in the block of the cursor, that is empty.
+    pub(crate) fn hint(&self) -> Option<&SharedString> {
+        if self.read_only.is_some() || self.editor.is_plain() {
             return None;
         }
-        let hint = match commands::block_to_leave(self.editor.state())? {
-            NodeType::Callout => &self.exit_hints.0,
-            _ => &self.exit_hints.1,
+        let doc = self.doc();
+        let is_only = |block: &Node| block.is_textblock() && block.content().is_empty();
+        let hint = if doc.child_count() == 1 && doc.child(0).is_some_and(is_only) {
+            &self.hints.document
+        } else {
+            match commands::block_to_leave(self.editor.state())? {
+                NodeType::Callout => &self.hints.callout,
+                _ => &self.hints.quote,
+            }
         };
         Some(hint).filter(|hint| !hint.is_empty())
+    }
+
+    /// Where the link under the mouse is.
+    pub fn link_place(&mut self, window: &Window) -> Option<Bounds<Pixels>> {
+        let (from, to) = self.over_link?;
+        self.range_bounds(from, to, window)
+    }
+
+    /// What a field is for.
+    pub fn label(&self) -> Option<SharedString> {
+        self.field.as_ref().map(|field| field.label.clone())
+    }
+
+    /// If the mouse is on a link.
+    pub fn is_on_link(&self) -> bool {
+        self.over_link.is_some()
+    }
+
+    /// The link that the mouse is on, from its start to its end.
+    fn link_under(&mut self, at: Point<Pixels>, window: &Window) -> Option<(usize, usize)> {
+        let (pos, _) = self.hit(at)?;
+        // At its end the mouse is still on it.
+        let href = self
+            .link_at(pos)
+            .or_else(|| self.link_at(pos.checked_sub(1)?))?;
+        let block = self.doc().resolve(pos).ok()?;
+        let (start, parent) = (block.start(block.depth()), block.parent().clone());
+        let is_it = |node: &Node| {
+            let mut links = node.marks().iter().filter(|m| m.kind() == &MarkType::Link);
+            links.any(|link| link.attrs().get("href") == Some(&Value::String(href.clone())))
+        };
+        let (mut at_node, mut range) = (start, None);
+        for node in parent.content().iter() {
+            let end = at_node + node.size();
+            if is_it(node) {
+                let (from, _) = range.unwrap_or((at_node, end));
+                range = Some((from, end));
+            } else if range.is_some_and(|(_, end)| end >= pos) {
+                break;
+            } else {
+                range = None;
+            }
+            at_node = end;
+        }
+        let (from, to) = range?;
+        let place = self.range_bounds(from, to, window)?;
+        place.contains(&at).then_some((from, to))
+    }
+
+    fn range_bounds(&mut self, from: usize, to: usize, window: &Window) -> Option<Bounds<Pixels>> {
+        let start = self.position_bounds(from, false, window)?;
+        let end = self.position_bounds(to, true, window)?;
+        let (left, right) = if end.top() > start.top() {
+            // It goes on in another line: as wide as the text.
+            let (ix, _) = self.caret(from, false, window)?;
+            let (origin, _) = self.placed.get(&ix)?;
+            (origin.x, origin.x + self.width)
+        } else {
+            (start.left(), end.right())
+        };
+        Some(Bounds::from_corners(
+            point(left, start.top()),
+            point(right, end.bottom()),
+        ))
     }
 
     /// The rectangle of a position in the window, if it is drawn.
@@ -3350,6 +3442,15 @@ impl EditorView {
                 (parts.collect(), opacity)
             });
             paragraph.paint(inline, at, fade.as_ref(), window);
+            let (start, end) = (base + text.start, base + text.start + text.size());
+            let over = self.over_link.filter(|_| !text.label);
+            if let Some((from, to)) = over.filter(|(from, to)| *from < end && *to > start) {
+                // Under the mouse a link is fainter: what is behind it goes over it.
+                let bytes = inline.byte(from.max(start) - start)..inline.byte(to.min(end) - start);
+                for rect in paragraph.rects(&bytes, text.width, false) {
+                    window.paint_quad(fill(rect + at, colors.background.opacity(0.2)));
+                }
+            }
             let Some(spelling) = self.spelling.as_ref().filter(|_| !text.label) else {
                 continue;
             };
@@ -3383,7 +3484,7 @@ impl EditorView {
         }
         if let Some(cursor) = selection.cursor_pos()
             && self.block_of(cursor) == ix
-            && let Some(hint) = self.exit_hint()
+            && let Some(hint) = self.hint()
             && let Some(text) = Self::text_at(&flow, cursor - base)
         {
             let mut look = Look::text(&self.style);
@@ -3684,6 +3785,10 @@ impl Render for EditorView {
                 },
             )
             .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !*over && this.over_link.take().is_some() {
+                    cx.notify();
+                    cx.emit(EditorEvent::LinkHovered);
+                }
                 if !*over && this.on_code.take().is_some() {
                     cx.notify();
                 }

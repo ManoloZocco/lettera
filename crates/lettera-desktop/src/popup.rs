@@ -156,6 +156,8 @@ pub struct Popup<T> {
     label: SharedString,
     /// If it shows its name, and the one that is on has its sign after it.
     pub is_titled: bool,
+    /// What is said above the rows.
+    pub note: Option<SharedString>,
     items: Vec<Item<T>>,
     at: Place,
     selected: usize,
@@ -184,7 +186,7 @@ impl<T: Clone + 'static> Popup<T> {
         let (selected, is_lit) = (on.unwrap_or(0), on.is_some() || window.last_input_was_keyboard());
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(selected);
-        Self { label, is_titled: false, items, at: at.into(), selected, is_lit, focus, scroll, typed: (String::new(), Instant::now()) }
+        Self { label, is_titled: false, note: None, items, at: at.into(), selected, is_lit, focus, scroll, typed: (String::new(), Instant::now()) }
     }
 
     #[cfg(test)]
@@ -348,6 +350,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
                 let title = div().px_3().py_1().text_size(px(11.)).line_height(px(16.5)).font_weight(FontWeight::MEDIUM);
                 menu.child(title.text_color(color(colors.muted_foreground)).child(self.label.to_uppercase()))
             })
+            .children(self.note.clone().map(|note| div().px_2().py(px(6.)).text_color(color(colors.muted_foreground)).child(note)))
             .children(items);
         let place = match self.at {
             Place::At(at) => anchored().position(at),

@@ -381,9 +381,14 @@ impl Mixer {
         let mut items: Vec<_> =
             mixes.iter().map(|mix| Item::new(mix.name.lossy().into_owned().into(), Pick::Recall(mix.id.clone())).on(active == Some(&mix.id))).collect();
         let why_not = cannot_save(settings).map(|why| texts.get(why));
-        items.push(Item::new(texts.get("ambient.saveMix"), Pick::Save).icon("bookmark-plus").why_not(why_not).apart(!mixes.is_empty()));
+        items.push(Item::new(texts.get("ambient.saveMix"), Pick::Save).icon("bookmark-plus").why_not(why_not).apart(true));
+        let note = mixes.is_empty().then(|| texts.get("ambient.noSavedMixesInMenu"));
         let (label, at) = (texts.get("ambient.savedMixes"), Place::Below(self.mixes.0.get()));
-        let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
+        let menu = cx.new(|cx| {
+            let mut menu = Popup::new(label, items, at, window, cx);
+            menu.note = note;
+            menu
+        });
         let events = cx.subscribe_in(&menu, window, |this, menu, Done(pick), window, cx| {
             // A menu that closes loses the keys, and says it again.
             if this.menu.as_ref().is_none_or(|(now, _)| now != menu) {

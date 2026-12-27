@@ -275,6 +275,12 @@ fn backspace_empties_the_selected_cells_and_deletes_the_table_if_they_are_all() 
     let state = select(table(&THREE), (1, 0), (1, 2));
     let after = run(&state, keys::backspace);
     assert_eq!(rows(&after), ["#H1 #H2 #H3", "_ _ _", "x y z"]);
+    // And an empty row goes away, but not a part of it.
+    for key in [keys::backspace, keys::delete] {
+        assert_eq!(rows(&run(&after, key)), ["#H1 #H2 #H3", "x y z"]);
+    }
+    let part = select(table(&["a b", "_ _"]), (1, 0), (1, 0));
+    assert_eq!(rows(&run(&part, keys::backspace)), ["a b", "_ _"]);
     let state = select(table(&THREE), (0, 0), (2, 2));
     let after = run(&state, keys::backspace);
     assert_eq!(after.doc().child_count(), 1);

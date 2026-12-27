@@ -154,6 +154,11 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Il suggerimento sui link sta sopra il link",
+        description: "La scritta che dice come aprire un link partiva dalla sua metà e finiva spostata a destra. Ora è centrata.",
+      },
+      {
+        tag: "fixed",
         title: "Aggiornamenti su Fedora",
         description:
           "Sulle versioni recenti di Fedora l'aggiornamento da dentro l'app non si installava, perché il sistema rifiuta i pacchetti senza una firma propria. Da questa versione in poi funziona. Per arrivarci, se l'aggiornamento non parte, scarica il file .rpm dalla pagina di download e installalo da lì.",

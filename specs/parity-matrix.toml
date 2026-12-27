@@ -18630,3 +18630,57 @@ origine = "una variabile mostra il suo valore, o il nome se non ne ha; un doppio
 destinazione = "crates/lettera-desktop/src/tests.rs (a_variable_shows_its_value_and_a_double_click_changes_it)"
 stato = "portata"
 classificato_da = "persona"
+
+[[voce]]
+id = "editor:scritta-foglio-vuoto"
+gruppo = "C"
+origine = "in un documento vuoto si legge «Inizia a scrivere…», e anche in una card (Placeholder in document-extensions.ts e cardExtensions.ts)"
+destinazione = "crates/lettera-editor/src/tests.rs (who_can_go_out_of_a_block_is_told)"
+stato = "portata"
+motivo = "trovata il 27/12/2026 confrontando i testi delle due app"
+classificato_da = "persona"
+
+[[voce]]
+id = "editor:suggerimento-sui-link"
+gruppo = "C"
+origine = "col mouse su un link si legge sopra come aprirlo, e col tasto tenuto che basta un clic; il link è più tenue (BubbleToolbar.tsx, .lettera-link:hover)"
+destinazione = "crates/lettera-desktop/src/tests.rs (what_is_out_of_the_vault_has_a_sign_and_a_link_says_how_it_opens)"
+stato = "portata"
+motivo = "trovata il 27/12/2026 confrontando i testi delle due app"
+classificato_da = "persona"
+
+[[voce]]
+id = "conflitto:tieni-la-mia"
+gruppo = "C"
+origine = "se un file cambia fuori da Lettera con modifiche non salvate, l'avviso resta finché non si sceglie fra ricaricare e tenere il proprio testo; ciò che c'è sul disco resta fra le versioni (useExternalChanges.ts)"
+destinazione = "crates/lettera-desktop/src/tests.rs (who_keeps_the_own_text_is_not_asked_again)"
+stato = "portata"
+motivo = "trovata il 27/12/2026 confrontando i testi delle due app"
+classificato_da = "persona"
+
+[[voce]]
+id = "schede:file-fuori-dal-vault"
+gruppo = "C"
+origine = "la scheda di un file fuori dal vault ha un cerchietto che lo dice (PaneTabBar.tsx)"
+destinazione = "crates/lettera-desktop/src/tests.rs (what_is_out_of_the_vault_has_a_sign_and_a_link_says_how_it_opens)"
+stato = "portata"
+motivo = "trovata il 27/12/2026 confrontando i testi delle due app"
+classificato_da = "persona"
+
+[[voce]]
+id = "tabella:riga-vuota-backspace"
+gruppo = "B"
+origine = "con una riga intera di celle già vuote selezionata, Backspace e Canc la tolgono; se ha del testo prima la svuotano (TipTapEditor.tsx)"
+destinazione = "crates/lettera-doc/tests/tables.rs (backspace_empties_the_selected_cells_and_deletes_the_table_if_they_are_all)"
+stato = "portata"
+motivo = "confrontata dal vivo con l'app di oggi il 27/12/2026"
+classificato_da = "persona"
+
+[[voce]]
+id = "file:riquadro-del-nome"
+gruppo = "C"
+origine = "dal menu di un file, il nome nuovo si scrive in un riquadro accanto al menu, che resta aperto se il file non si può creare; con F2 si scrive nella riga (FileContextMenu.tsx, FileTree.tsx)"
+destinazione = "crates/lettera-desktop/src/tests.rs (files_are_made_and_named_in_the_tree)"
+stato = "portata"
+motivo = "confrontata dal vivo con l'app di oggi il 27/12/2026"
+classificato_da = "persona"

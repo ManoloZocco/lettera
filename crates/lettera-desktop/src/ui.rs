@@ -12,10 +12,11 @@ use gpui::accesskit::Live;
 use lettera_editor::EditorView;
 use lettera_model::NodeType;
 use lettera_theme::Palette;
-use lettera_workspace::MainView;
+use lettera_workspace::{MainView, vault};
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
 use crate::shade::{Shade, Shaded as _};
+use crate::backup::IGNORE_CASE;
 use crate::controls::{Size, Tone, action};
 use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
@@ -713,6 +714,13 @@ impl LetteraWindow {
                     );
             }
             let (name, can_rename) = (SharedString::from(tab.title.clone()), tab.path.is_some());
+            let is_guest = tab.path.as_deref().is_some_and(|path| vault::is_guest(&cx.global::<crate::Environment>().settings.vault_folder, path, IGNORE_CASE));
+            let guest = is_guest.then(|| {
+                let label = self.texts(cx).get("settings.vaultData.guestFile");
+                let edge = color(colors.muted_foreground.with_alpha(0.7));
+                let mark = div().id(("guest", ix + pane * 1000)).debug_selector(|| format!("guest-{pane}-{ix}")).role(Role::Image).aria_label(label.clone());
+                mark.size(px(6.)).flex_none().rounded_full().border_1().border_color(edge).tooltip(hint(label))
+            });
             let (ring, lit, quiet, strong) = (ring(colors), ink(0.1), color(colors.muted_foreground), color(colors.foreground));
             let dragged = Dragged { pane, id, name, colors: *colors };
             shape
@@ -758,7 +766,7 @@ impl LetteraWindow {
                     this.open_tab_menu(id, event.position, window, cx);
                 }))
                 .child(
-                    div().flex().flex_shrink_1().min_w_0().items_center().gap_2().child(picture).child(div().max_w(px(120.)).truncate().child(tab.title.clone())).when(tab.unsaved, |tab| {
+                    div().flex().flex_shrink_1().min_w_0().items_center().gap_2().child(picture).child(div().max_w(px(120.)).truncate().child(tab.title.clone())).children(guest).when(tab.unsaved, |tab| {
                         let ink = colors.muted_foreground.with_alpha(if selected { 0.8 } else { 0.6 });
                         tab.child(div().debug_selector(|| format!("unsaved-{pane}-{ix}")).size(px(6.)).flex_none().rounded_full().bg(color(ink)))
                     }),
@@ -1008,7 +1016,10 @@ impl Render for LetteraWindow {
             .key_context(if page { "Lettera Page" } else { "Lettera" })
             .track_focus(&self.focus)
             .capture_key_up(|event, _, cx| sound::released(&event.keystroke, cx))
-            .on_modifiers_changed(|event, _, cx| sound::modifiers(event, cx))
+            .on_modifiers_changed(cx.listener(|this, event, _, cx| {
+                sound::modifiers(event, cx);
+                this.link_key(cx);
+            }))
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
             .on_action(cx.listener(|this, _: &ShowTemplates, window, cx| this.show_templates(window, cx)))
@@ -1136,6 +1147,8 @@ impl Render for LetteraWindow {
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).spoken().aria_label(self.said.clone()).absolute().size_0()))
             .child(self.format.clone())
             .children(self.variable_field(&colors, window, cx))
+            .children(self.link_hint(&colors, window, cx))
+            .children(self.name_box(&colors, cx))
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))

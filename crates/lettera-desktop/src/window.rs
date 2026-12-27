@@ -342,7 +342,7 @@ impl LetteraWindow {
         let settings = &cx.global::<Environment>().settings;
         let (typing, split) = (typing(settings), settings.mermaid_split_view);
         let snippets = if plain || is_preview { Vec::new() } else { snippets::for_the_editor(cx) };
-        let (hints, is_page) = (exit_hints(cx), self.modes.is_page());
+        let (hints, is_page) = (hints(cx), self.modes.is_page());
         let spelling = if plain || is_preview { None } else { spelling::for_the_editor(cx) };
         let view = cx.new(|cx| {
             if plain {
@@ -357,7 +357,7 @@ impl LetteraWindow {
             view.set_split_diagrams(split, cx);
             view.set_snippets(snippets);
             view.set_spelling(spelling, cx);
-            view.set_exit_hints(hints.0, hints.1);
+            view.set_hints(hints);
             view.set_grips((!is_page).then_some(crate::format_bar::paint_sign as lettera_editor::PaintSign), cx);
             show_pictures(&mut view, folder, cx);
             if let Some(label) = preview {
@@ -393,6 +393,7 @@ impl LetteraWindow {
                 self.said = self.texts(cx).get("code.copied");
                 cx.notify();
             }
+            EditorEvent::LinkHovered => cx.notify(),
             EditorEvent::OpenLink(link) => self.open_link(id, link, window, cx),
             EditorEvent::Pictures(pictures, place) => self.add_pictures(id, pictures.clone(), *place, window, cx),
             EditorEvent::Slash(at) => {
@@ -535,7 +536,7 @@ impl LetteraWindow {
         self.save_forgotten(window, cx);
         let settings = &cx.global::<Environment>().settings;
         let (typing, split) = (typing(settings), settings.mermaid_split_view);
-        let (snippets, hints) = (snippets::for_the_editor(cx), exit_hints(cx));
+        let (snippets, hints) = (snippets::for_the_editor(cx), hints(cx));
         let spelling = spelling::for_the_editor(cx);
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| {
@@ -545,7 +546,7 @@ impl LetteraWindow {
                 if !view.editor().is_plain() {
                     view.set_snippets(snippets.clone());
                     view.set_spelling(spelling.clone().filter(|_| view.can_write()), cx);
-                    view.set_exit_hints(hints.0.clone(), hints.1.clone());
+                    view.set_hints(hints.clone());
                 }
             });
         }
@@ -1059,7 +1060,14 @@ impl LetteraWindow {
     ) {
         self.dismiss(key, cx);
         let end = Self::end_of(key.to_owned(), notices::duration(mood, button.is_some()), cx);
-        self.notices.push(Notice { mood, key: key.to_owned(), text, detail, button, end });
+        self.notices.push(Notice { mood, key: key.to_owned(), text, detail, button, other: None, end });
+    }
+
+    /// The same, with something to decide: it stays until the user chooses one of the two, or closes it.
+    fn offer(&mut self, key: &str, (text, detail): (SharedString, SharedString), [button, other]: [(SharedString, Remedy); 2], cx: &mut Context<Self>) {
+        self.dismiss(key, cx);
+        let (button, other) = (Some(button), Some(other));
+        self.notices.push(Notice { mood: Mood::Careful, key: key.to_owned(), text, detail: Some(detail), button, other, end: Task::ready(()) });
     }
 
     fn end_of(key: String, wait: Duration, cx: &Context<Self>) -> Task<()> {
@@ -1072,7 +1080,7 @@ impl LetteraWindow {
     /// Under the mouse the notices are all in sight, and none goes away.
     pub(crate) fn hold_notices(&mut self, hold: bool, cx: &mut Context<Self>) {
         self.holds_notices = hold;
-        for notice in &mut self.notices {
+        for notice in self.notices.iter_mut().filter(|notice| notice.other.is_none()) {
             let wait = notices::duration(notice.mood, notice.button.is_some());
             notice.end = if hold { Task::ready(()) } else { Self::end_of(notice.key.clone(), wait, cx) };
         }
@@ -1090,6 +1098,10 @@ impl LetteraWindow {
         self.dismiss(key, cx);
         match remedy {
             Remedy::Reload(path) => self.reload(path.clone(), true, window, cx),
+            Remedy::Keep(path) => {
+                self.keep_what_is_there(path.clone(), cx).detach();
+                self.know_the_date(path);
+            }
             Remedy::CreateProject => self.compile_project(true, window, cx),
             Remedy::Repair(path) => self.write_repaired(path.clone(), window, cx),
             Remedy::Move { from, to } => {
@@ -1675,15 +1687,8 @@ impl LetteraWindow {
                     return false;
                 }
                 // What was there can be of another device: it can be had back, whatever the answer is.
-                if let Ok(Some(history)) = this.update(cx, |_, cx| versions::folder_of(&path, cx)) {
-                    let path = path.clone();
-                    let kept = cx.background_spawn(async move {
-                        let bytes = lettera_disk::read_capped(Path::new(&path))?;
-                        versions::write(&history, &lettera_disk::text_codec::decode_text(&bytes)?.text)
-                    });
-                    if let Err(error) = kept.await {
-                        crate::report::complain!("no version was kept: {error}");
-                    }
+                if let Ok(kept) = this.update(cx, |this, cx| this.keep_what_is_there(path.clone(), cx)) {
+                    kept.await;
                 }
                 let is_wanted = overwrite(&this, &path, cx).await;
                 this.update(cx, |this, _| {
@@ -1928,6 +1933,26 @@ impl LetteraWindow {
 
     // Changes from elsewhere.
 
+    /// Puts among the versions what is on the disk, that is about to be written over: it can be of
+    /// another device.
+    fn keep_what_is_there(&self, path: String, cx: &mut Context<Self>) -> Task<()> {
+        let Some(history) = versions::folder_of(&path, cx) else { return Task::ready(()) };
+        cx.background_spawn(async move {
+            let kept = lettera_disk::read_capped(Path::new(&path)).and_then(|bytes| versions::write(&history, &lettera_disk::text_codec::decode_text(&bytes)?.text));
+            if let Err(error) = kept {
+                crate::report::complain!("no version was kept: {error}");
+            }
+        })
+    }
+
+    /// The user knows that someone else wrote a file, and goes on with the text that is here.
+    fn know_the_date(&mut self, path: &str) {
+        let now = modified(path);
+        for id in self.tabs_of(path) {
+            self.panes.update(id, false, |tab| tab.content.modified = now);
+        }
+    }
+
     /// Looks if other apps changed the open files.
     fn look_at_the_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_files(cx);
@@ -1984,8 +2009,8 @@ impl LetteraWindow {
                     let texts = this.texts(cx);
                     let name = file_name(&path);
                     let (text, detail) = (texts.get(conflict), texts.with(about, "name", name));
-                    let button = (texts.get("conflict.reload"), Remedy::Reload(path.clone()));
-                    return this.notify(Mood::Careful, &key, text, Some(detail), Some(button), cx);
+                    let buttons = [(texts.get("conflict.reload"), Remedy::Reload(path.clone())), (texts.get("conflict.keepMine"), Remedy::Keep(path.clone()))];
+                    return this.offer(&key, (text, detail), buttons, cx);
                 }
                 for (id, _) in tabs {
                     this.waiting.remove(&id);
@@ -2299,11 +2324,7 @@ async fn overwrite(this: &WeakEntity<LetteraWindow>, path: &str, cx: &mut AsyncW
         return true;
     }
     this.update(cx, |this, cx| {
-        let now = modified(path);
-        let tabs: Vec<TabId> = this.panes.tabs().filter(|tab| tab.path.as_deref() == Some(path)).map(Tab::id).collect();
-        for id in tabs {
-            this.panes.update(id, false, |tab| tab.content.modified = now);
-        }
+        this.know_the_date(path);
         let texts = this.texts(cx);
         let button = (texts.get("conflict.reload"), Remedy::Reload(path.to_owned()));
         let (text, detail) = (texts.get("conflict.keptLocal"), texts.get("conflict.keptLocalDesc"));
@@ -2333,10 +2354,14 @@ async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext)
     left.unwrap_or(0) == 0
 }
 
-/// What is said on the empty last line of a callout, and of a quote.
-pub(crate) fn exit_hints(cx: &gpui::App) -> (SharedString, SharedString) {
+/// What is said where there is no text yet.
+pub(crate) fn hints(cx: &gpui::App) -> lettera_editor::Hints {
     let texts = &cx.global::<Environment>().texts;
-    (texts.get("editor.calloutExitHint"), texts.get("editor.blockquoteExitHint"))
+    lettera_editor::Hints {
+        document: texts.get("editor.placeholder"),
+        callout: texts.get("editor.calloutExitHint"),
+        quote: texts.get("editor.blockquoteExitHint"),
+    }
 }
 
 #[cfg(test)]

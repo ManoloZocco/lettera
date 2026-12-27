@@ -700,7 +700,8 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
               style={{
                 top: `${linkRect.top - 24}px`,
                 left: `${linkRect.left + linkRect.width / 2}px`,
-                transform: "translateX(-50%)",
+                // Not in `transform`: the animation writes its own there.
+                x: "-50%",
               }}
             >
               {tooltipText}

@@ -981,8 +981,7 @@ fn equip(view: &mut EditorView, cx: &mut Context<EditorView>) {
     view.set_abbreviations(cx.global::<Environment>().abbreviations.clone());
     view.set_snippets(snippets::for_the_editor(cx));
     view.set_spelling(spelling::for_the_editor(cx), cx);
-    let hints = window::exit_hints(cx);
-    view.set_exit_hints(hints.0, hints.1);
+    view.set_hints(window::hints(cx));
 }
 
 impl Render for CardsView {

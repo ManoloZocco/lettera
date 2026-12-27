@@ -4,7 +4,7 @@ use lettera_model::NodeType;
 
 use super::{
     clear_nodes, create_paragraph_near, delete_cell_selection, delete_current_node,
-    delete_selected_table, delete_selection, exit_block, exit_code, exit_empty_line, find_ancestor,
+    delete_empty_row, delete_selected_table, delete_selection, exit_block, exit_code, exit_empty_line, find_ancestor,
     go_to_cell, go_to_next_cell_or_row, is_node_active, join_backward, join_forward,
     join_textblock_backward, join_textblock_forward, lift, lift_empty_block, lift_list_item,
     marks_kept_on_split, newline_in_code, select_node_backward, select_node_forward,
@@ -117,6 +117,7 @@ pub fn backspace(tr: &mut Transaction) -> Done {
         tr,
         &[
             delete_selected_table,
+            delete_empty_row,
             delete_cell_selection,
             clear_code_block,
             |tr| any_item(tr, &ITEMS, backspace_in_list),
@@ -135,6 +136,7 @@ pub fn delete(tr: &mut Transaction) -> Done {
         tr,
         &[
             delete_selected_table,
+            delete_empty_row,
             delete_cell_selection,
             |tr| any_item(tr, ITEMS.iter().rev(), hoist_nested_list),
             |tr| any_item(tr, &ITEMS, |tr, item, _| delete_in_list(tr, item)),

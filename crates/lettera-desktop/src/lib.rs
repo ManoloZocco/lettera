@@ -25,6 +25,7 @@ mod frame;
 mod icons;
 mod instance;
 mod languages;
+mod link_hint;
 mod look;
 mod manuscript;
 mod menus;

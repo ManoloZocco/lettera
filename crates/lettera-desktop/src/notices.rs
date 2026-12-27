@@ -60,6 +60,8 @@ impl Mood {
 pub enum Remedy {
     /// Takes the file as it is on the disk.
     Reload(String),
+    /// Goes on with the text that is here: what is on the disk stays among the versions.
+    Keep(String),
     /// Puts a file back where it was.
     Move { from: String, to: String },
     /// Makes a project of the open folder.
@@ -75,6 +77,8 @@ pub struct Notice {
     pub text: SharedString,
     pub detail: Option<SharedString>,
     pub button: Option<(SharedString, Remedy)>,
+    /// The other choice, before it.
+    pub other: Option<(SharedString, Remedy)>,
     /// What takes it away in time.
     pub end: Task<()>,
 }
@@ -129,10 +133,10 @@ impl LetteraWindow {
     fn notice(&self, ix: usize, is_dark: bool, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let notice = &self.notices[ix];
         let [back, edge, ink] = notice.mood.colors(is_dark);
-        let (key, other) = (notice.key.clone(), notice.key.clone());
-        let button = notice.button.clone().map(|(label, remedy)| {
-            let (back, ink) = if is_dark { (hsla(0., 0., 0.99, 1.), black()) } else { (hsla(0., 0., 0.09, 1.), white()) };
-            bare(("remedy", ix), label.clone(), colors)
+        let key = notice.key.clone();
+        let button = |id: &'static str, (label, remedy): (SharedString, Remedy), (back, ink): (Hsla, Hsla)| {
+            let key = notice.key.clone();
+            bare((id, ix), label.clone(), colors)
                 .tab_index(0)
                 .flex_none()
                 .px_2()
@@ -142,14 +146,21 @@ impl LetteraWindow {
                 .text_color(ink)
                 .child(label)
                 .on_click(cx.listener(move |this, _, window, cx| this.remedy(&key, &remedy, window, cx)))
-        });
+        };
+        let (full, faint) = if is_dark {
+            ((hsla(0., 0., 0.99, 1.), black()), (white().opacity(0.3), ink))
+        } else {
+            ((hsla(0., 0., 0.09, 1.), white()), (black().opacity(0.08), ink))
+        };
+        let other = notice.other.clone().map(|other| button("remedy-other", other, faint));
+        let button = notice.button.clone().map(|it| button("remedy", it, full));
         let close = bare(("dismiss", ix), self.texts(cx).get("common.close"), colors)
             .tab_index(0)
             .absolute()
             .top(px(-9.))
             .left(px(-9.))
             .child(div().size(px(20.)).flex().items_center().justify_center().rounded_full().bg(back).border_1().border_color(edge).child(sized("x", 12., ink)))
-            .on_click(cx.listener(move |this, _, _, cx| this.dismiss(&other, cx)));
+            .on_click(cx.listener(move |this, _, _, cx| this.dismiss(&key, cx)));
         let words = div()
             .flex_1()
             .min_w_0()
@@ -178,6 +189,7 @@ impl LetteraWindow {
             .text_color(ink)
             .children(notice.mood.icon().map(|icon| div().ml(px(-4.)).mr_1().child(sized(icon, 20., ink))))
             .child(words)
+            .children(other)
             .children(button)
             .child(close)
     }

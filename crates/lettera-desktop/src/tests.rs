@@ -2073,6 +2073,56 @@ fn changes_of_two_apps_are_for_the_user_to_choose(cx: &mut TestAppContext) {
     assert_eq!((test.on_disk("uno.md"), test.tabs(0)), ("mio altro".into(), vec!["uno".to_owned()]));
 }
 
+#[gpui::test]
+fn who_keeps_the_own_text_is_not_asked_again(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, Settings { auto_save_interval: 0., ..settings() }, cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    // Who leaves the window saves: this is written after.
+    test.cx.deactivate_window();
+    test.write("mio ");
+    test.put_from_outside("uno.md", "altro");
+    test.cx.update(|window, _| window.activate_window());
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), ["File modificato fuori da Lettera"]);
+    let path = test.path("uno.md");
+    test.window.update_in(test.cx, |this, window, cx| {
+        let notice = &this.notices[0];
+        let (key, (label, remedy)) = (notice.key.clone(), notice.other.clone().unwrap());
+        assert_eq!((label.as_ref(), &remedy), ("Tieni la mia", &crate::notices::Remedy::Keep(path)));
+        this.remedy(&key, &remedy, window, cx);
+    });
+    test.keys("mod-s");
+    assert_eq!((test.on_disk("uno.md"), test.tabs(0)), ("mio uno".into(), vec!["uno".to_owned()]));
+    assert!(test.notices().is_empty());
+}
+
+#[gpui::test]
+fn what_is_out_of_the_vault_has_a_sign_and_a_link_says_how_it_opens(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let vault = folder.path().join("vault");
+    std::fs::create_dir(&vault).unwrap();
+    let mut test = start(&folder, Settings { vault_folder: vault.to_string_lossy().into_owned(), ..settings() }, cx);
+    test.put("vault/dentro.md", "dentro");
+    test.put("fuori.md", "vai [al sito](https://example.com) ora");
+    test.open("vault/dentro.md").open("fuori.md");
+    assert!(test.cx.debug_bounds("guest-0-0").is_none() && test.cx.debug_bounds("guest-0-1").is_some());
+
+    let view = test.window.update_in(test.cx, |this, window, cx| this.active_view(window, cx)).unwrap();
+    let point = |test: &mut Test, pos: usize| {
+        let at = view.update_in(test.cx, |view, window, _| view.atom_bounds(pos, window)).unwrap().center();
+        test.cx.simulate_mouse_move(at, None, Default::default());
+        test.cx.run_until_parked();
+        test.cx.debug_bounds("link-hint")
+    };
+    assert_eq!(point(&mut test, 2), None);
+    let hint = point(&mut test, 8).expect("over the link");
+    let link = view.update_in(test.cx, |view, window, _| view.link_place(window)).unwrap();
+    assert!(hint.bottom() <= link.top() && (hint.center().x - link.center().x).abs() < gpui::px(1.), "{hint:?} {link:?}");
+    assert_eq!(point(&mut test, 2), None);
+}
+
 // The session and the folder.
 
 #[gpui::test]
@@ -2889,6 +2939,20 @@ fn files_are_made_and_named_in_the_tree(cx: &mut TestAppContext) {
     // The name of another file: nothing happens to it.
     test.choose("file-due.md", "Rinomina").write("tre").keys("escape");
     test.put("libro/tre.md", "tre");
+    // By the menu there is a box, that stays if the name cannot be; with F2 it is in the row.
+    test.choose("file-due.md", "Nuovo file").write("tre").keys("enter");
+    assert!(test.cx.debug_bounds("name-box").is_some());
+    assert_eq!(test.notices(), ["Impossibile creare «tre.md»"]);
+    test.write("quattro").keys("escape");
+    assert!(test.cx.debug_bounds("name-box").is_none());
+    test.window.update_in(test.cx, |this, window, cx| {
+        let keys: Vec<_> = this.notices.iter().map(|notice| notice.key.clone()).collect();
+        keys.iter().for_each(|key| this.dismiss(key, cx));
+        this.act(crate::files::Act::Rename, &format!("{}/due.md", this.folder.clone().unwrap()), false, window, cx);
+    });
+    test.cx.run_until_parked();
+    assert!(test.cx.debug_bounds("name-box").is_none());
+    test.keys("escape");
     test.choose("file-due.md", "Rinomina").write("tre").keys("enter");
     assert_eq!((test.on_disk("libro/tre.md"), test.on_disk("libro/due.md")), ("tre".into(), "due".into()));
     assert_eq!(test.notices(), ["Impossibile rinominare in «tre»"]);

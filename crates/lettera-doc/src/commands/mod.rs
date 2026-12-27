@@ -42,7 +42,7 @@ pub use marks::{
 };
 pub use notes::add_footnote;
 pub use tables::{
-    add_column, add_row, delete_cell_selection, delete_column, delete_row, delete_selected_table,
+    add_column, add_row, delete_cell_selection, delete_column, delete_empty_row, delete_row, delete_selected_table,
     delete_table, duplicate_line, extend_cells, go_to_cell, go_to_next_cell_or_row, in_table,
     insert_table, merge_cells, merge_or_split, paste_cells, select_line, selected_texts, set_cell_attribute, set_selected_texts,
     split_cell, toggle_header, Header, trim_table,
