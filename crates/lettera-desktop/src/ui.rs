@@ -523,24 +523,10 @@ pub(crate) const PANEL_WIDTH: Pixels = px(640.);
 /// What Escape and Tab do in a panel. Tab says if it goes on, and not back.
 pub(crate) type Keys<T> = (fn(&mut Context<T>), fn(&mut T, bool, &mut Window, &mut Context<T>));
 
-/// A panel over the documents. A click out of it, and Escape, are `cancel`; Tab, that must not leave it, is `step`. With `focus` it has the keys itself.
-pub(crate) fn dialog<T: 'static>(
-    (id, title, width): (&'static str, SharedString, Pixels),
-    focus: Option<&FocusHandle>,
-    (cancel, step): Keys<T>,
-    colors: &Palette,
-    content: Vec<AnyElement>,
-    cx: &mut Context<T>,
-) -> impl IntoElement + use<T> {
-    let head = div()
-        .px_4()
-        .py_2p5()
-        .border_b_1()
-        .border_color(color(colors.border))
-        .font_weight(FontWeight::MEDIUM)
-        .child(title.clone())
-        .into_any_element();
-    sheet((id, title, width), focus, (cancel, step), colors, std::iter::once(head).chain(content).collect(), cx)
+/// The top of a small dialog, that has its buttons at the end.
+pub(crate) fn dialog_title(title: SharedString, colors: &Palette) -> AnyElement {
+    let head = div().px_4().py_3().border_b_1().border_color(color(colors.border));
+    head.text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(title).into_any_element()
 }
 
 /// The top of a panel: its title, and what closes it.
@@ -568,15 +554,31 @@ pub(crate) fn sheet_close<T: 'static>(close: fn(&mut Context<T>), colors: &Palet
         .on_click(cx.listener(move |_, _, _, cx| close(cx)))
 }
 
-/// The same as [`dialog`], with nothing of its own in it.
+/// A panel over the documents. A click out of it, and Escape, are `cancel`; Tab, that must not leave it, is `step`. With `focus` it has the keys itself.
 pub(crate) fn sheet<T: 'static>(
-    (id, title, width): (&'static str, SharedString, Pixels),
+    about: (&'static str, SharedString, Pixels),
     focus: Option<&FocusHandle>,
-    (cancel, step): Keys<T>,
+    keys: Keys<T>,
     colors: &Palette,
     content: Vec<AnyElement>,
     cx: &mut Context<T>,
 ) -> impl IntoElement + use<T> {
+    cover(keys, cx).items_center().child(leaf(about, focus, colors, content))
+}
+
+/// The same, that hangs from above as the palette does.
+pub(crate) fn hung_sheet<T: 'static>(
+    about: (&'static str, SharedString, Pixels),
+    focus: Option<&FocusHandle>,
+    keys: Keys<T>,
+    colors: &Palette,
+    content: Vec<AnyElement>,
+    cx: &mut Context<T>,
+) -> impl IntoElement + use<T> {
+    cover(keys, cx).flex_col().items_center().justify_start().child(div().flex_none().h(relative(0.2))).child(leaf(about, focus, colors, content))
+}
+
+fn cover<T: 'static>((cancel, step): Keys<T>, cx: &mut Context<T>) -> Div {
     div()
         .key_context("Overlay")
         .on_action(cx.listener(move |_, _: &Dismiss, _, cx| cancel(cx)))
@@ -587,27 +589,27 @@ pub(crate) fn sheet<T: 'static>(
         .occlude()
         .bg(rgba(0x0000004d))
         .flex()
-        .items_center()
         .justify_center()
         .on_mouse_down(MouseButton::Left, cx.listener(move |_, _, _, cx| cancel(cx)))
-        .child(
-            div()
-                .id(id)
-                .role(Role::Dialog)
-                .aria_label(title)
-                .when_some(focus, |panel, focus| panel.track_focus(focus))
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .w(width)
-                .max_w(relative(0.96))
-                .overflow_hidden()
-                .rounded_2xl()
-                .shade(Shade::Largest)
-                .bg(color(colors.background))
-                .border_1()
-                .border_color(color(colors.border))
-                .children(content),
-        )
+}
+
+fn leaf((id, title, width): (&'static str, SharedString, Pixels), focus: Option<&FocusHandle>, colors: &Palette, content: Vec<AnyElement>) -> Stateful<Div> {
+    div()
+        .id(id)
+        .role(Role::Dialog)
+        .aria_label(title)
+        .when_some(focus, |panel, focus| panel.track_focus(focus))
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .w(width)
+        .max_w(relative(0.96))
+        .overflow_hidden()
+        .rounded_2xl()
+        .shade(Shade::Largest)
+        .bg(color(colors.background))
+        .border_1()
+        .border_color(color(colors.border))
+        .children(content)
 }
 
 /// For what changes while the pointer is on a tab, or on what closes it.

@@ -1005,7 +1005,7 @@ impl SettingsPanel {
 }
 
 /// Writes in a field what the setting is now.
-fn put(view: &Entity<EditorView>, text: SharedString, window: &mut Window, cx: &mut App) {
+pub(crate) fn put(view: &Entity<EditorView>, text: SharedString, window: &mut Window, cx: &mut App) {
     let view = view.clone();
     window.defer(cx, move |window, cx| {
         if let Ok(doc) = lettera_doc::plain::document(&text) {

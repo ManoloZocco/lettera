@@ -5716,7 +5716,7 @@ fn a_place_is_kept_for_a_picture_that_will_come(cx: &mut TestAppContext) {
     test.open("uno.md");
     test.cx.dispatch_action(crate::picture_edit::InsertPlaceholder);
     test.cx.run_until_parked();
-    test.click("picture-size-2").click("imageInsert.widthPx+").click("picture-yes").wait(2.1);
+    test.click("picture-size-2").click("imageInsert.widthPx").keys("mod-a").write("1050").click("picture-yes").wait(2.1);
     let text = test.on_disk("uno.md");
     assert!(text.contains("\"placeholder\":true,\"phWidth\":1050,\"phHeight\":1000"), "{text}");
     // Then the picture comes.

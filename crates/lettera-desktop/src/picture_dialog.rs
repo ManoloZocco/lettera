@@ -3,12 +3,12 @@
 
 use std::io::Cursor;
 use std::path::PathBuf;
-use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, Image, ImageFormat, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, black, div, img, prelude::*, px, white,
+    Animation, AnimationExt as _, AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, Image, ImageFormat, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Transformation, Window, accesskit::Toggled, black, div, img, percentage, prelude::*, px, white,
 };
 use image::ImageDecoder;
 use lettera_doc::commands;
@@ -19,9 +19,13 @@ use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::compile::field;
 use crate::look::{self, color};
+use crate::palette::field_style;
 use crate::pictures::{self, New};
-use crate::ui::{Keys, Step, button, dialog, option, outlined, plain, step_inside, steps};
-use crate::{export, recent, web};
+use crate::controls::{Size, Tone, action};
+use crate::settings_controls::radio;
+use crate::ui::{Keys, bare, dialog_title, hung_sheet, plain, ring, sheet, step_inside};
+use crate::settings_panel::put;
+use crate::{export, icons, recent, web};
 
 /// The sizes to choose from, with their names.
 const SIZES: [(&str, f64, f64); 5] =
@@ -160,7 +164,7 @@ impl Render for Taken {
 enum Ask {
     /// `keeps` is if the picture is to be beside the document, and not only its address in it.
     Web { address: Entity<EditorView>, keeps: bool, _events: Subscription },
-    Size { wide: f64, high: f64 },
+    Size { sides: [Entity<EditorView>; 2], _events: [Subscription; 2] },
     Cut { cut: Cut, area: Area, from: Option<(Point<Pixels>, Area)> },
 }
 
@@ -191,9 +195,23 @@ impl Focusable for PictureDialog {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         match &self.ask {
             Ask::Web { address, .. } => address.focus_handle(cx),
+            Ask::Size { sides, .. } => sides[0].focus_handle(cx),
             _ => self.focus.clone(),
         }
     }
+}
+
+/// A field with a larger text.
+fn large_field(label: &str, text: &str, window: &mut Window, cx: &mut App) -> Option<Entity<EditorView>> {
+    let field = field(cx.global::<Environment>().texts.get(label), text, window, cx)?;
+    let style = field_style(&look::palette(window, cx), px(14.), cx);
+    field.update(cx, |field, cx| field.set_style(style, cx));
+    Some(field)
+}
+
+/// The number that is written in a field.
+fn side(field: &Entity<EditorView>, cx: &App) -> f64 {
+    field.read(cx).text().trim().parse().unwrap_or(0.)
 }
 
 fn sized(wide: f64, high: f64) -> Attrs {
@@ -206,11 +224,12 @@ fn sized(wide: f64, high: f64) -> Attrs {
 
 impl PictureDialog {
     pub fn new(what: For, document: Option<String>, place: (gpui::WeakEntity<EditorView>, Place, bool), window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
-        let address = field(cx.global::<Environment>().texts.get("imageInsert.urlPlaceholder"), "", window, cx)?;
-        Some(cx.new(|cx| Self::with(what, address, document, place, window, cx)))
+        let address = large_field("imageInsert.urlPlaceholder", "", window, cx)?;
+        let sides = [large_field("imageInsert.widthPx", "1600", window, cx)?, large_field("imageInsert.heightPx", "900", window, cx)?];
+        Some(cx.new(|cx| Self::with(what, address, sides, document, place, window, cx)))
     }
 
-    fn with(what: For, address: Entity<EditorView>, document: Option<String>, place: (gpui::WeakEntity<EditorView>, Place, bool), window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn with(what: For, address: Entity<EditorView>, sides: [Entity<EditorView>; 2], document: Option<String>, place: (gpui::WeakEntity<EditorView>, Place, bool), window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         let ask = match what {
             For::Web => {
@@ -224,7 +243,16 @@ impl PictureDialog {
                 });
                 Ask::Web { address, keeps: document.is_some(), _events: events }
             }
-            For::Size => Ask::Size { wide: 1600., high: 900. },
+            For::Size => {
+                let events = [0, 1].map(|ix| {
+                    cx.subscribe(&sides[ix], |this, _, event, cx| match event {
+                        EditorEvent::Submitted => this.confirm(cx),
+                        EditorEvent::Changed => cx.notify(),
+                        _ => {}
+                    })
+                });
+                Ask::Size { sides, _events: events }
+            }
             For::Cut(cut) => {
                 let area = Area { x: 0., y: 0., w: cut.size.0, h: cut.size.1 };
                 Ask::Cut { cut, area, from: None }
@@ -256,7 +284,10 @@ impl PictureDialog {
                 });
                 self.keep(taken, now, cx);
             }
-            Ask::Size { wide, high } => cx.emit(Answer(Some(sized(*wide, *high)))),
+            Ask::Size { sides: [wide, high], .. } => {
+                let within = |field| side(field, cx).round().clamp(SIDES.0, SIDES.1);
+                cx.emit(Answer(Some(sized(within(wide), within(high)))));
+            }
             Ask::Cut { cut, area, .. } => {
                 let (whole, size, area, is_photo, name) = (cut.whole.clone(), cut.size, *area, cut.is_photo, cut.name.clone());
                 let taken = cx.background_spawn(async move {
@@ -321,56 +352,83 @@ impl PictureDialog {
         step_inside(&self.focus, next, window, cx);
     }
 
-    fn web(&self, address: &Entity<EditorView>, keeps: bool, colors: &lettera_theme::Palette, cx: &mut Context<Self>) -> AnyElement {
+    /// The edge of a field, that stands out when it has the keys.
+    fn boxed(field: &Entity<EditorView>, colors: &lettera_theme::Palette, window: &Window, cx: &App) -> gpui::Div {
+        let has_keys = field.focus_handle(cx).is_focused(window);
+        let boxed = div().px_3().rounded_lg().border_1().border_color(color(colors.control_border)).bg(color(colors.background));
+        boxed.when(has_keys, |boxed| boxed.shadow(ring(colors))).overflow_hidden().child(field.clone())
+    }
+
+    fn web(&self, address: &Entity<EditorView>, keeps: bool, colors: &lettera_theme::Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let texts = &cx.global::<Environment>().texts;
-        let choice = |ix: usize, key: &str, selected: bool, cx: &mut Context<Self>| {
-            let name = cx.global::<Environment>().texts.get(key);
-            option(("picture-keeps", ix), name.clone(), selected, colors).child(name).on_click(cx.listener(move |this, _, _, cx| {
+        // Without a folder there is only one way.
+        let hint = self.document.is_none().then(|| texts.get("imageInsert.saveFirstHint"));
+        let names = [texts.get("imageInsert.downloadCopy"), texts.get("imageInsert.linkRemote")];
+        let is_new = self.document.is_none();
+        let ways = names.into_iter().enumerate().map(|(ix, name)| {
+            let way = radio(("picture-keeps", ix), name, keeps == (ix == 0), colors).text_size(px(12.)).line_height(px(16.));
+            if is_new && ix == 0 {
+                return way.tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled()).cursor_not_allowed();
+            }
+            way.on_click(cx.listener(move |this, _, _, cx| {
                 if let Ask::Web { keeps, .. } = &mut this.ask {
                     *keeps = ix == 0;
                 }
                 cx.notify();
             }))
-        };
-        // Without a folder there is only one way.
-        let hint = self.document.is_none().then(|| texts.get("imageInsert.saveFirstHint"));
-        let ways = self.document.is_some().then(|| {
-            let ways = [choice(0, "imageInsert.downloadCopy", keeps, cx), choice(1, "imageInsert.linkRemote", !keeps, cx)];
-            div().flex().flex_wrap().gap_1().children(ways)
         });
-        let edge = color(colors.border);
+        let ways: Vec<_> = ways.collect();
+        let hint = hint.map(|hint| plain(hint).pl_5().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)));
         div()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(div().h(px(30.)).px_2().py_1().rounded_lg().border_1().border_color(edge).child(address.clone()))
-            .children(ways)
-            .children(hint.map(|hint| plain(hint).text_size(px(12.)).text_color(color(colors.muted_foreground))))
+            .gap_3()
+            .child(Self::boxed(address, colors, window, cx).h(px(38.)).py(px(7.5)))
+            .child(div().flex().flex_col().gap_1p5().children(ways).children(hint))
             .into_any_element()
     }
 
-    fn size(&self, (wide, high): (f64, f64), colors: &lettera_theme::Palette, cx: &mut Context<Self>) -> AnyElement {
-        let set = |this: &mut Self, size: (f64, f64), cx: &mut Context<Self>| {
-            this.ask = Ask::Size { wide: size.0.clamp(SIDES.0, SIDES.1), high: size.1.clamp(SIDES.0, SIDES.1) };
-            cx.notify();
-        };
+    fn size(&self, sides: &[Entity<EditorView>; 2], colors: &lettera_theme::Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let now = (side(&sides[0], cx), side(&sides[1], cx));
+        let (primary, quiet, lit) = (color(colors.primary), color(colors.muted_foreground), color(colors.foreground).opacity(0.05));
         let sizes = SIZES.into_iter().enumerate().map(|(ix, (name, w, h))| {
-            option(("picture-size", ix), name.into(), (w, h) == (wide, high), colors).child(name).on_click(cx.listener(move |this, _, _, cx| set(this, (w, h), cx)))
+            let is_now = (w, h) == now;
+            let size = bare(("picture-size", ix), name.into(), colors)
+                .debug_selector(|| format!("picture-size-{ix}"))
+                .tab_index(0)
+                .aria_toggled(if is_now { Toggled::True } else { Toggled::False })
+                .px(px(10.))
+                .py_1()
+                .rounded_lg()
+                .border_1()
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .child(name)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Ask::Size { sides, .. } = &this.ask {
+                        put(&sides[0], w.to_string().into(), window, cx);
+                        put(&sides[1], h.to_string().into(), window, cx);
+                    }
+                }));
+            match is_now {
+                true => size.border_color(primary).bg(primary.opacity(0.1)).text_color(primary),
+                false => size.border_color(color(colors.border)).text_color(quiet).hover(move |s| s.bg(lit)),
+            }
         });
         let sizes: Vec<_> = sizes.collect();
-        let this = cx.weak_entity();
         let texts = &cx.global::<Environment>().texts;
-        let side = |id: &'static str, now: f64, is_wide: bool| {
-            let this = this.clone();
-            let step: Step = Rc::new(move |up, _, cx| {
-                let next = now + if up { 50. } else { -50. };
-                this.update(cx, |this, cx| set(this, if is_wide { (next, high) } else { (wide, next) }, cx)).ok();
-            });
-            let label = texts.get(id);
-            div().flex().items_center().justify_between().gap_2().child(label.clone()).child(steps(id, label, (now, now.to_string().into()), SIDES, step, colors))
+        let one = |id: &'static str, field| {
+            let name = div().h_6().pt(px(5.5)).text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(texts.get(id));
+            div().flex_1().min_w_0().flex().flex_col().child(name).child(Self::boxed(field, colors, window, cx).debug_selector(|| id.to_owned()).h(px(34.)).py(px(5.5)))
         };
-        let sides = [side("imageInsert.widthPx", wide, true), side("imageInsert.heightPx", high, false)];
-        div().flex().flex_col().gap_2().child(div().flex().flex_wrap().gap_1().children(sizes)).children(sides).into_any_element()
+        let row = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(one("imageInsert.widthPx", &sides[0]))
+            .child(div().mt_4().text_size(px(16.)).text_color(quiet).child("×"))
+            .child(one("imageInsert.heightPx", &sides[1]));
+        div().flex().flex_col().gap_3().child(div().flex().flex_wrap().gap_1p5().children(sizes)).child(row).into_any_element()
     }
 
     fn cut(&self, cut: &Cut, area: Area, colors: &lettera_theme::Palette, cx: &mut Context<Self>) -> AnyElement {
@@ -472,34 +530,35 @@ impl Render for PictureDialog {
         let yes = if self.working.is_some() && matches!(self.ask, Ask::Web { .. }) { "imageInsert.downloading" } else { yes };
         let (title, yes, no) = (texts.get(title), texts.get(yes), texts.get("common.cancel"));
         let body = match &self.ask {
-            Ask::Web { address, keeps, .. } => self.web(address, *keeps, &colors, cx),
-            Ask::Size { wide, high } => self.size((*wide, *high), &colors, cx),
+            Ask::Web { address, keeps, .. } => self.web(address, *keeps, &colors, window, cx),
+            Ask::Size { sides, .. } => self.size(sides, &colors, window, cx),
             Ask::Cut { cut, area, .. } => self.cut(cut, *area, &colors, cx),
         };
         let error = self.error.clone().map(|error| {
             div().id("picture-error").role(Role::Alert).spoken().aria_label(error.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(error)
         });
-        let body = div().px_4().py_3().flex().flex_col().gap_2().text_size(px(13.)).child(body).children(error).into_any_element();
-        let foot = div()
-            .flex()
-            .justify_end()
-            .gap_2()
-            .px_4()
-            .pb_3()
-            .text_size(px(13.))
-            .child(outlined("picture-no", no, &colors).debug_selector(|| "picture-no".into()).on_click(cx.listener(|_, _, _, cx| cx.emit(Answer(None)))))
-            .child(
-                button("picture-yes", yes.clone(), &colors)
-                    .debug_selector(|| "picture-yes".into())
-                    .bg(color(colors.primary))
-                    .text_color(color(colors.primary_foreground))
-                    .child(yes)
-                    .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
-            )
-            .into_any_element();
+        // There is nothing to insert yet, or it is coming.
+        let is_off = self.working.is_some() || matches!(&self.ask, Ask::Web { address, .. } if address.read(cx).text().trim().is_empty());
+        let sized_as = |button: gpui::Stateful<gpui::Div>| button.px_3().text_size(px(12.));
+        let turning = Animation::new(Duration::from_secs(1)).repeat();
+        let wheel = self.working.is_some().then(|| {
+            let wheel = icons::sized("loader-circle", 12., color(colors.primary_foreground));
+            wheel.with_animation("picture-wheel", turning, |wheel, share| wheel.with_transformation(Transformation::rotate(percentage(share))))
+        });
+        let ok = sized_as(action("picture-yes", yes.clone(), Tone::Primary, Size::Medium, &colors)).debug_selector(|| "picture-yes".into()).children(wheel).child(yes);
+        let ok = match is_off {
+            true => ok.tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed(),
+            false => ok.on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
+        };
+        let cancel = sized_as(action("picture-no", no.clone(), Tone::Ghost, Size::Medium, &colors)).debug_selector(|| "picture-no".into()).child(no);
+        let foot = div().flex().justify_end().gap_2().pt_1().child(cancel.on_click(cx.listener(|_, _, _, cx| cx.emit(Answer(None))))).child(ok);
+        let body = div().p_4().flex().flex_col().gap_3().child(body).children(error).child(foot).into_any_element();
+        let content = vec![dialog_title(title.clone(), &colors), body];
         let keys: Keys<Self> = (|cx| cx.emit(Answer(None)), Self::step);
-        let width = if matches!(self.ask, Ask::Cut { .. }) { px(ROOM.0 + 48.) } else { px(440.) };
-        let shown = dialog(("picture-dialog", title, width), Some(&self.focus), keys, &colors, vec![body, foot], cx);
+        let shown = match self.ask {
+            Ask::Cut { .. } => sheet(("picture-dialog", title, px(ROOM.0 + 48.)), Some(&self.focus), keys, &colors, content, cx).into_any_element(),
+            _ => hung_sheet(("picture-dialog", title, px(440.)), Some(&self.focus), keys, &colors, content, cx).into_any_element(),
+        };
         div().absolute().inset_0().on_key_down(cx.listener(|this, event, window, cx| {
             // Only what the dialog itself gets: a button has its own Enter.
             if this.focus.is_focused(window) {
