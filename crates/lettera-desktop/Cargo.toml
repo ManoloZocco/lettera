@@ -82,3 +82,143 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# What is around is made small, and what the user waits for is made fast: the text, what draws it and the documents.
+[profile.release.package."*"]
+opt-level = "s"
+[profile.release.package.gpui]
+opt-level = 3
+[profile.release.package.gpui_platform]
+opt-level = 3
+[profile.release.package.taffy]
+opt-level = 3
+[profile.release.package.regex-automata]
+opt-level = 3
+[profile.release.package.memchr]
+opt-level = 3
+[profile.release.package.aho-corasick]
+opt-level = 3
+[profile.release.package.automerge]
+opt-level = 3
+[profile.release.package.spellbook]
+opt-level = 3
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.release.package.tiff]
+opt-level = 3
+[profile.release.package.zlib-rs]
+opt-level = 3
+[profile.release.package.flate2]
+opt-level = 3
+[profile.release.package.tiny-skia]
+opt-level = 3
+[profile.release.package.tiny-skia-path]
+opt-level = 3
+[profile.release.package.lewton]
+opt-level = 3
+[profile.release.package.poly1305]
+opt-level = 3
+[profile.release.package.syntect]
+opt-level = 3
+[profile.release.package.unicode-segmentation]
+opt-level = 3
+[profile.release.package.unicode-linebreak]
+opt-level = 3
+[profile.release.package.lettera-editor]
+opt-level = 3
+[profile.release.package.lettera-doc]
+opt-level = 3
+[profile.release.package.lettera-formats]
+opt-level = 3
+[profile.release.package.lettera-model]
+opt-level = 3
+[profile.release.package.lettera-lang]
+opt-level = 3
+[profile.release.package.lettera-disk]
+opt-level = 3
+[profile.release.package.lettera-spell]
+opt-level = 3
+[profile.release.package.lettera-pdf]
+opt-level = 3
+[profile.release.package.lettera-cards]
+opt-level = 3
+[profile.release.package.lettera-sound]
+opt-level = 3
+[profile.release.package.lettera-project]
+opt-level = 3
+[profile.release.package.sync-core]
+opt-level = 3
+[profile.release.package."skrifa@0.40.0"]
+opt-level = 3
+[profile.release.package."skrifa@0.42.1"]
+opt-level = 3
+[profile.release.package."skrifa@0.44.0"]
+opt-level = 3
+[profile.release.package."skrifa@0.50.0"]
+opt-level = 3
+[profile.release.package."read-fonts@0.37.0"]
+opt-level = 3
+[profile.release.package."read-fonts@0.39.2"]
+opt-level = 3
+[profile.release.package."read-fonts@0.41.0"]
+opt-level = 3
+[profile.release.package."read-fonts@0.47.0"]
+opt-level = 3
+[profile.release.package."harfrust@0.5.2"]
+opt-level = 3
+[profile.release.package."harfrust@0.12.0"]
+opt-level = 3
+[profile.release.package."resvg@0.47.0"]
+opt-level = 3
+[profile.release.package."resvg@0.49.0"]
+opt-level = 3
+[profile.release.package."usvg@0.47.0"]
+opt-level = 3
+[profile.release.package."usvg@0.49.0"]
+opt-level = 3
+[profile.release.package."brotli-decompressor@5.0.3"]
+opt-level = 3
+[profile.release.package."brotli-decompressor@6.4.2"]
+opt-level = 3
+[profile.release.package."sha2@0.10.9"]
+opt-level = 3
+[profile.release.package."sha2@0.11.3"]
+opt-level = 3
+[profile.release.package."chacha20@0.9.1"]
+opt-level = 3
+[profile.release.package."chacha20@0.10.2"]
+opt-level = 3
+[profile.release.package.comemo]
+opt-level = 3
+[profile.release.package.hypher]
+opt-level = 3
+[profile.release.package.krilla]
+opt-level = 3
+[profile.release.package.krilla-svg]
+opt-level = 3
+[profile.release.package.typst]
+opt-level = 3
+[profile.release.package.typst-eval]
+opt-level = 3
+[profile.release.package.typst-layout]
+opt-level = 3
+[profile.release.package.typst-library]
+opt-level = 3
+[profile.release.package.typst-pdf]
+opt-level = 3
+[profile.release.package.typst-realize]
+opt-level = 3
+[profile.release.package.typst-render]
+opt-level = 3
+[profile.release.package.typst-syntax]
+opt-level = 3

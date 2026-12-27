@@ -83,7 +83,9 @@ export async function writeContents(resources: string, target?: string): Promise
   const tree = await $`cargo tree --locked -e normal --target ${host} --prefix none --format {p}`.cwd(crate).text();
   const used = new Set(tree.split("\n").map((line) => line.split(" ").slice(0, 2).join(" ")));
   const { packages } = await metadata();
-  const parts: string[] = [];
+  /** Chi usa ogni testo: molti pacchetti hanno la stessa licenza parola per parola, e la si scrive una volta. */
+  const users = new Map<string, string[]>();
+  let count = 0;
   /** Alcuni pacchetti dicono la licenza ma non ne portano il testo: vale quello comune. */
   const APACHE = await Bun.file(join(root, "crates/lettera-doc/LICENSE-APACHE")).text();
   const without: string[] = [];
@@ -103,12 +105,15 @@ export async function writeContents(resources: string, target?: string): Promise
       else without.push(`${dep.name} ${dep.version}: ${dep.license}`);
     }
     const about = [`${dep.name} ${dep.version}`, dep.license, dep.repository, (dep.authors ?? []).join(", ")];
-    parts.push([about.filter(Boolean).join("\n"), ...texts].join("\n\n"));
+    const text = texts.map((text) => text.replace(/\r\n/g, "\n").trim()).join("\n\n");
+    users.set(text, [...(users.get(text) ?? []), about.filter(Boolean).join("\n")]);
+    count += 1;
   }
-  await Bun.write(join(licences, "crates.txt"), parts.sort().join(`\n\n${"─".repeat(72)}\n\n`) + "\n");
+  const parts = [...users].map(([text, names]) => `${names.sort().join("\n\n")}\n\n${text}`).sort();
+  await Bun.write(join(licences, "crates.txt"), parts.join(`\n\n${"─".repeat(72)}\n\n`) + "\n");
 
   await Bun.write(join(licences, "Apache-2.0.txt"), APACHE);
 
-  console.log(`${parts.length} librerie`);
+  console.log(`${count} librerie`);
   if (without.length > 0) console.log(`da guardare, senza il testo della licenza:\n  ${without.join("\n  ")}`);
 }
