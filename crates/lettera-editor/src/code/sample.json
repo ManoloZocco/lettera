@@ -1,0 +1,7 @@
+{
+  "nome": "Lettera",
+  "versione": 1.5,
+  "attiva": true,
+  "vuota": null,
+  "elenco": [1, -2e3, "tre\n", { "a": false }]
+}

@@ -18570,3 +18570,21 @@ destinazione = "Fase 3"
 stato = "aperta"
 motivo = "NVDA, Orca, accenti morti e scrittura giapponese e cinese su Linux provati nella CI (scripts/voce-nuova); resta la scrittura con IME su Windows"
 classificato_da = "persona"
+
+[[voce]]
+id = "aspetto:file-di-codice"
+gruppo = "C"
+origine = "colori dei nomi, riga corrente evidenziata e barra di stato dei file di codice (code-view-theme.ts, CodeStatusBar.tsx)"
+destinazione = "crates/lettera-editor/src/syntax.rs (a_file_has_the_colors_that_it_had), crates/lettera-desktop/src/tests.rs (code_has_no_spelling)"
+stato = "portata"
+motivo = "i colori si confrontano con quelli di CodeMirror (`bun run oracolo:codice`): coincide almeno il 90% dei caratteri di ogni lingua"
+classificato_da = "persona"
+
+[[voce]]
+id = "aspetto:visore-immagini"
+gruppo = "C"
+origine = "un file immagine: grandezza naturale, angoli tondi, scacchiera dietro le trasparenze, misure e peso (ImageViewer.tsx)"
+destinazione = "crates/lettera-desktop/src/pictures.rs (a_picture_says_what_it_is), crates/lettera-desktop/src/tests.rs (files_are_dropped_on_the_window)"
+stato = "portata"
+motivo = "confrontato a vista con l'app di oggi il 27/12/2026"
+classificato_da = "persona"

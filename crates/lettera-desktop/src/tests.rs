@@ -4850,10 +4850,11 @@ fn a_table_has_its_look(cx: &mut TestAppContext) {
     let text = |text: &str| Value::String(text.into());
     assert_eq!((test.look("align"), test.look("valign")), (text("center"), text("bottom")));
     assert_eq!((test.look("borderColor"), test.look("borderWidth")), (text("#2563eb"), Value::Number(2.)));
-    // Without lines, their colour and width have nothing to say.
+    // Without lines, their colour and width are there but cannot be changed.
     test.click("table.settings.borderStyle-2");
     assert_eq!(test.look("borderStyle"), text("none"));
-    assert!(!test.spoken().contains("Spessore bordo"));
+    test.click("table.settings.borderColor-1").click("table.settings.borderWidth+");
+    assert_eq!((test.look("borderColor"), test.look("borderWidth")), (text("#2563eb"), Value::Number(2.)));
     // Out of the table the panel goes, and it is there again for who comes back.
     test.open("uno.md").keys("mod-down");
     assert!(!test.names("Tab").contains(&"Tabella".to_owned()));
@@ -5493,6 +5494,12 @@ fn code_has_no_spelling(cx: &mut TestAppContext) {
     test.open("uno.ini");
     let [first, second, third] = ["line 1", "line 2", "line 3"].map(|line| test.cx.debug_bounds(line));
     assert!(first.unwrap().top() < second.unwrap().top() && third.is_none());
+    // The line of the cursor is lit, and the bar says where it is.
+    let lit = |test: &mut Test| test.cx.debug_bounds("current line").unwrap().top();
+    assert_eq!(lit(&mut test), first.unwrap().top());
+    assert!(test.names("Button").iter().any(|name| name.ends_with("Rg 1, Col 1")), "{:?}", test.names("Button"));
+    test.keys("down");
+    assert_eq!(lit(&mut test), second.unwrap().top());
     for at in [3, 12] {
         let wrong = test.window.update_in(test.cx, |this, window, cx| {
             let view = this.active_view(window, cx).unwrap();

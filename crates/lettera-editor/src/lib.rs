@@ -10,6 +10,7 @@ pub mod actions;
 mod clipboard;
 #[cfg(not(target_os = "macos"))]
 pub mod exchange;
+mod files;
 mod flow;
 mod focus;
 mod formula;

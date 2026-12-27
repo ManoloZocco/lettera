@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Un commento -->
+<libro xmlns:a="http://esempio.it" numero="1">
+  <a:titolo>Il tram &lt;delle&gt; sette</a:titolo>
+  <vuoto />
+  <![CDATA[ testo libero ]]>
+</libro>

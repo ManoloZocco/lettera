@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use gpui::{Action, AnyElement, Context, Role, SharedString, Window, div, prelude::*, px};
+use gpui::{Action, AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, accesskit::Toggled, div, prelude::*, px};
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Node, Transaction, node_def};
 use lettera_editor::EditorView;
@@ -10,10 +10,10 @@ use lettera_model::{Attrs, NodeType, Value};
 use lettera_theme::Palette;
 
 use crate::LetteraWindow;
-use crate::icons::icon;
+use crate::icons::sized;
 use crate::look::color;
 use crate::side::Panel;
-use crate::ui::{Step, option, steps};
+use crate::ui::{Step, bare, captioned, steps};
 
 /// A command of the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,6 +158,19 @@ const VALIGN: [Way; 3] = [
     ("bottom", "table.settings.valignBottom", Some("align-vertical-justify-end")),
 ];
 
+/// One of some buttons of which one is chosen.
+fn choice((id, ix): (&'static str, usize), label: SharedString, selected: bool, colors: &Palette) -> Stateful<Div> {
+    bare((id, ix), label, colors).tab_index(0).debug_selector(|| format!("{id}-{ix}")).aria_toggled(if selected { Toggled::True } else { Toggled::False })
+}
+
+/// What cannot be used now is there, but faint.
+fn off(control: Stateful<Div>, is_off: bool) -> Stateful<Div> {
+    if !is_off {
+        return control;
+    }
+    control.opacity(0.4).cursor_default().tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled())
+}
+
 /// The table that the cursor is in.
 pub fn table_of(view: &EditorView) -> Option<Node> {
     let state = view.editor().state();
@@ -202,41 +215,50 @@ impl LetteraWindow {
             _ => String::new(),
         };
         let has_lines = text("borderStyle") != "none";
-        let head = |name: &str| div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(texts.get(name));
+        let row = |name: &str, what: AnyElement| captioned(texts.get(name), colors).child(what).into_any_element();
         let numbers = NUMBERS.map(|(name, label, least, most, by, usual)| {
             let now = match table.attrs().get(name) {
                 Some(Value::Number(now)) => *now,
                 _ => usual,
             };
             let view = view.clone();
+            // Without lines, how thick they are is not to choose.
+            let is_off = name == "borderWidth" && !has_lines;
             let step: Step = Rc::new(move |up, window, cx| {
+                if is_off {
+                    return;
+                }
                 // Without the crumbs of the sum: 1.5000000000000002.
                 let next = ((now + if up { by } else { -by }) * 10.).round() / 10.;
                 view.update(cx, |view, cx| set(view, name, Value::Number(next.clamp(least, most)), window, cx));
             });
             let steps = steps(label, texts.get(label), (now, now.to_string().into()), (least, most), step, colors);
-            div().flex().items_center().justify_between().gap_2().child(head(label)).child(steps).into_any_element()
+            let steps = steps.h(px(26.)).justify_between().text_size(px(12.)).border_1().border_color(color(colors.control_border)).bg(color(colors.background));
+            row(label, off(steps, is_off).into_any_element())
         });
         let [padding, line_height, width] = numbers;
         let choices = |name: &'static str, label: &'static str, ways: [Way; 3]| {
             let now = text(name);
             let buttons = ways.into_iter().enumerate().map(|(ix, (value, key, picture))| {
                 let (view, selected, says) = (view.clone(), now == value || now.is_empty() && ix == 0, texts.get(key));
-                let tint = color(if selected { colors.primary } else { colors.muted_foreground });
-                option((label, ix), says.clone(), selected, colors)
+                let tint = color(if selected { colors.foreground } else { colors.muted_foreground });
+                choice((label, ix), says.clone(), selected, colors)
                     .flex_1()
+                    .text_size(px(11.))
+                    .text_color(tint)
+                    .when(selected, |button| button.bg(color(colors.foreground).opacity(0.05)).font_weight(FontWeight::MEDIUM))
                     .map(|button| match picture {
-                        Some(picture) => button.child(icon(picture, tint)),
-                        None => button.text_size(px(11.)).child(says),
+                        Some(picture) => button.child(sized(picture, 13., tint)),
+                        None => button.child(says),
                     })
                     .on_click(move |_, window, cx| view.update(cx, |view, cx| set(view, name, Value::String(value.into()), window, cx)))
             });
             let group = div().id(label).role(Role::Group).aria_label(texts.get(label)).flex().gap_1().children(buttons);
-            div().flex().flex_col().gap_1().child(head(label)).child(group).into_any_element()
+            row(label, group.into_any_element())
         };
         let borders = choices("borderStyle", "table.settings.borderStyle", BORDERS);
         let (align, valign) = (choices("align", "table.settings.align", ALIGN), choices("valign", "table.settings.valign", VALIGN));
-        let lines = has_lines.then(|| {
+        let colors_of_lines = {
             let (label, now) = ("table.settings.borderColor", text("borderColor"));
             // One chosen in today's app can be any.
             let other = (!now.is_empty() && !COLORS.contains(&now.as_str())).then(|| SharedString::from(now.clone()));
@@ -244,14 +266,20 @@ impl LetteraWindow {
             let swatches = all.enumerate().map(|(ix, value)| {
                 let (view, selected) = (view.clone(), *value == now || now.is_empty() && ix == 0);
                 let fill = if ix == 0 { Some(color(colors.border)) } else { lettera_editor::parse_color(&value) };
-                option((label, ix), texts.with("colorPicker.swatch", "color", &value), selected, colors)
-                    .px_1()
-                    .child(div().size(px(14.)).rounded_sm().bg(fill.unwrap_or(gpui::transparent_black())))
-                    .on_click(move |_, window, cx| view.update(cx, |view, cx| set(view, "borderColor", Value::String(value.to_string()), window, cx)))
+                let swatch = choice((label, ix), texts.with("colorPicker.swatch", "color", &value), selected, colors)
+                    .size(px(24.))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(if selected { color(colors.primary) } else { color(colors.border) })
+                    .bg(fill.unwrap_or(gpui::transparent_black()));
+                if !has_lines {
+                    return off(swatch, true);
+                }
+                swatch.on_click(move |_, window, cx| view.update(cx, |view, cx| set(view, "borderColor", Value::String(value.to_string()), window, cx)))
             });
             let group = div().id(label).role(Role::Group).aria_label(texts.get(label)).flex().flex_wrap().gap_1().children(swatches);
-            [div().flex().flex_col().gap_1().child(head(label)).child(group).into_any_element(), width]
-        });
+            row(label, group.into_any_element())
+        };
         div()
             .id("table-panel")
             .flex_1()
@@ -259,11 +287,9 @@ impl LetteraWindow {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_3()
-            .p_1()
-            .children([padding, line_height, borders])
-            .children(lines.into_iter().flatten())
-            .children([align, valign])
+            .gap_4()
+            .p_3()
+            .children([padding, line_height, borders, colors_of_lines, width, align, valign])
             .into_any_element()
     }
 }

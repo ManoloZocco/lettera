@@ -835,7 +835,7 @@ impl EditorView {
             return;
         }
         let Some(code) = &mut self.code else { return };
-        let Some(start) = syntax::State::new(&code.language) else {
+        let Some(start) = syntax::State::of_file(&code.language) else {
             // An unknown language: there is nothing to do.
             code.done = self.blocks.len();
             return;
@@ -3599,14 +3599,13 @@ impl Render for EditorView {
             let digits = count.to_string().len().max(2);
             let height = style.size * style.line_height;
             let width = style.size * 0.62 * digits as f32 + px(16.);
-            (
-                style.font.clone(),
-                style.size,
-                height,
-                style.colors.muted,
-                width,
-            )
+            (style.font.clone(), style.size, height, width)
         });
+        // The line of the cursor.
+        let (_, head) = self.editor.state().selection().anchor_head(self.doc());
+        let current = self.block_of(head);
+        let (ink, muted) = (style.colors.text, style.colors.muted);
+        let style_side = style.side;
         let blocks = list(self.list.clone(), move |ix, _, cx| {
             let faded = view.read(cx).faded(ix);
             let block = BlockElement {
@@ -3614,7 +3613,8 @@ impl Render for EditorView {
                 ix,
             };
             // The number of a line.
-            let number = numbers.as_ref().map(|(font, size, height, color, width)| {
+            let is_current = numbers.is_some() && ix == current;
+            let number = numbers.as_ref().map(|(font, size, height, width)| {
                 div()
                     .debug_selector(|| format!("line {}", ix + 1))
                     .flex_none()
@@ -3625,7 +3625,7 @@ impl Render for EditorView {
                     .font_family(font.clone())
                     .text_size(*size)
                     .line_height(*height)
-                    .text_color(*color)
+                    .text_color(if is_current { ink } else { muted })
                     .child((ix + 1).to_string())
             });
             let side = || {
@@ -3634,10 +3634,22 @@ impl Render for EditorView {
                     .w(gpui::relative(style.side_share))
                     .max_w(style.side)
             };
+            let band = numbers.as_ref().filter(|_| is_current).map(|(.., width)| {
+                div()
+                    .debug_selector(|| "current line".to_owned())
+                    .absolute()
+                    .top(if ix == 0 { around.0 } else { px(0.) })
+                    .bottom(if ix + 1 == count { around.1 } else { px(0.) })
+                    .left(style_side + *width - px(6.))
+                    .right_0()
+                    .bg(ink.opacity(0.04))
+            });
             div()
+                .relative()
                 .w_full()
                 .flex()
                 .justify_center()
+                .children(band)
                 .child(side())
                 .when_some(faded, |d, opacity| d.opacity(opacity))
                 .when(ix == 0, |d| d.pt(around.0))

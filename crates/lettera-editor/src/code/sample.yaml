@@ -1,0 +1,15 @@
+# Un commento
+nome: Lettera
+versione: 1.5
+attiva: true
+"tra virgolette": 'singole'
+elenco:
+  - uno
+  - chiave: "due"
+    vuota: null
+ancora: &base
+  a: 1
+copia: *base
+testo: |
+  Una riga
+  e un'altra

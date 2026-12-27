@@ -1,0 +1,12 @@
+/* Un commento */
+@import url("altro.css");
+:root { --colore: #ff0000; }
+body > .scheda:hover, #titolo::before, a[href="x"] {
+  color: var(--colore);
+  margin: 0 auto 1.5rem -2px;
+  font-family: "Inter", sans-serif;
+  background: url(foto.png) rgba(0, 0, 0, 0.5) !important;
+}
+@media (min-width: 600px) and (print) {
+  ul li { display: none; }
+}

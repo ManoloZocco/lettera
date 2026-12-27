@@ -5,7 +5,10 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use gpui::{AssetSource, Context, ExternalPaths, Image, ImageFormat, PathPromptOptions, Pixels, Point, SharedString, Window, div, img, prelude::*, px};
+use gpui::{
+    AnyElement, App, AssetSource, Bounds, Context, ExternalPaths, Hsla, Image, ImageFormat, PathPromptOptions, Pixels, Point, SharedString, Window, canvas, div, fill, img, point,
+    prelude::*, px, size,
+};
 use lettera_doc::commands;
 use lettera_editor::{NewPicture, Place, is_picture};
 use lettera_theme::Palette;
@@ -54,7 +57,8 @@ impl Details {
         Ok(Self { size: export::picture_size(&data), bytes: data.len() as u64 })
     }
 
-    fn told(&self, path: &str) -> String {
+    /// Its size, its kind and its weight.
+    fn told(&self, path: &str) -> Vec<String> {
         let kind = match extension(path).as_str() {
             "jpeg" => "JPG".to_owned(),
             other => other.to_uppercase(),
@@ -64,15 +68,46 @@ impl Details {
             bytes if bytes < 1024. * 1024. => format!("{:.1} KB", bytes / 1024.),
             bytes => format!("{:.1} MB", bytes / 1024. / 1024.),
         };
-        let size = self.size.map(|(width, height)| format!("{width} × {height}  ·  "));
-        format!("{}{kind}  ·  {bytes}", size.unwrap_or_default())
+        self.size.map(|(width, height)| format!("{width} × {height}")).into_iter().chain([kind, bytes]).collect()
     }
 }
 
-/// The picture of a tab, as large as there is room for.
-pub fn viewer(tab: &Tab<Document>, colors: &Palette, missing: SharedString) -> Option<impl IntoElement + use<>> {
+/// The kinds that can be transparent: behind them there are the squares that say so.
+const CLEAR: [&str; 5] = ["png", "webp", "avif", "gif", "svg"];
+
+/// How large a square is.
+const SQUARE: f32 = 8.;
+
+fn squares(ink: Hsla) -> impl IntoElement {
+    let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let count = |length: Pixels| (length / px(SQUARE)).ceil() as usize;
+        let (columns, rows) = (count(bounds.size.width), count(bounds.size.height));
+        for (row, column) in (0..rows).flat_map(|row| (0..columns).map(move |column| (row, column))).filter(|(row, column)| (row + column) % 2 == 1) {
+            let at = bounds.origin + point(px(column as f32 * SQUARE), px(row as f32 * SQUARE));
+            window.paint_quad(fill(Bounds::new(at, size(px(SQUARE), px(SQUARE))).intersect(&bounds), ink));
+        }
+    };
+    canvas(|_, _, _| (), paint).absolute().inset_0()
+}
+
+/// The picture of a tab, as large as it is or as there is room for.
+pub fn viewer(tab: &Tab<Document>, colors: &Palette, missing: SharedString, window: &Window) -> Option<impl IntoElement + use<>> {
     let (path, details) = (tab.path.clone()?, tab.content.picture.as_ref()?);
-    let told: SharedString = details.told(&path).into();
+    let told = details.told(&path);
+    let is_clear = CLEAR.contains(&extension(&path).as_str());
+    let (edge, square) = (color(colors.border).opacity(0.3), color(colors.muted));
+    // What is not known, as of a drawing, has the room that is left.
+    let frame = |picture: AnyElement| match details.size {
+        Some((wide, high)) if wide > 0 && high > 0 => {
+            let ratio = wide as f32 / high as f32;
+            let room = (window.viewport_size().height - px(200.)).max(px(80.));
+            let wide = px(wide as f32).min(room * ratio);
+            let frame = div().relative().flex_none().w(wide).max_w_full().aspect_ratio(ratio).rounded_xl().border_1().border_color(edge);
+            frame.when(is_clear, |frame| frame.child(squares(square))).child(picture)
+        }
+        _ => div().flex().flex_1().min_h_0().max_w_full().child(picture),
+    };
+    let all: SharedString = told.join("  ·  ").into();
     let name: SharedString = file_name(&path).to_owned().into();
     let muted = color(colors.muted_foreground);
     Some(
@@ -86,18 +121,18 @@ pub fn viewer(tab: &Tab<Document>, colors: &Palette, missing: SharedString) -> O
             .justify_center()
             .gap_4()
             .p_8()
-            .child(
+            .child(frame(
                 img(PathBuf::from(path))
                     .id("picture-itself")
                     .role(gpui::accesskit::Role::Image)
                     .aria_label(name)
                     .object_fit(gpui::ObjectFit::ScaleDown)
-                    .flex_1()
-                    .min_h_0()
-                    .max_w_full()
-                    .with_fallback(move || div().text_color(muted).child(missing.clone()).into_any_element()),
-            )
-            .child(div().id("picture-details").reads(told.clone()).flex_none().text_size(px(12.)).text_color(muted).child(told)),
+                    .size_full()
+                    .rounded_xl()
+                    .with_fallback(move || div().text_color(muted).child(missing.clone()).into_any_element())
+                    .into_any_element(),
+            ))
+            .child(div().id("picture-details").reads(all).flex_none().flex().gap_4().text_size(px(12.)).text_color(muted).children(told)),
     )
 }
 
@@ -298,6 +333,6 @@ mod tests {
         let mut details = Details::read(file.to_str().unwrap()).unwrap();
         assert_eq!(details.size, Some((3, 2)));
         details.bytes = 1536;
-        assert_eq!(details.told("a.jpeg"), "3 × 2  ·  JPG  ·  1.5 KB");
+        assert_eq!(details.told("a.jpeg"), ["3 × 2", "JPG", "1.5 KB"]);
     }
 }

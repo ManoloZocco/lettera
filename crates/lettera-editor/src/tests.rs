@@ -854,7 +854,7 @@ fn the_colors_follow_what_is_written(cx: &mut TestAppContext) {
     let source = "/* uno\ndue */\nfn main() {\n    let a = \"b\";\n}\n".repeat(40);
     let mut test = code(&source, "rust", cx);
     let whole = |text: &str| {
-        let mut state = crate::syntax::State::new("rust").unwrap();
+        let mut state = crate::syntax::State::of_file("rust").unwrap();
         text.split('\n')
             .map(|line| state.line(line))
             .collect::<Vec<_>>()
@@ -950,7 +950,7 @@ fn measure_the_colors() {
     ] {
         for _ in 0..2 {
             let start = std::time::Instant::now();
-            let mut state = crate::syntax::State::new(language).unwrap();
+            let mut state = crate::syntax::State::of_file(language).unwrap();
             let lines = source.lines().map(|line| state.line(line)).count();
             println!(
                 "{language}: {lines} lines, {} KB: {:?}",

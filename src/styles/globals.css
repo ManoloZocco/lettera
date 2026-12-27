@@ -501,7 +501,7 @@
   }
   /* In the document the cursor shows where the focus is: a ring around the
      whole text was cut by the fade at the bottom. */
-  & .tiptap:focus-visible { outline: none !important; }
+  & :is(.tiptap, .cm-content):focus-visible { outline: none !important; }
   /* Links always underlined for discoverability */
   & a { text-decoration: underline; }
   /* Selection must be clearly visible */
@@ -671,7 +671,8 @@
 
   .overflow-y-auto:focus-visible,
   .tiptap:focus-visible,
-  .ProseMirror:focus-visible {
+  .ProseMirror:focus-visible,
+  .cm-content:focus-visible {
     outline: none;
     box-shadow: none;
   }

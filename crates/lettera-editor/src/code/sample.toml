@@ -1,0 +1,10 @@
+# Un commento
+titolo = "Lettera"
+[pacchetto]
+nome = 'lettera'
+versione = 1.5
+attivo = true
+data = 2026-12-27
+elenco = [1, 2, "tre"]
+[[voce]]
+chiave.interna = { a = 1, b = "due" }

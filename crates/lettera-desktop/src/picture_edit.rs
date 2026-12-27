@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui::{Action, AnyElement, Context, Entity, Focusable, PathPromptOptions, SharedString, Subscription, Window, div, prelude::*, px};
+use gpui::{Action, AnyElement, Context, Entity, Focusable, PathPromptOptions, Subscription, Window, div, prelude::*, px};
 use lettera_doc::{Node, commands};
 use lettera_editor::{EditorEvent, EditorView, NewPicture, PICTURE_SHARES, Place, is_picture};
 use lettera_model::{Attrs, Value};
@@ -17,7 +17,8 @@ use crate::palette::field_style;
 use crate::picture_dialog::{Answer, Cut, For, PictureDialog};
 use crate::popup::Item;
 use crate::side::Panel;
-use crate::ui::{Step, option, outlined, steps};
+use crate::controls::chip;
+use crate::ui::{Step, captioned, outlined, steps};
 use crate::window::home;
 use crate::{Environment, LetteraWindow, Texts, pictures, recent, web};
 
@@ -330,11 +331,10 @@ impl LetteraWindow {
         self.make_picture_fields(&view, window, cx);
         let Some(fields) = &self.picture_fields else { return div().into_any_element() };
         let texts = self.texts(cx);
-        let edge = color(colors.border);
-        let head = |label: SharedString| div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(label);
+        let edge = color(colors.control_border);
         let boxed = |label: &str, field: &Entity<EditorView>| {
             let field = div().min_h(px(28.)).px_2().py_1().rounded_lg().border_1().border_color(edge).child(field.clone());
-            div().flex().flex_col().gap_1().child(head(texts.get(label))).child(field)
+            captioned(texts.get(label), colors).child(field)
         };
         let share = view.read(cx).selected_picture().and_then(|(_, _, share)| share).unwrap_or(100.);
         let step: Step = {
@@ -350,14 +350,16 @@ impl LetteraWindow {
         let has_width = preset.is_some() || matches!(node.attrs().get("width"), Some(Value::Number(_)));
         let presets = [(Edit::Wide, "wide", "image.wideWidth"), (Edit::Full, "full", "image.fullWidth")].into_iter().enumerate().map(|(ix, (edit, value, key))| {
             let name = texts.get(key);
-            option(("picture-preset", ix), name.clone(), preset.as_deref() == Some(value), colors)
+            chip(("picture-preset", ix), name.clone(), None, preset.as_deref() == Some(value), colors)
+                .px_2()
                 .child(name)
                 .on_click(cx.listener(move |this, _, window, cx| this.edit_picture(edit, window, cx)))
         });
         let presets: Vec<_> = presets.collect();
         let own = {
             let (name, view) = (texts.get("image.ownWidth"), view.clone());
-            option(("picture-preset", 2), name.clone(), !has_width, colors)
+            chip(("picture-preset", 2), name.clone(), None, !has_width, colors)
+                .px_2()
                 .child(name)
                 .on_click(move |_, window, cx| set(&view, &[("width", Value::Null), ("widthPreset", Value::Null)], window, cx))
         };
@@ -375,13 +377,12 @@ impl LetteraWindow {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_3()
-            .p_1()
+            .gap_4()
+            .p_3()
             .text_size(px(12.))
             .child(boxed("image.altLabel", &fields.alt))
             .child(boxed("image.captionLabel", &fields.caption))
-            // On two lines when the bar is narrow.
-            .child(div().flex().flex_wrap().items_center().justify_between().gap_2().child(head(label)).child(width.flex_none()))
+            .child(captioned(label, colors).child(width.h(px(26.)).justify_between().border_1().border_color(color(colors.control_border)).bg(color(colors.background))))
             .child(div().flex().flex_wrap().gap_1().children(presets).child(own))
             .child(div().flex().flex_col().gap_1().children(acts))
             .into_any_element()

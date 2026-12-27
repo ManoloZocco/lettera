@@ -73,7 +73,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Temi scuri e contrasto elevato più curati",
         description:
-          "Con i temi scuri anche gli avvisi in basso e le caselle delle liste di attività sono scuri: prima restavano bianchi. Nei blocchi di codice i nomi delle funzioni hanno il loro colore. Con il contrasto elevato non compare più una cornice tagliata attorno a tutto il testo. Il pulsante che chiude un avviso si legge in italiano anche con un lettore di schermo.",
+          "Con i temi scuri anche gli avvisi in basso e le caselle delle liste di attività sono scuri: prima restavano bianchi. Nei blocchi di codice i nomi delle funzioni hanno il loro colore. Non compare più una cornice tagliata attorno a tutto il testo, né nei file di codice né con il contrasto elevato. Il pulsante che chiude un avviso si legge in italiano anche con un lettore di schermo.",
       },
       {
         tag: "fixed",

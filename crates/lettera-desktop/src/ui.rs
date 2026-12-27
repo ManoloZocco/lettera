@@ -172,15 +172,10 @@ pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &P
         )
 }
 
-/// One of a few things to choose from, that are all on the screen.
-pub(crate) fn option((id, ix): (&'static str, usize), label: SharedString, selected: bool, colors: &Palette) -> Stateful<Div> {
-    button((id, ix), label, colors)
-        .debug_selector(|| format!("{id}-{ix}"))
-        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
-        .gap_1p5()
-        .border_1()
-        .border_color(color(if selected { colors.primary } else { colors.border }))
-        .when(selected, |button| button.bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary)))
+/// The name of some controls of a panel, that go under it.
+pub(crate) fn captioned(name: SharedString, colors: &Palette) -> Div {
+    let name = div().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(name.to_uppercase());
+    div().flex().flex_col().gap(px(6.)).child(name)
 }
 
 /// What makes a number bigger, or smaller.
@@ -893,7 +888,7 @@ impl LetteraWindow {
         let id: Option<TabId> = self.panes.panes()[pane].active().map(|tab| tab.id());
         let view = id.and_then(|id| self.view(id, window, cx));
         let missing = self.texts(cx).get("imageViewer.cannotDisplay");
-        let picture = id.and_then(|id| self.panes.tab(id)).and_then(|tab| pictures::viewer(tab, colors, missing));
+        let picture = id.and_then(|id| self.panes.tab(id)).and_then(|tab| pictures::viewer(tab, colors, missing, window));
         let follow = if let Some(id) = id { self.follow_button(id, colors, cx) } else { None };
         let split = self.panes.split();
         let ratio = if pane == 0 { self.panes.ratio() } else { 1. - self.panes.ratio() };

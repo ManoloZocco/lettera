@@ -206,7 +206,7 @@ impl LetteraWindow {
                 .items_center()
                 .justify_between()
                 .gap_6()
-                .h(STATUS_HEIGHT)
+                .h(if tab.content.is_plain() { px(28.5) } else { STATUS_HEIGHT })
                 .px(px(INSET))
                 .overflow_x_scroll()
                 .text_size(px(11.))
@@ -242,7 +242,12 @@ impl LetteraWindow {
     /// Where the cursor is: it opens the way to another line.
     fn place_button(&self, colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
         let texts = self.texts(cx);
-        let place = format!("{} {} · {} {}", texts.get("statusBar.ln"), self.status.line, texts.get("statusBar.col"), self.status.column);
+        let (line, column) = (self.status.line.to_string(), self.status.column.to_string());
+        let place = if self.panes.active().is_some_and(|tab| tab.content.is_plain()) {
+            texts.with("code.status.position", "line", &line).replace("{{col}}", &column)
+        } else {
+            format!("{} {line} · {} {column}", texts.get("statusBar.ln"), texts.get("statusBar.col"))
+        };
         let name = texts.get("statusBar.cursorPosition");
         item("place", format!("{name}: {place}").into(), &Ink::Quiet, colors)
             .tooltip(hint(name))

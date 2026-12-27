@@ -324,7 +324,7 @@ impl LetteraWindow {
                 .child(tabs.flex_1().min_w_0().flex_wrap().gap_1())
                 .children(view)
         });
-        let inset = |panel: AnyElement| div().flex_1().min_h_0().flex().flex_col().px_2().pt_1().child(panel).into_any_element();
+        let inset = |panel: AnyElement| div().flex_1().min_h_0().flex().flex_col().child(panel).into_any_element();
         let panel = match now {
             Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
             Panel::Search => div().flex_1().min_h_0().children(self.search_panel(window, cx)).into_any_element(),

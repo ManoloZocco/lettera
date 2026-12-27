@@ -10,7 +10,9 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use crate::files;
 use syntect::parsing::syntax_definition::SyntaxDefinition;
+
 use syntect::parsing::{
     ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet, SyntaxSetBuilder,
 };
@@ -71,8 +73,10 @@ fn grammar(language: &str) -> Option<(&'static SyntaxSet, &'static SyntaxReferen
     let language = language.to_ascii_lowercase();
     let name = match language.as_str() {
         "" | "plaintext" | "plain" | "text" | "txt" => return None,
-        "javascript" | "jsx" | "mjs" | "cjs" => "js",
+        "javascript" | "mjs" | "cjs" => "js",
         "typescript" => "ts",
+        // The other grammar does not know the tags.
+        "jsx" => "tsx",
         "python" => "py",
         "rust" => "rs",
         "shell" | "bash" | "zsh" | "console" => "sh",
@@ -136,10 +140,15 @@ fn kinds() -> &'static [(Scope, Option<Token>)] {
     })
 }
 
+/// What a scope is, if it says anything.
+fn known(scope: &Scope) -> Option<Option<Token>> {
+    let mut kinds = kinds().iter();
+    Some(kinds.find(|(known, _)| known.is_prefix_of(*scope))?.1)
+}
+
 /// What is the most inside says it best; what is around counts if that says nothing.
 fn kind(scopes: &ScopeStack) -> Option<Token> {
-    let known = |scope: &Scope| kinds().iter().find(|(known, _)| known.is_prefix_of(*scope));
-    scopes.scopes.iter().rev().find_map(known)?.1
+    scopes.scopes.iter().rev().find_map(known)?
 }
 
 fn is_variable(scope: &Scope) -> bool {
@@ -161,6 +170,8 @@ pub(crate) struct State {
     grammars: &'static SyntaxSet,
     parse: ParseState,
     scopes: ScopeStack,
+    /// It is a file, and not a piece of code in a document.
+    is_file: bool,
 }
 
 impl PartialEq for State {
@@ -177,6 +188,16 @@ impl State {
             grammars,
             parse: ParseState::new(grammar),
             scopes: ScopeStack::new(),
+            is_file: false,
+        })
+    }
+
+    /// At the start of a file.
+    pub fn of_file(language: &str) -> Option<Self> {
+        let state = Self::new(language)?;
+        Some(State {
+            is_file: true,
+            ..state
         })
     }
 
@@ -190,11 +211,19 @@ impl State {
             .parse
             .parse_line(line, self.grammars)
             .unwrap_or_default();
+        let is_file = self.is_file;
         let mut start = 0;
         let mut add = |to: usize, scopes: &ScopeStack| {
             let bytes = start..to;
             start = to;
-            let Some(kind) = kind(scopes).filter(|_| !bytes.is_empty()) else {
+            if bytes.is_empty() {
+                return;
+            }
+            if is_file {
+                tokens.extend(files::colors(&scopes.scopes, line, bytes, known));
+                return;
+            }
+            let Some(kind) = kind(scopes) else {
                 return;
             };
             // A name is of the text around it, unless a sign says that it is a variable.
@@ -447,5 +476,87 @@ mod tests {
         // Among those that were kept: it is not known any more how they ended.
         progress.changed(60..61, 61);
         assert_eq!((progress.done, progress.kept.clone()), (20, 0..0));
+    }
+
+    /// Writes the kinds of a file as `bun run oracolo:codice` does for those of the app before this one.
+    fn letters(language: &str, text: &str) -> String {
+        let mut state = State::of_file(language).unwrap();
+        let line = |line: &str| {
+            let tokens = state.line(line);
+            let kind = |(at, _): (usize, char)| {
+                let token = tokens.iter().find(|(bytes, _)| bytes.contains(&at));
+                match token.map(|token| token.1) {
+                    None => '.',
+                    Some(Token::Keyword) => 'k',
+                    Some(Token::String) => 's',
+                    Some(Token::Number) => 'n',
+                    Some(Token::Builtin) => 'b',
+                    Some(Token::Function) => 'f',
+                    Some(Token::Variable) => 'v',
+                    Some(Token::Meta) => 'm',
+                    Some(Token::Comment) => 'c',
+                }
+            };
+            line.char_indices().map(kind).collect::<String>()
+        };
+        text.split('\n').map(line).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The files have nearly the same colours that they had: the grammars are others.
+    #[test]
+    fn a_file_has_the_colors_that_it_had() {
+        load();
+        let folder = std::env::var("LETTERA_CODE")
+            .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/src/code").to_owned());
+        let mut files: Vec<_> = std::fs::read_dir(folder)
+            .unwrap()
+            .map(|file| file.unwrap().path())
+            .filter(|path| path.extension().is_some_and(|end| end != "kinds"))
+            .collect();
+        files.sort();
+        let mut poor = Vec::new();
+        for path in files {
+            let text = std::fs::read_to_string(&path).unwrap();
+            let wanted = std::fs::read_to_string(format!("{}.kinds", path.display())).unwrap();
+            let found = letters(path.extension().unwrap().to_str().unwrap(), &text);
+            let (mut same, mut all) = (0, 0);
+            let mut wrong = std::collections::BTreeMap::<String, usize>::new();
+            let lines = text
+                .split('\n')
+                .zip(wanted.split('\n'))
+                .zip(found.split('\n'));
+            for ((text, wanted), found) in lines {
+                let mut word: Option<(String, char, char)> = None;
+                for ((c, wanted), found) in text.chars().zip(wanted.chars()).zip(found.chars()) {
+                    if c.is_whitespace() {
+                        continue;
+                    }
+                    all += 1;
+                    same += usize::from(wanted == found);
+                    let is_same = word
+                        .as_ref()
+                        .is_some_and(|word| (word.1, word.2) == (wanted, found));
+                    if !is_same && let Some((text, wanted, found)) = word.take() {
+                        *wrong.entry(format!("{wanted}{found} {text}")).or_default() += text.len();
+                    }
+                    if wanted != found {
+                        word.get_or_insert((String::new(), wanted, found)).0.push(c);
+                    }
+                }
+            }
+            let share = same as f64 / f64::from(all);
+            let mut wrong: Vec<_> = wrong.into_iter().collect();
+            wrong.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+            println!(
+                "{:?} {:.1}% {:?}",
+                path.file_name().unwrap(),
+                share * 100.,
+                &wrong[..wrong.len().min(25)]
+            );
+            if share < 0.9 {
+                poor.push((path, share));
+            }
+        }
+        assert!(poor.is_empty(), "{poor:?}");
     }
 }

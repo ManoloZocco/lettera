@@ -96,6 +96,7 @@ pub fn style(plain: bool, palette: &Palette, cx: &App) -> Style {
         top: px(12.),
         side: px(12.),
         side_share: 1.,
+        colors: Colors { cursor: style.colors.text, ..style.colors },
         ..style
     }
 }
