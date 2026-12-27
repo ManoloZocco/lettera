@@ -25,6 +25,9 @@ ignore = [
     { id = "RUSTSEC-2026-0543", reason = "chrono, usato da lettera e sync-core per le date" },
     # Vulnerabilità senza correzione raggiungibile senza cambiare protocollo.
     { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 5.0.0-rc.0, fissato da iroh 1.0.2 per la sincronizzazione; il difetto è solo nel backend AVX-512 (alcuni Intel). Correggerlo chiede iroh 1.0.3 con noq 1.7: da fare insieme a una prova di sincronizzazione fra versioni" },
+    # DA RICONTROLLARE ogni tanto (l'ultima volta: 27/12/2026). Si toglie quando tauri-plugin-notification
+    # accetta zbus 6, o quando esce uno zbus 5 corretto; poi cargo update.
+    { id = "RUSTSEC-2026-0724", reason = "zbus 5.19.0, chiesto da tauri-plugin-notification 2.8.1 per le notifiche su Linux: un messaggio malformato può scollegare Lettera da D-Bus; non c'è ancora uno zbus 5 corretto" },
 ]
 
 # Licenze. Ammesse solo quelle che compaiono nel grafo di oggi
