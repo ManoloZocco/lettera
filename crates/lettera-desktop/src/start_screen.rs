@@ -331,13 +331,12 @@ impl StartScreen {
     /// What one can do, in squares.
     fn actions(&self, window: &Window, colors: &Palette, cx: &App) -> Div {
         let Environment { texts, shortcuts, .. } = cx.global::<Environment>();
-        let mac = cfg!(target_os = "macos");
         let new = keys::of("file.new", shortcuts).unwrap_or_default();
         type Square = (&'static str, &'static str, &'static str, SharedString, Box<dyn Action>);
         let all: [Square; 4] = [
             ("start-new", "start.newDocument", "file-plus", new, Box::new(menus::New)),
-            ("start-open", "start.import", "download", if mac { "⌘O" } else { "Ctrl+O" }.into(), Box::new(menus::Open)),
-            ("start-folder", "start.openFolder", "folder-open", if mac { "⌘⇧O" } else { "Ctrl+Shift+O" }.into(), Box::new(menus::OpenFolder)),
+            ("start-open", "start.import", "download", keys::shown("Mod+O"), Box::new(menus::Open)),
+            ("start-folder", "start.openFolder", "folder-open", keys::shown("Mod+Shift+O"), Box::new(menus::OpenFolder)),
             ("start-template", "start.fromTemplate", "layout-template", SharedString::default(), Box::new(menus::ShowTemplates)),
         ];
         let width = window.viewport_size().width;

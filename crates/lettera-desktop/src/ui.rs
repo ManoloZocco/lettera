@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AccessibleAction, AnyElement, AnyView, App, BoxShadow, Element, ElementId, Entity, Focusable, GlobalElementId, InspectorElementId, LayoutId, Bounds, ClickEvent, Context, Div, DragMoveEvent, FontWeight, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, Role, Toggled,
-    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Svg, Window, canvas, div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgba,
+    ExternalPaths, FocusHandle, ScrollHandle, SharedString, Stateful, Subscription, Svg, Window, anchored, canvas, deferred, div, linear_color_stop, linear_gradient, point, prelude::*, px, relative, rgba,
 };
 use gpui::accesskit::Live;
 use lettera_editor::EditorView;
@@ -579,9 +579,35 @@ pub(crate) fn hung_sheet<T: 'static>(
 }
 
 fn cover<T: 'static>((cancel, step): Keys<T>, cx: &mut Context<T>) -> Div {
+    veil(move |_, _, cx| cancel(cx), step, cx)
+}
+
+/// What Escape does, and where Tab goes, for what needs the window to do it.
+type WindowKeys<T> = (fn(&mut T, &mut Window, &mut Context<T>), fn(&mut T, bool, &mut Window, &mut Context<T>));
+
+/// A small panel over all the window, from something that can be anywhere in it.
+pub(crate) fn sheet_on_top<T: 'static>(
+    about: (&'static str, SharedString, Pixels),
+    focus: &FocusHandle,
+    (cancel, step): WindowKeys<T>,
+    colors: &Palette,
+    content: AnyElement,
+    window: &Window,
+    cx: &mut Context<T>,
+) -> impl IntoElement + use<T> {
+    let size = window.viewport_size();
+    let all = veil(cancel, step, cx).items_center().child(leaf(about, Some(focus), colors, vec![content]));
+    deferred(anchored().position(point(px(0.), px(0.))).child(div().relative().w(size.width).h(size.height).child(all))).with_priority(2)
+}
+
+fn veil<T: 'static>(
+    cancel: impl Fn(&mut T, &mut Window, &mut Context<T>) + Copy + 'static,
+    step: fn(&mut T, bool, &mut Window, &mut Context<T>),
+    cx: &mut Context<T>,
+) -> Div {
     div()
         .key_context("Overlay")
-        .on_action(cx.listener(move |_, _: &Dismiss, _, cx| cancel(cx)))
+        .on_action(cx.listener(move |this, _: &Dismiss, window, cx| cancel(this, window, cx)))
         .on_action(cx.listener(move |this, _: &FocusNext, window, cx| step(this, true, window, cx)))
         .on_action(cx.listener(move |this, _: &FocusPrevious, window, cx| step(this, false, window, cx)))
         .absolute()
@@ -590,7 +616,7 @@ fn cover<T: 'static>((cancel, step): Keys<T>, cx: &mut Context<T>) -> Div {
         .bg(rgba(0x0000004d))
         .flex()
         .justify_center()
-        .on_mouse_down(MouseButton::Left, cx.listener(move |_, _, _, cx| cancel(cx)))
+        .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| cancel(this, window, cx)))
 }
 
 fn leaf((id, title, width): (&'static str, SharedString, Pixels), focus: Option<&FocusHandle>, colors: &Palette, content: Vec<AnyElement>) -> Stateful<Div> {
@@ -1144,6 +1170,7 @@ impl Render for LetteraWindow {
                     .child(div().flex().flex_col().flex_1().min_w_0().min_h_0().child(main).children(status)),
             ), covered: self.is_covered() || self.palette.is_some() })
             .children(self.update_banner(&colors, window, cx))
+            .children(self.page_controls(&colors, cx))
             .child(self.notices(&colors, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).spoken().aria_label(self.said.clone()).absolute().size_0()))
             .child(self.format.clone())

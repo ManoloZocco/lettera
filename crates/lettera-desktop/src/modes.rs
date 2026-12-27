@@ -4,21 +4,24 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, Div, Entity, Focusable, MouseMoveEvent, Pixels, SharedString, Subscription, Task, Window, WindowControlArea,
+    App, Context, Div, Entity, FocusHandle, Focusable, MouseMoveEvent, Pixels, Role, SharedString, Subscription, Task, Window, WindowControlArea,
     div, prelude::*, px,
 };
 use lettera_config::settings::{Background, FocusScope, Settings, SpellcheckLanguage};
 use lettera_editor::{EditorView, Fade, Lit, Typewriter};
 use lettera_lang::language::{self, Language};
 use lettera_lang::{dialogue, focus};
-use lettera_theme::Palette;
+use lettera_theme::{Color, Palette};
 use lettera_workspace::panes::{Kind, TabId};
 
 use crate::Environment;
+use crate::controls::{Scale, Track, scale_slider};
+use crate::icons::sized;
 use crate::look;
 use crate::popup::{Done, Item, Place, Popup};
 use crate::settings_panel;
 use crate::time;
+use crate::ui::bare;
 use crate::window::LetteraWindow;
 
 /// Only one at a time.
@@ -77,13 +80,19 @@ pub struct Modes {
     /// The bars that the mouse, at an edge, brought back.
     pub top: bool,
     pub bottom: bool,
-    /// The bars are there for a while, when the page is left alone: who does not know learns where they are.
+    /// The controls of the page are there, in a corner.
+    pub controls: bool,
+    /// What has the keys among them.
+    controls_focus: Option<FocusHandle>,
+    /// They are there for a while, when the page is left alone: who does not know learns where they are.
     intro: Option<Task<()>>,
     pub menu: Option<(Entity<Popup<Choice>>, Subscription)>,
 }
 
 /// How close to an edge the mouse has to be.
 const EDGE: Pixels = px(24.);
+/// The corner where the mouse brings back the controls: they are smaller.
+const CONTROLS: (Pixels, Pixels) = (px(291.), px(166.));
 pub const TITLE_HEIGHT: Pixels = px(36.);
 pub const STATUS_HEIGHT: Pixels = px(36.);
 
@@ -151,14 +160,15 @@ impl LetteraWindow {
 
     pub fn set_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
         self.modes.mode = mode;
-        (self.modes.top, self.modes.bottom, self.modes.intro) = (false, false, None);
+        (self.modes.top, self.modes.bottom, self.modes.controls, self.modes.intro) = (false, false, false, None);
         if mode == Mode::Page {
             self.sidebar_open = false;
-            self.modes.bottom = true;
+            self.modes.controls = true;
+            self.modes.controls_focus = Some(cx.focus_handle());
             self.modes.intro = Some(cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(Duration::from_secs(3)).await;
                 this.update(cx, |this, cx| {
-                    (this.modes.bottom, this.modes.intro) = (false, None);
+                    (this.modes.controls, this.modes.intro) = (false, None);
                     cx.notify();
                 })
                 .ok();
@@ -206,18 +216,92 @@ impl LetteraWindow {
     }
 
     /// The bars come back when the mouse goes to their edge, and stay while it is on them.
-    pub(crate) fn mouse_at(&mut self, event: &MouseMoveEvent, window: &Window, cx: &mut Context<Self>) {
+    pub(crate) fn mouse_at(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !self.modes.is_page() || event.dragging() {
             return;
         }
         let (y, height) = (event.position.y, window.viewport_size().height);
         let reach = |shown: bool, size: Pixels| if shown { size.max(EDGE) } else { EDGE };
         let top = y <= reach(self.modes.top, TITLE_HEIGHT);
-        let bottom = self.modes.intro.is_some() || y >= height - reach(self.modes.bottom, STATUS_HEIGHT);
-        if (self.modes.top, self.modes.bottom) != (top, bottom) {
-            (self.modes.top, self.modes.bottom) = (top, bottom);
+        let bottom = y >= height - reach(self.modes.bottom, STATUS_HEIGHT);
+        let is_near = event.position.x >= window.viewport_size().width - CONTROLS.0 && y >= height - CONTROLS.1;
+        let controls = self.modes.intro.is_some() || is_near;
+        if (self.modes.top, self.modes.bottom, self.modes.controls) != (top, bottom, controls) {
+            (self.modes.top, self.modes.bottom, self.modes.controls) = (top, bottom, controls);
+            // What had the keys is not there any more.
+            if !controls && self.modes.controls_focus.as_ref().is_some_and(|focus| focus.contains_focused(window, cx)) {
+                self.give_keys(window, cx);
+            }
             cx.notify();
         }
+    }
+
+    /// The size of the text and of the page, and the way back: in a corner, on any background.
+    pub(crate) fn page_controls(&self, colors: &Palette, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let focus = self.modes.controls_focus.as_ref().filter(|_| self.modes.is_page() && self.modes.controls)?;
+        let texts = self.texts(cx);
+        let settings = &cx.global::<Environment>().settings;
+        let (size, width) = (settings.distraction_free_font_size, settings.distraction_free_width);
+        let light = |strength: f32| gpui::white().opacity(strength);
+        let white = Color::new(255, 255, 255, 1.);
+        let colors = Palette { primary: white, foreground: white, ring: white, ..*colors };
+        let row = |id: &'static str, picture, name: &str, value: f64, (range, step): ((f64, f64), f64), set: fn(&mut Settings, f64)| {
+            let shown = SharedString::from(format!("{value}px"));
+            let scale = Scale { value, range, step, arrow: step, text: shown.clone() };
+            let slide = Rc::new(move |to: f64, _: &mut Window, cx: &mut App| settings_panel::change(cx, |settings| set(settings, to)));
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .h(px(16.5))
+                .child(sized(picture, 14., light(0.7)))
+                .child(div().w(px(129.)).child(scale_slider(id, texts.get(name), scale, Track::Small, false, slide, &colors)))
+                .child(div().w(px(42.)).text_right().text_color(light(0.5)).child(shown))
+        };
+        let exit = texts.get("df.exit");
+        const EXIT: &str = "page-exit";
+        let exit = bare(EXIT, exit.clone(), &colors)
+            .debug_selector(|| EXIT.into())
+            .group(EXIT)
+            .tab_index(0)
+            .mt_1()
+            .h(px(30.5))
+            .gap(px(6.))
+            .border_1()
+            .border_color(light(0.15))
+            .bg(light(0.08))
+            .text_color(light(0.6))
+            .hover(move |s| s.bg(light(0.15)).text_color(light(0.9)))
+            .child(sized("minimize2", 14., light(0.6)).group_hover(EXIT, move |s| s.text_color(light(0.9))))
+            .child(exit)
+            .on_click(cx.listener(|this, _, window, cx| this.set_mode(Mode::Normal, window, cx)));
+        let panel = div()
+            .id("page-controls")
+            .role(Role::Group)
+            .aria_label(texts.get("status.distractionFree"))
+            .track_focus(focus)
+            .occlude()
+            .on_mouse_move(cx.listener(|this, event, window, cx| this.mouse_at(event, window, cx)))
+            .absolute()
+            .bottom_4()
+            .right_4()
+            .w(px(235.))
+            .px_4()
+            .py_3()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .rounded_xl()
+            .border_1()
+            .border_color(light(0.1))
+            // Nothing is out of focus below it: the text would be seen.
+            .bg(gpui::rgba(0x1e1e1ed9))
+            .text_size(px(11.))
+            .line_height(px(16.5))
+            .child(row("page-text", "type", "df.fontSize", size, ((14., 36.), 1.), |s, to| s.set_distraction_free_font_size(to)))
+            .child(row("page-width", "arrow-left-right", "df.width", width, ((500., 1200.), 20.), |s, to| s.set_distraction_free_width(to)))
+            .child(exit);
+        Some(panel)
     }
 
     /// The space of a bar that is not shown. The window can still be moved from the one above.

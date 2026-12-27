@@ -3516,6 +3516,14 @@ fn the_ways_of_writing(cx: &mut TestAppContext) {
     assert!(test.on_disk("uno.md").starts_with("xUno"));
 }
 
+#[test]
+fn the_keys_are_drawn_as_the_system_does() {
+    let mac = cfg!(target_os = "macos");
+    for (keys, on_mac, elsewhere) in [("Mod+O", "⌘O", "Ctrl+O"), ("Mod+Shift+O", "⇧⌘O", "Ctrl+Shift+O"), ("Mod+Alt+T", "⌥⌘T", "Ctrl+Alt+T")] {
+        assert_eq!(crate::keys::shown(keys), if mac { on_mac } else { elsewhere });
+    }
+}
+
 #[gpui::test]
 fn only_the_page(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
@@ -3525,10 +3533,11 @@ fn only_the_page(cx: &mut TestAppContext) {
     let bars = |test: &mut Test| {
         (test.names("TabList").len(), test.names("Group").iter().filter(|name| *name == "Barra di stato").count())
     };
-    // The bar with the way back is there for a while.
-    assert_eq!(bars(&mut test), (0, 1));
+    let has_controls = |test: &mut Test| test.cx.debug_bounds("page-exit").is_some();
+    // The controls with the way back are there for a while.
+    assert_eq!((bars(&mut test), has_controls(&mut test)), ((0, 0), true));
     test.wait(3.1);
-    assert_eq!(bars(&mut test), (0, 0));
+    assert_eq!((bars(&mut test), has_controls(&mut test)), ((0, 0), false));
     let size = test.cx.update(|window, _| window.viewport_size());
     let at = |y: f32| gpui::point(gpui::px(300.), if y < 0. { size.height + gpui::px(y) } else { gpui::px(y) });
     // They come back at the edges, and stay while the mouse is on them.
@@ -3536,6 +3545,19 @@ fn only_the_page(cx: &mut TestAppContext) {
         test.cx.simulate_mouse_move(at(y), None, gpui::Modifiers::default());
         assert_eq!(bars(&mut test), shown, "{y}");
     }
+    // The controls do the same in their corner. What they change is there at once, and then one goes on writing.
+    let corner = gpui::point(size.width - gpui::px(100.), size.height - gpui::px(100.));
+    test.cx.simulate_mouse_move(corner, None, gpui::Modifiers::default());
+    assert!(has_controls(&mut test));
+    let (text, width) = (test.settings_now().distraction_free_font_size, test.settings_now().distraction_free_width);
+    test.click("page-text").keys("right").click("page-width").keys("home");
+    let now = test.settings_now();
+    assert_eq!((now.distraction_free_font_size, now.distraction_free_width), (26., 500.));
+    test.cx.simulate_mouse_move(at(-60.), None, gpui::Modifiers::default());
+    assert!(!has_controls(&mut test));
+    test.cx.update(|_, cx| {
+        crate::settings_panel::change(cx, |settings| (settings.distraction_free_font_size, settings.distraction_free_width) = (text, width));
+    });
     test.keys("mod-alt-=").keys("mod-alt-shift--");
     let settings = test.settings_now();
     assert_eq!((settings.distraction_free_font_size, settings.distraction_free_width), (22., 680.));
@@ -4201,6 +4223,7 @@ fn a_mix_is_saved_with_a_name(cx: &mut TestAppContext) {
     };
     change(&mut test, |settings| settings.ambient_mix[Channel::Noise].volume = 0.8);
     test.click("mixes").click("menu-1").write("mix 1").keys("enter");
+    assert!(test.names("Dialog").contains(&"Salva il mix".to_owned()));
     assert!(test.names("Alert").contains(&"Esiste già un mix con questo nome.".to_owned()));
     // Escape is for the name, and not for the settings.
     test.keys("escape");

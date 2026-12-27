@@ -180,7 +180,7 @@ export function formatKeyCombo(combo: string, platform: string): string {
 
 /**
  * A shortcut written for every platform ("Ctrl+Shift+M") as the platform
- * draws it: ⌘⇧M on macOS, where Ctrl stands for ⌘, in Apple's order of the
+ * draws it: ⇧⌘M on macOS, where Ctrl stands for ⌘, in Apple's order of the
  * modifiers; unchanged elsewhere.
  */
 export function displayShortcut(shortcut: string, platform: string): string {
@@ -192,7 +192,7 @@ export function displayShortcut(shortcut: string, platform: string): string {
 }
 
 /**
- * Turns a shortcut as it is drawn on screen ("⌘⇧O", "Ctrl+N") into the form
+ * Turns a shortcut as it is drawn on screen ("⇧⌘O", "Ctrl+N") into the form
  * `aria-keyshortcuts` expects ("Meta+Shift+O", "Control+N"), so a screen reader
  * can say what the visual-only hint says.
  */

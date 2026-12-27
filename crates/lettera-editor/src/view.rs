@@ -2885,6 +2885,10 @@ impl EditorView {
         }
         let selection = state.selection();
         let ranges = selection.ranges(state.doc());
+        // After the last text there is nothing that a selection goes on to.
+        let last = Selection::at_end(state.doc())
+            .ends(state.doc())
+            .map_or(usize::MAX, |(_, to)| to.pos());
         for part in &flow.parts {
             let range = (base + part.pos, base + part.pos + part.size);
             let selected = match part.part {
@@ -2978,7 +2982,9 @@ impl EditorView {
                         .iter()
                         .filter(|(a, b)| a < b && *a <= end && *b >= start)
                     {
-                        for rect in paragraph.rects(&bytes(*from, *to), text.width, *to > end) {
+                        for rect in
+                            paragraph.rects(&bytes(*from, *to), text.width, *to > end && end < last)
+                        {
                             window.paint_quad(fill(rect + at, colors.selection));
                         }
                     }

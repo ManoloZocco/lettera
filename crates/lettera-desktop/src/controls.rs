@@ -138,6 +138,8 @@ pub(crate) enum Track {
     Filled,
     /// A full handle on a thin grey line.
     Thin,
+    /// The same, a little smaller and on something dark.
+    Small,
 }
 
 /// A value from 0 to 1 on a line.
@@ -149,8 +151,12 @@ pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: boo
 
 /// A number on a line.
 pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, track: Track, off: bool, slide: Slide, colors: &Palette) -> Stateful<Div> {
-    /// How large the handle is.
-    const THUMB: f32 = 16.;
+    // How large the handle is, how high the line, and how much of a color it has.
+    let (handle, tall, ink) = match track {
+        Track::Plain | Track::Filled => (16., 6., 0.1),
+        Track::Thin => (16., 4., 0.1),
+        Track::Small => (14., 4., 0.2),
+    };
     let Scale { value, range: (least, most), step, arrow, text } = scale;
     let on_a_step = move |to: f64| (least + ((to - least) / step).round() * step).clamp(least, most);
     let by = move |more: bool| on_a_step(value + if more { arrow } else { -arrow });
@@ -159,32 +165,32 @@ pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, 
         move |_: Option<&ActionData>, window: &mut Window, cx: &mut App| slide(by(more), window, cx)
     };
     let at = move |place: Pixels, line: Bounds<Pixels>| {
-        let along = (place - line.left() - px(THUMB / 2.)) / (line.size.width - px(THUMB));
+        let along = (place - line.left() - px(handle / 2.)) / (line.size.width - px(handle));
         on_a_step(least + f64::from(along).clamp(0., 1.) * (most - least))
     };
     let share = ((value - least) / (most - least)).clamp(0., 1.) as f32;
-    let (is_filled, tall) = (track == Track::Filled, if track == Track::Thin { 4. } else { 6. });
+    let is_filled = track == Track::Filled;
     // Up to the middle of the handle.
     let filled = is_filled.then(|| {
-        let end = div().absolute().left(relative(share)).w(px(THUMB / 2.));
+        let end = div().absolute().left(relative(share)).w(px(handle / 2.));
         div()
             .absolute()
             .top(px(7.))
             .left_0()
-            .right(px(THUMB))
+            .right(px(handle))
             .h(px(6.))
             .child(div().absolute().left_0().w(relative(share)).h_full().rounded_l_full().bg(color(colors.primary)))
             .child(end.h_full().bg(color(colors.primary)))
     });
     let thumb = div()
-        .size(px(THUMB))
+        .size(px(handle))
         .flex_none()
         .rounded_full()
         .border_2()
         .border_color(color(colors.primary))
         .bg(color(if track == Track::Plain { colors.background } else { colors.primary }))
         .shade(Shade::Small);
-    let place = div().absolute().top(px(2.)).left_0().right(px(THUMB)).h(px(THUMB)).child(div().absolute().left(relative(share)).child(thumb));
+    let place = div().absolute().top(px(10. - handle / 2.)).left_0().right(px(handle)).h(px(handle)).child(div().absolute().left(relative(share)).child(thumb));
     let slider = div()
         .id(id)
         .debug_selector(|| id.to_owned())
@@ -198,7 +204,7 @@ pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, 
         .w_full()
         .h(px(20.))
         .rounded_full()
-        .child(div().absolute().top(px(10. - tall / 2.)).h(px(tall)).left_0().right_0().rounded_full().bg(color(colors.foreground).opacity(0.1)))
+        .child(div().absolute().top(px(10. - tall / 2.)).h(px(tall)).left_0().right_0().rounded_full().bg(color(colors.foreground).opacity(ink)))
         .children(filled)
         .child(place);
     if off {

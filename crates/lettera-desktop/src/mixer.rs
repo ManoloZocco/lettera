@@ -23,7 +23,7 @@ use crate::controls::{Size, Tone, action, action_icon, segment, segments, select
 use crate::icons::sized;
 use crate::popup::{Done, Item, Place, Popup};
 use crate::status_bar::{self, Ink, Spot};
-use crate::ui::{Sights, bare, floating_panel, hint, outlined, panel_title, plain, step_inside};
+use crate::ui::{Sights, bare, floating_panel, hint, outlined, panel_title, plain, sheet_on_top, step_inside};
 use crate::{Environment, LetteraWindow, Texts};
 
 /// The user is done with the panel.
@@ -77,6 +77,8 @@ enum Naming {
 struct Name {
     naming: Naming,
     field: Entity<EditorView>,
+    /// The window of a new one.
+    window: FocusHandle,
     error: Option<SharedString>,
     _events: Subscription,
 }
@@ -218,7 +220,7 @@ impl Mixer {
             _ => {}
         });
         window.focus(&field.focus_handle(cx), cx);
-        self.name = Some(Name { naming, field, error: None, _events: events });
+        self.name = Some(Name { naming, field, window: cx.focus_handle(), error: None, _events: events });
         cx.notify();
     }
 
@@ -316,11 +318,47 @@ impl Mixer {
         div().flex().flex_col().flex_1().gap_1().child(line).children(error)
     }
 
-    /// The mix of now, that opens the menu of the saved ones; or the field to give it a name.
+    /// The window that asks the name of a new mix.
+    fn new_name(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let name = self.name.as_ref().filter(|name| name.naming == Naming::New)?;
+        let texts = &cx.global::<Environment>().texts;
+        let [title, label, save, cancel] = ["ambient.saveMixTitle", "ambient.mixName", "common.save", "common.cancel"].map(|key| texts.get(key));
+        let (quiet, red) = (color(colors.muted_foreground), color(colors.destructive));
+        let is_writing = name.field.focus_handle(cx).is_focused(window);
+        let error = name.error.clone().map(|error| {
+            div().id("mix-error").role(Role::Alert).spoken().aria_label(error.clone()).mt_1p5().text_color(red).child(error)
+        });
+        let field = div()
+            .mt_1p5()
+            .h_8()
+            .px_2()
+            .py(px(6.))
+            .rounded_lg()
+            .border_1()
+            .border_color(color(if is_writing { colors.primary } else { colors.control_border }))
+            .bg(color(colors.background))
+            .child(name.field.clone());
+        let button = |id: &'static str, label: SharedString, tone| action(id, label.clone(), tone, Size::Medium, colors).debug_selector(|| id.into()).child(label);
+        let buttons = div()
+            .mt_5()
+            .flex()
+            .justify_end()
+            .gap_2()
+            .child(button("mix-cancel", cancel, Tone::Secondary).on_click(cx.listener(|this, _, window, cx| this.leave_name(window, cx))))
+            .child(button("mix-save", save, Tone::Primary).on_click(cx.listener(|this, _, window, cx| this.give_name(window, cx))));
+        let head = div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).text_color(color(colors.foreground)).child(title.clone());
+        let content = div().p_5().text_size(px(11.)).line_height(px(16.5)).child(head).child(div().mt_4().text_color(quiet).child(label)).child(field).children(error).child(buttons);
+        let focus = name.window.clone();
+        let step = |this: &mut Self, next: bool, window: &mut Window, cx: &mut Context<Self>| {
+            if let Some(name) = &this.name {
+                step_inside(&name.window, next, window, cx);
+            }
+        };
+        Some(sheet_on_top(("save-mix", title, px(360.)), &focus, (Self::leave_name, step), colors, content.into_any_element(), window, cx).into_any_element())
+    }
+
+    /// The mix of now, that opens the menu of the saved ones.
     fn mix_menu(&self, colors: &Palette, cx: &Context<Self>) -> AnyElement {
-        if let Some(name) = self.name.as_ref().filter(|name| name.naming == Naming::New) {
-            return self.name_field(name, colors, cx).into_any_element();
-        }
         let environment = cx.global::<Environment>();
         let (texts, settings) = (&environment.texts, &environment.settings);
         let active = ambient::find_active(&settings.ambient_mix, &settings.ambient_mixes);
@@ -600,6 +638,7 @@ impl Render for Mixer {
             .child(div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(note))
             .when(!is_panel, |body| body.child(self.saved(&colors, cx)))
             .children(self.menu.as_ref().map(|(menu, _)| menu.clone()))
+            .children(self.new_name(&colors, window, cx))
             .children(said)
             // Escape leaves the name first.
             .when(self.name.is_some(), |body| {
@@ -615,7 +654,7 @@ impl Render for Mixer {
             .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step(true, window, cx)))
             .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step(false, window, cx)))
             .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                if this.menu.is_none() && this.spot.as_ref().is_none_or(|spot| !spot.has(event)) {
+                if this.menu.is_none() && this.name.is_none() && this.spot.as_ref().is_none_or(|spot| !spot.has(event)) {
                     cx.emit(Closed);
                 }
             }))

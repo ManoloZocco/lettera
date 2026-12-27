@@ -23,7 +23,7 @@ import { getExtension, getFileName } from "@/lib/path-utils";
 import { cn } from "@/lib/utils";
 import { openSettingsWindow, prewarmSettingsWindow } from "@/lib/settings-window";
 import { getDesktopPlatform } from "@/lib/platform";
-import { toAriaKeyShortcuts } from "@/lib/keybindings";
+import { displayShortcut, toAriaKeyShortcuts } from "@/lib/keybindings";
 import { markWriteReadyAfterPaint } from "@/lib/write-ready";
 
 /* ── Morphing title animation system ──────────────────────────── */
@@ -270,8 +270,7 @@ export function StartScreen() {
   // The start screen is a first view too: what waits for the editor may start.
   useEffect(() => markWriteReadyAfterPaint(), []);
 
-  const modKey = isMac ? "⌘" : "Ctrl+";
-  const shiftKey = isMac ? "⇧" : "Shift+";
+  const drawn = (shortcut: string) => displayShortcut(shortcut, isMac ? "macos" : "other");
 
   const continueFile = recentFiles[0];
 
@@ -409,7 +408,7 @@ export function StartScreen() {
       label: t("start.newDocument"),
       desc: t("start.newDocumentDesc"),
       onClick: newFile,
-      shortcut: `${modKey}N`,
+      shortcut: drawn("Ctrl+N"),
     },
     {
       icon: importState === "importing" ? Loader2 : Download,
@@ -418,14 +417,14 @@ export function StartScreen() {
       onClick: handleImportFile,
       disabled: importState === "importing",
       spin: importState === "importing",
-      shortcut: `${modKey}O`,
+      shortcut: drawn("Ctrl+O"),
     },
     {
       icon: FolderOpen,
       label: t("start.openFolder"),
       desc: t("start.openFolderDesc"),
       onClick: handleOpenFolder,
-      shortcut: `${modKey}${shiftKey}O`,
+      shortcut: drawn("Ctrl+Shift+O"),
     },
     {
       icon: LayoutTemplate,
