@@ -325,8 +325,18 @@ impl SettingsPanel {
     fn restyle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.example = look::style(false, &look::palette(window, cx), cx);
         let style = field_style(&look::palette(window, cx), px(12.), cx);
-        for view in self.fields.iter().map(|field| &field.view).chain([&self.query]) {
-            view.update(cx, |view, cx| view.set_style(style.clone(), cx));
+        for field in &self.fields {
+            field.view.update(cx, |view, cx| view.set_style(style.clone(), cx));
+        }
+        look::renew(&self.query, style, ["settings.search.placeholder"; 2], cx);
+        if let Some(sync) = &self.sync {
+            sync.update(cx, |sync, cx| sync.restyle(window, cx));
+        }
+        self.snippets.update(cx, |snippets, cx| snippets.restyle(window, cx));
+        let texts = &cx.global::<Environment>().texts;
+        // Those of the app have a name in each language.
+        if !self.fonts.starts_with(&own_fonts(texts)) {
+            self.fonts = Rc::new(fonts(texts, cx));
         }
         window.set_window_title(&cx.global::<Environment>().texts.get("settings.title"));
         cx.notify();

@@ -2394,6 +2394,25 @@ fn the_language_changes_at_once(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_fields_that_are_open_follow_the_language(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-f");
+    assert!(test.spoken().contains("Cerca..."));
+    test.keys("mod-,");
+    assert!(test.spoken().contains("Cerca nelle impostazioni…"));
+    test.click("settings.tabs.language").click("settings.language.title-1");
+    let spoken = test.spoken();
+    assert!(spoken.contains("Search settings…") && !spoken.contains("Cerca nelle"), "{spoken}");
+    let mut behind = test.behind();
+    behind.update(|window, _| window.refresh());
+    behind.run_until_parked();
+    let spoken = behind.update(|window, _| window.debug_a11y_tree_json()).unwrap();
+    assert!(spoken.contains("Find...") && !spoken.contains("Cerca..."), "{spoken}");
+}
+
+#[gpui::test]
 fn the_settings_go_out_and_come_back(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, Settings { font_size: 21., ..settings() }, cx);

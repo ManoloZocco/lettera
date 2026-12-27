@@ -58,10 +58,31 @@ pub struct SnippetList {
     sights: Sights,
 }
 
+/// The names of the fields, and what they say while they are empty.
+const TRIGGER: [&str; 2] = ["settings.snippets.trigger", "settings.snippets.triggerPlaceholder"];
+const LABEL: [&str; 2] = ["settings.snippets.label", "settings.snippets.labelPlaceholder"];
+const CONTENT: [&str; 2] = ["settings.snippets.content", "settings.snippets.contentPlaceholder"];
+
+fn style(has_lines: bool, window: &Window, cx: &gpui::App) -> lettera_editor::Style {
+    let mut style = field_style(&look::palette(window, cx), px(12.), cx);
+    if has_lines {
+        style.font = "JetBrains Mono".into();
+    }
+    style
+}
+
 impl SnippetList {
     /// `scroll` is what it is in.
     pub fn new(scroll: ScrollHandle, cx: &mut Context<Self>) -> Self {
         Self { sights: Sights::new(scroll), add: cx.focus_handle().tab_index(0).tab_stop(true), form: None, is_full: false }
+    }
+
+    /// Follows the colours and the language.
+    pub fn restyle(&self, window: &Window, cx: &mut gpui::App) {
+        let Some(form) = &self.form else { return };
+        for (field, words) in [(&form.trigger, TRIGGER), (&form.label, LABEL), (&form.content, CONTENT)] {
+            look::renew(field, style(words == CONTENT, window, cx), words, cx);
+        }
     }
 
     fn open(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
@@ -74,15 +95,11 @@ impl SnippetList {
         let first = old.as_ref().map_or(["", "", ""], |old| [&old.trigger, old.label.as_deref().unwrap_or_default(), &old.content]);
         let docs = first.map(lettera_doc::plain::document);
         let [Ok(trigger), Ok(label), Ok(content)] = docs else { return };
-        let style = field_style(&look::palette(window, cx), px(12.), cx);
-        let mut field = |doc, name: &str, hint: &str, has_lines: bool| {
+        let mut field = |doc, [name, hint]: [&str; 2], has_lines: bool| {
+            let style = style(has_lines, window, cx);
             let texts = &cx.global::<Environment>().texts;
             let (name, hint) = (texts.get(name), texts.get(hint));
             let field = cx.new(|cx| {
-                let mut style = style.clone();
-                if has_lines {
-                    style.font = "JetBrains Mono".into();
-                }
                 let field = EditorView::field(doc, name, hint, style, window, cx);
                 if has_lines { field.with_lines() } else { field }
             });
@@ -98,9 +115,9 @@ impl SnippetList {
             });
             (field, events)
         };
-        let (trigger, a) = field(trigger, "settings.snippets.trigger", "settings.snippets.triggerPlaceholder", false);
-        let (label, b) = field(label, "settings.snippets.label", "settings.snippets.labelPlaceholder", false);
-        let (content, c) = field(content, "settings.snippets.content", "settings.snippets.contentPlaceholder", true);
+        let (trigger, a) = field(trigger, TRIGGER, false);
+        let (label, b) = field(label, LABEL, false);
+        let (content, c) = field(content, CONTENT, true);
         let opener = window.focused(cx);
         window.focus(&trigger.focus_handle(cx), cx);
         self.form = Some(Form { old, trigger, label, content, error: None, opener, _events: [a, b, c] });

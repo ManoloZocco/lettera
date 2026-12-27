@@ -439,6 +439,19 @@ impl EditorView {
         view
     }
 
+    /// Gives a field the same words in another language.
+    pub fn set_words(
+        &mut self,
+        label: impl Into<SharedString>,
+        placeholder: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(field) = &mut self.field {
+            (field.label, field.placeholder) = (label.into(), placeholder.into());
+            cx.notify();
+        }
+    }
+
     /// Lets a field have more than one line. Enter makes a new one, and with Cmd or Ctrl it is as
     /// Enter in the others.
     pub fn with_lines(mut self) -> Self {

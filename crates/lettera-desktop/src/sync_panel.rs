@@ -30,13 +30,16 @@ pub struct SyncPanel {
     _events: Subscription,
 }
 
+/// The name of the field, and what it says while it is empty.
+const WORDS: [&str; 2] = ["settings.sync.spaceIdLabel", "settings.sync.spaceIdPlaceholder"];
+
 impl SyncPanel {
     /// `scroll` is what it is in.
     pub fn new(scroll: ScrollHandle, window: &mut Window, cx: &mut gpui::App) -> Option<Entity<Self>> {
         let doc = lettera_doc::plain::document("").ok()?;
         let style = field_style(&look::palette(window, cx), px(12.), cx);
         let texts = &cx.global::<Environment>().texts;
-        let (name, hint) = (texts.get("settings.sync.spaceIdLabel"), texts.get("settings.sync.spaceIdPlaceholder"));
+        let (name, hint) = (texts.get(WORDS[0]), texts.get(WORDS[1]));
         let ticket = cx.new(|cx| EditorView::field(doc, name, hint, style, window, cx));
         Some(cx.new(|cx| {
             let events = cx.subscribe_in(&ticket, window, |this: &mut Self, _, event, window, cx| match event {
@@ -46,6 +49,12 @@ impl SyncPanel {
             });
             Self { ticket, confirms: false, joins: false, copied: None, focus: cx.focus_handle(), sights: Sights::new(scroll), _events: events }
         }))
+    }
+
+    /// Follows the colours and the language.
+    pub fn restyle(&self, window: &Window, cx: &mut gpui::App) {
+        let style = field_style(&look::palette(window, cx), px(12.), cx);
+        look::renew(&self.ticket, style, WORDS, cx);
     }
 
     fn go(&mut self, what: Go, window: &mut Window, cx: &mut Context<Self>) {

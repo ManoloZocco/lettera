@@ -1,8 +1,8 @@
 //! How the settings and the theme become the look of the editor and of what is around it.
 
-use gpui::{rgba, App, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, linear_color_stop, linear_gradient, px};
+use gpui::{rgba, App, Entity, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, linear_color_stop, linear_gradient, px};
 use lettera_config::settings::{Background, FontFamily, ParagraphIndent};
-use lettera_editor::{CodeColors, Colors, Style};
+use lettera_editor::{CodeColors, Colors, EditorView, Style};
 use lettera_theme::{Color, Palette, Theme};
 
 use crate::Environment;
@@ -156,4 +156,14 @@ fn editor_style(palette: &Palette, cx: &App) -> Style {
         },
         ..default
     }
+}
+
+/// Gives a field the colours of now, and its name and its hint in the language of now.
+pub fn renew(field: &Entity<EditorView>, style: Style, [label, placeholder]: [&str; 2], cx: &mut App) {
+    let texts = &cx.global::<Environment>().texts;
+    let (label, placeholder) = (texts.get(label), texts.get(placeholder));
+    field.update(cx, |field, cx| {
+        field.set_style(style, cx);
+        field.set_words(label, placeholder, cx);
+    });
 }

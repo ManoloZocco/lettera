@@ -42,18 +42,22 @@ impl Focusable for FindPanel {
     }
 }
 
+/// The names of the two fields, and what they say while they are empty.
+const WANTED: [&str; 2] = ["findReplace.searchInput", "find.placeholder"];
+const WITH: [&str; 2] = ["findReplace.replaceInput", "find.replacePlaceholder"];
+
 impl FindPanel {
     pub fn new(replacing: bool, window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
         let style = field_style(&look::palette(window, cx), px(14.), cx);
         let doc = lettera_doc::plain::document("").ok()?;
-        let mut field = |label: &str, placeholder: &str| {
+        let mut field = |[label, placeholder]: [&str; 2]| {
             let texts = &cx.global::<Environment>().texts;
             let (label, placeholder) = (texts.get(label), texts.get(placeholder));
             let (doc, style) = (doc.clone(), style.clone());
             cx.new(|cx| EditorView::field(doc, label, placeholder, style, window, cx))
         };
-        let wanted = field("findReplace.searchInput", "find.placeholder");
-        let with = field("findReplace.replaceInput", "find.replacePlaceholder");
+        let wanted = field(WANTED);
+        let with = field(WITH);
         Some(cx.new(|cx| {
             let events = cx.subscribe_in(&wanted, window, |this: &mut Self, field, event, window, cx| match event {
                 EditorEvent::Changed => {
@@ -87,9 +91,8 @@ impl FindPanel {
     /// After a change of the theme.
     pub fn restyle(&mut self, window: &Window, cx: &mut Context<Self>) {
         let style = field_style(&look::palette(window, cx), px(13.), cx);
-        for field in [&self.wanted, &self.with] {
-            field.update(cx, |field, cx| field.set_style(style.clone(), cx));
-        }
+        look::renew(&self.wanted, style.clone(), WANTED, cx);
+        look::renew(&self.with, style, WITH, cx);
         cx.notify();
     }
 
