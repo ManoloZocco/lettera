@@ -15,6 +15,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_model::{NodeType, Attrs, MarkType, Value};
 use lettera_theme::Palette;
 
+use crate::motion::{Enters as _, Pace};
 use crate::shade::{Shade, Shaded as _};
 use crate::controls::{self, Tone};
 use crate::icons::sized;
@@ -639,7 +640,8 @@ impl Render for FormatBar {
                 .bg(color(colors.background).opacity(0.95))
                 .text_color(color(colors.foreground))
                 .text_size(px(12.))
-                .children(content);
+                .children(content)
+                .enters("leaf", 4., Pace::Time(120));
             anchored().anchor(Anchor::TopCenter).position(at).snap_to_window_with_margin(px(8.)).child(bar)
         });
         // The editor knows where the text is when it is painted: if it moved, the bar follows it at once.

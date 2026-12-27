@@ -12,6 +12,7 @@ use lettera_editor::{Colors, EditorEvent, EditorView, Style};
 use lettera_theme::{Palette, Theme};
 use lettera_workspace::panes::{Kind, Tab, TabId};
 
+use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::notices::Mood;
 use crate::shade::{Shade, Shaded as _};
@@ -99,6 +100,8 @@ pub struct CardsView {
     past: Vec<Vec<Slot>>,
     folder: Option<String>,
     last_key: u64,
+    /// The last one of those that were there at first: the others are seen to come.
+    first_keys: u64,
     /// In the panorama nobody writes in a card.
     canvas_focus: FocusHandle,
     scroll: ScrollHandle,
@@ -204,11 +207,13 @@ impl CardsView {
             past: Vec::new(),
             folder,
             last_key: 0,
+            first_keys: 0,
             canvas_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             panel_scroll: ScrollHandle::new(),
         };
         this.items = this.deck.clone().cards.iter().map(|card| this.item(card, None, window, cx)).collect();
+        this.first_keys = this.last_key;
         this
     }
 
@@ -971,7 +976,12 @@ impl CardsView {
             .child(sized("plus", 24., color(colors.muted_foreground)).group_hover(ACTION, move |s| s.text_color(strong)))
             .child(add)
             .on_click(cx.listener(|this, _, window, cx| this.add(this.items.len(), window, cx)));
-        let cards: Vec<_> = all.map(|ix| self.editing(ix, colors, window, cx)).collect();
+        let cards: Vec<_> = all
+            .map(|ix| {
+                let (key, card) = (self.items[ix].key, self.editing(ix, colors, window, cx));
+                if key > self.first_keys { div().flex_none().child(card).enters(("card-comes", key), 20., Pace::Time(200)) } else { card }
+            })
+            .collect();
         around.child(canvas.flex_col().items_center().gap_6().py(px(48.)).children(cards).child(add))
     }
 }

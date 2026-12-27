@@ -15,6 +15,7 @@ use lettera_theme::Palette;
 use lettera_workspace::{MainView, vault};
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
+use crate::motion::{Enters as _, Pace};
 use crate::capitals::capitals;
 use crate::shade::{Shade, Shaded as _};
 use crate::backup::IGNORE_CASE;
@@ -169,8 +170,8 @@ pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &P
                 .rounded_full()
                 .border_2()
                 .border_color(color(if on { colors.primary } else { colors.muted_foreground }))
-                .when(on, |track| track.justify_end().bg(color(colors.primary)))
-                .child(div().size(px(14.)).rounded_full().bg(color(if on { colors.primary_foreground } else { colors.muted_foreground }))),
+                .when(on, |track| track.bg(color(colors.primary)))
+                .child(div().size(px(14.)).rounded_full().bg(color(if on { colors.primary_foreground } else { colors.muted_foreground })).slides(on, 16.)),
         )
 }
 
@@ -571,7 +572,7 @@ pub(crate) fn sheet<T: 'static>(
     content: Vec<AnyElement>,
     cx: &mut Context<T>,
 ) -> impl IntoElement + use<T> {
-    cover(keys, cx).items_center().child(leaf(about, focus, colors, content))
+    cover(keys, cx).items_center().child(leaf(about, focus, colors, content)).enters("veil", 0., VEIL)
 }
 
 /// The same, that hangs from above as the palette does.
@@ -583,7 +584,7 @@ pub(crate) fn hung_sheet<T: 'static>(
     content: Vec<AnyElement>,
     cx: &mut Context<T>,
 ) -> impl IntoElement + use<T> {
-    cover(keys, cx).flex_col().items_center().justify_start().child(div().flex_none().h(relative(0.2))).child(leaf(about, focus, colors, content))
+    cover(keys, cx).flex_col().items_center().justify_start().child(div().flex_none().h(relative(0.2))).child(leaf(about, focus, colors, content)).enters("veil", 0., VEIL)
 }
 
 fn cover<T: 'static>((cancel, step): Keys<T>, cx: &mut Context<T>) -> Div {
@@ -604,7 +605,7 @@ pub(crate) fn sheet_on_top<T: 'static>(
     cx: &mut Context<T>,
 ) -> impl IntoElement + use<T> {
     let size = window.viewport_size();
-    let all = veil(cancel, step, cx).items_center().child(leaf(about, Some(focus), colors, vec![content]));
+    let all = veil(cancel, step, cx).items_center().child(leaf(about, Some(focus), colors, vec![content])).enters("veil", 0., VEIL);
     deferred(anchored().position(point(px(0.), px(0.))).child(div().relative().w(size.width).h(size.height).child(all))).with_priority(2)
 }
 
@@ -627,7 +628,10 @@ fn veil<T: 'static>(
         .on_mouse_down(MouseButton::Left, cx.listener(move |this, _, window, cx| cancel(this, window, cx)))
 }
 
-fn leaf((id, title, width): (&'static str, SharedString, Pixels), focus: Option<&FocusHandle>, colors: &Palette, content: Vec<AnyElement>) -> Stateful<Div> {
+/// How long what is behind a panel takes to darken.
+const VEIL: Pace = Pace::Time(150);
+
+fn leaf((id, title, width): (&'static str, SharedString, Pixels), focus: Option<&FocusHandle>, colors: &Palette, content: Vec<AnyElement>) -> AnyElement {
     div()
         .id(id)
         .role(Role::Dialog)
@@ -644,6 +648,7 @@ fn leaf((id, title, width): (&'static str, SharedString, Pixels), focus: Option<
         .border_1()
         .border_color(color(colors.border))
         .children(content)
+        .enters("leaf", 12., Pace::Spring(420., 32.))
 }
 
 /// For what changes while the pointer is on a tab, or on what closes it.
@@ -987,7 +992,8 @@ impl Render for LetteraWindow {
                 if split.is_some() {
                     panes.push(self.pane(1, &colors, window, cx));
                 }
-                let main = div().relative().flex().flex_1().min_w_0().min_h_0().children(panes);
+                let find = self.find.iter().map(|(find, _)| find.clone().into()).collect();
+                let main = div().debug_selector(|| "documents".into()).relative().flex().flex_1().min_w_0().min_h_0().children(panes);
                 let main = if split == Some(Split::Vertical) { main.flex_col() } else { main };
                 main.children(split.map(|split| self.edge(Edge::Panes(split), &colors, window, cx)))
                     .on_drag_move(cx.listener(|this, event: &DragMoveEvent<Edge>, window, cx| {
@@ -995,7 +1001,7 @@ impl Render for LetteraWindow {
                             this.drag_edge(event, window, cx);
                         }
                     }))
-                    .children(self.find.as_ref().map(|(find, _)| find.clone())).into_any_element()
+                    .children(self.fading_find.show(find, window, cx)).into_any_element()
             }
             MainView::Start => div().flex_1().min_w_0().min_h_0().children(self.start_screen(window, cx)).into_any_element(),
             MainView::Nothing => div().flex_1().into_any_element(),
@@ -1007,7 +1013,10 @@ impl Render for LetteraWindow {
         let (text, whole, rich) = (kind.is_some(), kind == Some(Kind::Rich), matches!(kind, Some(Kind::Rich | Kind::Cards)));
         let can_save = active.is_some_and(|tab| tab.path.is_some() || tab.unsaved);
         let has_preview = self.panes.preview_status() != PreviewStatus::Unavailable;
-        let sidebar = self.sidebar_open.then(|| self.sidebar(&colors, window, cx).into_any_element());
+        let sidebar = self.slide.is_seen(self.sidebar_open, window, cx).then(|| {
+            let sidebar = self.sidebar(&colors, window, cx).into_any_element();
+            self.slide.show(sidebar, self.sidebar_width(window, cx))
+        });
         let page = self.modes.is_page();
         let title = if page && !self.modes.top {
             Self::hidden_bar(TITLE_HEIGHT).into_any_element()
@@ -1017,8 +1026,24 @@ impl Render for LetteraWindow {
         let status = if page && !self.modes.bottom && self.modes.menu.is_none() {
             self.has_status_bar().then(|| Self::hidden_bar(STATUS_HEIGHT).into_any_element())
         } else {
-            self.status_bar(&colors, window, cx).map(IntoElement::into_any_element)
+            self.status_bar(&colors, window, cx).map(|bar| bar.enters("status", 5., Pace::Spring(300., 30.)))
         };
+        fn seen<T: Render>(panel: Option<&(Entity<T>, gpui::Subscription)>) -> Option<gpui::AnyView> {
+            panel.map(|(panel, _)| panel.clone().into())
+        }
+        let panels = [
+            seen(self.mixer.as_ref()),
+            seen(self.pomodoro.as_ref()),
+            seen(self.synonyms.as_ref()),
+            seen(self.news.as_ref()),
+            seen(self.shortcuts.as_ref()),
+            seen(self.templates.as_ref()),
+            seen(self.welcome.as_ref()),
+            seen(self.picture_dialog.as_ref()),
+            seen(self.compile.as_ref()),
+            seen(self.palette.as_ref()),
+        ];
+        let panels = self.fading.show(panels.into_iter().flatten().collect(), window, cx);
         let background = if page {
             look::page_background(&self.page_palette(window, cx), cx)
         } else {
@@ -1161,16 +1186,7 @@ impl Render for LetteraWindow {
             .children(self.variable_field(&colors, window, cx))
             .children(self.link_hint(&colors, window, cx))
             .children(self.name_box(&colors, cx))
-            .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
-            .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
-            .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
-            .children(self.news.as_ref().map(|(news, _)| news.clone()))
-            .children(self.shortcuts.as_ref().map(|(shortcuts, _)| shortcuts.clone()))
-            .children(self.templates.as_ref().map(|(templates, _)| templates.clone()))
-            .children(self.welcome.as_ref().map(|(welcome, _)| welcome.clone()))
-            .children(self.picture_dialog.as_ref().map(|(dialog, _)| dialog.clone()))
-            .children(self.compile.as_ref().map(|(compile, _)| compile.clone()))
-            .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
+            .children(panels)
             .children(self.modes.menu.as_ref().map(|(menu, _)| menu.clone()))
             .children((frame::has_buttons(window) && (!page || self.modes.top)).then(|| self.window_buttons(&colors, window, cx)))
             .children(Self::resize_edges(window))

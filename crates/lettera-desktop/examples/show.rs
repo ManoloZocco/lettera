@@ -20,9 +20,11 @@ fn main() {
         if !pictures {
             cx.activate(true);
         }
+        // The milliseconds between a step and the next: few of them show what is moving.
+        let pace = std::env::var("PASSO").ok().and_then(|pace| pace.parse().ok()).unwrap_or(700);
         cx.spawn(async move |cx| {
             for step in steps {
-                cx.background_executor().timer(Duration::from_millis(700)).await;
+                cx.background_executor().timer(Duration::from_millis(pace)).await;
                 // The system does not ask to draw what nobody sees.
                 if pictures {
                     cx.update(|cx| {

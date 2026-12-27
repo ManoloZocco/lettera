@@ -5,6 +5,7 @@ use std::time::Duration;
 use gpui::{Hsla, Role, SharedString, Task, black, div, hsla, prelude::*, px, white, Context, Window};
 use lettera_theme::Palette;
 
+use crate::motion::{Enters as _, Pace};
 use crate::icons::sized;
 use crate::shade::{Shade, Shaded};
 use crate::ui::{Spoken, bare};
@@ -192,6 +193,7 @@ impl LetteraWindow {
             .children(other)
             .children(button)
             .child(close)
+            .enters(gpui::ElementId::Name(notice.key.clone().into()), 40., Pace::Time(400))
     }
 }
 

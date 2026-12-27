@@ -11,6 +11,7 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
+use crate::motion::Enters as _;
 use crate::capitals::capitals;
 use crate::divider::Edge;
 use crate::look::color;
@@ -167,13 +168,13 @@ fn part(picture: &'static str, ink: gpui::Hsla, name: SharedString, colors: &Pal
 }
 
 /// A bar that fills up with `share`.
-fn bar(share: f32, fill: gpui::Hsla, colors: &Palette) -> Div {
+fn bar(id: &'static str, share: f32, fill: gpui::Hsla, colors: &Palette) -> Div {
     div()
         .h(px(6.))
         .rounded_full()
         .overflow_hidden()
         .bg(color(colors.foreground.with_alpha(0.1)))
-        .child(div().h_full().rounded_full().w(relative(share.clamp(0., 1.))).bg(fill))
+        .child(div().h_full().rounded_full().bg(fill).widens(id, share.clamp(0., 1.)))
 }
 
 /// A number with its name below.
@@ -509,7 +510,7 @@ impl LetteraWindow {
                             .child(div().h(px(16.5)).children((words > 0.).then(|| number(words))))
                             .child(
                                 div().flex().items_end().w_full().h(px(60.)).child(
-                                    div().w_full().h(relative(height)).rounded_t_sm().bg(color(colors.primary.with_alpha(0.6))),
+                                    div().w_full().rounded_t_sm().bg(color(colors.primary.with_alpha(0.6))).rises(("day-bar", ix), height),
                                 ),
                             )
                             .child(short)
@@ -566,7 +567,7 @@ impl LetteraWindow {
                             .child(div().w(px(96.)).flex_none().truncate().text_color(color(colors.foreground)).font_weight(FontWeight::MEDIUM).child(entry.word.clone()))
                             .child(
                                 div().flex_1().h(px(12.)).rounded_sm().overflow_hidden().bg(color(colors.foreground.with_alpha(0.05))).child(
-                                    div().h_full().rounded_sm().w(relative(entry.count as f32 / most)).bg(color(colors.primary.with_alpha(0.4))),
+                                    div().h_full().rounded_sm().bg(color(colors.primary.with_alpha(0.4))).widens(("word-bar", ix), entry.count as f32 / most),
                                 ),
                             )
                             .child(div().w(px(32.)).flex_none().flex().justify_end().child(texts.number(entry.count)))
@@ -645,7 +646,7 @@ impl LetteraWindow {
             .aria_numeric_value((words as f64).min(goal))
             .aria_min_numeric_value(0.)
             .aria_max_numeric_value(goal)
-            .child(bar((words as f64 / goal) as f32, color(if done { colors.success } else { colors.primary }), colors))
+            .child(bar("goal-bar", (words as f64 / goal) as f32, color(if done { colors.success } else { colors.primary }), colors))
     }
 
 }

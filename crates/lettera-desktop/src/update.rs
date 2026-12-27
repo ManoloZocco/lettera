@@ -12,6 +12,7 @@ use lettera_config::settings::UpdateChannel;
 use lettera_theme::Palette;
 use lettera_update::{RELEASES, STABLE, Update};
 
+use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
@@ -329,7 +330,8 @@ impl LetteraWindow {
             .child(words)
             .children(go)
             .child(close)
-            .children(track);
+            .children(track)
+            .enters("strip", 40., Pace::Spring(400., 30.));
         Some(div().absolute().bottom_4().left_0().right_0().flex().justify_center().child(strip).into_any_element())
     }
 }

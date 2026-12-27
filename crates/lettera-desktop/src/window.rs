@@ -22,6 +22,7 @@ use lettera_lang::language;
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
+use crate::motion::{Fading, Slide};
 use crate::preview::Following;
 use crate::versions::{self, Versions};
 use lettera_workspace::files::{Language, OpenKind, open_kind};
@@ -118,6 +119,10 @@ pub struct LetteraWindow {
     pub(crate) expanded: HashSet<String>,
     pub(crate) tree: Tree,
     pub(crate) sidebar_open: bool,
+    pub(crate) slide: Slide,
+    /// The panels over the window, and the one over the documents.
+    pub(crate) fading: Fading,
+    pub(crate) fading_find: Fading,
     pub(crate) modes: Modes,
     /// The files of another program that are over the window.
     pub(crate) dragged: Option<gpui::ExternalPaths>,
@@ -270,6 +275,9 @@ impl LetteraWindow {
             expanded: HashSet::new(),
             tree: Tree::new(cx),
             sidebar_open: false,
+            slide: Slide::default(),
+            fading: Fading::default(),
+            fading_find: Fading::default(),
             modes: Modes::default(),
             dragged: None,
             panel: Panel::Files,

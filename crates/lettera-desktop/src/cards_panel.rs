@@ -13,6 +13,7 @@ use lettera_config::{Json, json, Object, presets::Preset};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::Palette;
 
+use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::Environment;
 use crate::cards::{CardsEvent, CardsView};
@@ -579,7 +580,8 @@ impl CardsView {
             .border_color(color(colors.border))
             .bg(color(colors.background))
             .sized_as((12., 16.))
-            .text_color(color(colors.foreground));
+            .text_color(color(colors.foreground))
+            .enters("leaf", if matches!(anchor, gpui::Anchor::TopLeft | gpui::Anchor::TopRight) { -4. } else { 4. }, Pace::Time(150));
         deferred(anchored().anchor(anchor).position(at).snap_to_window_with_margin(px(8.)).child(panel)).with_priority(1).into_any_element()
     }
 

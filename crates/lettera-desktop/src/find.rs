@@ -9,6 +9,7 @@ use lettera_doc::find::{Query, replace};
 use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 
+use crate::motion::{Enters as _, Pace};
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::{Spoken as _, bare, hint, ring, small_icon_button, toggled};
 use crate::Environment;
@@ -366,13 +367,14 @@ impl Render for FindPanel {
                     }),
             )
             .when(self.replacing, |panel| {
-                panel.child(
+                panel.child(div().h_1()).child(
                     row()
-                        .mt_1()
                         .child(field(&self.with, window))
                         .child(button("one", "replace", t("findReplace.replaceOne"), &colors, Self::replace_one, cx))
-                        .child(button("all", "replace-all", t("findReplace.replaceAll"), &colors, Self::replace_all, cx)),
+                        .child(button("all", "replace-all", t("findReplace.replaceAll"), &colors, Self::replace_all, cx))
+                        .enters("with", -4., Pace::Time(150)),
                 )
             })
+            .enters("leaf", -10., Pace::Spring(400., 30.))
     }
 }

@@ -32,6 +32,7 @@ mod manuscript;
 mod menus;
 mod mixer;
 mod modes;
+mod motion;
 mod keys;
 mod news;
 mod prose;

@@ -13,6 +13,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_sound::ambient::Status;
 use lettera_theme::Palette;
 
+use crate::motion::{Enters as _, Pace};
 use crate::settings_controls::field_box;
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
@@ -643,7 +644,7 @@ impl Render for Mixer {
             .track_scroll(&self.scroll)
             .child(panel_title("mixer-title", title, &colors))
             .child(body)
-            .into_any_element()
+            .enters("leaf", 4., Pace::Time(120))
     }
 }
 

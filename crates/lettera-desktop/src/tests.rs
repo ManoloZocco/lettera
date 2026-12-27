@@ -7217,3 +7217,61 @@ fn a_variable_shows_its_value_and_a_double_click_changes_it(cx: &mut TestAppCont
     assert_eq!(shown(&mut test), "Bianca e Como");
     assert_eq!(test.on_disk("libro/uno.md"), "{{nome}} e {{luogo}}");
 }
+
+#[gpui::test]
+fn what_opens_and_closes_is_seen_to_move(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").wait(1.);
+    test.cx.update(|_, cx| cx.set_reduce_motion(false));
+    let pass = |test: &mut Test, time: u64| {
+        test.cx.executor().advance_clock(Duration::from_millis(time));
+        test.cx.update(|window, _| window.refresh());
+        test.cx.run_until_parked();
+    };
+    let width = |test: &mut Test| test.window.update_in(test.cx, |this, window, cx| gpui::px(this.sidebar_width(window, cx)));
+    // Where the documents begin says how much of the sidebar there is.
+    let toggle = |test: &mut Test| test.window.update_in(test.cx, |this, _, cx| this.toggle_sidebar(cx));
+    let is_open = |test: &mut Test| test.window.read_with(test.cx, |this, _| this.sidebar_open);
+    let full = width(&mut test);
+    if is_open(&mut test) {
+        toggle(&mut test);
+        pass(&mut test, 1000);
+        pass(&mut test, 1000);
+    }
+    assert!(test.cx.debug_bounds("side").is_none());
+    let left = |test: &mut Test| test.cx.debug_bounds("documents").unwrap().left();
+    let still = left(&mut test);
+    toggle(&mut test);
+    pass(&mut test, 0);
+    pass(&mut test, 80);
+    let going = left(&mut test) - still;
+    assert!(going > gpui::px(1.) && going < full, "{going:?}");
+    pass(&mut test, 1000);
+    pass(&mut test, 1000);
+    assert_eq!(left(&mut test) - still, full);
+    toggle(&mut test);
+    pass(&mut test, 0);
+    pass(&mut test, 80);
+    assert!(test.cx.debug_bounds("side").is_some(), "it is still seen while it closes");
+    pass(&mut test, 1000);
+    pass(&mut test, 1000);
+    assert!(test.cx.debug_bounds("side").is_none());
+    assert_eq!(left(&mut test), still);
+
+    // The palette comes from above, and fades when it is closed.
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_palette("", window, cx));
+    pass(&mut test, 0);
+    let first = test.cx.debug_bounds("palette").unwrap().top();
+    pass(&mut test, 1000);
+    pass(&mut test, 1000);
+    assert!(test.cx.debug_bounds("palette").unwrap().top() > first);
+    test.window.update_in(test.cx, |this, window, cx| this.toggle_palette("", window, cx));
+    pass(&mut test, 0);
+    assert!(test.window.read_with(test.cx, |this, _| this.palette.is_none()));
+    pass(&mut test, 50);
+    assert!(test.cx.debug_bounds("palette").is_some());
+    pass(&mut test, 100);
+    assert!(test.cx.debug_bounds("palette").is_none());
+}

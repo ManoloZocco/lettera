@@ -9,6 +9,7 @@ use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 use lettera_workspace::panes::{PreviewStatus, TabId};
 
+use crate::motion::{Enters as _, Pace};
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::icons::icon;
@@ -575,6 +576,8 @@ impl CommandPalette {
     }
 }
 
+const SPRING: Pace = Pace::Spring(500., 35.);
+
 impl Render for CommandPalette {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
@@ -648,9 +651,10 @@ impl Render for CommandPalette {
             .occlude()
             .on_mouse_down(MouseButton::Left, cx.listener(|_, _, _, cx| cx.emit(Choice::Nothing)))
             .map(|cover| match place {
-                Some(place) => cover.child(panel.absolute().left(place.x).top(place.y).w(SLASH.0)),
-                None => cover.bg(rgba(0x00000033)).flex().justify_center().items_start().pt(window.viewport_size().height * 0.2).child(panel.w(px(440.))),
+                Some(place) => cover.child(panel.absolute().left(place.x).top(place.y).w(SLASH.0).enters("leaf", -8., SPRING)),
+                None => cover.bg(rgba(0x00000033)).flex().justify_center().items_start().pt(window.viewport_size().height * 0.2).child(panel.w(px(440.)).enters("leaf", -8., SPRING)),
             })
+            .enters("veil", 0., Pace::Time(100))
     }
 }
 

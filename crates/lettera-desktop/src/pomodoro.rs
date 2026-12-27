@@ -11,6 +11,7 @@ use lettera_config::settings::Settings;
 use lettera_lang::pomodoro::{Lengths, Phase, Pomodoro, clock};
 use lettera_theme::Palette;
 
+use crate::motion::{Enters as _, Pace};
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
@@ -265,6 +266,7 @@ impl Render for PomodoroPanel {
             .child(div().id("pomodoro-state").role(Role::Status).spoken().aria_label(said.clone()).mb_3().text_center().child(said))
             .child(div().flex().justify_center().gap_2().mb_3().child(first).children(stop))
             .child(div().flex().flex_col().gap_1p5().pt_2().border_t_1().border_color(color(colors.border)).children(numbers))
+            .enters("leaf", 4., Pace::Time(120))
     }
 }
 

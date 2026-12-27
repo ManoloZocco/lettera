@@ -14,6 +14,7 @@ use lettera_formats::html;
 use lettera_lang::count;
 use lettera_theme::{Palette, Theme};
 
+use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::controls::{ACTION, Scale, Tone, Track, scale_slider};
 use crate::icons::sized;
@@ -820,8 +821,8 @@ fn feature(step: &str, (point, icon): (&'static str, &'static str), keys: Option
 fn mode_switch(id: &'static str, icon: &'static str, (title, body): (SharedString, SharedString), keys: Option<SharedString>, on: bool, look: &Looks) -> Stateful<Div> {
     let colors = &look.colors;
     let (strong, primary) = (color(colors.foreground), color(colors.primary));
-    let knob = div().size_3().rounded_full().bg(color(colors.background)).shadow(vec![gpui::BoxShadow::new(px(0.), px(1.), black().opacity(0.25)).blur_radius(px(1.))]);
-    let track = div().flex_none().mt(px(3.)).w(px(28.)).h_4().p(px(2.)).rounded_full().flex().when(on, |track| track.justify_end());
+    let knob = div().size_3().rounded_full().bg(color(colors.background)).shadow(vec![gpui::BoxShadow::new(px(0.), px(1.), black().opacity(0.25)).blur_radius(px(1.))]).slides(on, 12.);
+    let track = div().flex_none().mt(px(3.)).w(px(28.)).h_4().p(px(2.)).rounded_full().flex();
     let track = track.bg(if on { primary } else { strong.opacity(0.14) }).child(knob);
     bare(id, format!("{title}. {body}").into(), colors)
         .debug_selector(|| id.to_owned())
@@ -841,6 +842,9 @@ fn mode_switch(id: &'static str, icon: &'static str, (title, body): (SharedStrin
         .child(words(title, body, keys, colors))
         .child(track)
 }
+
+/// How long the words of a step take to come.
+const STEP: Pace = Pace::Time(240);
 
 impl Render for Welcome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -883,7 +887,8 @@ impl Render for Welcome {
             .font_weight(FontWeight::SEMIBOLD)
             .child(prose(title.clone()));
         let about = div().id("welcome-about").reads(about.clone()).max_w(px(363.)).text_size(px(12.5)).line_height(px(20.)).text_color(gray).child(prose(about));
-        let head = div().flex_none().mb(px(below)).child(eyebrow).child(heading).when(!is_short, |head| head.child(about));
+        let head = div().child(eyebrow).child(heading).when(!is_short, |head| head.child(about)).enters(("welcome-head", self.step as usize), 8., STEP);
+        let head = div().flex_none().mb(px(below)).child(head);
         let skip = bare("welcome-skip", skip.clone(), colors)
             .debug_selector(|| "welcome-skip".into())
             .tab_index(0)
@@ -897,7 +902,7 @@ impl Render for Welcome {
         let mark = div().flex().items_end().gap(px(3.)).font_family("Literata").text_size(px(17.)).line_height(px(25.5)).font_weight(FontWeight::SEMIBOLD).child("Lettera");
         let mark = mark.child(div().size(px(5.)).mb(px(6.5)).rounded_full().bg(primary));
         let brand = div().flex_none().mb(px(22.)).flex().items_center().justify_between().child(mark).child(skip);
-        let content = div().flex().flex_col().gap(px(18.)).pb_1().children(self.content(&look, cx));
+        let content = div().flex().flex_col().gap(px(18.)).pb_1().children(self.content(&look, cx)).enters(("welcome-step", self.step as usize), 8., STEP);
         let scrolled = |body: Div| {
             let body = body.id("welcome-body").role(Role::Group).aria_label(region.clone());
             body.flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll)
@@ -959,7 +964,9 @@ impl Render for Welcome {
                     .bg(color(colors.background))
                     .child(side)
                     .child(stage)
-                    .child(div().id("welcome-said").role(Role::Status).spoken().aria_label(said).absolute().size_0()),
+                    .child(div().id("welcome-said").role(Role::Status).spoken().aria_label(said).absolute().size_0())
+                    .enters("leaf", 14., Pace::Spring(300., 30.)),
             )
+            .enters("veil", 0., Pace::Time(220))
     }
 }

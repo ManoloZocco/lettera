@@ -11,6 +11,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_theme::Palette;
 use lettera_thesaurus::{Form, Item, Lookup, lookup_in};
 
+use crate::motion::{Enters as _, Pace};
 use crate::notices::Mood;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
@@ -438,7 +439,8 @@ impl Render for SynonymsPanel {
                     .line_height(px(16.5))
                     .text_color(quiet)
                     .children(notes.into_iter().flatten().map(plain)),
-            );
+            )
+            .enters("leaf", if goes_above { 4. } else { -4. }, Pace::Time(120));
         // A page that scrolls leaves the word behind.
         div().id("synonyms-page").absolute().inset_0().on_scroll(cx.listener(|_, _, _, cx| cx.emit(Outcome::Closed))).child(panel)
     }
