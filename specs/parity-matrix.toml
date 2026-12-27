@@ -221,6 +221,24 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "card:una-card-per-paragrafo"
+gruppo = "D"
+origine = "src/components/editor/CommandPalette.tsx, card-mode-smart («Modalità Card: una card per paragrafo»)"
+destinazione = ""
+stato = "obsoleta"
+motivo = "Doppione della Modalità Card: chiama la stessa divisione (buildCardDocumentFromHtmlByParagraphs), con le impostazioni di partenza. Non mette un paragrafo per card"
+classificato_da = "persona"
+
+[[voce]]
+id = "card:presentazione"
+gruppo = "D"
+origine = "src/components/card-mode/CardModeView.tsx, presenterMode"
+destinazione = ""
+stato = "obsoleta"
+motivo = "Spenta anche nell'app di oggi (CARD_PRESENTATION_ENABLED = false): nessuno può aprirla"
+classificato_da = "persona"
+
+[[voce]]
 id = "immagini:ritaglio"
 gruppo = "C"
 origine = "Ritaglio di un'immagine col mouse e con i tasti: la copia ritagliata va accanto al documento, l'originale resta"
