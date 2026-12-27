@@ -25,7 +25,8 @@ use crate::manuscript;
 use crate::menus::RenameTab;
 use crate::notices::{Mood, Remedy};
 use crate::palette::{Dismiss, field_style};
-use crate::popup::{Done, Item, Popup};
+use crate::popup::{Done, Item, Place, Popup};
+use crate::status_bar::Spot;
 use crate::ui::{SCROLL_BAR, ghost_button, hint, list_row, lit, nothing, quiet_button, ring, search_box, small_icon_button};
 use crate::window::LetteraWindow;
 use crate::{Environment, recent, sync, time};
@@ -102,6 +103,7 @@ pub struct Tree {
     naming: Option<(Naming, Entity<EditorView>, [Subscription; 2])>,
     /// Where the name is written, if it is not in the row: by the menu that it was asked from.
     naming_at: Option<Point<Pixels>>,
+    sort_button: Spot,
     pub(crate) menu: Option<(Entity<Popup<Act>>, Subscription)>,
 }
 
@@ -124,6 +126,7 @@ impl Tree {
             top: Rc::default(),
             naming: None,
             naming_at: None,
+            sort_button: Spot::default(),
             menu: None,
         }
     }
@@ -480,9 +483,16 @@ impl LetteraWindow {
 
     // What can be done to a file.
 
-    fn popup(&mut self, items: Vec<Item<Act>>, at: Point<Pixels>, target: (String, bool), window: &mut Window, cx: &mut Context<Self>) {
+    fn popup(&mut self, items: Vec<Item<Act>>, at: impl Into<Place>, target: (String, bool), window: &mut Window, cx: &mut Context<Self>) {
         let label = self.texts(cx).get("sidebar.contextMenu.label");
-        let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
+        let at = at.into();
+        let menu = cx.new(|cx| {
+            let mut menu = Popup::new(label, items, at, window, cx);
+            if matches!(at, Place::End(_)) {
+                menu.min_width = 180.;
+            }
+            menu
+        });
         let events = cx.subscribe_in(&menu, window, move |this, menu, Done(act), window, cx| {
             // A menu that closes loses the keys, and says it again.
             if this.tree.menu.as_ref().is_none_or(|(now, _)| now != menu) {
@@ -495,7 +505,9 @@ impl LetteraWindow {
             }
             if let Some(act) = *act {
                 this.act(act, &target.0, target.1, window, cx);
-                if this.tree.naming.is_some() {
+                if let Place::At(at) = at
+                    && this.tree.naming.is_some()
+                {
                     this.tree.naming_at = Some(at);
                 }
             }
@@ -541,7 +553,7 @@ impl LetteraWindow {
         self.popup(items, at, (path, is_folder), window, cx);
     }
 
-    fn open_sort_menu(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+    fn open_sort_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
         let ways = [
             (Sort::Name, "sidebar.sort.nameAsc"),
@@ -551,7 +563,7 @@ impl LetteraWindow {
             (Sort::Largest, "sidebar.sort.size"),
         ];
         let items = ways.map(|(by, key)| Item::new(texts.get(key), Act::Sort(by)).on(by == self.tree.sort));
-        self.popup(items.into(), at, (String::new(), true), window, cx);
+        self.popup(items.into(), Place::End(self.tree.sort_button.get()), (String::new(), true), window, cx);
     }
 
     pub(crate) fn act(&mut self, act: Act, path: &str, is_folder: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1224,9 +1236,7 @@ impl LetteraWindow {
             .pb_1()
             .child(tool("tree-new-file", "file-plus", file).on_click(act(Act::NewFile)))
             .child(tool("tree-new-folder", "folder-plus", folder).on_click(act(Act::NewFolder)))
-            .child(tool("tree-sort", "arrow-down-up", sort).on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
-                this.open_sort_menu(event.position(), window, cx);
-            })))
+            .child(tool("tree-sort", "arrow-down-up", sort).child(self.tree.sort_button.mark()).on_click(cx.listener(|this, _, window, cx| this.open_sort_menu(window, cx))))
             .when(!has_cards, |tools| {
                 tools.child(tool("tree-collapse", "chevrons-down-up", collapse).on_click(cx.listener(|this, _, _, cx| {
                     this.expanded.clear();

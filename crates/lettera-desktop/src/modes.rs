@@ -316,7 +316,7 @@ impl LetteraWindow {
         let mut items: Vec<_> = Mode::ALL.into_iter().map(mode).collect();
         items.push(Item::new(texts.get("status.typewriter"), Choice::Typewriter).on(self.modes.typewriter).icon("align-center").apart(true));
         let label = texts.get("status.writingMode");
-        self.open_choices(label, items, Place::Above(self.bar.mode.get()), window, cx);
+        self.open_choices(label, items, (Place::Above(self.bar.mode.get()), 190.), window, cx);
     }
 
     pub(crate) fn open_languages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -325,7 +325,7 @@ impl LetteraWindow {
             Item::new(texts.get(&format!("statusBar.spellcheck.{}", language.as_str())), Choice::Language(*language)).on(*language == now)
         });
         let (label, items) = (texts.get("statusBar.spellcheck"), items.collect());
-        self.open_choices(label, items, Place::Above(self.bar.language.get()), window, cx);
+        self.open_choices(label, items, (Place::Above(self.bar.language.get()), 140.), window, cx);
     }
 
     /// What can be done with a tab.
@@ -343,7 +343,7 @@ impl LetteraWindow {
             items.push(Item::new(texts.get("split.moveToOtherPane"), Choice::MoveToOther(id)).icon("arrow-right-left"));
         }
         items.push(Item::new(texts.get("tabs.close"), Choice::Close(id)).icon("x").red().apart(!items.is_empty()));
-        self.open_choices(texts.get("tabs.menuLabel"), items, Place::At(at), window, cx);
+        self.open_choices(texts.get("tabs.menuLabel"), items, (Place::At(at), 160.), window, cx);
     }
 
     /// Shows the document of a tab in the other pane too, that opens if there is one only.
@@ -361,8 +361,12 @@ impl LetteraWindow {
         self.notify(Mood::Good, "split", text, None, None, cx);
     }
 
-    fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: Place, window: &mut Window, cx: &mut Context<Self>) {
-        let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
+    fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, (at, min_width): (Place, f32), window: &mut Window, cx: &mut Context<Self>) {
+        let menu = cx.new(|cx| {
+            let mut menu = Popup::new(label, items, at, window, cx);
+            menu.min_width = min_width;
+            menu
+        });
         let events = cx.subscribe_in(&menu, window, |this, menu, Done(choice), window, cx| {
             // A menu that closes loses the keys, and says it again.
             if this.modes.menu.as_ref().is_none_or(|(now, _)| now != menu) {

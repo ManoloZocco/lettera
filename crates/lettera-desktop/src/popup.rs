@@ -69,6 +69,8 @@ pub enum Place {
     At(Point<Pixels>),
     /// Above a button, and it ends where the button does.
     Above(Bounds<Pixels>),
+    /// Below a button, and it ends where the button does.
+    End(Bounds<Pixels>),
     /// Below the button of a choice from a list, and at least as wide.
     Below(Bounds<Pixels>),
     /// The same, with nothing around its rows.
@@ -156,6 +158,8 @@ pub struct Popup<T> {
     label: SharedString,
     /// If it shows its name, and the one that is on has its sign after it.
     pub is_titled: bool,
+    /// How wide it is at least, if it is not a list of a choice.
+    pub min_width: f32,
     /// What is said above the rows.
     pub note: Option<SharedString>,
     items: Vec<Item<T>>,
@@ -183,10 +187,13 @@ impl<T: Clone + 'static> Popup<T> {
         window.focus(&focus, cx);
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(Done(None))).detach();
         let on = items.iter().position(|item| item.on == Some(true));
-        let (selected, is_lit) = (on.unwrap_or(0), on.is_some() || window.last_input_was_keyboard());
+        let at = at.into();
+        // In a list of a choice the one that is on is shown at once.
+        let is_list = matches!(at, Place::Below(_) | Place::Flush(_) | Place::Under(_));
+        let (selected, is_lit) = (on.unwrap_or(0), (is_list && on.is_some()) || window.last_input_was_keyboard());
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(selected);
-        Self { label, is_titled: false, note: None, items, at: at.into(), selected, is_lit, focus, scroll, typed: (String::new(), Instant::now()) }
+        Self { label, is_titled: false, min_width: 160., note: None, items, at, selected, is_lit, focus, scroll, typed: (String::new(), Instant::now()) }
     }
 
     #[cfg(test)]
@@ -219,7 +226,8 @@ impl<T: Clone + 'static> Popup<T> {
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let count = self.items.len();
-        let was_lit = std::mem::replace(&mut self.is_lit, true);
+        // The keys begin from the one that is on, and without one from the first.
+        let was_lit = std::mem::replace(&mut self.is_lit, true) || self.items.iter().any(|item| item.on == Some(true));
         match event.keystroke.key.as_str() {
             "down" if !was_lit => {}
             "enter" | "space" if !was_lit => self.is_lit = false,
@@ -307,7 +315,8 @@ impl<T: Clone + 'static> Render for Popup<T> {
                     .child(div().flex_1().child(item.label.clone()))
                     .when(is_on, |row| row.child(sized("check", 12., color(colors.primary))))
             } else {
-                let on = item.on.map(|on| div().w(px(12.)).children(on.then(|| sized("check", 12., color(colors.primary)))));
+                let quiet = if item.on == Some(true) { ink } else { quiet };
+                let on = item.on.map(|on| div().w(px(12.)).children(on.then(|| sized("check", 12., color(ink)))));
                 row.px_3()
                     .h(px(28.))
                     .text_color(color(quiet))
@@ -338,7 +347,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Done(None))))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
-            .min_w(list.unwrap_or(px(if self.is_titled { 200. } else { 160. })))
+            .min_w(list.unwrap_or(px(if self.is_titled { 200. } else { self.min_width })))
             .map(|menu| if matches!(self.at, Place::Flush(_)) { menu.rounded_sm().overflow_hidden() } else if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(if matches!(self.at, Place::Under(_)) { Pixels::MAX } else { px(288.) }).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
             .shade(Shade::Large)
             .border_1()
@@ -355,6 +364,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
         let place = match self.at {
             Place::At(at) => anchored().position(at),
             Place::Above(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(6.))),
+            Place::End(button) => anchored().anchor(Anchor::TopRight).position(point(button.right(), button.bottom() + px(4.))),
             Place::Below(button) | Place::Flush(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
             Place::Large(button) => anchored().anchor(Anchor::TopRight).position(point(button.right(), button.bottom() + px(5.))),
             Place::Under(button) => {
