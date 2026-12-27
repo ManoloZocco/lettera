@@ -17,16 +17,20 @@ export function findTab(tabId: string): Tab | undefined {
   return findTabInPanes(useAppStore.getState(), (t) => t.id === tabId)?.tab;
 }
 
-/** The view of another code tab with the file of tab `tabId`, if one is on screen: what is written in one is in both. */
-export function codeTwin(tabId: string): CodeViewHandle | null {
+/** The one of `views` that shows another tab with the file of tab `tabId`: what is written in one is in both. */
+export function twinView<V extends { tabId: string }>(views: Iterable<V | null>, tabId: string): V | null {
   const tab = findTab(tabId);
   if (!tab) return null;
-  for (const pane of [0, 1] as const) {
-    const view = getCodeView(pane);
+  for (const view of views) {
     const other = view && view.tabId !== tabId ? findTab(view.tabId) : undefined;
-    if (view && other && sharesFileWith(other, tab)) return view.handle;
+    if (other && sharesFileWith(other, tab)) return view;
   }
   return null;
+}
+
+/** The view of another code tab with the file of tab `tabId`, if one is on screen. */
+export function codeTwin(tabId: string): CodeViewHandle | null {
+  return twinView([getCodeView(0), getCodeView(1)], tabId)?.handle ?? null;
 }
 
 /** The rich-text view that holds `tab` now, if any. */

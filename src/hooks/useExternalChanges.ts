@@ -32,7 +32,7 @@ export function useExternalChanges() {
         const byPath = new Map<string, { dirty: boolean; known: number | undefined }>();
         for (const pane of state.panes) {
           for (const tab of pane.tabs) {
-            if (tab.path === NEW_FILE || tab.isCardMode || tab.content.startsWith("__IMAGE__")) continue;
+            if (tab.path === NEW_FILE || tab.content.startsWith("__IMAGE__")) continue;
             const prev = byPath.get(tab.path);
             byPath.set(tab.path, {
               dirty: (prev?.dirty ?? false) || tab.isUnsaved,

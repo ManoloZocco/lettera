@@ -18738,3 +18738,12 @@ destinazione = "crates/lettera-desktop/src/tests.rs (the_same_document_in_two_pa
 stato = "portata"
 motivo = "difetto dell'app di oggi, corretto; nell'app nuova le schede dello stesso file hanno un documento solo"
 classificato_da = "persona"
+
+[[voce]]
+id = "card:stesso-file-nei-due-riquadri"
+gruppo = "C"
+origine = "le card dello stesso file nei due riquadri sono un mazzo solo, e il file cambiato da fuori non si copre senza chiedere (card-views.ts, CardModeView.tsx, reloadTabFromDisk in app-store.ts)"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_same_deck_in_two_panes_is_one)"
+stato = "portata"
+motivo = "difetto dell'app di oggi, corretto; nell'app nuova le card dello stesso file sono già un documento solo"
+classificato_da = "persona"

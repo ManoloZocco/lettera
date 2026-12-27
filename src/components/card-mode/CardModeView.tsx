@@ -31,14 +31,15 @@ import { NEW_FILE } from "@/lib/path-utils";
 import { registerContentFlusher } from "@/lib/editor-content-flush";
 import { findTab } from "@/lib/tab-text";
 
-import { useAppStore } from "@/stores/app-store";
+import { findTabInPanes, sharesFileWith, useAppStore, type Tab } from "@/stores/app-store";
 import { RETRY_MS } from "@/hooks/useAutoSave";
-import { saveText } from "@/lib/tauri";
+import { reportSaveError, saveText } from "@/lib/tauri";
 import { dateToWriteOver } from "@/lib/conflict";
 import { open } from "@tauri-apps/plugin-dialog";
 import { join } from "@tauri-apps/api/path";
 import { writeBinaryFile, pickSavePath, registerTrustedScope } from "@/lib/tauri";
-import { parseCardDocument, serializeCardDocument, cardSlidesToHtml, documentBeforeCards, repaginateSlides } from "./useCardDocument";
+import { parseCardDocument, serializeCardDocument, documentOfCards, repaginateSlides } from "./useCardDocument";
+import { cardTwin, hasPendingEdits, isLookShown, registerCardView, type Deck } from "./card-views";
 import { CardSlide } from "./CardSlide";
 import { CardPanorama } from "./CardPanorama";
 import { CardDeck } from "./CardDeck";
@@ -125,14 +126,11 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   const setEditor = useAppStore((s) => s.setEditor);
 
   // ── Parse content synchronously on first render ────────
-  // We use stable initial states rather than mutating a ref during render
-  const [{ settings: parsedSettings, slides: parsedSlides, others }] = useState(() =>
-    parseCardDocument(content)
-  );
-
-  // ── LOCAL settings state — decoupled from Zustand store ──
-  const [cardSettings, setCardSettings] = useState<CardSettings>(parsedSettings);
-  const [slides, setSlides] = useState<SlideData[]>(parsedSlides);
+  // The same file in the other pane is one deck: it can have edits that the tab has not.
+  const [deck, setDeck] = useState<Deck>(() => cardTwin(tabId)?.deck() ?? { ...parseCardDocument(content), history: [] });
+  const { settings: cardSettings, slides } = deck;
+  /** The deck as it is now, before it is drawn. */
+  const deckRef = useRef(deck);
   const [viewMode, setViewMode] = useState<"editing" | "panorama">("editing");
   const [focusedSlideId, setFocusedSlideId] = useState<string | null>(null);
   const setSidebarOpen = useAppStore((s) => s.setSidebarOpen);
@@ -146,15 +144,9 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   // a card document in the other pane keeps its own look.
   const isActive = useAppStore((s) => s.activeTabId === tabId);
   useEffect(() => {
-    if (isActive) setActiveCardSettings(settingsRef.current);
+    if (isActive) setActiveCardSettings(deckRef.current.settings);
   }, [isActive, setActiveCardSettings]);
 
-  // Structural undo history (snapshots of slides array)
-  const [, setStructuralHistory] = useState<SlideData[][]>([]);
-
-  // Refs for latest values (used in save without stale closures)
-  const slidesRef = useRef<SlideData[]>(slides);
-  const settingsRef = useRef<CardSettings>(cardSettings);
   /** Set while there are edits the tab does not have yet. */
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const writesRef = useRef(Promise.resolve());
@@ -163,31 +155,21 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   const cardEditorRef = useRef<Editor | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Keep refs in sync
-  useEffect(() => {
-    slidesRef.current = slides;
-  }, [slides]);
-  useEffect(() => {
-    settingsRef.current = cardSettings;
-  }, [cardSettings]);
-
   // ── Cleanup on unmount ─────────────────────────────────
 
   useEffect(() => {
     return () => {
-      // Not the settings of the card document in the other pane.
-      if (useAppStore.getState().activeCardSettings === settingsRef.current) setActiveCardSettings(null);
       if (useAppStore.getState().editor === cardEditorRef.current) setEditor(null);
       // Ensure the presenter overlay never outlives Card Mode
       useAppStore.getState().setPresenterMode(false);
     };
-  }, [setActiveCardSettings, setEditor]);
+  }, [setEditor]);
 
   // ── Presenter mode helpers ─────────────────────────────
 
   const startPresenter = useCallback(() => {
     if (!CARD_PRESENTATION_ENABLED) return;
-    const current = slidesRef.current;
+    const current = deckRef.current.slides;
     if (current.length === 0) return;
     const idx = focusedSlideId
       ? Math.max(0, current.findIndex((s) => s.id === focusedSlideId))
@@ -211,7 +193,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   // dnd-kit speaks English by default; these say the same things in the app's language.
   const dndAccessibility = useMemo(() => {
     const info = (id: string | number, overId?: string | number | null) => {
-      const ids = slidesRef.current.map((sl) => sl.id);
+      const ids = deckRef.current.slides.map((sl) => sl.id);
       const from = ids.indexOf(String(id)) + 1;
       const position = (overId != null ? ids.indexOf(String(overId)) : ids.indexOf(String(id))) + 1;
       return { n: from, position, total: ids.length };
@@ -240,56 +222,75 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   // ── Save logic ─────────────────────────────────────────
 
   // Everything goes in the view's own tab, by id: the user may be in the other
-  // pane, or on another tab, by the time a save is due or done.
+  // pane, or on another tab, by the time a save is due or done. The tab of the
+  // same cards in the other pane has the same text, and is saved with it.
+  const lastTabRef = useRef(findTab(tabId));
+  /** The tab to save: with the view's own closed, another one with the same cards, if they are still to be saved. */
+  const tabToSave = useCallback((): Tab | undefined => {
+    const own = findTab(tabId);
+    if (own) {
+      lastTabRef.current = own;
+      return own.isCardMode ? own : undefined;
+    }
+    const last = lastTabRef.current;
+    return last && findTabInPanes(useAppStore.getState(), (other) => other.isUnsaved && sharesFileWith(other, last))?.tab;
+  }, [tabId]);
+  const patchTab = useCallback(
+    (patch: Partial<Tab>) => {
+      const tab = tabToSave();
+      if (tab) useAppStore.getState().updateTab(tab.id, patch, { syncMatchingPath: true });
+    },
+    [tabToSave],
+  );
 
   /** Writes the cards in the tab, if they changed since the last time. */
   const syncTab = useCallback(() => {
     if (!saveTimerRef.current || !findTab(tabId)?.isCardMode) return;
-    const raw = serializeCardDocument({ settings: settingsRef.current, slides: slidesRef.current, others });
-    useAppStore.getState().updateTab(tabId, { content: raw });
-  }, [tabId, others]);
+    patchTab({ content: serializeCardDocument(deckRef.current) });
+  }, [tabId, patchTab]);
 
   const writeTab = useCallback(async (isRetry = false) => {
-    const tab = findTab(tabId);
-    // An untitled document has no file: its cards stay in the tab, unsaved.
-    if (!tab?.isCardMode || tab.path === NEW_FILE) return;
-    const { path, content: raw } = tab;
-    const { setSaveState, updateTab } = useAppStore.getState();
+    const { setSaveState } = useAppStore.getState();
+    let tab = tabToSave();
     try {
-      let written = false;
-      while (!written) {
-        const known = await dateToWriteOver(findTab(tabId) ?? tab);
+      let isWritten = false;
+      while (!isWritten) {
+        // An untitled document has no file: its cards stay in the tab, unsaved.
+        if (!tab || tab.path === NEW_FILE) return;
+        const known = await dateToWriteOver(tab);
         if (known === undefined) return;
+        // Read again: by now it may be a document again, or have a newer text from the other pane.
+        tab = tabToSave();
+        if (!tab) return;
         setSaveState("saving");
         // From now on the file may have the cards: the document they were made of is to be saved again.
-        const before = findTab(tabId)?.beforeCards;
-        if (before) updateTab(tabId, { beforeCards: { ...before, isUnsaved: true } });
-        written = await saveText(path, raw, known);
+        if (tab.beforeCards) patchTab({ beforeCards: { ...tab.beforeCards, isUnsaved: true } });
+        isWritten = await saveText(tab.path, tab.content, known);
+        if (!isWritten) tab = tabToSave();
       }
-      if (findTab(tabId)?.saveFailed) updateTab(tabId, { saveFailed: false });
+      if (!tab) return;
+      const now = tabToSave();
+      if (now?.saveFailed) patchTab({ saveFailed: false });
       // Cards edited during the write are not on disk: the tab stays unsaved, and their own save is due.
-      if (!saveTimerRef.current && findTab(tabId)?.content === raw) updateTab(tabId, { isUnsaved: false });
+      if (now && !hasPendingEdits(now) && now.content === tab.content) patchTab({ isUnsaved: false });
 
       setSaveState("saved");
       setTimeout(() => {
         useAppStore.getState().setSaveState("idle");
       }, 2000);
     } catch (err) {
-      console.error("Card mode save failed:", err);
       setSaveState("idle");
-      if (!findTab(tabId)?.saveFailed) updateTab(tabId, { saveFailed: true });
+      if (!tabToSave()?.saveFailed) patchTab({ saveFailed: true });
       if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       // Also with the view gone: its last edits are in the tab.
       retryTimerRef.current = setTimeout(() => {
-        if (findTab(tabId)?.saveFailed) writesRef.current = writesRef.current.then(() => writeTab(true));
+        if (tabToSave()?.saveFailed) writesRef.current = writesRef.current.then(() => writeTab(true));
       }, RETRY_MS);
       // The user knows since the first time.
-      if (isRetry) return;
-      toast.error(t("cardMode.saveFailed"), {
-        description: err instanceof Error ? err.message : String(err),
-      });
+      if (isRetry) console.error("Card mode save failed again:", err);
+      else if (tab) await reportSaveError(err, tab.path);
     }
-  }, [tabId, t]);
+  }, [tabToSave, patchTab]);
 
   const performSave = useCallback(() => {
     syncTab();
@@ -303,30 +304,62 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
     if (saveTimerRef.current) {
       clearTimeout(saveTimerRef.current);
     }
-    if (findTab(tabId)?.isUnsaved === false) useAppStore.getState().updateTab(tabId, { isUnsaved: true });
+    if (findTab(tabId)?.isUnsaved === false) patchTab({ isUnsaved: true });
     saveTimerRef.current = setTimeout(performSave, SAVE_DEBOUNCE_MS);
-  }, [performSave, tabId]);
+  }, [performSave, patchTab, tabId]);
+
+  const show = useCallback((next: Deck) => {
+    deckRef.current = next;
+    setDeck(next);
+  }, []);
+
+  /** Every edit of the cards goes through here, and in the other view of the same file at once. */
+  const change = useCallback(
+    (patch: Partial<Deck>) => {
+      const next = { ...deckRef.current, ...patch };
+      show(next);
+      cardTwin(tabId)?.show(next);
+      scheduleSave();
+    },
+    [show, scheduleSave, tabId],
+  );
 
   // What copies or converts the tab asks for its latest cards first; leaving
   // the tab saves them, instead of dropping the edits of the last two seconds.
   useEffect(() => registerContentFlusher(syncTab), [syncTab]);
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const unregister = registerCardView({
+      tabId,
+      deck: () => deckRef.current,
+      show: (next) => {
+        const { activeCardSettings: active, setActiveCardSettings: setActive } = useAppStore.getState();
+        if (active === deckRef.current.settings) setActive(next.settings);
+        show(next);
+      },
+      isPending: () => saveTimerRef.current !== null,
+    });
+    return () => {
+      unregister();
       if (saveTimerRef.current) performSave();
-    },
-    [performSave],
-  );
+      // Not the settings of the card document in the other pane.
+      const { settings } = deckRef.current;
+      if (useAppStore.getState().activeCardSettings === settings && !isLookShown(settings)) setActiveCardSettings(null);
+    };
+  }, [performSave, show, tabId, setActiveCardSettings]);
+
+  // Cards that come with something to save, as those of a restored version: no edit would save them.
+  useEffect(() => {
+    const tab = findTab(tabId);
+    if (tab?.isUnsaved && tab.path !== NEW_FILE && !tab.beforeCards && !hasPendingEdits(tab)) scheduleSave();
+  }, [scheduleSave, tabId]);
 
   // Sync back from activeCardSettings if changed from external sources (e.g. Sidebar)
   useEffect(() => {
     if (!isActive) return;
     // Read now: on becoming the active tab, the effect above has just replaced the other document's settings.
     const settings = useAppStore.getState().activeCardSettings;
-    if (settings && settings !== cardSettings) {
-      setCardSettings(settings);
-      scheduleSave();
-    }
-  }, [isActive, activeCardSettings, cardSettings, scheduleSave]);
+    if (settings && settings !== deckRef.current.settings) change({ settings });
+  }, [isActive, activeCardSettings, change]);
 
   // Layout-affecting settings (font size, margins, aspect ratio, header/footer)
   // are handled by the per-card auto-fit in CardSlide, which measures the card
@@ -337,58 +370,47 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
 
   const handleSettingsChange = useCallback(
     (newSettings: CardSettings) => {
-      setCardSettings(newSettings);
       useAppStore.getState().setActiveCardSettings(newSettings);
-      scheduleSave();
+      change({ settings: newSettings });
     },
-    [scheduleSave],
+    [change],
   );
 
   // ── Slide content change ───────────────────────────────
 
+  const patchSlide = useCallback(
+    (id: string, patch: Partial<SlideData>) =>
+      change({ slides: deckRef.current.slides.map((s) => (s.id === id ? { ...s, ...patch } : s)) }),
+    [change],
+  );
+
   const handleContentChange = useCallback(
-    (id: string, html: string) => {
-      // The auto-shrink runs inside CardSlide, measuring the real card, and
-      // reports its result through handleFontSizeFit.
-      setSlides((prev) =>
-        prev.map((s) => (s.id === id ? { ...s, content: html } : s)),
-      );
-      scheduleSave();
-    },
-    [scheduleSave],
+    // The auto-shrink runs inside CardSlide, measuring the real card, and
+    // reports its result through handleFontSizeFit.
+    (id: string, html: string) => patchSlide(id, { content: html }),
+    [patchSlide],
   );
 
   // ── Auto-fitted font size (measured on the rendered card) ──
 
   const handleFontSizeFit = useCallback(
     (id: string, fontSize: number | null) => {
-      let changed = false;
-      setSlides((prev) =>
-        prev.map((s) => {
-          if (s.id !== id) return s;
-          if ((s.overrides?.fontSize ?? null) === fontSize) return s;
-          changed = true;
-          if (fontSize === null) {
-            const { fontSize: _dropped, ...rest } = s.overrides ?? {};
-            return { ...s, overrides: Object.keys(rest).length > 0 ? rest : undefined };
-          }
-          return { ...s, overrides: { ...s.overrides, fontSize } };
-        }),
-      );
-      if (changed) scheduleSave();
+      // Two panes can measure two sizes: the one in use decides, or each would answer the other forever.
+      if (!isActive && cardTwin(tabId)) return;
+      const slide = deckRef.current.slides.find((s) => s.id === id);
+      if (!slide || (slide.overrides?.fontSize ?? null) === fontSize) return;
+      const { fontSize: _dropped, ...rest } = slide.overrides ?? {};
+      if (fontSize !== null) patchSlide(id, { overrides: { ...slide.overrides, fontSize } });
+      else patchSlide(id, { overrides: Object.keys(rest).length > 0 ? rest : undefined });
     },
-    [scheduleSave],
+    [patchSlide, isActive, tabId],
   );
 
   // ── Repaginate all slides ─────────────────────────────
 
   const handleRepaginate = useCallback(() => {
-    setSlides((prev) => {
-      const newSlides = repaginateSlides(prev, settingsRef.current);
-      return newSlides;
-    });
-    scheduleSave();
-  }, [scheduleSave]);
+    change({ slides: repaginateSlides(deckRef.current.slides, deckRef.current.settings) });
+  }, [change]);
 
   // ── Focus / Blur ───────────────────────────────────────
 
@@ -405,38 +427,40 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
     useAppStore.getState().setEditor(null);
   }, []);
 
-  // ── Structural history snapshot ────────────────────────
+  // ── Structural changes: they can be undone ─────────────
 
-  const pushHistory = useCallback(() => {
-    setStructuralHistory((prev) => [...prev.slice(-19), slidesRef.current]);
-  }, []);
+  const restructure = useCallback(
+    (next: (slides: SlideData[]) => SlideData[]) => {
+      const { slides: before, history } = deckRef.current;
+      change({ slides: next(before), history: [...history.slice(-19), before] });
+    },
+    [change],
+  );
 
   // ── Add card ───────────────────────────────────────────
 
   const addCard = useCallback(
     (afterIndex?: number) => {
-      pushHistory();
       const newSlide: SlideData = {
         id: crypto.randomUUID(),
         content: "",
       };
 
-      setSlides((prev) => {
+      restructure((prev) => {
         const idx = afterIndex !== undefined ? afterIndex + 1 : prev.length;
         const next = [...prev];
         next.splice(idx, 0, newSlide);
         return next;
       });
-      scheduleSave();
     },
-    [pushHistory, scheduleSave],
+    [restructure],
   );
 
   // ── Delete card ────────────────────────────────────────
 
   const deleteCard = useCallback(
     async (id: string) => {
-      const current = slidesRef.current;
+      const current = deckRef.current.slides;
       if (current.length <= 1) return;
 
       const slide = current.find((s) => s.id === id);
@@ -454,11 +478,9 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
         if (!confirmed) return;
       }
 
-      pushHistory();
-      setSlides((prev) => prev.filter((s) => s.id !== id));
-      scheduleSave();
+      restructure((prev) => prev.filter((s) => s.id !== id));
     },
-    [pushHistory, scheduleSave, t],
+    [restructure, t],
   );
 
   // ── Reorder (DnD) ─────────────────────────────────────
@@ -468,16 +490,12 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
       const { active, over } = event;
       if (!over || active.id === over.id) return;
 
-      pushHistory();
-      setSlides((prev) => {
-        const oldIndex = prev.findIndex((s) => s.id === active.id);
-        const newIndex = prev.findIndex((s) => s.id === over.id);
-        if (oldIndex === -1 || newIndex === -1) return prev;
-        return arrayMove(prev, oldIndex, newIndex);
-      });
-      scheduleSave();
+      const ids = deckRef.current.slides.map((s) => s.id);
+      const oldIndex = ids.indexOf(String(active.id));
+      const newIndex = ids.indexOf(String(over.id));
+      if (oldIndex !== -1 && newIndex !== -1) restructure((prev) => arrayMove(prev, oldIndex, newIndex));
     },
-    [pushHistory, scheduleSave],
+    [restructure],
   );
 
   // ── Keyboard reorder ──────────────────────────────────
@@ -485,51 +503,41 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   const moveCard = useCallback(
     (direction: "up" | "down") => {
       if (!focusedSlideId) return;
-      const current = slidesRef.current;
+      const current = deckRef.current.slides;
       const idx = current.findIndex((s) => s.id === focusedSlideId);
       if (idx === -1) return;
 
       const targetIdx = direction === "up" ? idx - 1 : idx + 1;
       if (targetIdx < 0 || targetIdx >= current.length) return;
 
-      pushHistory();
-      setSlides((prev) => arrayMove(prev, idx, targetIdx));
-      scheduleSave();
+      restructure((prev) => arrayMove(prev, idx, targetIdx));
     },
-    [focusedSlideId, pushHistory, scheduleSave],
+    [focusedSlideId, restructure],
   );
 
   // ── Structural undo ───────────────────────────────────
 
   const structuralUndo = useCallback(() => {
-    setStructuralHistory((prev) => {
-      if (prev.length === 0) return prev;
-      const last = prev[prev.length - 1]!;
-      setSlides(last);
-      scheduleSave();
-      return prev.slice(0, -1);
-    });
-  }, [scheduleSave]);
+    const { slides: now, history } = deckRef.current;
+    const last = history[history.length - 1];
+    if (!last) return;
+    // Which cards there are and their order: what was written in them meanwhile stays.
+    change({ slides: last.map((s) => now.find((n) => n.id === s.id) ?? s), history: history.slice(0, -1) });
+  }, [change]);
 
   // ── Exit card mode ────────────────────────────────────
 
   const exitCardMode = useCallback(() => {
     syncTab();
     const tab = findTab(tabId);
-    const before = tab && documentBeforeCards(tab);
-    if (before) {
-      useAppStore.getState().updateTab(tabId, before);
-      return;
-    }
-    const currentSlides = slidesRef.current;
-    const html = cardSlidesToHtml(currentSlides);
-
-    useAppStore.getState().updateTab(tabId, { content: html, isCardMode: false, beforeCards: undefined, isUnsaved: true });
-  }, [syncTab, tabId]);
+    if (tab) patchTab(documentOfCards(tab));
+  }, [syncTab, patchTab, tabId]);
 
   // ── Export ───────────────────────────────────────────────
 
   const [isExporting, setIsExporting] = useState(false);
+  /** The card as this view draws it: the other pane can have the same one. */
+  const cardElement = (id: string | undefined) => containerRef.current?.querySelector<HTMLElement>(`#card-slide-${id}`) ?? null;
 
   const handleExport = useCallback(
     async () => {
@@ -546,7 +554,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
               : slides;
 
           const elements = targetSlides
-            .map((s) => document.getElementById(`card-slide-${s.id}`))
+            .map((s) => cardElement(s.id))
             .filter(Boolean) as HTMLElement[];
 
           if (elements.length === 0) {
@@ -579,7 +587,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
           if (!targetId) {
             throw new Error("No slide found to export");
           }
-          const el = document.getElementById(`card-slide-${targetId}`);
+          const el = cardElement(targetId);
           if (!el) {
             throw new Error("Slide element not found");
           }
@@ -608,7 +616,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
         // Multiple files (ZIP)
         else if (options.zip) {
           const elements = slides
-            .map((s) => document.getElementById(`card-slide-${s.id}`))
+            .map((s) => cardElement(s.id))
             .filter(Boolean) as HTMLElement[];
 
           const results = await exportAllCards(
@@ -648,7 +656,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
            if (selectedDir && typeof selectedDir === 'string') {
               await registerTrustedScope(selectedDir);
               const elements = slides
-                .map((s) => document.getElementById(`card-slide-${s.id}`))
+                .map((s) => cardElement(s.id))
                 .filter(Boolean) as HTMLElement[];
 
               const results = await exportAllCards(
@@ -686,7 +694,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   const copyFocusedCardToClipboard = useCallback(async () => {
     const targetId = focusedSlideId || slides[0]?.id;
     if (!targetId) return;
-    const el = document.getElementById(`card-slide-${targetId}`);
+    const el = cardElement(targetId);
     if (!el) return;
     try {
       await copyCardToClipboard(
@@ -705,7 +713,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
 
   const handlePanoramaSelect = useCallback((index: number) => {
     setViewMode("editing");
-    const slide = slidesRef.current[index];
+    const slide = deckRef.current.slides[index];
     if (slide) {
       setFocusedSlideId(slide.id);
     }

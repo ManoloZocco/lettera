@@ -205,7 +205,7 @@ export async function restoreVersion(
  * which arms the auto-save.
  */
 export async function applyRestoredVersion(filePath: string, markdown: string): Promise<void> {
-  const { useAppStore, isCodeTab, findTabInPanes, generateTabId, mirrorActivePane } = await import("@/stores/app-store");
+  const { useAppStore, isCodeTab, findTabInPanes, replaceCards } = await import("@/stores/app-store");
 
   // A code file is text, not Markdown: the version goes back exactly as it
   // was kept, into the code view as an edit (undo can take it back), or into
@@ -222,26 +222,10 @@ export async function applyRestoredVersion(filePath: string, markdown: string): 
     return;
   }
 
-  // Cards: their view reads the document only when it opens, so the restored
-  // tab gets a new id, which opens it again. A version from before the cards
-  // turns the tab into rich text, which the rest of this function fills in.
-  if (findTabInPanes(useAppStore.getState(), (t) => t.path === filePath && t.isCardMode === true)) {
-    const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
-    const isCardMode = isCardModeDocument(markdown);
-    useAppStore.setState((s) => {
-      const panes = s.panes.map((pane) => {
-        let { activeTabId } = pane;
-        const tabs = pane.tabs.map((tab) => {
-          if (tab.path !== filePath || !tab.isCardMode) return tab;
-          const id = generateTabId();
-          if (activeTabId === tab.id) activeTabId = id;
-          return { ...tab, id, content: isCardMode ? markdown : "", isCardMode, isUnsaved: true };
-        });
-        return { tabs, activeTabId };
-      }) as typeof s.panes;
-      return mirrorActivePane(panes, s.activePaneIndex);
-    });
-  }
+  // A version from before the cards turns their tab into rich text, which the
+  // rest of this function fills in.
+  const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
+  replaceCards(filePath, markdown, isCardModeDocument(markdown), { isUnsaved: true });
 
   const store = useAppStore.getState();
   // By path, not the active tab: while the version was read from disk the user

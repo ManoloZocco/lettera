@@ -1,6 +1,6 @@
-import { useRef, useMemo, useEffect } from "react";
+import { useRef, useMemo, useEffect, useLayoutEffect } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
-import type { Editor } from "@tiptap/core";
+import { createDocument, type Editor } from "@tiptap/core";
 import { GripVertical, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { BubbleToolbar } from "@/components/editor/BubbleToolbar";
@@ -38,6 +38,20 @@ interface CardSlideProps {
   /** Reports the auto-fitted font size (null = renders at the global size). */
   onFontSizeFit?: (id: string, fontSize: number | null) => void;
   dragHandleProps?: Record<string, unknown>;
+}
+
+/** Changes only what differs, so that the caret and what this editor can undo stay. */
+function showText(editor: Editor, html: string): void {
+  const { doc, schema, tr } = editor.state;
+  // The space just typed at the end of a line is part of the text.
+  const next = createDocument(html, schema, { preserveWhitespace: true });
+  const start = doc.content.findDiffStart(next.content);
+  const end = doc.content.findDiffEnd(next.content);
+  if (start === null || !end) return;
+  // With a repeated letter the two ends can cross.
+  const crossed = Math.max(0, start - Math.min(end.a, end.b));
+  tr.replace(start, end.a + crossed, next.slice(start, end.b + crossed));
+  editor.view.dispatch(tr.setMeta("addToHistory", false).setMeta("preventUpdate", true));
 }
 
 // ---------------------------------------------------------------------------
@@ -121,6 +135,8 @@ export function CardSlide({
     [t],
   );
 
+  /** The text that the editor has, as it was given or as it gave it. */
+  const editorTextRef = useRef(slide.content);
   const editor = useEditor({
     extensions,
     content: slide.content,
@@ -132,7 +148,8 @@ export function CardSlide({
       },
     },
     onUpdate: ({ editor: ed }) => {
-      onContentChange(slide.id, ed.getHTML());
+      editorTextRef.current = ed.getHTML();
+      onContentChange(slide.id, editorTextRef.current);
     },
     onFocus: ({ editor: ed }) => {
       onFocus(slide.id, ed);
@@ -148,6 +165,13 @@ export function CardSlide({
       }
     },
   });
+
+  // The text was changed elsewhere: by the same card in the other pane, or by undoing.
+  useLayoutEffect(() => {
+    if (!editor || editor.isDestroyed || slide.content === editorTextRef.current) return;
+    editorTextRef.current = slide.content;
+    showText(editor, slide.content);
+  }, [editor, slide.content]);
 
   // The card moves when the deck is reordered: keep the field's name in step.
   useEffect(() => {

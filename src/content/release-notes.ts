@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Card salvate con più attenzione",
+        description:
+          "Con le stesse card nei due riquadri, o le card in uno e il testo nell'altro, un salvataggio poteva cancellare le modifiche dell'altro. Ora sono un documento solo: quello che cambi in uno si vede subito anche nell'altro. Se il file cambia fuori da Lettera, le card si aggiornano o ti viene chiesto cosa tenere. Un'interruzione durante il salvataggio non lascia più il file a metà, e uscendo dalle card con «Esci» restano titolo ed etichette del documento.",
+      },
+      {
+        tag: "fixed",
         title: "Lo stesso file di codice nei due riquadri",
         description:
           "Con un file di codice o di testo semplice aperto nei due riquadri, ognuno teneva il suo testo, e tornando nell'altro il salvataggio poteva rimettere quello vecchio. Ora quello che scrivi in uno compare subito anche nell'altro.",

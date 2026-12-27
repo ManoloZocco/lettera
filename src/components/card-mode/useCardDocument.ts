@@ -52,7 +52,7 @@ export function othersOfFrontmatter(block: string | undefined): Record<string, u
 }
 
 /** The frontmatter block of the document that some cards become, if there is something to put in it. */
-export function frontmatterOfOthers(others: Record<string, unknown> | undefined): string | undefined {
+function frontmatterOfOthers(others: Record<string, unknown> | undefined): string | undefined {
   return others && Object.keys(others).length > 0 ? `---\n${stringify(others)}---` : undefined;
 }
 
@@ -205,7 +205,7 @@ export function serializeCardDocument(doc: CardDocument): string {
 
 // --- Exit ---
 
-export function cardSlidesToHtml(slides: SlideData[]): string {
+function cardSlidesToHtml(slides: SlideData[]): string {
   // Round-trip through markdown normalizes TipTap-internal HTML for the standard editor
   const markdownParts = slides.map((slide) => htmlToMarkdown(slide.content));
   const joinedMd = markdownParts.join("\n\n---\n\n");
@@ -647,8 +647,16 @@ export function tabWithCards(tab: Tab, html: string, cards: string): Partial<Tab
   };
 }
 
-/** The change that gives a tab the document its cards were made of, if nobody changed them. */
-export function documentBeforeCards(tab: Tab): Partial<Tab> | null {
+/** The change that makes a document of a tab with cards: the one they were made of, if nobody changed them. */
+export function documentOfCards(tab: Tab): Partial<Tab> {
+  const before = documentBeforeCards(tab);
+  if (before) return before;
+  const { slides, others } = parseCardDocument(tab.content);
+  const frontmatter = tab.frontmatter || frontmatterOfOthers(others);
+  return { content: cardSlidesToHtml(slides), isCardMode: false, beforeCards: undefined, isUnsaved: true, ...(frontmatter ? { frontmatter } : {}) };
+}
+
+function documentBeforeCards(tab: Tab): Partial<Tab> | null {
   if (!tab.beforeCards) return null;
   const { cards, ...before } = tab.beforeCards;
   if (cards !== tab.content && textsAndLook(cards) !== textsAndLook(tab.content)) return null;

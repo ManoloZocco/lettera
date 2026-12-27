@@ -605,7 +605,7 @@ export async function saveText(path: string, text: string, known: number | null)
   try {
     await saveInOrder(path, async () => {
       await checkUnchanged(path, known);
-      await writeFile(path, text);
+      await atomicWriteFile(path, text);
       await noteWritten(path);
       const { noteDocumentSaved } = await import("@/lib/document-saved");
       await noteDocumentSaved(path, text);

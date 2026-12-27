@@ -329,11 +329,35 @@ export function findTabInPanes(
  */
 function copyEditedTwin(path: string): boolean {
   const store = useAppStore.getState();
-  const edited = findTabInPanes(store, (t) => t.path === path && t.isUnsaved && !isPreviewTab(t) && !t.isCardMode);
+  // A document just turned into cards has no edits, but its file is still the document.
+  const edited = findTabInPanes(store, (t) => t.path === path && (t.isUnsaved || !!t.beforeCards) && !isPreviewTab(t));
   if (!edited) return false;
   flushEditorContent();
   store.openTwinInOtherPane(edited.tab.id, edited.pane);
   return true;
+}
+
+/**
+ * Gives a text to the card tabs of a file, or leaves them empty rich-text tabs
+ * if it is not cards. Their view reads the document only when it opens, so the
+ * tabs get a new id, which opens it again.
+ */
+export function replaceCards(path: string, raw: string, isCardMode: boolean, patch: Partial<Tab>): void {
+  const isDeck = (t: Tab) => t.path === path && t.isCardMode === true;
+  if (!findTabInPanes(useAppStore.getState(), isDeck)) return;
+  useAppStore.setState((s) => {
+    const panes = s.panes.map((pane) => {
+      let { activeTabId } = pane;
+      const tabs = pane.tabs.map((tab) => {
+        if (!isDeck(tab)) return tab;
+        const id = generateTabId();
+        if (activeTabId === tab.id) activeTabId = id;
+        return { ...tab, id, content: isCardMode ? raw : "", isCardMode, beforeCards: undefined, ...patch };
+      });
+      return { tabs, activeTabId };
+    }) as [PaneState, PaneState];
+    return mirrorActivePane(panes, s.activePaneIndex);
+  });
 }
 
 /**
@@ -1901,7 +1925,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
         if (isCardModeDocument(raw)) {
           if (showOpened(path, pane())) return;
-          const newTab: Tab = { id: generateTabId(), path, content: raw, title, isUnsaved: false, isCardMode: true };
+          const newTab: Tab = { id: generateTabId(), path, content: raw, title, isUnsaved: false, isCardMode: true, lastKnownMtime: mtime };
           set(withTabAdded(get(), newTab, pane()));
           return;
         }
@@ -2195,6 +2219,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
             title: stripExtension(getFileName(path)),
             isUnsaved: false,
             isCardMode: true,
+            lastKnownMtime: mtime,
           };
           set(withTabAdded(get(), newTab, pane()));
           get().addRecentFile({
@@ -2290,11 +2315,11 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   reloadTabFromDisk: async (path) => {
     const state = get();
     const hasTab = state.panes.some((pane) =>
-      pane.tabs.some((t) => t.path === path && !t.isCardMode && !t.content.startsWith("__IMAGE__")),
+      pane.tabs.some((t) => t.path === path && !t.content.startsWith("__IMAGE__")),
     );
     if (!hasTab) return false;
     const hasEdits = () =>
-      get().panes.some((pane) => pane.tabs.some((t) => t.path === path && t.isUnsaved && !t.isCardMode));
+      get().panes.some((pane) => pane.tabs.some((t) => t.path === path && t.isUnsaved));
     const wasEdited = hasEdits();
 
     if (state.panes.some((pane) => pane.tabs.some((t) => t.path === path && isCodeTab(t)))) {
@@ -2334,7 +2359,9 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const raw = await readFile(path);
       const { documentFromFile } = await import("@/lib/markdown-rust");
       const { content, frontmatter: reloadFrontmatter, parsedDoc } = await documentFromFile(raw, path);
+      const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
       if (!wasEdited && hasEdits()) return false;
+      replaceCards(path, raw, isCardModeDocument(raw), { isUnsaved: false, lastKnownMtime: mtime });
 
       set((s) => {
         const newPanes = s.panes.map((pane) => ({
@@ -2555,15 +2582,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       if (!tab) return;
 
       if (tab.isCardMode) {
-        const before = cards.documentBeforeCards(tab);
-        if (before) {
-          get().updateTab(tabId, before);
-          if (get().activeTabId === tabId) set({ activeCardSettings: null });
-          return;
-        }
-        const { slides, others } = cards.parseCardDocument(tab.content);
-        const frontmatter = tab.frontmatter || cards.frontmatterOfOthers(others);
-        get().updateTab(tabId, { content: cards.cardSlidesToHtml(slides), isCardMode: false, beforeCards: undefined, isUnsaved: true, ...(frontmatter ? { frontmatter } : {}) });
+        get().updateTab(tabId, cards.documentOfCards(tab), { syncMatchingPath: true });
         if (get().activeTabId === tabId) set({ activeCardSettings: null });
         return;
       }
@@ -2578,7 +2597,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       const currentSettings = get().activeCardSettings ?? DEFAULT_CARD_SETTINGS;
       // Smart split by paragraphs based on card space (font size is never reduced)
       const doc = cards.buildCardDocumentFromHtmlByParagraphs(liveTabText(tab), currentSettings);
-      get().updateTab(tabId, cards.tabWithCards(tab, liveTabText(tab), cards.serializeCardDocument({ ...doc, others })));
+      get().updateTab(tabId, cards.tabWithCards(tab, liveTabText(tab), cards.serializeCardDocument({ ...doc, others })), { syncMatchingPath: true });
       if (get().activeTabId === tabId) set({ activeCardSettings: currentSettings });
     });
   },
