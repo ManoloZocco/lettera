@@ -14,6 +14,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::Kind;
 use lettera_workspace::paths::folder;
 
+use crate::capitals::capitals;
 use crate::ui::Disabled as _;
 use crate::ui::Spoken as _;
 use crate::export::Format;
@@ -146,7 +147,7 @@ fn small_style(window: &Window, cx: &App) -> lettera_editor::Style {
 
 /// The name of a column.
 fn heading(text: &str) -> Div {
-    div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).child(text.to_uppercase())
+    div().text_size(px(12.)).line_height(px(16.)).font_weight(FontWeight::MEDIUM).child(capitals(text))
 }
 
 /// Says something that went wrong in the window in front: the one that asked may not be there.
@@ -501,7 +502,7 @@ impl CompilePanel {
     fn style(&mut self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> [Div; 4] {
         let style = self.project.style.clone();
         let group = |key: &str, rows: Vec<Div>, cx: &App| {
-            let name = div().mb_2().px_1().font_weight(FontWeight::SEMIBOLD).text_color(color(colors.muted_foreground)).child(texts_get(key, cx).to_uppercase());
+            let name = div().mb_2().px_1().font_weight(FontWeight::SEMIBOLD).text_color(color(colors.muted_foreground)).child(capitals(&texts_get(key, cx)));
             div().mb_4().child(name).child(div().flex().flex_col().gap_2().children(rows))
         };
         let separators =

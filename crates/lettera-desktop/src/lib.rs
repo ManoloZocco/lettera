@@ -8,6 +8,7 @@ use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, pre
 
 mod abbreviations;
 mod backup;
+mod capitals;
 mod cards;
 mod cards_export;
 mod cards_panel;
@@ -127,6 +128,8 @@ fn folder_of(app: &str) -> PathBuf {
 
 /// Prepares an app for the windows of Lettera: the fonts, the keys, the menus, the settings.
 pub fn prepare(environment: Environment, cx: &mut App) {
+    #[cfg(all(target_os = "macos", not(test)))]
+    thin_letters();
     fonts::load(cx);
     fonts::draw_formulas(cx);
     cx.set_global(environment);
@@ -289,6 +292,14 @@ fn no_windows_of_the_system() {
         NSDictionary::from_slices(&[ns_string!("ApplePersistenceIgnoreState")], &[NSNumber::new_bool(true).as_ref()]);
     // SAFETY: a dictionary of what the preferences can hold.
     unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&ours) };
+}
+
+/// The letters as they are drawn, without the weight that macOS adds to them, as in today's app. It is only for this
+/// app: GPUI has no option, but it follows what the user can choose for each.
+#[cfg(all(target_os = "macos", not(test)))]
+fn thin_letters() {
+    use objc2_foundation::{NSUserDefaults, ns_string};
+    NSUserDefaults::standardUserDefaults().setInteger_forKey(0, ns_string!("AppleFontSmoothing"));
 }
 
 /// Starts the app, and gives back control when it ends.

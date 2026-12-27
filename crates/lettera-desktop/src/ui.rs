@@ -15,6 +15,7 @@ use lettera_theme::Palette;
 use lettera_workspace::{MainView, vault};
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
+use crate::capitals::capitals;
 use crate::shade::{Shade, Shaded as _};
 use crate::backup::IGNORE_CASE;
 use crate::controls::{Size, Tone, action};
@@ -175,7 +176,7 @@ pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &P
 
 /// The name of some controls of a panel, that go under it.
 pub(crate) fn under_caption(name: SharedString, colors: &Palette) -> Div {
-    let name = div().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(name.to_uppercase());
+    let name = div().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(capitals(&name));
     div().flex().flex_col().gap(px(6.)).child(name)
 }
 
@@ -277,7 +278,7 @@ pub(crate) fn lit(picture: &'static str, size: f32, colors: &Palette) -> Svg {
 
 /// The name of a part of the sidebar.
 pub(crate) fn caption(text: SharedString, colors: &Palette) -> Stateful<Div> {
-    div().id(text.clone()).reads(text.clone()).text_size(px(11.)).text_color(color(colors.muted_foreground)).child(text.to_uppercase())
+    div().id(text.clone()).reads(text.clone()).text_size(px(11.)).text_color(color(colors.muted_foreground)).child(capitals(&text))
 }
 
 /// A row of a list of files or headings: quiet, or with the color of what is in front.
@@ -466,7 +467,7 @@ pub(crate) fn panel_title(id: &'static str, title: SharedString, colors: &Palett
         .text_size(px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(color(colors.muted_foreground))
-        .child(title.to_uppercase())
+        .child(capitals(&title))
 }
 
 /// Parts of something that scrolls: the one that gets the keys comes in sight.

@@ -17,6 +17,7 @@ use lettera_theme::Palette;
 use lettera_workspace::files::is_searched;
 use lettera_workspace::paths::{file_name, title_of};
 
+use crate::capitals::capitals;
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::OpenFolder;
@@ -214,7 +215,7 @@ impl SearchPanel {
                 .pb(px(2.))
                 .px_2()
                 .text_color(color(colors.muted_foreground))
-                .child(div().min_w_0().truncate().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).child(name.to_uppercase()))
+                .child(div().min_w_0().truncate().text_size(px(11.)).font_weight(FontWeight::SEMIBOLD).child(capitals(name).nearer()))
                 .into_any_element(),
             Row::Hit(hit) => {
                 let (ix, hit) = (*hit, &self.hits[*hit]);

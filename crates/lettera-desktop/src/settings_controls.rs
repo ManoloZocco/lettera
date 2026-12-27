@@ -9,6 +9,7 @@ use gpui::{
 use lettera_config::settings::Background;
 use lettera_theme::Palette;
 
+use crate::capitals::capitals;
 use crate::ui::Disabled as _;
 use crate::Environment;
 use crate::controls::{Scale, Size, Slide, Tone, Track, action, action_icon, link, scale_slider, segment, segments};
@@ -43,7 +44,7 @@ pub(crate) fn title(id: impl Into<gpui::ElementId>, text: SharedString, colors: 
         .sized_as(MEDIUM)
         .font_weight(FontWeight::MEDIUM)
         .text_color(color(colors.muted_foreground))
-        .child(text.to_uppercase())
+        .child(capitals(&text))
 }
 
 /// What a setting is called.

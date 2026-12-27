@@ -11,6 +11,7 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
+use crate::capitals::capitals;
 use crate::divider::Edge;
 use crate::look::color;
 use crate::icons::sized;
@@ -132,7 +133,7 @@ fn row(name: SharedString, value: impl Into<SharedString>, size: f32, colors: &P
         .items_center()
         .justify_between()
         .gap_2()
-        .child(div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(name.to_uppercase()))
+        .child(div().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(capitals(&name)))
         .child(
             div()
                 .flex_none()

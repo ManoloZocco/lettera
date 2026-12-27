@@ -18,6 +18,7 @@ use lettera_theme::Palette;
 use lettera_workspace::files::{self, Icon, is_searched, new_in_tree, renamed_in_tree};
 use lettera_workspace::paths::{self, file_name, folder};
 
+use crate::capitals::capitals;
 use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::{self, color};
@@ -1138,7 +1139,7 @@ impl LetteraWindow {
             .px_2()
             .mb_1p5()
             .child(sized("pin", 10., quiet).with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_4))))
-            .child(name.to_uppercase());
+            .child(capitals(&name));
         let rows = self.shortcuts("sidebar.pinned", files, colors, cx);
         Some(div().id("pinned").role(Role::Group).aria_label(name).px_2().mb_4().child(title).child(rows).into_any_element())
     }
@@ -1162,7 +1163,7 @@ impl LetteraWindow {
             .font_weight(FontWeight::SEMIBOLD)
             .child(lit(if open { "chevron-down" } else { "chevron-right" }, 10., colors))
             .child(lit("clock", 10., colors))
-            .child(name.to_uppercase())
+            .child(capitals(&name))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.tree.are_recents_closed = !this.tree.are_recents_closed;
                 cx.notify();

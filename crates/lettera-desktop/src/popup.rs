@@ -7,6 +7,7 @@ use gpui::{
     anchored, deferred, div, point, prelude::*, px,
 };
 
+use crate::capitals::capitals;
 use crate::ui::toggled;
 use crate::status_bar::Spot;
 use crate::shade::{Shade, Shaded as _};
@@ -450,7 +451,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             })
             .when(face == Face::Titled, |menu| {
                 let title = div().px_3().py_1().text_size(px(11.)).line_height(px(16.5)).font_weight(FontWeight::MEDIUM);
-                menu.child(title.text_color(color(colors.muted_foreground)).child(self.label.to_uppercase()))
+                menu.child(title.text_color(color(colors.muted_foreground)).child(capitals(&self.label).nearer()))
             })
             .children(self.note.clone().map(|note| div().px_2().py(px(6.)).text_color(color(colors.muted_foreground)).child(note)))
             .children(items);

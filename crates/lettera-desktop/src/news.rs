@@ -9,6 +9,7 @@ use gpui::{
 };
 use lettera_theme::Palette;
 
+use crate::capitals::capitals;
 use crate::Environment;
 use crate::controls::{Size, Tone, action, action_icon, link};
 use crate::icons::sized;
@@ -200,7 +201,7 @@ impl NewsPanel {
                 .text_size(px(11.))
                 .line_height(px(16.5))
                 .font_weight(FontWeight::MEDIUM)
-                .child(kind.to_uppercase());
+                .child(capitals(&kind));
             let words = div()
                 .flex_1()
                 .min_w_0()

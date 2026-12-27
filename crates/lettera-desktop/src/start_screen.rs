@@ -12,6 +12,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_theme::Palette;
 use lettera_workspace::paths::{extension, file_name, title_of};
 
+use crate::capitals::capitals;
 use crate::icons::{sized, thin_path};
 use crate::look::{self, color};
 use crate::palette::field_style;
@@ -124,7 +125,7 @@ impl StartScreen {
         let project = self.projects.get(&folder).cloned();
         let label = format!("{}, {folder}, {ago}", name(file));
         let (kind, back) = (extension(&file.path), strong(colors, 0.03));
-        let small = |text: String| div().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(text.to_uppercase());
+        let small = |text: String| div().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(capitals(&text));
         let first_line = div()
             .flex()
             .items_center()
@@ -270,7 +271,7 @@ impl StartScreen {
         let words = div()
             .flex_1()
             .min_w_0()
-            .child(div().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(label.to_uppercase()))
+            .child(div().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(capitals(&label)))
             .child(div().mt_0p5().truncate().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(name(file).to_owned()));
         let picture = div()
             .size(px(40.))

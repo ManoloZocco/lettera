@@ -11,6 +11,7 @@ use lettera_config::{Json, json, settings::{FontFamily, Settings}};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::Palette;
 
+use crate::capitals::capitals;
 use crate::controls::{Size, Tone, Track, action, action_icon, link, select};
 use crate::environment::{Followed, MACHINE};
 use crate::frame;
@@ -892,7 +893,7 @@ impl SettingsPanel {
                     .min_w_0()
                     .items_center()
                     .gap_3()
-                    .child(div().flex_none().size(px(24.)).flex().items_center().justify_center().child(sized("grip-horizontal", 14., quiet)))
+                    .child(sized("grip-horizontal", 14., quiet).flex_none())
                     .child(
                         div()
                             .id("settings-title")
@@ -903,7 +904,7 @@ impl SettingsPanel {
                             .truncate()
                             .sized_as((12., 16.))
                             .font_weight(FontWeight::MEDIUM)
-                            .child(title.to_uppercase()),
+                            .child(capitals(&title)),
                     ),
             )
             .child(search)

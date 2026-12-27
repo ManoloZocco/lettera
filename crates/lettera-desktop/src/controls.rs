@@ -183,8 +183,11 @@ pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: boo
 
 /// A number on a line.
 pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, track: Track, off: bool, slide: Slide, colors: &Palette) -> Stateful<Div> {
+    // That of macOS: a white capsule.
+    let is_capsule = cfg!(target_os = "macos") && track == Track::Filled;
     // How large the handle is, how high the line, and how much of a color it has.
     let (handle, tall, ink) = match track {
+        Track::Filled if is_capsule => (24., 8., 0.1),
         Track::Plain | Track::Filled => (16., 6., 0.1),
         Track::Thin => (16., 4., 0.1),
         Track::Small => (14., 4., 0.2),
@@ -202,27 +205,32 @@ pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, 
     };
     let share = ((value - least) / (most - least)).clamp(0., 1.) as f32;
     let is_filled = track == Track::Filled;
+    let middle = if is_capsule { 9. } else { 10. };
+    let high = if is_capsule { 17. } else { handle };
     // Up to the middle of the handle.
     let filled = is_filled.then(|| {
         let end = div().absolute().left(relative(share)).w(px(handle / 2.));
         div()
             .absolute()
-            .top(px(7.))
+            .top(px(middle - tall / 2.))
             .left_0()
             .right(px(handle))
-            .h(px(6.))
+            .h(px(tall))
             .child(div().absolute().left_0().w(relative(share)).h_full().rounded_l_full().bg(color(colors.primary)))
             .child(end.h_full().bg(color(colors.primary)))
     });
     let thumb = div()
-        .size(px(handle))
+        .w(px(handle))
+        .h(px(high))
         .flex_none()
         .rounded_full()
-        .border_2()
-        .border_color(color(colors.primary))
-        .bg(color(if track == Track::Plain { colors.background } else { colors.primary }))
+        .map(|thumb| match (is_capsule, track) {
+            (true, _) => thumb.bg(gpui::white()),
+            (_, Track::Plain) => thumb.border_2().border_color(color(colors.primary)).bg(color(colors.background)),
+            _ => thumb.bg(color(colors.primary)),
+        })
         .shade(Shade::Small);
-    let place = div().absolute().top(px(10. - handle / 2.)).left_0().right(px(handle)).h(px(handle)).child(div().absolute().left(relative(share)).child(thumb));
+    let place = div().absolute().top(px(middle - high / 2.)).left_0().right(px(handle)).h(px(high)).child(div().absolute().left(relative(share)).child(thumb));
     let slider = div()
         .id(id)
         .debug_selector(|| id.to_owned())
@@ -236,7 +244,7 @@ pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, 
         .w_full()
         .h(px(20.))
         .rounded_full()
-        .child(div().absolute().top(px(10. - tall / 2.)).h(px(tall)).left_0().right_0().rounded_full().bg(color(colors.foreground).opacity(ink)))
+        .child(div().absolute().top(px(middle - tall / 2.)).h(px(tall)).left_0().right_0().rounded_full().bg(color(colors.foreground).opacity(ink)))
         .children(filled)
         .child(place);
     if off {
