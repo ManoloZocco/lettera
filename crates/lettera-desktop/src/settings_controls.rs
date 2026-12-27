@@ -3,12 +3,13 @@
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Div, FontWeight, Role, SharedString, Stateful, accesskit::Toggled, div, linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, App, Div, FontWeight, Role, SharedString, Stateful, div, linear_color_stop, linear_gradient, prelude::*, px,
     relative,
 };
 use lettera_config::settings::Background;
 use lettera_theme::Palette;
 
+use crate::ui::Disabled as _;
 use crate::Environment;
 use crate::controls::{Scale, Size, Slide, Tone, Track, action, action_icon, link, scale_slider, segment, segments};
 use crate::icons::sized;
@@ -17,20 +18,20 @@ use crate::modes::page_colors;
 use crate::prose::prose;
 use crate::settings_panel::{change, choose_folder};
 use crate::settings_rows::{Choice, Control, Line, Look, Row};
-use crate::ui::{Reads as _, Step, bare, hint, ring, small_icon_button, steps, switch};
+use crate::ui::{Reads as _, Step, bare, hint, ring, small_icon_button, steps, switch, toggled};
 
 /// How large the texts are, and how high their lines.
 pub(crate) const SMALL: (f32, f32) = (11., 16.5);
 const MEDIUM: (f32, f32) = (12., 16.);
 const NORMAL: (f32, f32) = (14., 20.);
 
-pub(crate) trait Sized: Styled + std::marker::Sized {
+pub(crate) trait SizedAs: Styled + Sized {
     fn sized_as(self, (size, line): (f32, f32)) -> Self {
         self.text_size(px(size)).line_height(px(line))
     }
 }
 
-impl<T: Styled> Sized for T {}
+impl<T: Styled> SizedAs for T {}
 
 /// The small title of some settings.
 pub(crate) fn title(id: impl Into<gpui::ElementId>, text: SharedString, colors: &Palette) -> Stateful<Div> {
@@ -72,7 +73,7 @@ fn one((id, ix): (&'static str, usize), choice: &Choice, colors: &Palette) -> St
     bare((id, ix), choice.label.clone(), colors)
         .debug_selector(|| format!("{id}-{ix}"))
         .tab_index(0)
-        .aria_toggled(if choice.selected { Toggled::True } else { Toggled::False })
+        .aria_toggled(toggled(choice.selected))
         .on_click(move |_, _, cx| change(cx, |settings| set(settings)))
 }
 
@@ -159,14 +160,14 @@ fn choices(row: &Row, look: Look, choices: &[Choice], colors: &Palette, cx: &App
                 let set = choice.set.clone();
                 let button = bare(id, choice.label.clone(), colors)
                     .debug_selector(|| format!("{}-{}", id.0, id.1))
-                    .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+                    .aria_toggled(toggled(selected))
                     .relative()
                     .size(px(28.))
                     .rounded_full()
                     .tooltip(hint(choice.label.clone()))
                     .child(dot);
                 if is_off {
-                    return button.a11y_synthetic_children(|b| b.parent_node().set_disabled()).cursor_not_allowed();
+                    return button.disabled().cursor_not_allowed();
                 }
                 button.tab_index(0).on_click(move |_, _, cx| change(cx, |settings| set(settings)))
             });
@@ -198,7 +199,7 @@ fn choices(row: &Row, look: Look, choices: &[Choice], colors: &Palette, cx: &App
                 let (selected, set) = (choice.selected, choice.set.clone());
                 let radio = radio(id, choice.label.clone(), selected, colors);
                 if id.1 == 1 && !has_vault {
-                    return radio.a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed();
+                    return radio.disabled().opacity(0.5).cursor_not_allowed();
                 }
                 radio.on_click(move |_, _, cx| change(cx, |settings| set(settings)))
             });
@@ -226,7 +227,7 @@ pub(crate) fn radio(id: (&'static str, usize), label: SharedString, selected: bo
         .debug_selector(|| format!("{}-{}", id.0, id.1))
         .role(Role::RadioButton)
         .aria_label(label.clone())
-        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+        .aria_toggled(toggled(selected))
         .tab_index(0)
         .flex()
         .items_center()
@@ -317,7 +318,7 @@ pub(crate) fn control(row: &Row, colors: &Palette, cx: &App) -> AnyElement {
             let set = set.clone();
             let switch = switch(id, row.label.clone(), *on, colors).when_some(row.about.clone(), |switch, about| switch.aria_description(about));
             if *off {
-                return switch.a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.4).cursor_not_allowed().into_any_element();
+                return switch.disabled().opacity(0.4).cursor_not_allowed().into_any_element();
             }
             switch.on_click(move |_, _, cx| change(cx, |settings| set(settings))).into_any_element()
         }

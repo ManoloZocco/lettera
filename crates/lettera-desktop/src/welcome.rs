@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, Pixels, Role, ScrollHandle, SharedString,
-    Stateful, Subscription, Window, accesskit::Toggled, black, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+    Stateful, Subscription, Window, black, div, linear_color_stop, linear_gradient, prelude::*, px, relative,
 };
 use lettera_config::settings::{AccentColor, EditorWidth, Settings, Spacing, ThemeMode};
 use lettera_doc::{Node, Selection, Slice};
@@ -14,7 +14,8 @@ use lettera_formats::html;
 use lettera_lang::count;
 use lettera_theme::{Palette, Theme};
 
-use crate::controls::{Scale, Track, scale_slider};
+use crate::ui::Disabled as _;
+use crate::controls::{ACTION, Scale, Tone, Track, scale_slider};
 use crate::icons::sized;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
@@ -23,7 +24,7 @@ use crate::palette::Dismiss;
 use crate::prose::prose;
 use crate::settings_panel::{self, change, choose_folder};
 use crate::settings_rows::{languages, own_fonts};
-use crate::ui::{Reads as _, Spoken as _, bare, hint, step_inside};
+use crate::ui::{Reads as _, Spoken as _, bare, hint, step_inside, toggled};
 use crate::{Environment, Texts, keys};
 
 /// The user is done.
@@ -379,7 +380,7 @@ impl Welcome {
             let is_typewriter = name == "typewriter";
             let row = mode_switch(if is_typewriter { "welcome-typewriter" } else { "welcome-cards" }, icon, (title, body), keys, on, look);
             if is_typewriter && self.is_card {
-                return row.opacity(0.45).cursor_default().a11y_synthetic_children(|builder| builder.parent_node().set_disabled());
+                return row.opacity(0.45).cursor_default().disabled();
             }
             row.tab_index(0).on_click(cx.listener(move |this, _, window, cx| {
                 let on = if is_typewriter { &mut this.modes.typewriter } else { &mut this.is_card };
@@ -536,7 +537,7 @@ impl Welcome {
         let back = self.beside(false).map(|step| {
             press("welcome-back", back.clone(), Tone::Ghost, look)
                 .debug_selector(|| "welcome-back".into())
-                .child(sized("arrow-left", 13., color(colors.muted_foreground)).group_hover(PRESS, move |s| s.text_color(strong)))
+                .child(sized("arrow-left", 13., color(colors.muted_foreground)).group_hover(ACTION, move |s| s.text_color(strong)))
                 .child(back)
                 .on_click(cx.listener(move |this, _, window, cx| this.go_to(step, window, cx)))
         });
@@ -583,10 +584,6 @@ struct Looks {
 /// The shadow of the sheet, `--shadow-soft`.
 fn soft() -> Vec<gpui::BoxShadow> {
     vec![gpui::BoxShadow::new(px(0.), px(4.), black().opacity(0.06)).blur_radius(px(9.))]
-}
-
-fn toggled(on: bool) -> Toggled {
-    if on { Toggled::True } else { Toggled::False }
 }
 
 fn group(id: &'static str, label: SharedString) -> Stateful<Div> {
@@ -645,7 +642,7 @@ fn pills(
             .children(icon)
             .child(div().truncate().child(name));
         if is_off {
-            return pill.cursor_default().a11y_synthetic_children(|builder| builder.parent_node().set_disabled());
+            return pill.cursor_default().disabled();
         }
         pill.tab_index(0).when(!is_now, |pill| pill.hover(move |s| s.text_color(strong))).on_click(move |_, window, cx| pick(ix, window, cx))
     });
@@ -653,21 +650,11 @@ fn pills(
     all.when(is_off, |all| all.opacity(0.45)).children(options)
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tone {
-    Primary,
-    Outline,
-    Ghost,
-}
-
-/// The name of a button whose icon takes the color of its text.
-const PRESS: &str = "welcome-press";
-
 /// A button of this window, without its text.
 fn press(id: impl Into<gpui::ElementId>, label: SharedString, tone: Tone, look: &Looks) -> Stateful<Div> {
     let colors = &look.colors;
     let (strong, primary) = (color(colors.foreground), color(colors.primary));
-    let button = bare(id, label, colors).group(PRESS).tab_index(0).h_8().px(px(14.)).gap(px(6.)).rounded(px(9.)).border_1().text_size(px(12.)).line_height(px(18.));
+    let button = bare(id, label, colors).group(ACTION).tab_index(0).h_8().px(px(14.)).gap(px(6.)).rounded(px(9.)).border_1().text_size(px(12.)).line_height(px(18.));
     if tone == Tone::Primary {
         let below = gpui::BoxShadow::new(px(0.), px(1.), primary.opacity(0.35)).blur_radius(px(1.));
         let button = button.bg(primary).border_color(primary).text_color(color(colors.primary_foreground)).font_weight(FontWeight::SEMIBOLD);
@@ -767,7 +754,7 @@ fn vault(path: &str, texts: &Texts, look: &Looks) -> Div {
     let button = press("welcome.study.vault", label.clone(), Tone::Outline, look)
         .debug_selector(|| "welcome.study.vault".into())
         .flex_none()
-        .child(sized("folder-open", 13., color(colors.muted_foreground)).group_hover(PRESS, move |s| s.text_color(strong)))
+        .child(sized("folder-open", 13., color(colors.muted_foreground)).group_hover(ACTION, move |s| s.text_color(strong)))
         .child(label)
         .on_click(|_, _, cx| choose_folder(|settings, folder| settings.vault_folder = folder, cx));
     div().flex().items_center().gap_2().child(place).child(button)

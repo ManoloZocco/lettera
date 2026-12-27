@@ -2,18 +2,19 @@
 
 use std::rc::Rc;
 
-use gpui::{Action, AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, accesskit::Toggled, div, prelude::*, px};
+use gpui::{Action, AnyElement, Context, Div, FontWeight, Role, SharedString, Stateful, Window, div, prelude::*, px};
 use lettera_doc::commands::{self, Done};
 use lettera_doc::{Axis, Bias, Node, Transaction, node_def};
 use lettera_editor::EditorView;
 use lettera_model::{Attrs, NodeType, Value};
 use lettera_theme::Palette;
 
+use crate::ui::Disabled as _;
 use crate::LetteraWindow;
 use crate::icons::sized;
 use crate::look::color;
 use crate::side::Panel;
-use crate::ui::{Step, bare, captioned, steps};
+use crate::ui::{Step, bare, under_caption, steps, toggled};
 
 /// A command of the menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,7 +161,7 @@ const VALIGN: [Way; 3] = [
 
 /// One of some buttons of which one is chosen.
 fn choice((id, ix): (&'static str, usize), label: SharedString, selected: bool, colors: &Palette) -> Stateful<Div> {
-    bare((id, ix), label, colors).tab_index(0).debug_selector(|| format!("{id}-{ix}")).aria_toggled(if selected { Toggled::True } else { Toggled::False })
+    bare((id, ix), label, colors).tab_index(0).debug_selector(|| format!("{id}-{ix}")).aria_toggled(toggled(selected))
 }
 
 /// What cannot be used now is there, but faint.
@@ -168,7 +169,7 @@ fn off(control: Stateful<Div>, is_off: bool) -> Stateful<Div> {
     if !is_off {
         return control;
     }
-    control.opacity(0.4).cursor_default().tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled())
+    control.opacity(0.4).cursor_default().tab_stop(false).disabled()
 }
 
 /// The table that the cursor is in.
@@ -215,7 +216,7 @@ impl LetteraWindow {
             _ => String::new(),
         };
         let has_lines = text("borderStyle") != "none";
-        let row = |name: &str, what: AnyElement| captioned(texts.get(name), colors).child(what).into_any_element();
+        let row = |name: &str, what: AnyElement| under_caption(texts.get(name), colors).child(what).into_any_element();
         let numbers = NUMBERS.map(|(name, label, least, most, by, usual)| {
             let now = match table.attrs().get(name) {
                 Some(Value::Number(now)) => *now,

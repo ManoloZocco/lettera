@@ -14,7 +14,7 @@ use crate::icons::sized;
 use crate::look::{self, color};
 use crate::menus::RenameTab;
 use crate::palette::{Dismiss, field_style};
-use crate::settings_controls::{SMALL, Sized as _, field_box};
+use crate::settings_controls::{SMALL, SizedAs as _, field_box};
 use crate::settings_panel::changed;
 use crate::ui::{Sights, Spoken as _, bare};
 use crate::Environment;

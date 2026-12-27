@@ -25,7 +25,7 @@ use crate::manuscript;
 use crate::menus::RenameTab;
 use crate::notices::{Mood, Remedy};
 use crate::palette::{Dismiss, field_style};
-use crate::popup::{Done, Item, Place, Popup};
+use crate::popup::{self, Item, Place, Popup};
 use crate::status_bar::Spot;
 use crate::ui::{SCROLL_BAR, ghost_button, hint, list_row, lit, nothing, quiet_button, ring, search_box, small_icon_button};
 use crate::window::LetteraWindow;
@@ -493,28 +493,14 @@ impl LetteraWindow {
             }
             menu
         });
-        let events = cx.subscribe_in(&menu, window, move |this, menu, Done(act), window, cx| {
-            // A menu that closes loses the keys, and says it again.
-            if this.tree.menu.as_ref().is_none_or(|(now, _)| now != menu) {
-                return;
+        popup::open(self, menu, |this| &mut this.tree.menu, |this, window, cx| window.focus(&this.tree.focus, cx), move |this, act, window, cx| {
+            this.act(act, &target.0, target.1, window, cx);
+            if let Place::At(at) = at
+                && this.tree.naming.is_some()
+            {
+                this.tree.naming_at = Some(at);
             }
-            this.tree.menu = None;
-            // Not if the user went on somewhere else.
-            if menu.focus_handle(cx).is_focused(window) {
-                window.focus(&this.tree.focus, cx);
-            }
-            if let Some(act) = *act {
-                this.act(act, &target.0, target.1, window, cx);
-                if let Place::At(at) = at
-                    && this.tree.naming.is_some()
-                {
-                    this.tree.naming_at = Some(at);
-                }
-            }
-            cx.notify();
-        });
-        self.tree.menu = Some((menu, events));
-        cx.notify();
+        }, window, cx);
     }
 
     /// The menu of a row: of all the chosen files, if it is one of them.

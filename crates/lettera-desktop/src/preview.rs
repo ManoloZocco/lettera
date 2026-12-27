@@ -4,7 +4,7 @@
 use std::ops::Range;
 use std::time::Duration;
 
-use gpui::{Context, Div, Subscription, Task, Toggled, Window, div, prelude::*, px};
+use gpui::{Context, Div, Subscription, Task, Window, div, prelude::*, px};
 use lettera_doc::Node;
 use lettera_editor::EditorView;
 use lettera_model::NodeType;
@@ -15,7 +15,7 @@ use lettera_workspace::scroll::{Anchor, heading_lines, preview_top};
 use crate::document::Document;
 use crate::environment::Environment;
 use crate::look::color;
-use crate::ui::button;
+use crate::ui::{button, toggled};
 use crate::window::LetteraWindow;
 
 /// The preview changes when the typing stops for this long.
@@ -300,7 +300,7 @@ impl LetteraWindow {
         let sign = color(if on { colors.primary } else { colors.muted_foreground });
         let toggle = button("follow-source", label, colors)
             .debug_selector(|| "follow-source".to_owned())
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .aria_toggled(toggled(on))
             .text_color(sign)
             .child("⇅")
             .on_click(cx.listener(|this, _, window, cx| this.toggle_following(window, cx)));

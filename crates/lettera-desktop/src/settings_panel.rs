@@ -24,7 +24,7 @@ use crate::palette::{Dismiss, field_style};
 use crate::popup::{HasMenus, Item, Menus, Place as MenuPlace};
 use crate::prose::prose;
 use crate::restore::BackupList;
-use crate::settings_controls::{SMALL, Sized as _, about, back, control, field_box, line, name, read_about, title};
+use crate::settings_controls::{SMALL, SizedAs as _, about, back, control, field_box, line, name, read_about, title};
 use crate::settings_rows::{Control, Line, Look, Part, Place, Row, Rows, SYSTEM, Set, clock, commit, own_fonts, version};
 pub(crate) use crate::settings_rows::Section;
 use crate::snippets::SnippetList;

@@ -239,8 +239,8 @@ pub(crate) fn commit() -> &'static str {
 
 /// Makes the rows from the settings of now.
 pub(crate) struct Rows<'a> {
-    pub texts: &'a Texts,
-    pub now: Settings,
+    texts: &'a Texts,
+    now: Settings,
     pub rows: Vec<Row>,
     pub parts: Vec<Part>,
 }
@@ -263,7 +263,7 @@ fn icon(theme: ThemeMode) -> &'static str {
 }
 
 impl<'a> Rows<'a> {
-    pub fn new(environment: &'a Environment) -> Self {
+    fn new(environment: &'a Environment) -> Self {
         Self { texts: &environment.texts, now: environment.settings.clone(), rows: Vec::new(), parts: Vec::new() }
     }
 
@@ -307,7 +307,7 @@ impl<'a> Rows<'a> {
         options.into_iter().map(choice).collect()
     }
 
-    pub fn choices<T: Clone + PartialEq + 'static>(
+    fn choices<T: Clone + PartialEq + 'static>(
         &mut self,
         id: &'static str,
         about: Option<&str>,
@@ -332,11 +332,11 @@ impl<'a> Rows<'a> {
         }
     }
 
-    pub fn spacing(&mut self, id: &'static str, field: fn(&mut Settings) -> &mut Spacing) {
+    fn spacing(&mut self, id: &'static str, field: fn(&mut Settings) -> &mut Spacing) {
         self.named(Look::Segments, id, field, &PARAGRAPHS);
     }
 
-    pub fn steps(&mut self, id: &'static str, about: Option<&str>, (value, step): (f64, f64), range: (f64, f64), text: String, set: fn(&mut Settings, f64)) {
+    fn steps(&mut self, id: &'static str, about: Option<&str>, (value, step): (f64, f64), range: (f64, f64), text: String, set: fn(&mut Settings, f64)) {
         let to = |value: f64| -> Set { Rc::new(move |settings| set(settings, value)) };
         self.add(id, about, Control::Steps { value, range, text: text.into(), less: to(value - step), more: to(value + step) });
     }
@@ -377,15 +377,15 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// The theme and the accent color, called `theme` and `accent` in the texts.
-    pub fn colors(&mut self, theme: &'static str, accent: &'static str) {
+    /// The theme and the accent color.
+    fn colors(&mut self) {
         let name = |mode: &ThemeMode| (*mode, self.texts.get(&format!("themes.{}", mode.as_str())));
         let themes: Vec<_> = ThemeMode::ALL.iter().map(name).collect();
         let mut themes = self.choices_of(|s| &mut s.theme_mode, themes);
         for (choice, theme) in themes.iter_mut().zip(ThemeMode::ALL) {
             choice.icon = Some(icon(*theme));
         }
-        self.place(Place::Titled, theme, None, Control::Choices(Look::Tiles, themes));
+        self.place(Place::Titled, "settings.appearance.theme", None, Control::Choices(Look::Tiles, themes));
         let name = |color: &AccentColor| (*color, self.texts.get(&format!("themes.accent.{}", color.as_str())));
         let accents: Vec<_> = AccentColor::ALL.iter().map(name).collect();
         let mut accents = self.choices_of(|s| &mut s.accent_color, accents);
@@ -393,12 +393,12 @@ impl<'a> Rows<'a> {
             choice.swatch = Some(lettera_theme::accent_colors(*color, false).0);
         }
         let fixed = Theme::resolve(self.now.theme_mode, false).has_fixed_palette();
-        self.place(Place::Titled, accent, fixed.then_some("settings.appearance.accentColorFixed"), Control::Choices(Look::Swatches, accents));
+        self.place(Place::Titled, "settings.appearance.accentColor", fixed.then_some("settings.appearance.accentColorFixed"), Control::Choices(Look::Swatches, accents));
     }
 
     fn appearance(&mut self) {
         self.part(None, 24.);
-        self.colors("settings.appearance.theme", "settings.appearance.accentColor");
+        self.colors();
         /// A time of the day, as its minutes.
         fn time(id: &'static str, texts: &Texts, now: &str, field: fn(&mut Settings) -> &mut String) -> (&'static str, SharedString, Line) {
             let value = f64::from(lettera_theme::time(now).unwrap_or(0));
@@ -611,7 +611,7 @@ impl<'a> Rows<'a> {
         }
     }
 
-    pub fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
+    fn folder(&mut self, id: &'static str, about: &str, (none, clear): (&str, &str), path: String, set: fn(&mut Settings, String)) {
         let (none, clear) = (self.texts.get(none), self.texts.get(clear));
         self.place(Place::Titled, id, Some(about), Control::Folder { path, none, clear, set, with: None });
     }

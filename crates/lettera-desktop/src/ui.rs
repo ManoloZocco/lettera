@@ -52,16 +52,16 @@ pub(crate) const SCROLL_BAR: f32 = 6.;
 const FADE: f32 = 40.;
 
 pub(crate) fn button(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
-    pressable(id, label, colors).tab_index(0)
-}
-
-/// What a click is for, that never has the keys.
-pub(crate) fn pressable(id: impl Into<gpui::ElementId>, label: SharedString, colors: &Palette) -> Stateful<Div> {
     let hover = color(colors.foreground.with_alpha(0.05));
-    bare(id, label, colors).px_2().py_1().hover(move |s| s.bg(hover))
+    bare(id, label, colors).tab_index(0).px_2().py_1().hover(move |s| s.bg(hover))
 }
 
 /// The line around what has the keys.
+/// For who does not see if something is on.
+pub(crate) fn toggled(on: bool) -> Toggled {
+    if on { Toggled::True } else { Toggled::False }
+}
+
 pub(crate) fn ring(colors: &Palette) -> Vec<BoxShadow> {
     vec![BoxShadow::new(px(0.), px(0.), color(colors.ring)).spread_radius(px(2.)).inset()]
 }
@@ -157,7 +157,7 @@ pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &P
         .flex_none()
         .rounded_full()
         .role(Role::Switch)
-        .aria_toggled(if on { Toggled::True } else { Toggled::False })
+        .aria_toggled(toggled(on))
         .child(
             div()
                 .flex()
@@ -174,7 +174,7 @@ pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &P
 }
 
 /// The name of some controls of a panel, that go under it.
-pub(crate) fn captioned(name: SharedString, colors: &Palette) -> Div {
+pub(crate) fn under_caption(name: SharedString, colors: &Palette) -> Div {
     let name = div().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(name.to_uppercase());
     div().flex().flex_col().gap(px(6.)).child(name)
 }
@@ -365,6 +365,17 @@ pub(crate) fn outlined(id: impl Into<gpui::ElementId>, label: SharedString, colo
 
 /// Before telling what was found, while one types: VoiceOver says the letter, and would leave out the rest.
 pub(crate) const AFTER_THE_LETTER: std::time::Duration = std::time::Duration::from_millis(600);
+
+/// What cannot be used now, for who does not see it.
+pub(crate) trait Disabled {
+    fn disabled(self) -> Self;
+}
+
+impl Disabled for Stateful<Div> {
+    fn disabled(self) -> Self {
+        self.a11y_synthetic_children(|builder| builder.parent_node().set_disabled())
+    }
+}
 
 /// What is told as soon as it is there or changes, without going to it.
 pub(crate) trait Spoken {
@@ -901,7 +912,11 @@ impl LetteraWindow {
         let split = self.panes.split();
         let ratio = if pane == 0 { self.panes.ratio() } else { 1. - self.panes.ratio() };
         let is_focused = self.panes.focused() == pane;
+        let is_page = self.modes.is_page();
         let bar = split.filter(|_| id.is_some()).map(|_| {
+            if is_page && !self.modes.top {
+                return Self::hidden_bar(TABS_HEIGHT);
+            }
             div()
                 .relative()
                 .flex()
@@ -918,8 +933,6 @@ impl LetteraWindow {
                     false => bar.opacity(0.45),
                 })
         });
-        let is_page = self.modes.is_page();
-        let bar = bar.map(|bar| if is_page && !self.modes.top { Self::hidden_bar(TABS_HEIGHT) } else { bar });
         div()
             .debug_selector(|| format!("pane-{pane}"))
             .flex()
@@ -1000,13 +1013,11 @@ impl Render for LetteraWindow {
         } else {
             self.title_bar(&colors, window, cx).into_any_element()
         };
-        let status = self.status_bar(&colors, window, cx).map(|bar| {
-            if page && !self.modes.bottom && self.modes.menu.is_none() {
-                Self::hidden_bar(STATUS_HEIGHT).into_any_element()
-            } else {
-                bar.into_any_element()
-            }
-        });
+        let status = if page && !self.modes.bottom && self.modes.menu.is_none() {
+            self.has_status_bar().then(|| Self::hidden_bar(STATUS_HEIGHT).into_any_element())
+        } else {
+            self.status_bar(&colors, window, cx).map(IntoElement::into_any_element)
+        };
         let background = if page {
             look::page_background(&self.page_palette(window, cx), cx)
         } else {

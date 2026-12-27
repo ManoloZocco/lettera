@@ -4,9 +4,10 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Anchor, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Subscription, Window,
-    accesskit::Toggled, anchored, deferred, div, point, prelude::*, px,
+    anchored, deferred, div, point, prelude::*, px,
 };
 
+use crate::ui::toggled;
 use crate::status_bar::Spot;
 use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
@@ -151,6 +152,38 @@ impl<T: Clone + 'static> Menus<T> {
     }
 }
 
+/// A menu that is open, and what hears it.
+pub(crate) type Open<T> = Option<(Entity<Popup<T>>, Subscription)>;
+
+/// Opens a menu in its `slot`. When it closes, `back` gives the keys to who had them, if the user did not go on
+/// somewhere else, and `then` does what was chosen.
+pub(crate) fn open<T: Clone + 'static, V: 'static>(
+    this: &mut V,
+    menu: Entity<Popup<T>>,
+    slot: fn(&mut V) -> &mut Open<T>,
+    back: fn(&mut V, &mut Window, &mut Context<V>),
+    then: impl Fn(&mut V, T, &mut Window, &mut Context<V>) + 'static,
+    window: &mut Window,
+    cx: &mut Context<V>,
+) {
+    let events = cx.subscribe_in(&menu, window, move |this, menu, Done(what), window, cx| {
+        // A menu that closes loses the keys, and says it again.
+        if slot(this).as_ref().is_none_or(|(now, _)| now != menu) {
+            return;
+        }
+        *slot(this) = None;
+        if menu.focus_handle(cx).is_focused(window) {
+            back(this, window, cx);
+        }
+        if let Some(what) = what.clone() {
+            then(this, what, window, cx);
+        }
+        cx.notify();
+    });
+    *slot(this) = Some((menu, events));
+    cx.notify();
+}
+
 /// What the user chose, or nothing.
 pub struct Done<T>(pub Option<T>);
 
@@ -272,7 +305,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
                 .debug_selector(|| format!("menu-{ix}"))
                 .role(if item.on.is_some() { Role::MenuItemRadio } else { Role::MenuItem })
                 .aria_label(item.label.clone())
-                .when_some(item.on, |row, on| row.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+                .when_some(item.on, |row, on| row.aria_toggled(toggled(on)))
                 .when(selected, |row| row.aria_active_descendant())
                 .flex()
                 .items_center()

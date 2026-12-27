@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    App, Context, Div, Entity, FocusHandle, Focusable, MouseMoveEvent, Pixels, Role, SharedString, Subscription, Task, Window, WindowControlArea,
+    App, Context, Div, Entity, FocusHandle, MouseMoveEvent, Pixels, Role, SharedString, Subscription, Task, Window, WindowControlArea,
     div, prelude::*, px,
 };
 use lettera_config::settings::{Background, FocusScope, Settings, SpellcheckLanguage};
@@ -19,7 +19,7 @@ use crate::controls::{Scale, Track, scale_slider};
 use crate::icons::sized;
 use crate::look;
 use crate::notices::Mood;
-use crate::popup::{Done, Item, Place, Popup};
+use crate::popup::{self, Item, Place, Popup};
 use crate::settings_panel;
 use crate::time;
 use crate::ui::bare;
@@ -367,40 +367,27 @@ impl LetteraWindow {
             menu.min_width = min_width;
             menu
         });
-        let events = cx.subscribe_in(&menu, window, |this, menu, Done(choice), window, cx| {
-            // A menu that closes loses the keys, and says it again.
-            if this.modes.menu.as_ref().is_none_or(|(now, _)| now != menu) {
-                return;
-            }
-            this.modes.menu = None;
-            // The next thing is to write.
-            if menu.focus_handle(cx).is_focused(window) {
-                this.give_keys(window, cx);
-            }
+        popup::open(self, menu, |this| &mut this.modes.menu, |this, window, cx| this.give_keys(window, cx), |this, choice, window, cx| {
             match choice {
-                Some(Choice::Mode(mode)) => this.set_mode(*mode, window, cx),
-                Some(Choice::Typewriter) => this.toggle_typewriter(window, cx),
-                Some(Choice::Language(language)) => {
+                Choice::Mode(mode) => this.set_mode(mode, window, cx),
+                Choice::Typewriter => this.toggle_typewriter(window, cx),
+                Choice::Language(language) => {
                     cx.global_mut::<Environment>().language_chosen = Some(time::now_ms());
-                    settings_panel::change(cx, |s| s.spellcheck_language = *language);
+                    settings_panel::change(cx, |s| s.spellcheck_language = language);
                 }
-                Some(Choice::Reveal(id)) => {
-                    if let Some(path) = this.panes.tab(*id).and_then(|tab| tab.path.as_deref()) {
+                Choice::Reveal(id) => {
+                    if let Some(path) = this.panes.tab(id).and_then(|tab| tab.path.as_deref()) {
                         cx.reveal_path(std::path::Path::new(path));
                     }
                 }
-                Some(Choice::OpenInOther(id)) => this.open_in_other_pane(*id, window, cx),
-                Some(Choice::MoveToOther(id)) => {
-                    this.panes.move_to_other_pane(*id);
+                Choice::OpenInOther(id) => this.open_in_other_pane(id, window, cx),
+                Choice::MoveToOther(id) => {
+                    this.panes.move_to_other_pane(id);
                     this.tabs_changed(window, cx);
                 }
-                Some(Choice::Close(id)) => this.close(*id, window, cx),
-                None => {}
+                Choice::Close(id) => this.close(id, window, cx),
             }
-            cx.notify();
-        });
-        self.modes.menu = Some((menu, events));
-        cx.notify();
+        }, window, cx);
     }
 }
 

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, Div, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent, Pixels,
-    Point, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Window, accesskit::Toggled, anchored, black, deferred, div, point, prelude::*,
+    Point, PromptButton, PromptLevel, Role, SharedString, Stateful, Subscription, Window, anchored, black, deferred, div, point, prelude::*,
     px, white,
 };
 use lettera_cards::{Align, Corner, Direction, Fill, Format, Gradient, MarkPlace, NumberFormat, Ratio, Resolution, Scope, Settings, Spacing};
@@ -13,6 +13,7 @@ use lettera_config::{Json, json, Object, presets::Preset};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::Palette;
 
+use crate::ui::Disabled as _;
 use crate::Environment;
 use crate::cards::{CardsEvent, CardsView};
 use crate::controls::{ACTION, Scale, Size, Tone, Track, action, action_icon, chip, scale_slider, segment, segments};
@@ -22,11 +23,11 @@ use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{HasMenus, Item, Menus, Place};
-use crate::settings_controls::Sized as _;
+use crate::settings_controls::SizedAs as _;
 use crate::settings_panel::{self, put};
 use crate::shade::{Shade, Shaded as _};
 use crate::status_bar::Spot;
-use crate::ui::{bare, hint, step_inside, switch};
+use crate::ui::{bare, hint, step_inside, switch, toggled};
 
 const FONTS: [&str; 4] = ["Inter", "Literata", "JetBrains Mono", "Special Elite"];
 /// Those of today's app, with their names.
@@ -240,6 +241,23 @@ impl Fields {
     }
 }
 
+/// What is around a field of the panel.
+fn card_box(height: f32, has_keys: bool, colors: &Palette) -> Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .h(px(height))
+        .px_2()
+        // The line of a text is 18 pixels, and there is a border.
+        .py(px((height - 20.) / 2.))
+        .rounded_sm()
+        .border_1()
+        .border_color(color(if has_keys { colors.primary } else { colors.control_border }))
+        .bg(color(colors.foreground).opacity(0.05))
+        .text_color(color(colors.foreground))
+        .overflow_hidden()
+}
+
 fn new_field((label, placeholder): (SharedString, SharedString), text: &str, style: Style, window: &mut Window, cx: &mut App) -> Option<Entity<EditorView>> {
     let doc = lettera_doc::plain::document(text).ok()?;
     Some(cx.new(|cx| EditorView::field(doc, label, placeholder, style, window, cx)))
@@ -322,7 +340,7 @@ fn swatch(id: (&'static str, usize), name: SharedString, value: &str, selected: 
         .debug_selector(|| format!("{}-{}", id.0, id.1))
         .tab_index(0)
         .tooltip(hint(name))
-        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+        .aria_toggled(toggled(selected))
         .flex_none()
         .size(px(size))
         .m(px((24. - size) / 2.))
@@ -418,20 +436,8 @@ impl CardsView {
     fn written(&self, name: Name, height: f32, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Div {
         let Some(view) = self.fields.get(name) else { return div() };
         let has_keys = view.focus_handle(cx).is_focused(window);
-        div()
+        card_box(height, has_keys, colors)
             .debug_selector(|| format!("card-field-{name:?}"))
-            .flex_1()
-            .min_w_0()
-            .h(px(height))
-            .px_2()
-            // The line of a text is 18 pixels, and there is a border.
-            .py(px((height - 20.) / 2.))
-            .rounded_sm()
-            .border_1()
-            .border_color(color(if has_keys { colors.primary } else { colors.control_border }))
-            .bg(color(colors.foreground).opacity(0.05))
-            .text_color(color(colors.foreground))
-            .overflow_hidden()
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 let more = match event.keystroke.key.as_str() {
                     "up" => true,
@@ -463,7 +469,7 @@ impl CardsView {
                 .child(action_icon(picture, 14., Tone::Ghost, colors))
                 .map(|button| {
                     if off {
-                        return button.opacity(0.4).a11y_synthetic_children(|builder| builder.parent_node().set_disabled());
+                        return button.opacity(0.4).disabled();
                     }
                     button.on_click(cx.listener(move |this, _, window, cx| this.change(|settings| name.step(settings, more), window, cx)))
                 })
@@ -880,23 +886,11 @@ impl CardsView {
                 .child(sized("check", 14., color(colors.primary)))
                 .map(|save| {
                     if is_empty {
-                        return save.opacity(0.4).a11y_synthetic_children(|builder| builder.parent_node().set_disabled());
+                        return save.opacity(0.4).disabled();
                     }
                     save.on_click(cx.listener(|this, _, window, cx| this.save_preset(window, cx)))
                 });
-            let name = div()
-                .flex_1()
-                .min_w_0()
-                .h(px(26.))
-                .px_2()
-                .py(px(3.))
-                .rounded_sm()
-                .border_1()
-                .border_color(color(if has_keys { colors.primary } else { colors.control_border }))
-                .bg(color(colors.foreground).opacity(0.05))
-                .text_color(color(colors.foreground))
-                .overflow_hidden()
-                .child(field.clone());
+            let name = card_box(26., has_keys, colors).child(field.clone());
             div()
                 .key_context("Overlay")
                 .on_action(cx.listener(|this, _: &Dismiss, window, cx| this.leave_preset(window, cx)))
@@ -1051,7 +1045,7 @@ impl CardsView {
             let check = bare("cardSettings.zip", label.clone(), colors)
                 .debug_selector(|| "cardSettings.zip".into())
                 .role(Role::CheckBox)
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .aria_toggled(toggled(on))
                 .tab_index(0)
                 .flex_none()
                 .size(px(24.))

@@ -10,7 +10,7 @@ use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 
 use crate::shade::{Shade, Shaded as _};
-use crate::ui::{Spoken as _, bare, hint, ring, small_icon_button};
+use crate::ui::{Spoken as _, bare, hint, ring, small_icon_button, toggled};
 use crate::Environment;
 use crate::look::{self, color};
 use crate::palette::{Dismiss, field_style};
@@ -271,7 +271,7 @@ impl Render for FindPanel {
             let (back, ink) = if on { (color(colors.primary).opacity(0.15), colors.primary) } else { (gpui::transparent_black(), colors.muted_foreground) };
             bare(id, t(label), &colors)
                 .tab_index(0)
-                .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
+                .aria_toggled(toggled(on))
                 .px_1p5()
                 .py(px(2.))
                 .rounded_sm()

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, BoxShadow, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, PromptButton,
-    PromptLevel, Role, ScrollHandle, SharedString, Subscription, Window, accesskit::Toggled, div, linear_color_stop, linear_gradient, prelude::*, px, white,
+    PromptLevel, Role, ScrollHandle, SharedString, Subscription, Window, div, linear_color_stop, linear_gradient, prelude::*, px, white,
 };
 use lettera_cards::{Align, Card, Deck, Fill, Fit, Overrides, STRIP_FONT, STRIP_GAP, STRIP_HEIGHT, Settings, WIDTH, Zone};
 use lettera_doc::{Node, Selection};
@@ -12,6 +12,7 @@ use lettera_editor::{Colors, EditorEvent, EditorView, Style};
 use lettera_theme::{Palette, Theme};
 use lettera_workspace::panes::{Kind, Tab, TabId};
 
+use crate::ui::Disabled as _;
 use crate::notices::Mood;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
@@ -24,7 +25,7 @@ use crate::look::{self, color};
 use crate::menus::{AddCard, CopyCard, DeleteCard, MoveCardDown, MoveCardUp, UndoCards};
 use crate::popup::Menus;
 use crate::side::Panel;
-use crate::ui::{bare, hint};
+use crate::ui::{bare, hint, toggled};
 use crate::window::{LetteraWindow, home, show_pictures};
 use crate::{snippets, spelling, window};
 
@@ -816,7 +817,7 @@ impl CardsView {
                 .group(ACTION)
                 .tab_index(0)
                 .tooltip(hint(texts.get(tip)))
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                .aria_toggled(toggled(on))
                 .h(px(28.))
                 .px(px(10.))
                 .gap(px(6.))
@@ -876,13 +877,13 @@ impl CardsView {
             .child(sized("download", 14., color(colors.primary_foreground)))
             .child(label);
         let settings = button("cards-panel", texts.get("cardMode.settingsToggle"), "cardMode.toggleSettings", "settings", self.has_panel)
-            .aria_toggled(if self.has_panel { Toggled::True } else { Toggled::False })
+            .aria_toggled(toggled(self.has_panel))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(CardsEvent::Settings)));
         let leave = button("cards-leave", texts.get("cardMode.exitShort"), "cardMode.exit", "x", false)
             .child(texts.get("cardMode.exitShort"))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(CardsEvent::Leave)));
         let export = if self.is_exporting {
-            export.a11y_synthetic_children(|builder| builder.parent_node().set_disabled())
+            export.disabled()
         } else {
             self.opens(export, Pop::Export, cx)
         };

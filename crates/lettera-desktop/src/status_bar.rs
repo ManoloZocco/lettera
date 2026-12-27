@@ -155,8 +155,13 @@ fn divided(parts: Vec<AnyElement>, colors: &Palette) -> Vec<AnyElement> {
 }
 
 impl LetteraWindow {
+    /// A picture has nothing to count.
+    pub(crate) fn has_status_bar(&self) -> bool {
+        self.panes.active().is_some_and(|tab| tab.kind != Kind::Image)
+    }
+
     pub(crate) fn status_bar(&self, colors: &Palette, window: &Window, cx: &Context<Self>) -> Option<Stateful<Div>> {
-        let tab = self.panes.active().filter(|tab| tab.kind != Kind::Image)?;
+        let tab = self.panes.active().filter(|_| self.has_status_bar())?;
         let texts = self.texts(cx);
         let (start, end) = if tab.content.is_plain() {
             let language = tab.path.as_deref().and_then(Language::of).map(Language::label);

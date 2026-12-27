@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, Context, Entity, EventEmitter, Focusable, FontWeight, HighlightStyle, Role, SharedString, StyledText, Subscription,
-    Task, UniformListScrollHandle, Window, accesskit::Toggled, div, prelude::*, px, uniform_list,
+    Task, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 use lettera_disk::search::{Hit, Options, Totals, search};
 use lettera_doc::find::Query;
@@ -21,7 +21,7 @@ use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::OpenFolder;
 use crate::palette::field_style;
-use crate::ui::{check_mark, ghost_button, list_row, lit, nothing, quiet_button, ring, search_box, SCROLL_BAR};
+use crate::ui::{check_mark, ghost_button, list_row, lit, nothing, quiet_button, ring, search_box, SCROLL_BAR, toggled};
 use crate::Environment;
 
 /// How long after a key the search starts.
@@ -192,7 +192,7 @@ impl SearchPanel {
         quiet_button(sign, texts.get(name), colors)
             .debug_selector(|| sign.to_owned())
             .role(Role::CheckBox)
-            .aria_toggled(if on { Toggled::True } else { Toggled::False })
+            .aria_toggled(toggled(on))
             .gap_1p5()
             .text_size(px(11.))
             .child(check_mark(on, colors))

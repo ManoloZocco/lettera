@@ -5,13 +5,14 @@ use std::time::Duration;
 use gpui::{ClipboardItem, Context, Entity, FocusHandle, Focusable, FontWeight, Role, ScrollHandle, Subscription, Task, Window, div, prelude::*, px};
 use lettera_editor::{EditorEvent, EditorView};
 
+use crate::ui::Disabled as _;
 use crate::Environment;
 use crate::controls::{Size, Tone, action, action_icon};
 use crate::icons::sized;
 use crate::look::{self, color};
 use crate::palette::field_style;
 use crate::prose::prose;
-use crate::settings_controls::{SMALL, Sized as _, field_box, radio};
+use crate::settings_controls::{SMALL, SizedAs as _, field_box, radio};
 use crate::sync::{self, Go, Sync};
 use crate::ui::{Reads as _, Sights, Spoken as _};
 
@@ -101,7 +102,7 @@ impl Render for SyncPanel {
             let button = action(id, name.clone(), tone, Size::Large, &colors).debug_selector(|| id.into()).px_4().gap_2();
             let button = button.when(id == "sync-rotate", |button| button.child(action_icon("key-round", 12., tone, &colors))).child(name);
             let off = off || sync.busy;
-            (button.when(off, |button| button.a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed()), !off)
+            (button.when(off, |button| button.disabled().opacity(0.5).cursor_not_allowed()), !off)
         };
         let about = |id: &'static str| {
             let text = texts.get(id);

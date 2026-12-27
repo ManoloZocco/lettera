@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, KeyDownEvent, Pixels, Role, ScrollStrategy, SharedString,
-    Stateful, Subscription, Toggled, UniformListScrollHandle, Window, black, div, prelude::*, px, relative, uniform_list,
+    Stateful, Subscription, UniformListScrollHandle, Window, black, div, prelude::*, px, relative, uniform_list,
 };
 use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::export::{LineSpacing, Margins, PageNumbers};
@@ -14,6 +14,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::Kind;
 use lettera_workspace::paths::folder;
 
+use crate::ui::Disabled as _;
 use crate::ui::Spoken as _;
 use crate::export::Format;
 use crate::look::{self, color};
@@ -25,7 +26,7 @@ use crate::controls::{Scale, Size, Tone, Track, action, action_icon, scale_slide
 use crate::icons::sized;
 use crate::popup::{HasMenus, Item, Menus, Place};
 use crate::shade::{Shade, Shaded as _};
-use crate::ui::{Keys, bare, sheet, sheet_close, step_inside, switch};
+use crate::ui::{Keys, bare, sheet, sheet_close, step_inside, switch, toggled};
 use crate::{Environment, LetteraWindow, sync};
 
 /// The fonts that a manuscript can have.
@@ -324,7 +325,7 @@ impl CompilePanel {
                 .tab_stop(false)
                 .child(action_icon(icon, 12., Tone::Ghost, colors));
             let Some(to) = to else {
-                let button = button.a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed();
+                let button = button.disabled().opacity(0.5).cursor_not_allowed();
                 return button.on_click(|_, _, cx| cx.stop_propagation());
             };
             button.on_click(cx.listener(move |this, _, _, cx| {
@@ -369,7 +370,7 @@ impl CompilePanel {
             .aria_position_in_set(at + 1)
             .aria_size_of_set(count)
             .aria_selected(chosen)
-            .aria_toggled(if chosen { Toggled::True } else { Toggled::False })
+            .aria_toggled(toggled(chosen))
             .when(at == self.at, |row| row.aria_active_descendant())
             .relative()
             .flex_1()
@@ -618,7 +619,7 @@ impl CompilePanel {
             .font_weight(FontWeight::MEDIUM)
             .child("+");
         let add = match self.new_name(cx).is_empty() {
-            true => add.tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed(),
+            true => add.tab_stop(false).disabled().opacity(0.5).cursor_not_allowed(),
             false => add.on_click(cx.listener(|this, _, window, cx| this.add_variable(window, cx))),
         };
         let boxed = |field: &Entity<EditorView>| div().h(px(26.5)).px_1p5().py_1().rounded_lg().border_1().border_color(edge).child(field.clone());
@@ -744,7 +745,7 @@ impl CompilePanel {
         let more = part("compile-formats", choose.clone()).debug_selector(|| "compile-formats".to_owned()).relative().rounded_none().rounded_r_xl().px_2().border_l_1().border_color(line).child(sized("chevron-down", 12., ink));
         let both = div().flex();
         if is_off {
-            let off = |button: Stateful<Div>| button.a11y_synthetic_children(|b| b.parent_node().set_disabled()).cursor_not_allowed();
+            let off = |button: Stateful<Div>| button.disabled().cursor_not_allowed();
             return both.child(off(main)).child(off(more));
         }
         let lit = move |button: Stateful<Div>| button.tab_index(0).hover(move |s| s.bg(back.opacity(0.9)));

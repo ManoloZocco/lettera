@@ -7,14 +7,15 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt as _, App, Bounds, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Stateful, Transformation, Window,
-    accesskit::{Action as AccessibleAction, ActionData, Toggled}, canvas, div, percentage, prelude::*, px, relative,
+    accesskit::{Action as AccessibleAction, ActionData}, canvas, div, percentage, prelude::*, px, relative,
 };
 use lettera_theme::Palette;
 
+use crate::ui::Disabled as _;
 use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::color;
-use crate::ui::{bare, ring};
+use crate::ui::{bare, ring, toggled};
 
 /// How much a button stands out.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -109,7 +110,7 @@ pub(crate) fn chip((id, ix): (&'static str, usize), label: SharedString, picture
         .debug_selector(|| format!("{id}-{ix}"))
         .group(ACTION)
         .tab_index(0)
-        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+        .aria_toggled(toggled(selected))
         .flex_none()
         .rounded_sm()
         .text_size(px(11.))
@@ -133,7 +134,7 @@ pub(crate) fn segment((id, ix): (&'static str, usize), label: SharedString, sele
     let segment = bare((id, ix), label.clone(), colors)
         .debug_selector(|| format!("{id}-{ix}"))
         .tab_index(0)
-        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+        .aria_toggled(toggled(selected))
         .rounded_lg()
         .py_1()
         .child(div().truncate().child(label));
@@ -239,7 +240,7 @@ pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, 
         .children(filled)
         .child(place);
     if off {
-        return slider.a11y_synthetic_children(|builder| builder.parent_node().set_disabled()).opacity(0.4).cursor_not_allowed();
+        return slider.disabled().opacity(0.4).cursor_not_allowed();
     }
     let (ring, slide_, dragged) = (ring(colors), slide.clone(), slide.clone());
     slider

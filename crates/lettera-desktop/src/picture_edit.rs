@@ -18,7 +18,7 @@ use crate::picture_dialog::{Answer, Cut, For, PictureDialog};
 use crate::popup::Item;
 use crate::side::Panel;
 use crate::controls::chip;
-use crate::ui::{Step, captioned, outlined, steps};
+use crate::ui::{Step, under_caption, outlined, steps};
 use crate::window::home;
 use crate::{Environment, LetteraWindow, Texts, pictures, recent, web};
 
@@ -334,7 +334,7 @@ impl LetteraWindow {
         let edge = color(colors.control_border);
         let boxed = |label: &str, field: &Entity<EditorView>| {
             let field = div().min_h(px(28.)).px_2().py_1().rounded_lg().border_1().border_color(edge).child(field.clone());
-            captioned(texts.get(label), colors).child(field)
+            under_caption(texts.get(label), colors).child(field)
         };
         let share = view.read(cx).selected_picture().and_then(|(_, _, share)| share).unwrap_or(100.);
         let step: Step = {
@@ -382,7 +382,7 @@ impl LetteraWindow {
             .text_size(px(12.))
             .child(boxed("image.altLabel", &fields.alt))
             .child(boxed("image.captionLabel", &fields.caption))
-            .child(captioned(label, colors).child(width.h(px(26.)).justify_between().border_1().border_color(color(colors.control_border)).bg(color(colors.background))))
+            .child(under_caption(label, colors).child(width.h(px(26.)).justify_between().border_1().border_color(color(colors.control_border)).bg(color(colors.background))))
             .child(div().flex().flex_wrap().gap_1().children(presets).child(own))
             .child(div().flex().flex_col().gap_1().children(acts))
             .into_any_element()

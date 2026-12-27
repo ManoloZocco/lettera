@@ -12,6 +12,7 @@ use lettera_config::settings::UpdateChannel;
 use lettera_theme::Palette;
 use lettera_update::{RELEASES, STABLE, Update};
 
+use crate::ui::Disabled as _;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::color;
@@ -290,7 +291,7 @@ impl LetteraWindow {
         });
         let close = action("update-close", close, Tone::Ghost, Size::Icon, colors).child(action_icon("x", 14., Tone::Ghost, colors)).debug_selector(|| "update-close".into());
         let close = if working {
-            close.opacity(0.5).cursor_default().a11y_synthetic_children(|b| b.parent_node().set_disabled())
+            close.opacity(0.5).cursor_default().disabled()
         } else {
             close.on_click(|_, _, cx| put_off(cx))
         };

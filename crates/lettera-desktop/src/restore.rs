@@ -13,7 +13,7 @@ use crate::controls::{Size, Tone, action, action_icon};
 use crate::files::reveal_name;
 use crate::icons::sized;
 use crate::look::{self, color};
-use crate::settings_controls::{SMALL, Sized as _};
+use crate::settings_controls::{SMALL, SizedAs as _};
 use crate::ui::{Sights, Spoken as _, bare};
 
 /// Where a file of a backup was.

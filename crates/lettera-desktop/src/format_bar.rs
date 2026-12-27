@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use gpui::{
     Action, AnyWindowHandle, Anchor, App, Bounds, Context, Entity, FocusHandle, Focusable, Hsla, KeyDownEvent, MouseButton, Orientation, Pixels, Point, Role,
-    SharedString, Subscription, Task, Window, accesskit::Toggled, anchored, canvas, div, point, prelude::*, px,
+    SharedString, Subscription, Task, Window, anchored, canvas, div, point, prelude::*, px,
 };
 use lettera_doc::commands::{self, BlockType, CurrentBlock};
 use lettera_doc::{Node, Selection, State};
@@ -21,10 +21,10 @@ use crate::icons::sized;
 use crate::look::{self, color};
 use crate::menus::{EditLink, Synonyms};
 use crate::palette::{Dismiss, field_style};
-use crate::popup::{Done, Item, Place, Popup};
+use crate::popup::{self, Item, Place, Popup};
 use crate::picture_edit::{self, EditPicture};
 use crate::tables::{EDITS, Edit, EditTable};
-use crate::ui::{LIT, bare, hint, lit};
+use crate::ui::{LIT, bare, hint, lit, toggled};
 use crate::spelling;
 use crate::{Environment, LetteraWindow, Texts};
 
@@ -415,37 +415,26 @@ impl FormatBar {
 
     pub(crate) fn open_menu(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: impl Into<Place>, window: &mut Window, cx: &mut Context<Self>) {
         let menu = cx.new(|cx| Popup::new(label, items, at, window, cx));
-        let events = cx.subscribe_in(&menu, window, |this, menu, Done(choice), window, cx| {
-            // A menu that closes loses the keys, and says it again.
-            if this.menu.as_ref().is_none_or(|(now, _)| now != menu) {
-                return;
-            }
-            this.menu = None;
-            if menu.focus_handle(cx).is_focused(window) {
-                this.give_keys(window, cx);
-            }
+        popup::open(self, menu, |this| &mut this.menu, Self::give_keys, |this, choice, window, cx| {
             match (choice, &this.view) {
-                (Some(Choice::Block(block)), Some((view, _))) => {
-                    view.update(cx, |view, cx| view.run(window, cx, |tr| commands::turn_into(tr, *block)));
+                (Choice::Block(block), Some((view, _))) => {
+                    view.update(cx, |view, cx| view.run(window, cx, |tr| commands::turn_into(tr, block)));
                 }
-                (Some(Choice::Word(target, word)), Some((view, _))) => {
-                    view.update(cx, |view, cx| view.change(window, cx, |editor, now| synonym::replace(editor, target, word, now)));
+                (Choice::Word(target, word), Some((view, _))) => {
+                    view.update(cx, |view, cx| view.change(window, cx, |editor, now| synonym::replace(editor, &target, &word, now)));
                 }
-                (Some(Choice::Teach(word, known)), _) => spelling::teach(word, *known, cx),
-                (Some(Choice::Act(act)), _) => window.dispatch_action(act(), cx),
+                (Choice::Teach(word, known), _) => spelling::teach(&word, known, cx),
+                (Choice::Act(act), _) => window.dispatch_action(act(), cx),
                 // Later: AppKit asks the editor for its text at once, and here it is busy.
                 #[cfg(target_os = "macos")]
-                (Some(Choice::WritingTools), _) => {
+                (Choice::WritingTools, _) => {
                     cx.foreground_executor().spawn(async { lettera_editor::macos::show_writing_tools() }).detach();
                 }
-                (Some(Choice::Picture(edit)), _) => window.dispatch_action(Box::new(EditPicture(*edit)), cx),
-                (Some(Choice::Table(edit)), _) => window.dispatch_action(Box::new(EditTable(*edit)), cx),
+                (Choice::Picture(edit), _) => window.dispatch_action(Box::new(EditPicture(edit)), cx),
+                (Choice::Table(edit), _) => window.dispatch_action(Box::new(EditTable(edit)), cx),
                 _ => {}
             }
-            cx.notify();
-        });
-        self.menu = Some((menu, events));
-        cx.notify();
+        }, window, cx);
     }
 
     fn press(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -538,7 +527,7 @@ impl FormatBar {
                 .group(LIT)
                 .tooltip(hint(texts.get(tool.label)))
                 .map(|button| if is_menu { button.w(px(38.)).h(px(22.)).min_h(px(22.)).gap_0p5() } else { button.size(px(26.)) })
-                .when_some(on, |button, on| button.aria_toggled(if on { Toggled::True } else { Toggled::False }))
+                .when_some(on, |button, on| button.aria_toggled(toggled(on)))
                 .map(|button| if is_on { button.bg(primary.opacity(0.1)) } else { button.hover(move |s| s.bg(hover)) })
                 .when(is_menu, |button| {
                     let is_open = self.menu.is_some();
@@ -685,9 +674,7 @@ impl LetteraWindow {
             bar.open_context(at, window, cx);
         });
     }
-}
 
-impl LetteraWindow {
     /// Puts a formula in the line, or changes the one that is selected.
     pub(crate) fn insert_formula(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.active_view(window, cx).filter(|view| view.read(cx).can_write() && !view.read(cx).editor().is_plain()) else { return };
@@ -709,7 +696,6 @@ impl LetteraWindow {
         }
     }
 
-    /// Makes the block a formula or a diagram.
     /// Puts a note at the end of the document, and its number where the cursor is.
     pub(crate) fn insert_footnote(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.active_view(window, cx).filter(|view| !view.read(cx).editor().is_plain()) else { return };
@@ -723,6 +709,7 @@ impl LetteraWindow {
         }
     }
 
+    /// Makes the block a formula or a diagram.
     pub(crate) fn turn_into_source(&mut self, kind: NodeType, window: &mut Window, cx: &mut Context<Self>) {
         let Some(view) = self.active_view(window, cx).filter(|view| !view.read(cx).editor().is_plain()) else { return };
         if !self.is_covered() {

@@ -7,13 +7,14 @@ use std::sync::Arc;
 
 use gpui::{
     AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, Image, ImageFormat, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, accesskit::Toggled, black, div, img, prelude::*, px, white,
+    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, black, div, img, prelude::*, px, white,
 };
 use image::ImageDecoder;
 use lettera_doc::commands;
 use lettera_editor::{EditorEvent, EditorView, Place};
 use lettera_model::{Attrs, Value};
 
+use crate::ui::Disabled as _;
 use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::compile::field;
@@ -22,7 +23,7 @@ use crate::palette::field_style;
 use crate::pictures::{self, New};
 use crate::controls::{Size, Tone, action, wheel};
 use crate::settings_controls::radio;
-use crate::ui::{Keys, bare, dialog_title, hung_sheet, plain, ring, sheet, step_inside};
+use crate::ui::{Keys, bare, dialog_title, hung_sheet, plain, ring, sheet, step_inside, toggled};
 use crate::settings_panel::put;
 use crate::{export, recent, web};
 
@@ -367,7 +368,7 @@ impl PictureDialog {
         let ways = names.into_iter().enumerate().map(|(ix, name)| {
             let way = radio(("picture-keeps", ix), name, keeps == (ix == 0), colors).text_size(px(12.)).line_height(px(16.));
             if is_new && ix == 0 {
-                return way.tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled()).cursor_not_allowed();
+                return way.tab_stop(false).disabled().cursor_not_allowed();
             }
             way.on_click(cx.listener(move |this, _, _, cx| {
                 if let Ask::Web { keeps, .. } = &mut this.ask {
@@ -395,7 +396,7 @@ impl PictureDialog {
             let size = bare(("picture-size", ix), name.into(), colors)
                 .debug_selector(|| format!("picture-size-{ix}"))
                 .tab_index(0)
-                .aria_toggled(if is_now { Toggled::True } else { Toggled::False })
+                .aria_toggled(toggled(is_now))
                 .px(px(10.))
                 .py_1()
                 .rounded_lg()
@@ -542,7 +543,7 @@ impl Render for PictureDialog {
         let wheel = self.working.is_some().then(|| wheel("picture-wheel", 12., color(colors.primary_foreground)));
         let ok = sized_as(action("picture-yes", yes.clone(), Tone::Primary, Size::Medium, &colors)).debug_selector(|| "picture-yes".into()).children(wheel).child(yes);
         let ok = match is_off {
-            true => ok.tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed(),
+            true => ok.tab_stop(false).disabled().opacity(0.5).cursor_not_allowed(),
             false => ok.on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
         };
         let cancel = sized_as(action("picture-no", no.clone(), Tone::Ghost, Size::Medium, &colors)).debug_selector(|| "picture-no".into()).child(no);

@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Role, ScrollHandle, SharedString,
-    Stateful, Subscription, Window, accesskit::Toggled, div, prelude::*, px, relative,
+    Stateful, Subscription, Window, div, prelude::*, px, relative,
 };
 use lettera_config::Text;
 use lettera_config::ambient::{self, Channel, MAX_SAVED_MIXES, NameError, SavedMix, Variant};
@@ -13,6 +13,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_sound::ambient::Status;
 use lettera_theme::Palette;
 
+use crate::settings_controls::field_box;
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious, RenameTab};
@@ -21,9 +22,9 @@ use crate::settings_panel::change;
 use crate::sound::{self, Download, Sounds};
 use crate::controls::{Size, Tone, action, action_icon, segment, segments, select, slider};
 use crate::icons::sized;
-use crate::popup::{Done, Item, Place, Popup};
+use crate::popup::{self, Item, Place, Popup};
 use crate::status_bar::{self, Ink, Spot};
-use crate::ui::{Sights, bare, floating_panel, hint, outlined, panel_title, plain, sheet_on_top, step_inside};
+use crate::ui::{Sights, bare, floating_panel, hint, outlined, panel_title, plain, sheet_on_top, step_inside, toggled};
 use crate::{Environment, LetteraWindow, Texts};
 
 /// The user is done with the panel.
@@ -295,9 +296,7 @@ impl Mixer {
     fn name_field(&self, name: &Name, colors: &Palette, cx: &Context<Self>) -> Div {
         let texts = &cx.global::<Environment>().texts;
         let (save, cancel) = (texts.get("common.save"), texts.get("common.cancel"));
-        let error = name.error.clone().map(|error| {
-            div().id("mix-error").role(Role::Alert).spoken().aria_label(error.clone()).text_color(color(colors.destructive)).child(error)
-        });
+        let error = name_error(name, colors);
         let field = div()
             .flex_1()
             .min_w(px(120.))
@@ -323,21 +322,10 @@ impl Mixer {
         let name = self.name.as_ref().filter(|name| name.naming == Naming::New)?;
         let texts = &cx.global::<Environment>().texts;
         let [title, label, save, cancel] = ["ambient.saveMixTitle", "ambient.mixName", "common.save", "common.cancel"].map(|key| texts.get(key));
-        let (quiet, red) = (color(colors.muted_foreground), color(colors.destructive));
+        let quiet = color(colors.muted_foreground);
         let is_writing = name.field.focus_handle(cx).is_focused(window);
-        let error = name.error.clone().map(|error| {
-            div().id("mix-error").role(Role::Alert).spoken().aria_label(error.clone()).mt_1p5().text_color(red).child(error)
-        });
-        let field = div()
-            .mt_1p5()
-            .h_8()
-            .px_2()
-            .py(px(6.))
-            .rounded_lg()
-            .border_1()
-            .border_color(color(if is_writing { colors.primary } else { colors.control_border }))
-            .bg(color(colors.background))
-            .child(name.field.clone());
+        let error = name_error(name, colors).map(|error| error.mt_1p5());
+        let field = field_box(is_writing, colors).mt_1p5().child(name.field.clone());
         let button = |id: &'static str, label: SharedString, tone| action(id, label.clone(), tone, Size::Medium, colors).debug_selector(|| id.into()).child(label);
         let buttons = div()
             .mt_5()
@@ -389,24 +377,12 @@ impl Mixer {
             menu.note = note;
             menu
         });
-        let events = cx.subscribe_in(&menu, window, |this, menu, Done(pick), window, cx| {
-            // A menu that closes loses the keys, and says it again.
-            if this.menu.as_ref().is_none_or(|(now, _)| now != menu) {
-                return;
-            }
-            this.menu = None;
-            if menu.focus_handle(cx).is_focused(window) {
-                window.focus(&this.mixes.1, cx);
-            }
+        popup::open(self, menu, |this| &mut this.menu, |this, window, cx| window.focus(&this.mixes.1, cx), |this, pick, window, cx| {
             match pick {
-                Some(Pick::Recall(id)) => recall(id, cx),
-                Some(Pick::Save) => this.ask_name(Naming::New, window, cx),
-                None => {}
+                Pick::Recall(id) => recall(&id, cx),
+                Pick::Save => this.ask_name(Naming::New, window, cx),
             }
-            cx.notify();
-        });
-        self.menu = Some((menu, events));
-        cx.notify();
+        }, window, cx);
     }
 
     /// The saved mixes, one below the other: for the settings.
@@ -505,7 +481,7 @@ impl Mixer {
         let switch = bare(id, label.clone(), colors)
             .debug_selector(|| id.to_owned())
             .role(Role::Switch)
-            .aria_toggled(if state.on { Toggled::True } else { Toggled::False })
+            .aria_toggled(toggled(state.on))
             .tab_index(0)
             .group(id)
             .relative()
@@ -614,7 +590,7 @@ impl Render for Mixer {
                 action("mixer-play", play, tone, Size::LargeIcon, &colors)
                     .debug_selector(|| "mixer-play".into())
                     .track_focus(&self.play)
-                    .aria_toggled(if playing { Toggled::True } else { Toggled::False })
+                    .aria_toggled(toggled(playing))
                     .child(action_icon(if playing { "pause" } else { "play" }, 16., tone, &colors))
                     .on_click(|_, _, cx| change(cx, |s| s.ambient_playing = !s.ambient_playing)),
             )
@@ -715,4 +691,10 @@ impl LetteraWindow {
             .when(count > 0, |button| button.child(status_bar::after_a_line(count.to_string(), &ink, colors)))
             .on_click(cx.listener(|this, _, window, cx| this.toggle_mixer(window, cx)))
     }
+}
+
+/// What is wrong with a name.
+fn name_error(name: &Name, colors: &Palette) -> Option<Stateful<Div>> {
+    let error = name.error.clone()?;
+    Some(div().id("mix-error").role(Role::Alert).spoken().aria_label(error.clone()).text_color(color(colors.destructive)).child(error))
 }
