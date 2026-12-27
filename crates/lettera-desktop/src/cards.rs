@@ -12,6 +12,7 @@ use lettera_editor::{Colors, EditorEvent, EditorView, Style};
 use lettera_theme::{Palette, Theme};
 use lettera_workspace::panes::{Kind, Tab, TabId};
 
+use crate::notices::Mood;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
@@ -1081,7 +1082,7 @@ impl LetteraWindow {
                 let deck = Deck::of(&content.doc, settings.clone(), fits(&settings, window, cx));
                 let Some(deck) = deck.with_frontmatter(content.frontmatter.as_deref().unwrap_or_default()) else {
                     let text = self.texts(cx).get("cardMode.brokenFrontmatter");
-                    return self.notify("cards", text, None, None, cx);
+                    return self.notify(Mood::Bad, "cards", text, None, None, cx);
                 };
                 // Who only looks at the cards leaves the file as it is.
                 (content.become_deck(deck, unsaved), unsaved)

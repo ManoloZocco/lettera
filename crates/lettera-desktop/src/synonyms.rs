@@ -11,6 +11,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_theme::Palette;
 use lettera_thesaurus::{Form, Item, Lookup, lookup_in};
 
+use crate::notices::Mood;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
@@ -459,7 +460,7 @@ impl LetteraWindow {
         };
         let Some(target) = synonym::target(view.read(cx).editor().state(), language) else {
             let text = self.texts(cx).get("thesaurus.noWord");
-            return self.notify("thesaurus", text, None, None, cx);
+            return self.notify(Mood::Bad, "thesaurus", text, None, None, cx);
         };
         self.dismiss("thesaurus", cx);
         self.said = SharedString::default();
@@ -483,7 +484,7 @@ impl LetteraWindow {
                     this.said = texts.with(key, "from", &target.text).replace("{{to}}", text).into();
                 } else {
                     let changed = texts.get("thesaurus.changed");
-                    this.notify("thesaurus", changed, None, None, cx);
+                    this.notify(Mood::Bad, "thesaurus", changed, None, None, cx);
                 }
             }
             // A click elsewhere has already put them there.

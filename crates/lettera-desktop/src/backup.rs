@@ -15,6 +15,7 @@ use lettera_project::backup::{
 use lettera_workspace::vault;
 
 use crate::document::Document;
+use crate::notices::Mood;
 use crate::{Environment, LetteraWindow, time};
 
 /// If a name is the same in another case.
@@ -57,7 +58,7 @@ fn stopped(cx: &mut App) {
         .update(cx, |this, _, cx| {
             let texts = &cx.global::<Environment>().texts;
             let (text, detail) = (texts.get("backup.stopped"), texts.get("backup.stoppedDesc"));
-            this.notify("backup", text, Some(detail), None, cx);
+            this.notify(Mood::Bad, "backup", text, Some(detail), None, cx);
         })
         .ok();
 }

@@ -1,6 +1,6 @@
 //! How the settings and the theme become the look of the editor and of what is around it.
 
-use gpui::{App, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, linear_color_stop, linear_gradient, px};
+use gpui::{rgba, App, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, linear_color_stop, linear_gradient, px};
 use lettera_config::settings::{Background, FontFamily, ParagraphIndent};
 use lettera_editor::{CodeColors, Colors, Style};
 use lettera_theme::{Color, Palette, Theme};
@@ -128,7 +128,8 @@ fn editor_style(palette: &Palette, cx: &App) -> Style {
             text: color(palette.foreground),
             muted: color(palette.muted_foreground),
             accent: color(palette.primary),
-            surface: color(palette.muted),
+            surface: color(palette.secondary),
+            highlight: rgba(if color(palette.background).l < 0.5 { 0xffd54f29 } else { 0xffd54f66 }).into(),
             border: color(palette.border),
             selection: color(palette.primary.with_alpha(0.25)),
             cursor: color(palette.primary),

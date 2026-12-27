@@ -22,7 +22,7 @@ use crate::icons::sized;
 use crate::look::{self, color};
 use crate::manuscript;
 use crate::menus::RenameTab;
-use crate::notices::Remedy;
+use crate::notices::{Mood, Remedy};
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{Done, Item, Popup};
 use crate::ui::{SCROLL_BAR, ghost_button, hint, list_row, lit, nothing, quiet_button, ring, search_box, small_icon_button};
@@ -609,7 +609,7 @@ impl LetteraWindow {
         let texts = self.texts(cx);
         let detail = if error == lettera_disk::FILE_EXISTS { texts.get("fileMenu.nameTaken") } else { error.into() };
         let text = texts.with(key, "name", name);
-        self.notify("files", text, Some(detail), None, cx);
+        self.notify(Mood::Bad, "files", text, Some(detail), None, cx);
     }
 
     fn ask_where(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -656,7 +656,7 @@ impl LetteraWindow {
                     let texts = this.texts(cx);
                     let (text, label) = (texts.with("fileMenu.moved", "name", file_name(&new)), texts.get("common.undo"));
                     let detail = file_name(folder(&new)).to_owned().into();
-                    this.notify("files", text, Some(detail), Some((label, Remedy::Move { from: new, to: old })), cx);
+                    this.notify(Mood::Good, "files", text, Some(detail), Some((label, Remedy::Move { from: new, to: old })), cx);
                 }
             })
             .ok();
@@ -736,14 +736,14 @@ impl LetteraWindow {
                 match (failed.as_slice(), only) {
                     ([], only) if trashed => {
                         let text = this.texts(cx).get("fileMenu.movedToTrash");
-                        this.notify("files", text, only.map(Into::into), None, cx);
+                        this.notify(Mood::Good, "files", text, only.map(Into::into), None, cx);
                     }
                     ([], _) => {}
                     ([(error, name)], Some(_)) => this.failed(Err(error.clone()), "fileMenu.deleteFailed", name, cx),
                     (failed, _) => {
                         let text = this.texts(cx).with("fileMenu.deleteSomeFailed", "count", &failed.len().to_string());
                         let names: Vec<&str> = failed.iter().map(|(_, name)| name.as_str()).collect();
-                        this.notify("files", text, Some(names.join(", ").into()), None, cx);
+                        this.notify(Mood::Bad, "files", text, Some(names.join(", ").into()), None, cx);
                     }
                 }
                 this.read_files(cx);

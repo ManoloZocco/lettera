@@ -15,7 +15,9 @@ use lettera_update::{RELEASES, STABLE, Update};
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::look::color;
-use crate::ui::button;
+use crate::controls::{Size, Tone, action, action_icon, wheel};
+use crate::icons::sized;
+use crate::notices::Mood;
 use crate::window::LetteraWindow;
 use crate::{Environment, Texts, install, menus, web};
 
@@ -121,11 +123,11 @@ fn find(source: &Source, channel: UpdateChannel) -> Result<Option<Update>, Strin
 }
 
 /// Tells something to the window that the user is in.
-fn say(text: SharedString, cx: &mut App) {
+fn say(mood: Mood, text: SharedString, cx: &mut App) {
     if let Some(settings) = cx.active_window().and_then(|window| window.downcast::<crate::settings_panel::SettingsPanel>()) {
         settings.update(cx, |panel, _, cx| panel.tell(text, cx)).ok();
     } else if let Some(window) = crate::front(cx) {
-        window.update(cx, |this, _, cx| this.notify("update", text, None, None, cx)).ok();
+        window.update(cx, |this, _, cx| this.notify(mood, "update", text, None, None, cx)).ok();
     }
 }
 
@@ -143,7 +145,7 @@ pub fn look(asked: bool, cx: &mut App) {
     let source = updates.source.clone();
     let channel = cx.global::<Environment>().settings.update_channel;
     if asked {
-        say(cx.global::<Environment>().texts.get("update.connecting"), cx);
+        say(Mood::Plain, cx.global::<Environment>().texts.get("update.connecting"), cx);
     }
     let found = cx.background_spawn(async move { find(&source, channel) });
     cx.spawn(async move |cx| {
@@ -157,13 +159,14 @@ pub fn look(asked: bool, cx: &mut App) {
                 Ok(None) => texts.get("update.upToDate"),
                 Err(error) => texts.with("update.failed", "message", error),
             };
+            let is_good = found.is_ok();
             if let Ok(update) = found {
                 let updates = cx.global_mut::<Updates>();
                 (updates.state, updates.update) = (if update.is_some() { State::There } else { State::Nothing }, update);
                 cx.refresh_windows();
             }
             if asked {
-                say(said, cx);
+                say(Mood::of(is_good), said, cx);
             }
         });
     })
@@ -273,11 +276,30 @@ impl LetteraWindow {
         // A screen reader hears the steps, and not each percent.
         let spoken = if done.is_some() { texts.with("updateBanner.available", "version", &update.version) } else { text.clone() };
         let quiet = color(colors.muted_foreground);
-        let words = div().flex_1().min_w_0().child(text).children(detail.map(|detail| crate::ui::plain(detail).text_size(px(12.)).text_color(quiet)));
-        let actions = (!working).then(|| {
-            let go = button("update-go", label.clone(), colors).debug_selector(|| "update-go".into()).text_color(color(colors.primary)).child(label);
-            let close = button("update-close", close, colors).debug_selector(|| "update-close".into()).child("×");
-            div().flex().items_center().child(go.on_click(|_, _, cx| go_on(cx))).child(close.on_click(|_, _, cx| put_off(cx)))
+        let primary = color(colors.primary);
+        let picture = match &state {
+            _ if has_failed => sized("circle-alert", 15., color(colors.destructive)).into_any_element(),
+            _ if working => wheel("update-works", 15., primary).into_any_element(),
+            _ => sized("download", 15., primary).into_any_element(),
+        };
+        let words = div().flex_1().min_w_0().text_size(px(14.)).line_height(px(20.)).child(text);
+        let words = words.children(detail.map(|detail| crate::ui::plain(detail).mt_0p5().text_size(px(12.)).line_height(px(16.)).text_color(quiet)));
+        let go = (!working).then(|| {
+            let go = action("update-go", label.clone(), Tone::Primary, Size::Large, colors).debug_selector(|| "update-go".into());
+            go.font_weight(gpui::FontWeight::MEDIUM).child(label).on_click(|_, _, cx| go_on(cx))
+        });
+        let close = action("update-close", close, Tone::Ghost, Size::Icon, colors).child(action_icon("x", 14., Tone::Ghost, colors)).debug_selector(|| "update-close".into());
+        let close = if working {
+            close.opacity(0.5).cursor_default().a11y_synthetic_children(|b| b.parent_node().set_disabled())
+        } else {
+            close.on_click(|_, _, cx| put_off(cx))
+        };
+        let track = working.then(|| {
+            let bar = match done {
+                Some(done) => div().h_full().w(relative(done as f32)).bg(primary),
+                None => div().size_full().bg(primary.opacity(0.4)),
+            };
+            div().absolute().left_0().right_0().bottom_0().h(px(2.)).bg(color(colors.foreground).opacity(0.05)).child(bar)
         });
         let strip = div()
             .id("update")
@@ -292,7 +314,7 @@ impl LetteraWindow {
             .items_center()
             .gap_3()
             .px_4()
-            .py_2()
+            .py_3()
             .overflow_hidden()
             .rounded_2xl()
             .shade(Shade::Larger)
@@ -302,10 +324,12 @@ impl LetteraWindow {
             .text_size(px(13.))
             .border_1()
             .border_color(color(colors.border))
+            .child(picture)
             .child(words)
-            .children(actions)
-            .children(done.map(|done| div().absolute().left_0().bottom_0().h(px(3.)).w(relative(done as f32)).bg(color(colors.primary))));
-        Some(div().absolute().bottom(px(40.)).left_0().right_0().flex().justify_center().child(strip).into_any_element())
+            .children(go)
+            .child(close)
+            .children(track);
+        Some(div().absolute().bottom_4().left_0().right_0().flex().justify_center().child(strip).into_any_element())
     }
 }
 

@@ -7,7 +7,7 @@ use gpui::{App, ClickEvent, Context, CursorStyle, Decorations, Div, MouseButton,
 use lettera_theme::Palette;
 
 use crate::Environment;
-use crate::icons::icon;
+use crate::icons::sized;
 use crate::look::color;
 use crate::modes::TITLE_HEIGHT;
 use crate::window::LetteraWindow;
@@ -51,14 +51,14 @@ pub(crate) fn buttons(close: impl Fn(&(), &mut Window, &mut App) + 'static, colo
     let close = Rc::new(close);
         let maximize = if window.is_maximized() { "window.restore" } else { "window.maximize" };
         let buttons = [
-            ("window.minimize", "minus", WindowControlArea::Min),
-            (maximize, "square", WindowControlArea::Max),
-            ("window.close", "x", WindowControlArea::Close),
+            ("window.minimize", "window-minimize", WindowControlArea::Min),
+            (maximize, "window-maximize", WindowControlArea::Max),
+            ("window.close", "window-close", WindowControlArea::Close),
         ];
         let ink = color(colors.foreground);
         let buttons = buttons.map(|(name, picture, area)| {
             let closes = area == WindowControlArea::Close;
-            let hover = if closes { rgb(CLOSE).into() } else { color(colors.muted) };
+            let hover = if closes { rgb(CLOSE).into() } else { ink.opacity(0.1) };
             let close = close.clone();
             div()
                 .id(name)
@@ -75,7 +75,7 @@ pub(crate) fn buttons(close: impl Fn(&(), &mut Window, &mut App) + 'static, colo
                 .w(px(BUTTON))
                 .h_full()
                 .hover(move |s| s.bg(hover))
-                .child(icon(picture, ink).when(closes, |icon| icon.group_hover(name, |s| s.text_color(gpui::white()))))
+                .child(sized(picture, 10., ink).when(closes, |icon| icon.group_hover(name, |s| s.text_color(gpui::white()))))
                 .on_click(move |event, window, cx| {
                     // There the system acts on the mouse by itself, from the area.
                     if cfg!(target_os = "windows") && matches!(event, ClickEvent::Mouse(_)) {

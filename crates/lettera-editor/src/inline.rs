@@ -21,6 +21,8 @@ pub(crate) struct Look {
     pub background: Option<Hsla>,
     /// The line around it, with a little space inside: that of the code.
     pub edge: Option<Hsla>,
+    /// It is highlighted: its background goes a little beyond the text.
+    pub is_lit: bool,
     pub underline: bool,
     pub strike: bool,
     /// How much it is raised, in pixels.
@@ -37,6 +39,7 @@ impl Look {
             color: style.colors.text,
             background: None,
             edge: None,
+            is_lit: false,
             underline: false,
             strike: false,
             raise: Pixels::ZERO,
@@ -51,10 +54,11 @@ impl Look {
         }
     }
 
-    /// The space between the line around it and the text, with the line.
+    /// The space between the text and the end of what is around it.
     pub fn inset(&self) -> Pixels {
         match self.edge {
             Some(_) => self.size * 0.35 + gpui::px(1.),
+            None if self.is_lit => self.size * 0.1,
             None => Pixels::ZERO,
         }
     }
@@ -83,6 +87,7 @@ impl Look {
                 self.background = Some(style.colors.surface);
             }
             MarkType::Highlight => {
+                self.is_lit = true;
                 self.background = Some(color().unwrap_or(style.colors.highlight));
             }
             MarkType::TextStyle => self.color = color().unwrap_or(self.color),

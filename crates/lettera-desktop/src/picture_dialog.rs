@@ -4,11 +4,10 @@
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, Image, ImageFormat, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Transformation, Window, accesskit::Toggled, black, div, img, percentage, prelude::*, px, white,
+    AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, Image, ImageFormat, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, accesskit::Toggled, black, div, img, prelude::*, px, white,
 };
 use image::ImageDecoder;
 use lettera_doc::commands;
@@ -21,11 +20,11 @@ use crate::compile::field;
 use crate::look::{self, color};
 use crate::palette::field_style;
 use crate::pictures::{self, New};
-use crate::controls::{Size, Tone, action};
+use crate::controls::{Size, Tone, action, wheel};
 use crate::settings_controls::radio;
 use crate::ui::{Keys, bare, dialog_title, hung_sheet, plain, ring, sheet, step_inside};
 use crate::settings_panel::put;
-use crate::{export, icons, recent, web};
+use crate::{export, recent, web};
 
 /// The sizes to choose from, with their names.
 const SIZES: [(&str, f64, f64); 5] =
@@ -540,11 +539,7 @@ impl Render for PictureDialog {
         // There is nothing to insert yet, or it is coming.
         let is_off = self.working.is_some() || matches!(&self.ask, Ask::Web { address, .. } if address.read(cx).text().trim().is_empty());
         let sized_as = |button: gpui::Stateful<gpui::Div>| button.px_3().text_size(px(12.));
-        let turning = Animation::new(Duration::from_secs(1)).repeat();
-        let wheel = self.working.is_some().then(|| {
-            let wheel = icons::sized("loader-circle", 12., color(colors.primary_foreground));
-            wheel.with_animation("picture-wheel", turning, |wheel, share| wheel.with_transformation(Transformation::rotate(percentage(share))))
-        });
+        let wheel = self.working.is_some().then(|| wheel("picture-wheel", 12., color(colors.primary_foreground)));
         let ok = sized_as(action("picture-yes", yes.clone(), Tone::Primary, Size::Medium, &colors)).debug_selector(|| "picture-yes".into()).children(wheel).child(yes);
         let ok = match is_off {
             true => ok.tab_stop(false).a11y_synthetic_children(|b| b.parent_node().set_disabled()).opacity(0.5).cursor_not_allowed(),

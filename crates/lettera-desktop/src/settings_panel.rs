@@ -19,6 +19,7 @@ use crate::keys::{self, Shortcut};
 use crate::look::{self, color};
 use crate::menus::{self, CloseTab, FocusNext, FocusPrevious, Minimize, ShowNews, Zoom};
 use crate::mixer::Mixer;
+use crate::notices::Mood;
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{HasMenus, Item, Menus, Place as MenuPlace};
 use crate::prose::prose;
@@ -158,7 +159,7 @@ pub fn changed(new_language: bool, saved: Result<(), &'static str>, cx: &mut App
                     this.settings_changed(new_language, window, cx);
                     if let Err(name) = saved {
                         let text = cx.global::<Environment>().texts.with("save.failed", "name", name);
-                        this.notify("settings", text, None, None, cx);
+                        this.notify(Mood::Bad, "settings", text, None, None, cx);
                     }
                 })
                 .ok();

@@ -956,44 +956,6 @@ impl LetteraWindow {
             .children(picture.map(|picture| div().flex_1().min_h_0().child(picture)))
             .into_any_element()
     }
-
-    fn notices(&self, colors: &Palette, cx: &mut Context<Self>) -> impl IntoElement {
-        let close = self.texts(cx).get("common.close");
-        let notices: Vec<_> = self.notices.iter().enumerate().map(|(ix, notice)| {
-            let (key, other) = (notice.key.clone(), notice.key.clone());
-            let button_ = notice.button.clone().map(|(label, remedy)| {
-                button(("remedy", ix), label.clone(), colors).text_color(color(colors.primary)).child(label).on_click(
-                    cx.listener(move |this, _, window, cx| this.remedy(&key, &remedy, window, cx)),
-                )
-            });
-            div()
-                .id(("notice", ix))
-                .role(Role::Alert).spoken()
-                .aria_label(notice.text.clone())
-                .flex()
-                .items_center()
-                .gap_3()
-                .max_w(px(460.))
-                .p_3()
-                .rounded_xl()
-                .shade(Shade::Large)
-                .occlude()
-                .bg(color(colors.popover))
-                .text_color(color(colors.popover_foreground))
-                .border_1()
-                .border_color(color(colors.border))
-                .child(
-                    div().flex_1().min_w_0().child(notice.text.clone()).children(notice.detail.clone().map(|detail| {
-                        div().text_size(px(12.)).text_color(color(colors.muted_foreground)).child(detail)
-                    })),
-                )
-                .children(button_)
-                .child(button(("dismiss", ix), close.clone(), colors).child("×").on_click(
-                    cx.listener(move |this, _, _, cx| this.dismiss(&other, cx)),
-                ))
-        }).collect();
-        div().absolute().bottom(px(40.)).right(px(16.)).flex().flex_col().gap_2().children(notices)
-    }
 }
 
 impl Render for LetteraWindow {
@@ -1175,7 +1137,7 @@ impl Render for LetteraWindow {
             ), covered: self.is_covered() || self.palette.is_some() })
             .children(self.update_banner(&colors, window, cx))
             .children(self.page_controls(&colors, cx))
-            .child(self.notices(&colors, cx))
+            .children(self.notices(look::is_dark(window, cx), &colors, window, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).spoken().aria_label(self.said.clone()).absolute().size_0()))
             .child(self.format.clone())
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))

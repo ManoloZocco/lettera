@@ -12,6 +12,7 @@ use lettera_workspace::panes::{Tab, TabId};
 
 use crate::compile::{area, field};
 use crate::look::{self, color};
+use crate::notices::Mood;
 use crate::palette::field_style;
 use crate::picture_dialog::{Answer, Cut, For, PictureDialog};
 use crate::popup::Item;
@@ -231,7 +232,7 @@ impl LetteraWindow {
                     Some(Ok(src)) => Some(commands::picture(src)),
                     Some(Err(error)) => {
                         let text = this.texts(cx).get("image.addFailed");
-                        this.notify("picture", text, Some(error.into()), None, cx);
+                        this.notify(Mood::Bad, "picture", text, Some(error.into()), None, cx);
                         None
                     }
                     None => None,
@@ -258,7 +259,7 @@ impl LetteraWindow {
                 Ok(_) => this.picture_answered((view, place, true), None, window, cx),
                 Err(error) => {
                     let text = this.texts(cx).get("image.loadFailed");
-                    this.notify("picture", text, Some(error.into()), None, cx);
+                    this.notify(Mood::Bad, "picture", text, Some(error.into()), None, cx);
                     this.picture_answered((view, place, true), None, window, cx);
                 }
             })

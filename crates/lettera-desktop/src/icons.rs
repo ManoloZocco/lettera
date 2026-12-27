@@ -22,11 +22,11 @@ const ALL: &[(&str, &[u8])] = icons! {
     "heading3" "headphones" "highlighter" "history" "image" "image-off" "info" "italic" "key-round" "keyboard" "languages"
     "layers" "layout-grid" "layout-list" "layout-template" "link" "link2" "link2-off" "list" "list-ordered" "list-tree"
     "loader-circle" "maximize" "message-square-quote" "minimize2" "minus" "monitor" "moon" "newspaper" "palette" "panel-left"
-    "pause" "pen" "pen-line" "pencil" "pilcrow" "pin" "pin-off" "play" "plus" "presentation" "printer" "quote" "refresh-cw"
+    "notice-bad" "notice-careful" "notice-good" "notice-news" "pause" "pen" "pen-line" "pencil" "pilcrow" "pin" "pin-off" "play" "plus" "presentation" "printer" "quote" "refresh-cw"
     "replace" "replace-all" "rotate-ccw" "save" "scroll-text" "search" "settings" "settings-2" "markdown" "sigma"
     "sliders-horizontal" "snowflake" "sparkles" "spell-check" "square" "square-check-big" "sticky-note" "strikethrough"
     "subscript" "sun" "superscript" "table2" "target" "text-cursor-input" "timer" "trash2" "tree-palm" "trending-up"
-    "triangle-alert" "type" "underline" "upload" "wand-sparkles" "waves" "wifi" "wifi-off" "workflow" "x"
+    "triangle-alert" "type" "underline" "upload" "wand-sparkles" "waves" "wifi" "wifi-off" "window-close" "window-maximize" "window-minimize" "workflow" "x"
 };
 
 /// What is before their names, among the other addresses.
@@ -72,7 +72,9 @@ mod tests {
     #[test]
     fn a_thin_icon_has_the_same_lines() {
         let read = |address: &str| String::from_utf8(find(address).unwrap().into_owned()).unwrap();
-        for (name, _) in ALL.iter().filter(|(name, _)| *name != "markdown") {
+        // Those of the notices and of the window are not of Lucide, and are never thin.
+        let is_ours = |name: &str| name == "markdown" || name.starts_with("notice-") || name.starts_with("window-");
+        for (name, _) in ALL.iter().filter(|(name, _)| !is_ours(name)) {
             let (thick, thin) = (read(&format!("{PREFIX}{name}")), read(&thin_path(name)));
             assert_eq!(thin.replace("\"1.5\"", "\"2\""), thick);
             assert_ne!(thin, thick, "{name}");

@@ -3,10 +3,11 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
-    App, Bounds, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Stateful, Window,
-    accesskit::{Action as AccessibleAction, ActionData, Toggled}, canvas, div, prelude::*, px, relative,
+    Animation, AnimationExt as _, App, Bounds, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Role, SharedString, Stateful, Transformation, Window,
+    accesskit::{Action as AccessibleAction, ActionData, Toggled}, canvas, div, percentage, prelude::*, px, relative,
 };
 use lettera_theme::Palette;
 
@@ -92,6 +93,12 @@ pub(crate) fn action(id: impl Into<gpui::ElementId>, label: SharedString, tone: 
 pub(crate) fn action_icon(name: &'static str, size: f32, tone: Tone, colors: &Palette) -> gpui::Svg {
     let [ink, _, lit, _] = inks(tone, colors);
     sized(name, size, ink).group_hover(ACTION, move |s| s.text_color(lit))
+}
+
+/// A wheel that turns while something is going on.
+pub(crate) fn wheel(id: &'static str, size: f32, color: Hsla) -> impl IntoElement {
+    let turning = Animation::new(Duration::from_secs(1)).repeat();
+    sized("loader-circle", size, color).with_animation(id, turning, |wheel, share| wheel.with_transformation(Transformation::rotate(percentage(share))))
 }
 
 /// A small button among some to choose from, each with its own background.

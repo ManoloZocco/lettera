@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Toaster } from "sonner";
+import { Notifications } from "@/components/Notifications";
 import { useTranslation } from "react-i18next";
 import { usePlatform } from "@/hooks/usePlatform";
 import { SettingsSurface } from "./SettingsSurface";
@@ -113,7 +113,7 @@ export function SettingsWindow() {
         onHeaderMouseDown={handleHeaderMouseDown}
         initialTab={activeTab ?? "general"}
       />
-      <Toaster position="bottom-center" richColors closeButton containerAriaLabel={t("toast.regionLabel")} />
+      <Notifications />
     </main>
   );
 }

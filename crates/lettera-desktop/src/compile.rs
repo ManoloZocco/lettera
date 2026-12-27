@@ -18,7 +18,7 @@ use crate::ui::Spoken as _;
 use crate::export::Format;
 use crate::look::{self, color};
 use crate::manuscript::{self, Project, Separator, Style, Trouble, is_project, project_of};
-use crate::notices::Remedy;
+use crate::notices::{Mood, Remedy};
 use crate::pages::{Make, PagesView};
 use crate::palette::field_style;
 use crate::controls::{Scale, Size, Tone, Track, action, action_icon, scale_slider, small_select};
@@ -155,7 +155,7 @@ fn tell(key: &'static str, detail: String, cx: &mut App) {
         window
             .update(cx, |this, _, cx| {
                 let text = cx.global::<Environment>().texts.get(key);
-                this.notify("compile", text, Some(detail.into()), None, cx);
+                this.notify(Mood::Bad, "compile", text, Some(detail.into()), None, cx);
             })
             .ok();
     });
@@ -778,9 +778,9 @@ impl LetteraWindow {
             (Some(folder), _) => folder,
             (None, Some(_)) => {
                 let button = (texts.get("project.create.action"), Remedy::CreateProject);
-                return self.notify("compile", texts.get("project.create.hint"), None, Some(button), cx);
+                return self.notify(Mood::Plain, "compile", texts.get("project.create.hint"), None, Some(button), cx);
             }
-            (None, None) => return self.notify("compile", texts.get("project.create.noFolder"), None, None, cx),
+            (None, None) => return self.notify(Mood::Bad, "compile", texts.get("project.create.noFolder"), None, None, cx),
         };
         let is_new = !is_project(&folder);
         // What was just written may not be on the disk yet.
@@ -801,7 +801,7 @@ impl LetteraWindow {
                 Ok(project) => {
                     if is_new {
                         let text = this.texts(cx).with("project.create.success", "title", &project.title);
-                        this.notify("compile", text, None, None, cx);
+                        this.notify(Mood::Good, "compile", text, None, None, cx);
                         this.read_files(cx);
                     }
                     this.show_compile(project, window, cx);
@@ -811,7 +811,7 @@ impl LetteraWindow {
                         Trouble::Unreadable(detail) => ("project.unreadable", detail),
                         Trouble::NotMade(detail) => ("project.create.error", detail),
                     };
-                    this.notify("compile", this.texts(cx).get(key), Some(detail.into()), None, cx);
+                    this.notify(Mood::Bad, "compile", this.texts(cx).get(key), Some(detail.into()), None, cx);
                 }
             })
             .ok();

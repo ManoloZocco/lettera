@@ -151,7 +151,7 @@ pub(crate) struct Caret {
 struct Shaped {
     glyphs: Vec<(usize, Glyph)>,
     stops: Vec<Stop>,
-    /// Where a text with an edge begins, and its space before the text.
+    /// Where a text with something around it begins, and its space before the text.
     insets: Vec<(usize, Pixels)>,
 }
 
@@ -182,7 +182,7 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
     };
     let edged = |ix: Option<usize>| {
         ix.and_then(|ix| inline.items.get(ix))
-            .is_some_and(|item| item.look.edge.is_some())
+            .is_some_and(|item| item.look.inset() > Pixels::ZERO)
     };
     let mut x = Pixels::ZERO;
     let mut first = inline
@@ -223,6 +223,7 @@ fn shape(inline: &Inline, piece: Range<usize>, tab: Pixels, window: &Window) -> 
                 || next.look.size != item.look.size
                 || next.look.raise != item.look.raise
                 || next.look.edge != item.look.edge
+                || next.look.is_lit != item.look.is_lit
             {
                 break;
             }
@@ -559,10 +560,13 @@ impl Paragraph {
                     continue;
                 };
                 let baseline = line.top + line.baseline - look.raise;
+                // The space before the text is there once, however many looks the text has.
+                let begins = line.bytes.start <= inline.items[*item].bytes.start
+                    && item
+                        .checked_sub(1)
+                        .is_none_or(|before| inline.items[before].look.inset() == Pixels::ZERO);
+                let left = if begins { look.inset() } else { Pixels::ZERO };
                 if let Some(edge) = look.edge {
-                    let begins =
-                        line.bytes.start < inline.items[*item].bytes.start || *from >= look.inset();
-                    let left = if begins { look.inset() } else { Pixels::ZERO };
                     let corners = Bounds::from_corners(
                         point(*from - left, baseline - look.size * 1.17 - px(1.)),
                         point(*to, baseline + look.size * 0.45 + px(1.)),
@@ -573,6 +577,14 @@ impl Paragraph {
                             .border_widths(px(1.))
                             .border_color(edge),
                     );
+                    continue;
+                }
+                if look.is_lit {
+                    let corners = Bounds::from_corners(
+                        point(*from - left, baseline - look.size * 1.23),
+                        point(*to, baseline + look.size * 0.36),
+                    );
+                    window.paint_quad(fill(corners + origin, color).corner_radii(px(2.)));
                     continue;
                 }
                 let corners = Bounds::from_corners(

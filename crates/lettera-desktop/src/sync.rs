@@ -20,6 +20,7 @@ use sync_core::{Mirrored, SyncEvent, SyncObserver, SyncStatus};
 use tokio::runtime::Runtime;
 
 use crate::backup::IGNORE_CASE;
+use crate::notices::Mood;
 use crate::{Environment, LetteraWindow, files, menus, settings_panel, versions, writing};
 
 /// The space that this device is in, to go back to it at the next start. Who has it can read and write all: only the
@@ -717,9 +718,9 @@ async fn updated(folder: String, key: String, cx: &mut AsyncApp) {
             Ok(Ok(Came::Written(path))) => shows(path, cx),
             Ok(Ok(Came::Apart(path, copy))) => {
                 shows(path, cx);
-                tell("sync.apart", "sync.apartDesc", file_name(&copy.to_string_lossy()), cx);
+                tell(Mood::Careful, "sync.apart", "sync.apartDesc", file_name(&copy.to_string_lossy()), cx);
             }
-            Ok(Ok(Came::Aside(true))) => tell("sync.parked", "sync.parkedDesc", file_name(&key), cx),
+            Ok(Ok(Came::Aside(true))) => tell(Mood::Careful, "sync.parked", "sync.parkedDesc", file_name(&key), cx),
             Ok(Err(error)) => crate::report::complain!("{key} was not synchronized: {error}"),
             Ok(Ok(Came::Aside(false) | Came::Nothing)) | Err(_) => {}
         }
@@ -804,9 +805,9 @@ async fn thrown_away(folder: &str, key: &str, cx: &mut AsyncApp) {
         let name = file_name(key);
         if thrown.is_err() {
             // It stays, and can go back to the others.
-            return tell("sync.notDeleted", "sync.notDeletedDesc", name, cx);
+            return tell(Mood::Careful, "sync.notDeleted", "sync.notDeletedDesc", name, cx);
         }
-        tell("sync.deletedFromDevice", "sync.deletedFromDeviceDesc", name, cx);
+        tell(Mood::News, "sync.deletedFromDevice", "sync.deletedFromDeviceDesc", name, cx);
         in_windows(cx, move |this, window, cx| this.gone_elsewhere(&path.to_string_lossy(), window, cx));
     });
 }
@@ -823,11 +824,11 @@ fn files_changed(cx: &mut App) {
 }
 
 /// Tells the window in front, or the first one if the user is in another app.
-fn tell(text: &str, detail: &str, name: &str, cx: &mut App) {
+fn tell(mood: Mood, text: &str, detail: &str, name: &str, cx: &mut App) {
     let texts = &cx.global::<Environment>().texts;
     let (text, detail) = (texts.get(text), texts.with(detail, "name", name));
     if let Some(window) = crate::front(cx) {
-        window.update(cx, |this, _, cx| this.notify(&format!("sync:{name}"), text, Some(detail), None, cx)).ok();
+        window.update(cx, |this, _, cx| this.notify(mood, &format!("sync:{name}"), text, Some(detail), None, cx)).ok();
     }
 }
 

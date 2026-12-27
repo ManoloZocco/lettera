@@ -12,6 +12,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::{Kind, Tab, TabId};
 use lettera_workspace::paths::{extension, file_name, folder};
 
+use crate::notices::Mood;
 use crate::ui::Reads as _;
 use crate::document::Document;
 use crate::look::color;
@@ -192,7 +193,7 @@ impl LetteraWindow {
             this.update(cx, |this, cx| {
                 if let Some(error) = failed {
                     let text = this.texts(cx).get("image.addFailed");
-                    this.notify("picture", text, Some(error.into()), None, cx);
+                    this.notify(Mood::Bad, "picture", text, Some(error.into()), None, cx);
                 }
                 this.read_files(cx);
             })

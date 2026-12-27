@@ -18,6 +18,7 @@ use crate::Environment;
 use crate::controls::{Scale, Track, scale_slider};
 use crate::icons::sized;
 use crate::look;
+use crate::notices::Mood;
 use crate::popup::{Done, Item, Place, Popup};
 use crate::settings_panel;
 use crate::time;
@@ -212,7 +213,7 @@ impl LetteraWindow {
     }
 
     fn say_pixels(&mut self, now: f64, cx: &mut Context<Self>) {
-        self.notify("page", format!("{now} px").into(), None, None, cx);
+        self.notify(Mood::Brief, "page", format!("{now} px").into(), None, None, cx);
     }
 
     /// The bars come back when the mouse goes to their edge, and stay while it is on them.
@@ -357,7 +358,7 @@ impl LetteraWindow {
         self.panes.focus(pane);
         self.tabs_changed(window, cx);
         let text = self.texts(cx).get(if is_there { "split.alreadyOpenInOtherPane" } else { "split.openedInOtherPane" });
-        self.notify("split", text, None, None, cx);
+        self.notify(Mood::Good, "split", text, None, None, cx);
     }
 
     fn open_choices(&mut self, label: SharedString, items: Vec<Item<Choice>>, at: Place, window: &mut Window, cx: &mut Context<Self>) {

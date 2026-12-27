@@ -167,6 +167,33 @@ motivo = "uguali all'oracolo sugli stessi documenti; i commenti img: con JSON pi
 classificato_da = "persona"
 
 [[voce]]
+id = "immagine:area-di-ritaglio"
+gruppo = "C"
+origine = "src/styles/globals.css (la figura non ha margini suoi: il ritaglio le sta esattamente sopra)"
+destinazione = "crates/lettera-desktop/src/picture_dialog.rs (the_part_to_keep_stays_in_the_picture)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagine:cornice-e-pulsante"
+gruppo = "C"
+origine = "src/components/editor/extensions/ImageNodeView.tsx (cornice, maniglie e pulsante con il menu sulla figura scelta)"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_picture_has_its_texts_and_its_width)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagine:maniglie-dentro"
+gruppo = "C"
+origine = "src/components/editor/extensions/ImageNodeView.tsx (le maniglie della larghezza stanno dentro i bordi)"
+destinazione = "crates/lettera-editor/src/tests.rs (the_edges_of_a_picture_make_it_wider)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "immagini:da-url"
 gruppo = "C"
 origine = "Immagine da URL: copia nel progetto o solo collegamento; un indirizzo che non è un'immagine si dice"
@@ -293,28 +320,28 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "immagine:cornice-e-pulsante"
+id = "avvisi:pila"
 gruppo = "C"
-origine = "src/components/editor/extensions/ImageNodeView.tsx (cornice, maniglie e pulsante con il menu sulla figura scelta)"
-destinazione = "crates/lettera-desktop/src/tests.rs (a_picture_has_its_texts_and_its_width)"
+origine = "sonner (avvisi in basso al centro, uno dietro l'altro, aperti sotto il mouse; quello più nuovo davanti)"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_notices_are_a_pile_that_the_mouse_opens)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "immagine:maniglie-dentro"
+id = "avvisi:tipi"
 gruppo = "C"
-origine = "src/components/editor/extensions/ImageNodeView.tsx (le maniglie della larghezza stanno dentro i bordi)"
-destinazione = "crates/lettera-editor/src/tests.rs (the_edges_of_a_picture_make_it_wider)"
+origine = "sonner richColors (riuscito, notizia, attenzione, errore: colori e segni)"
+destinazione = "crates/lettera-desktop/src/notices.rs (the_colors_follow_the_theme)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "immagine:area-di-ritaglio"
+id = "evidenziato:margine"
 gruppo = "C"
-origine = "src/styles/globals.css (la figura non ha margini suoi: il ritaglio le sta esattamente sopra)"
-destinazione = "crates/lettera-desktop/src/picture_dialog.rs (the_part_to_keep_stays_in_the_picture)"
+origine = "src/styles/globals.css (.tiptap mark: un po' di colore prima e dopo le parole)"
+destinazione = "crates/lettera-editor/src/tests.rs (a_highlight_goes_a_little_beyond_its_text)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
@@ -821,6 +848,24 @@ origine = "scripts/release/indirizzi.test.ts"
 destinazione = ""
 stato = "obsoleta"
 motivo = "Riguarda la pubblicazione delle release su GitHub, non l'app: lo script resta quello"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/Notifications.test.tsx#Notifications > follows the theme of the app, also when it changes"
+gruppo = "C"
+origine = "src/components/Notifications.test.tsx"
+destinazione = "crates/lettera-desktop/src/notices.rs (the_colors_follow_the_theme)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/Notifications.test.tsx#Notifications > names the close button in the language of the app"
+gruppo = "C"
+origine = "src/components/Notifications.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_notices_are_a_pile_that_the_mouse_opens)"
+stato = "portata"
+motivo = ""
 classificato_da = "persona"
 
 [[voce]]

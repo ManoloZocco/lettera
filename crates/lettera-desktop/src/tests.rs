@@ -7013,3 +7013,35 @@ fn the_window_has_its_buttons_where_the_system_does_not_draw_them(cx: &mut TestA
         assert_eq!(TestAppContext::update(test.cx, |cx| cx.windows().len()), windows - 1);
     }
 }
+
+/// The last notice is in front and the others are behind it, until the mouse is there: then none goes away.
+#[gpui::test]
+fn the_notices_are_a_pile_that_the_mouse_opens(cx: &mut TestAppContext) {
+    use crate::notices::Mood;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.window.update_in(test.cx, |this, _, cx| {
+        for (mood, key) in [(Mood::Bad, "one"), (Mood::Good, "two"), (Mood::Brief, "three")] {
+            this.notify(mood, key, key.into(), None, None, cx);
+        }
+    });
+    test.cx.run_until_parked();
+    assert!(test.cx.debug_bounds("button Chiudi").is_some());
+    let whole = |test: &mut Test| test.cx.debug_bounds("notices").map(|bounds| bounds.size.height);
+    let closed = whole(&mut test).unwrap();
+    let place = test.cx.debug_bounds("notices").unwrap().center();
+    test.cx.simulate_mouse_move(place, None, gpui::Modifiers::default());
+    test.cx.run_until_parked();
+    assert!(whole(&mut test).unwrap() > closed * 3., "they are one over the other");
+    test.cx.executor().advance_clock(Duration::from_secs(30));
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), ["one", "two", "three"]);
+    // The number goes away before the others.
+    test.cx.simulate_mouse_move(gpui::point(gpui::px(2.), gpui::px(2.)), None, gpui::Modifiers::default());
+    test.cx.executor().advance_clock(Duration::from_secs(2));
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), ["one", "two"]);
+    test.cx.executor().advance_clock(Duration::from_secs(5));
+    test.cx.run_until_parked();
+    assert_eq!(test.notices(), [""; 0]);
+}

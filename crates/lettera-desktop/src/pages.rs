@@ -6,15 +6,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Context, FocusHandle, Hsla, KeyDownEvent, Pixels, RenderImage, Role, ScrollStrategy, SharedString, Transformation, UniformListScrollHandle, Window,
-    div, hsla, img, percentage, prelude::*, px, uniform_list,
+    AnyElement, App, Context, FocusHandle, Hsla, KeyDownEvent, Pixels, RenderImage, Role, ScrollStrategy, SharedString, UniformListScrollHandle, Window,
+    div, hsla, img, prelude::*, px, uniform_list,
 };
 use lettera_pdf::{A4, Pages};
 
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
-use crate::icons::sized;
+use crate::controls::wheel;
 use crate::look::{self, color};
 
 /// How long the pages wait for another change.
@@ -205,8 +205,7 @@ impl Render for PagesView {
         let said = match &self.error {
             _ if self.working => {
                 let said = texts.get("compile.compiling");
-                let turning = Animation::new(Duration::from_secs(1)).repeat();
-                let wheel = sized("loader-circle", 32., color(colors.primary)).with_animation("pages-wheel", turning, |wheel, share| wheel.with_transformation(Transformation::rotate(percentage(share))));
+                let wheel = wheel("pages-wheel", 32., color(colors.primary));
                 Some(status(said).bg(gpui::white().opacity(0.7)).child(wheel))
             }
             Some(error) => Some(status(error.clone()).p_4()),

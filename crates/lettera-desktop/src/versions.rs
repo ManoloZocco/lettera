@@ -17,6 +17,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::TabId;
 use lettera_workspace::vault;
 
+use crate::notices::Mood;
 use crate::ui::Spoken as _;
 use crate::backup::IGNORE_CASE;
 use crate::document::Document;
@@ -210,7 +211,7 @@ impl LetteraWindow {
             Ok(past) => self.versions.open = Some((path, compare(&past, &now))),
             Err(error) => {
                 let text = self.texts(cx).get("versions.readFailed");
-                self.notify("versions", text, Some(error.to_string().into()), None, cx);
+                self.notify(Mood::Bad, "versions", text, Some(error.to_string().into()), None, cx);
             }
         }
     }

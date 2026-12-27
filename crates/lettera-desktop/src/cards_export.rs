@@ -10,6 +10,7 @@ use lettera_workspace::panes::{Tab, TabId};
 
 use crate::Environment;
 use crate::export;
+use crate::notices::Mood;
 use crate::window::{LetteraWindow, home};
 
 /// A deck as it is on the screen, with what its pages need.
@@ -197,7 +198,7 @@ impl LetteraWindow {
                 this.exporting_cards(id, false, cx);
                 if let Err(error) = written {
                     let text = this.texts(cx).get("cardMode.exportFailed");
-                    this.notify("export", text, Some(error.into()), None, cx);
+                    this.notify(Mood::Bad, "export", text, Some(error.into()), None, cx);
                 }
                 this.read_files(cx);
             })
@@ -233,7 +234,7 @@ impl LetteraWindow {
                     Err(error) => ("cardMode.copyFailed", Some(error.into())),
                 };
                 let text = this.texts(cx).get(key);
-                this.notify("export", text, detail, None, cx);
+                this.notify(Mood::of(detail.is_none()), "export", text, detail, None, cx);
             })
             .ok();
         })

@@ -482,6 +482,15 @@
 }
 
 
+/* What the system draws (check boxes, scroll bars) follows the theme too. */
+[data-theme="dark"],
+[data-theme="nord"],
+[data-theme="dracula"],
+[data-theme="solarized-dark"],
+[data-theme="high-contrast-dark"] {
+  color-scheme: dark;
+}
+
 /* ── High Contrast accessibility overrides ────────────────── */
 [data-theme="high-contrast-light"],
 [data-theme="high-contrast-dark"] {
@@ -490,6 +499,9 @@
     outline: 3px solid var(--ring) !important;
     outline-offset: 2px !important;
   }
+  /* In the document the cursor shows where the focus is: a ring around the
+     whole text was cut by the fade at the bottom. */
+  & .tiptap:focus-visible { outline: none !important; }
   /* Links always underlined for discoverability */
   & a { text-decoration: underline; }
   /* Selection must be clearly visible */
@@ -1268,7 +1280,7 @@
 .tiptap .hljs-literal { color: var(--syn-number, inherit); }
 .tiptap .hljs-built_in,
 .tiptap .hljs-type { color: var(--syn-builtin, inherit); }
-.tiptap .hljs-function .hljs-title { color: var(--syn-function, inherit); }
+.tiptap .hljs-title.function_ { color: var(--syn-function, inherit); }
 .tiptap .hljs-variable { color: var(--syn-variable, inherit); }
 .tiptap .hljs-meta { color: var(--syn-meta, inherit); }
 /* Comments are told apart by italics, not by fading them. */

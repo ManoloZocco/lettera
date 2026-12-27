@@ -39,7 +39,7 @@ use crate::news::{self, NewsPanel};
 use crate::shortcuts_panel::{self, ShortcutsPanel};
 use crate::templates::{self, Templates};
 use crate::welcome::{self, Welcome};
-use crate::notices::{self, Notice, Remedy};
+use crate::notices::{self, Mood, Notice, Remedy};
 use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
@@ -112,6 +112,7 @@ pub struct LetteraWindow {
     /// The questions that are on the screen: a key pressed twice does not ask twice.
     asking: HashSet<Option<TabId>>,
     pub(crate) notices: Vec<Notice>,
+    pub(crate) holds_notices: bool,
     pub(crate) folder: Option<String>,
     pub(crate) files: Rc<Vec<FileEntry>>,
     pub(crate) expanded: HashSet<String>,
@@ -262,6 +263,7 @@ impl LetteraWindow {
             bar: Bar::default(),
             asking: HashSet::new(),
             notices: Vec::new(),
+            holds_notices: false,
             folder: None,
             files: Rc::default(),
             expanded: HashSet::new(),
@@ -398,7 +400,7 @@ impl LetteraWindow {
                     Some((place, count)) => texts.get("blockHandle.moved").replace("{{position}}", &place.to_string()).replace("{{total}}", &count.to_string()).into(),
                     None => texts.get("blockHandle.cannotMove"),
                 };
-                self.notify("block", text, None, None, cx);
+                self.notify(Mood::Plain, "block", text, None, None, cx);
             }
             EditorEvent::BlockMenu(at) => {
                 let (at, view) = (*at, Some(view.clone()));
@@ -629,9 +631,10 @@ impl LetteraWindow {
                 }
                 Err(_) => "settings.saving.restoreFailed",
             };
+            let mood = Mood::of(text == "settings.saving.scratchOpened");
             let text = self.texts(cx).get(text);
             crate::settings_panel::tell(text.clone(), cx);
-            return self.notify("backups", text, Some(file.title.into()), None, cx);
+            return self.notify(mood, "backups", text, Some(file.title.into()), None, cx);
         };
         let name = file_name(&path).to_owned();
         let question = texts.with("settings.saving.restoreConfirm", "name", &name).replace("{{date}}", date);
@@ -664,7 +667,7 @@ impl LetteraWindow {
                 };
                 let text = texts.get(text);
                 crate::settings_panel::tell(format!("{text}: {detail}").into(), cx);
-                this.notify("backups", text, Some(detail), None, cx);
+                this.notify(Mood::of(restored.is_ok()), "backups", text, Some(detail), None, cx);
                 if restored.is_ok() {
                     // A save that waits for its turn has nothing more to write.
                     for id in this.tabs_of(&path) {
@@ -706,7 +709,7 @@ impl LetteraWindow {
                     Some(_) => (texts.get("versions.restored"), Some(texts.get("versions.restoredDesc"))),
                     None => (texts.get("versions.restoreFailed"), None),
                 };
-                this.notify("versions", text, detail, None, cx);
+                this.notify(Mood::of(detail.is_some()), "versions", text, detail, None, cx);
             })
             .ok();
         })
@@ -1040,6 +1043,7 @@ impl LetteraWindow {
 
     pub(crate) fn notify(
         &mut self,
+        mood: Mood,
         key: &str,
         text: SharedString,
         detail: Option<SharedString>,
@@ -1047,16 +1051,31 @@ impl LetteraWindow {
         cx: &mut Context<Self>,
     ) {
         self.dismiss(key, cx);
-        let (name, wait) = (key.to_owned(), notices::duration(button.is_some()));
-        let end = cx.spawn(async move |this, cx| {
+        let end = Self::end_of(key.to_owned(), notices::duration(mood, button.is_some()), cx);
+        self.notices.push(Notice { mood, key: key.to_owned(), text, detail, button, end });
+    }
+
+    fn end_of(key: String, wait: Duration, cx: &Context<Self>) -> Task<()> {
+        cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
-            this.update(cx, |this, cx| this.dismiss(&name, cx)).ok();
-        });
-        self.notices.push(Notice { key: key.to_owned(), text, detail, button, _end: end });
+            this.update(cx, |this, cx| this.dismiss(&key, cx)).ok();
+        })
+    }
+
+    /// Under the mouse the notices are all in sight, and none goes away.
+    pub(crate) fn hold_notices(&mut self, hold: bool, cx: &mut Context<Self>) {
+        self.holds_notices = hold;
+        for notice in &mut self.notices {
+            let wait = notices::duration(notice.mood, notice.button.is_some());
+            notice.end = if hold { Task::ready(()) } else { Self::end_of(notice.key.clone(), wait, cx) };
+        }
+        cx.notify();
     }
 
     pub(crate) fn dismiss(&mut self, key: &str, cx: &mut Context<Self>) {
         self.notices.retain(|notice| notice.key != key);
+        // Without them, there is nothing that tells when the mouse leaves.
+        self.holds_notices &= !self.notices.is_empty();
         cx.notify();
     }
 
@@ -1082,7 +1101,7 @@ impl LetteraWindow {
         let encoding = self.panes.tabs().find(|tab| tab.path.as_deref() == Some(path));
         let encoding = encoding.and_then(|tab| tab.content.old_encoding()).unwrap_or("UTF-8");
         let text = self.texts(cx).with(key, "name", file_name(path)).replace("{{encoding}}", encoding).into();
-        self.notify(&format!("save:{path}"), text, None, None, cx);
+        self.notify(Mood::Bad, &format!("save:{path}"), text, None, None, cx);
     }
 
     // The names.
@@ -1238,7 +1257,7 @@ impl LetteraWindow {
                         let texts = this.texts(cx);
                         let (text, about) = (texts.get("repair.detected"), texts.get("repair.detectedDesc"));
                         let button = (texts.get("repair.createClean"), Remedy::Repair(path.clone()));
-                        this.notify(&format!("open:{path}"), text, Some(about), Some(button), cx);
+                        this.notify(Mood::Careful, &format!("open:{path}"), text, Some(about), Some(button), cx);
                     }
                     this.panes.open(pane, &path, document.kind(), document);
                     this.panes.focus(pane);
@@ -1273,7 +1292,7 @@ impl LetteraWindow {
             this.update_in(cx, |this, window, cx| {
                 let key = if written.is_ok() { "repair.created" } else { "repair.failed" };
                 let text = this.texts(cx).get(key);
-                this.notify("repair", text, written.as_ref().err().map(|error| error.clone().into()), None, cx);
+                this.notify(Mood::of(written.is_ok()), "repair", text, written.as_ref().err().map(|error| error.clone().into()), None, cx);
                 if let Ok(name) = written {
                     sync::saved(&name, cx);
                     this.read_files(cx);
@@ -1303,7 +1322,8 @@ impl LetteraWindow {
                         true => texts.get("import.success"),
                         false => texts.with("import.warnings", "list", &lost.join(", ")),
                     };
-                    this.notify(&format!("open:{path}"), text, Some(file_name(&path).to_owned().into()), None, cx);
+                    let mood = if lost.is_empty() { Mood::Good } else { Mood::Careful };
+                    this.notify(mood, &format!("open:{path}"), text, Some(file_name(&path).to_owned().into()), None, cx);
                     this.tabs_changed(window, cx);
                     this.read_files(cx);
                 }
@@ -1321,7 +1341,7 @@ impl LetteraWindow {
             _ if open_kind(path) == OpenKind::Import => "import.error",
             _ => "code.openFailed",
         });
-        self.notify(&format!("open:{path}"), text, Some(file_name(path).to_owned().into()), None, cx);
+        self.notify(Mood::Bad, &format!("open:{path}"), text, Some(file_name(path).to_owned().into()), None, cx);
     }
 
     pub fn ask_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1839,7 +1859,7 @@ impl LetteraWindow {
                     Ok(path) => sync::saved(&path.to_string_lossy(), cx),
                     Err(error) => {
                         let text = this.texts(cx).get("export.failed");
-                        this.notify("export", text, Some(error.into()), None, cx);
+                        this.notify(Mood::Bad, "export", text, Some(error.into()), None, cx);
                     }
                 }
                 this.read_files(cx);
@@ -1867,7 +1887,7 @@ impl LetteraWindow {
             if let Err(error) = printed {
                 this.update(cx, |this, cx| {
                     let text = this.texts(cx).get("print.failed");
-                    this.notify("export", text, Some(error.into()), None, cx);
+                    this.notify(Mood::Bad, "export", text, Some(error.into()), None, cx);
                 })
                 .ok();
             }
@@ -1956,7 +1976,7 @@ impl LetteraWindow {
                     let name = file_name(&path);
                     let (text, detail) = (texts.get(conflict), texts.with(about, "name", name));
                     let button = (texts.get("conflict.reload"), Remedy::Reload(path.clone()));
-                    return this.notify(&key, text, Some(detail), Some(button), cx);
+                    return this.notify(Mood::Careful, &key, text, Some(detail), Some(button), cx);
                 }
                 for (id, _) in tabs {
                     this.waiting.remove(&id);
@@ -1970,7 +1990,7 @@ impl LetteraWindow {
                     });
                 }
                 let text = this.texts(cx).get(reloaded);
-                this.notify(&key, text, Some(file_name(&path).to_owned().into()), None, cx);
+                this.notify(Mood::News, &key, text, Some(file_name(&path).to_owned().into()), None, cx);
                 this.texts_changed(window, cx);
             })
             .ok();
@@ -2278,7 +2298,7 @@ async fn overwrite(this: &WeakEntity<LetteraWindow>, path: &str, cx: &mut AsyncW
         let texts = this.texts(cx);
         let button = (texts.get("conflict.reload"), Remedy::Reload(path.to_owned()));
         let (text, detail) = (texts.get("conflict.keptLocal"), texts.get("conflict.keptLocalDesc"));
-        this.notify(&format!("disk:{path}"), text, Some(detail), Some(button), cx);
+        this.notify(Mood::Careful, &format!("disk:{path}"), text, Some(detail), Some(button), cx);
     })
     .ok();
     false
@@ -2297,7 +2317,7 @@ async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext)
         let left = this.unsaved();
         if left.iter().any(|id| this.panes.tab(*id).is_some_and(|tab| tab.path.is_none())) {
             let text = this.texts(cx).get("closeGuard.untitledBlocks");
-            this.notify("close:untitled", text, None, None, cx);
+            this.notify(Mood::Bad, "close:untitled", text, None, None, cx);
         }
         left.len()
     });

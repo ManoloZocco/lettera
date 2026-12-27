@@ -49,7 +49,7 @@ const WelcomeWindow = lazy(() =>
   import("@/components/welcome/WelcomeWindow").then((m) => ({ default: m.WelcomeWindow }))
 );
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { Toaster } from "sonner";
+import { Notifications } from "@/components/Notifications";
 import { useTranslation } from "react-i18next";
 import { tabLabel } from "@/lib/path-utils";
 import { perfMonitor } from "@/lib/debug/perf-monitor";
@@ -419,7 +419,7 @@ function MainApp({ configLoaded }: { configLoaded: boolean }) {
         </Suspense>
       )}
       <DeferredServices configLoaded={configLoaded} />
-      <Toaster position="bottom-center" richColors closeButton containerAriaLabel={t("toast.regionLabel")} />
+      <Notifications />
     </div>
   );
 }

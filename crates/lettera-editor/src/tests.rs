@@ -1621,3 +1621,18 @@ fn the_keys_move_the_block_of_the_cursor(cx: &mut TestAppContext) {
     t.keys("cmd-alt-down cmd-alt-down cmd-alt-down");
     assert_eq!(t.markdown(), "uno\n\nquattro\n\n> due\n> \n> tre");
 }
+
+/// The space is before and after the highlighted words, and not where their look changes.
+#[gpui::test]
+fn a_highlight_goes_a_little_beyond_its_text(cx: &mut TestAppContext) {
+    let mut end = |source: &str| {
+        let mut test = open(source, cx);
+        let size = test.input(|v, _, _| v.editor().state().doc().content().size());
+        test.place(size - 1).left() - test.place(1).left()
+    };
+    let (plain, lit) = (end("a uno due b"), end("a ==uno due== b"));
+    let more = Style::default().size * 0.2;
+    assert!((lit - plain - more).abs() < px(0.5), "{plain} {lit}");
+    let (plain, lit) = (end("a uno **due** b"), end("a ==uno **due**== b"));
+    assert!((lit - plain - more).abs() < px(0.5), "{plain} {lit}");
+}
