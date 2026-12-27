@@ -5958,7 +5958,8 @@ fn a_picture_is_cut_beside_its_document(cx: &mut TestAppContext) {
     std::fs::write(test.path("foto.png"), png.into_inner()).unwrap();
     test.put("uno.md", "uno\n\n![Gatto](foto.png)\n\ndue");
     test.open("uno.md").select_picture().edit_picture(Edit::Cut);
-    assert_eq!(test.names("Dialog"), ["Modifica immagine"]);
+    // Over the picture, and not in a dialog.
+    assert_eq!((test.names("Dialog"), test.names("Group").contains(&"Area di ritaglio".to_owned())), (Vec::new(), true));
     let area = |test: &mut Test| test.window.read_with(test.cx, |this, cx| this.picture_dialog.as_ref().unwrap().0.read(cx).area());
     assert_eq!(area(&mut test), (0., 0., 200., 100.));
     // With the keys: smaller, then more to the right.
@@ -5982,6 +5983,26 @@ fn a_picture_is_cut_beside_its_document(cx: &mut TestAppContext) {
     // The one that was there stays.
     assert!(folder.path().join("foto.png").exists());
     assert_eq!(test.names("Dialog"), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn who_clicks_elsewhere_does_not_cut(cx: &mut TestAppContext) {
+    use crate::picture_edit::Edit;
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(200, 100).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    std::fs::write(test.path("foto.png"), png.into_inner()).unwrap();
+    test.put("uno.md", "uno\n\n![Gatto](foto.png)\n\ndue");
+    test.open("uno.md").select_picture().edit_picture(Edit::Cut);
+    let picture = test.cx.debug_bounds("picture-cut").unwrap();
+    assert_eq!(picture.size, gpui::size(gpui::px(200.), gpui::px(100.)));
+    let outside = picture.bottom_left() + gpui::point(gpui::px(-20.), gpui::px(60.));
+    test.cx.simulate_click(outside, Default::default());
+    test.cx.run_until_parked();
+    assert!(test.cx.debug_bounds("picture-cut").is_none());
+    assert!(!folder.path().join("assets").exists());
+    assert!(test.on_disk("uno.md").contains("foto.png"));
 }
 
 // The other devices.

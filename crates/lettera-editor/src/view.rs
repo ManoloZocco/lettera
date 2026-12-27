@@ -280,6 +280,8 @@ pub struct EditorView {
     sizing: Option<Sizing>,
     /// The mouse is over an edge of the selected picture.
     on_edge: bool,
+    /// Something is over the selected picture, that has its own frame.
+    is_picture_covered: bool,
     /// The cursor has to be brought into view.
     reveal: bool,
     /// What a search found, in order, and which one it is at.
@@ -512,6 +514,7 @@ impl EditorView {
             gripped: None,
             on_handle: None,
             sizing: None,
+            is_picture_covered: false,
             on_edge: false,
             reveal: false,
             found: Vec::new(),
@@ -2969,6 +2972,12 @@ impl EditorView {
         }
     }
 
+    /// Leaves out the frame of the selected picture, for who draws something over it.
+    pub fn cover_picture(&mut self, is_covered: bool, cx: &mut Context<Self>) {
+        self.is_picture_covered = is_covered;
+        cx.notify();
+    }
+
     /// Sets what is said where there is no text.
     pub fn set_hints(&mut self, hints: Hints) {
         self.hints = hints;
@@ -3319,7 +3328,7 @@ impl EditorView {
                 );
             }
         }
-        if let Some(picture) = picked {
+        if let Some(picture) = picked.filter(|_| !self.is_picture_covered) {
             let mut bounds = picture.bounds + origin;
             // While it is being taken it is only a frame: the text goes to its place at the end.
             if let Some(to) = self.sizing.and_then(|sizing| sizing.to) {

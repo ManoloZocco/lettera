@@ -198,15 +198,20 @@ impl LetteraWindow {
     fn open_picture_dialog(&mut self, id: TabId, place: (gpui::WeakEntity<EditorView>, Place, bool), what: For, window: &mut Window, cx: &mut Context<Self>) {
         let document = self.panes.tab(id).and_then(|tab| tab.path.clone());
         self.palette = None;
+        let is_over = matches!(what, For::Cut(_)).then(|| place.0.clone());
         // A field is made of a text, and an empty one always is.
         let Some(dialog) = PictureDialog::new(what, document, place, window, cx) else { return };
         let events = cx.subscribe_in(&dialog, window, |this, dialog, Answer(attrs), window, cx| {
             let place = dialog.read(cx).place.clone();
             this.picture_dialog = None;
+            place.0.update(cx, |view, cx| view.cover_picture(false, cx)).ok();
             this.picture_answered(place, attrs.clone(), window, cx);
             this.give_keys(window, cx);
             cx.notify();
         });
+        if let Some(view) = is_over {
+            view.update(cx, |view, cx| view.cover_picture(true, cx)).ok();
+        }
         self.picture_dialog = Some((dialog, events));
         self.give_keys(window, cx);
         cx.notify();
@@ -249,8 +254,9 @@ impl LetteraWindow {
         let (Some(src), Some(tab)) = (text(node, "src").map(str::to_owned), self.panes.tab(id)) else { return };
         let folder = home(tab).map(PathBuf::from);
         let Some(place) = view.update(cx, |view, _| view.keep_place(None)) else { return };
+        let size = view.read(cx).selected_picture_place().map(|(at, _)| (at.size.width.as_f32(), at.size.height.as_f32()));
         let (view, web) = (view.downgrade(), cx.global::<web::Web>().clone());
-        let open = cx.background_spawn(async move { Cut::open(&src, folder.as_deref().map(Path::new), &web) });
+        let open = cx.background_spawn(async move { Cut::open(&src, size, folder.as_deref().map(Path::new), &web) });
         // Asked again, the last one counts.
         self.picture_opening = Some(cx.spawn_in(window, async move |this, cx| {
             let open = open.await;

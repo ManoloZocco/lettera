@@ -1,13 +1,13 @@
 //! What is asked about a picture before it is there: its address on the web, the size of the one that will come, or the
-//! part of it to keep.
+//! part of it to keep, that is chosen over the picture itself.
 
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, Image, ImageFormat, KeyDownEvent, MouseButton,
-    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, black, div, img, prelude::*, px, white,
+    AnyElement, App, Context, DragMoveEvent, Empty, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Image, ImageFormat, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, Role, SharedString, Subscription, Task, Window, anchored, black, div, img, prelude::*, px, white,
 };
 use image::ImageDecoder;
 use lettera_doc::commands;
@@ -19,11 +19,12 @@ use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::compile::field;
 use crate::look::{self, color};
-use crate::palette::field_style;
+use crate::menus::{FocusNext, FocusPrevious};
+use crate::palette::{Dismiss, field_style};
 use crate::pictures::{self, New};
 use crate::controls::{Size, Tone, action, wheel};
 use crate::settings_controls::radio;
-use crate::ui::{Keys, bare, dialog_title, hung_sheet, plain, ring, sheet, step_inside, toggled};
+use crate::ui::{Keys, bare, dialog_title, hung_sheet, plain, ring, step_inside, toggled};
 use crate::settings_panel::put;
 use crate::{export, recent, web};
 
@@ -34,8 +35,11 @@ const SIZES: [(&str, f64, f64); 5] =
 /// The least and the most that a side of the picture that will come can be.
 const SIDES: (f64, f64) = (50., 4000.);
 
-/// The room for the picture to cut.
+/// The room for the picture to cut, until it is known where it is.
 const ROOM: (f32, f32) = (600., 400.);
+
+/// The side of what can be dragged, and of what is seen of it.
+const HANDLE: (f32, f32) = (12., 8.);
 
 /// The side of the least part that can be kept.
 const LEAST: f32 = 20.;
@@ -53,8 +57,8 @@ pub struct Cut {
 }
 
 impl Cut {
-    /// The picture that an address leads to. It takes time: not where the windows are drawn.
-    pub fn open(src: &str, folder: Option<&std::path::Path>, web: &web::Web) -> Result<Self, String> {
+    /// The picture that an address leads to, and the `size` that it has in the window. It takes time: not where the windows are drawn.
+    pub fn open(src: &str, size: Option<(f32, f32)>, folder: Option<&std::path::Path>, web: &web::Web) -> Result<Self, String> {
         let data = if export::is_data(src) {
             export::from_address(src).ok_or("the address cannot be read")?
         } else if web::is_address(src) {
@@ -71,10 +75,10 @@ impl Cut {
             let name = src.rsplit(['/', '\\']).next().unwrap_or("image");
             name.rsplit_once('.').map_or(name, |(stem, _)| stem).to_owned()
         };
-        Self::read(&data, &name)
+        Self::read(&data, &name, size)
     }
 
-    fn read(data: &[u8], name: &str) -> Result<Self, String> {
+    fn read(data: &[u8], name: &str, size: Option<(f32, f32)>) -> Result<Self, String> {
         let error = |error: image::ImageError| error.to_string();
         let reader = image::ImageReader::new(Cursor::new(data)).with_guessed_format().map_err(|error| error.to_string())?;
         let is_photo = reader.format() == Some(image::ImageFormat::Jpeg);
@@ -85,13 +89,15 @@ impl Cut {
         whole.apply_orientation(up);
         let (wide, high) = (whole.width() as f32, whole.height() as f32);
         let share = (ROOM.0 / wide).min(ROOM.1 / high).min(1.);
-        let small = whole.thumbnail((wide * share * 2.).ceil() as u32, (high * share * 2.).ceil() as u32);
+        let size = size.unwrap_or((wide * share, high * share));
+        // For a screen with small points; not larger than it is.
+        let small = whole.thumbnail(whole.width().min((size.0 * 2.).ceil() as u32), whole.height().min((size.1 * 2.).ceil() as u32));
         let mut png = Vec::new();
         small.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(error)?;
         Ok(Self {
             whole: Arc::new(whole),
             shown: Arc::new(Image::from_bytes(ImageFormat::Png, png)),
-            size: (wide * share, high * share),
+            size,
             name: format!("cropped-{name}"),
             is_photo,
         })
@@ -126,6 +132,11 @@ struct Area {
 type Sides = (i8, i8);
 
 impl Area {
+    /// The same part, when the picture is drawn larger or smaller.
+    fn scaled(self, (x, y): (f32, f32)) -> Self {
+        Self { x: self.x * x, y: self.y * y, w: self.w * x, h: self.h * y }
+    }
+
     fn moved(self, (dx, dy): (f32, f32), (wide, high): (f32, f32)) -> Self {
         let place = |at: f32, room: f32| at.min(room).max(0.);
         Self { x: place(self.x + dx, wide - self.w), y: place(self.y + dy, high - self.h), ..self }
@@ -431,9 +442,16 @@ impl PictureDialog {
         div().flex().flex_col().gap_3().child(div().flex().flex_wrap().gap_1p5().children(sizes)).child(row).into_any_element()
     }
 
-    fn cut(&self, cut: &Cut, area: Area, colors: &lettera_theme::Palette, cx: &mut Context<Self>) -> AnyElement {
-        let texts = &cx.global::<Environment>().texts;
-        let (wide, high) = cut.size;
+    /// The part to keep, over the picture that is in the text.
+    fn over_picture(&mut self, colors: &lettera_theme::Palette, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (at, seen) = self.place.0.upgrade()?.read(cx).selected_picture_place()?;
+        let Ask::Cut { cut, area, .. } = &mut self.ask else { return None };
+        let now = (at.size.width.as_f32(), at.size.height.as_f32());
+        if now != cut.size && now.0 > 0. && now.1 > 0. {
+            *area = area.scaled((now.0 / cut.size.0, now.1 / cut.size.1));
+            cut.size = now;
+        }
+        let ((wide, high), area, shown) = (cut.size, *area, cut.shown.clone());
         let shade = |x: f32, y: f32, w: f32, h: f32| div().absolute().left(px(x)).top(px(y)).w(px(w)).h(px(h)).bg(black().opacity(0.5));
         let below = area.y + area.h;
         let shades = [
@@ -442,7 +460,6 @@ impl PictureDialog {
             shade(area.x + area.w, area.y, wide - area.x - area.w, area.h),
             shade(0., below, wide, high - below),
         ];
-        let (name, help) = (texts.get("image.crop.area"), texts.get("image.crop.help"));
         let start = |this: &mut Self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<Self>| {
             if let Ask::Cut { area, from, .. } = &mut this.ask {
                 *from = Some((event.position, *area));
@@ -451,9 +468,6 @@ impl PictureDialog {
         let inside = div()
             .id("crop")
             .debug_selector(|| "crop".into())
-            .role(Role::Group)
-            .aria_label(name)
-            .aria_description(help.clone())
             .absolute()
             .left(px(area.x))
             .top(px(area.y))
@@ -465,18 +479,19 @@ impl PictureDialog {
             .on_mouse_down(MouseButton::Left, cx.listener(start))
             .on_drag(Taken { sides: (0, 0) }, |taken, _, _, cx| cx.new(|_| Taken { sides: taken.sides }));
         let handles = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)].into_iter().enumerate().map(|(ix, sides): (_, Sides)| {
-            let at = |start: f32, length: f32, side: i8| start + length * f32::from(side + 1) / 2. - 6.;
+            let at = |start: f32, length: f32, side: i8| start + length * f32::from(side + 1) / 2. - HANDLE.0 / 2.;
+            let dot = div().size(px(HANDLE.1)).rounded_sm().bg(color(colors.background)).border_1().border_color(color(colors.border));
             let handle = div()
                 .id(("crop-handle", ix))
                 .debug_selector(|| format!("crop-handle-{ix}"))
                 .absolute()
                 .left(px(at(area.x, area.w, sides.0)))
                 .top(px(at(area.y, area.h, sides.1)))
-                .size(px(12.))
-                .rounded_sm()
-                .bg(color(colors.background))
-                .border_1()
-                .border_color(color(colors.border));
+                .size(px(HANDLE.0))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(dot);
             let handle = match sides {
                 (0, _) => handle.cursor_ns_resize(),
                 (_, 0) => handle.cursor_ew_resize(),
@@ -488,16 +503,59 @@ impl PictureDialog {
                 .on_drag(Taken { sides }, |taken, _, _, cx| cx.new(|_| Taken { sides: taken.sides }))
         });
         let handles: Vec<_> = handles.collect();
+        let texts = &cx.global::<Environment>().texts;
+        let [name, help, yes, no] = ["image.crop.area", "image.crop.help", "image.crop.apply", "image.crop.cancel"].map(|key| texts.get(key));
+        let large = |button: gpui::Stateful<gpui::Div>| button.h(px(28.)).px_4().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM);
+        let ok = large(action("picture-yes", yes.clone(), Tone::Primary, Size::Medium, colors)).debug_selector(|| "picture-yes".into()).child(yes);
+        let ok = match self.working.is_some() {
+            true => ok.tab_stop(false).disabled().opacity(0.5).cursor_not_allowed(),
+            false => ok.on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
+        };
+        // Over a picture it needs a full background.
+        let back = color(colors.secondary);
+        let cancel = large(action("picture-no", no.clone(), Tone::Secondary, Size::Medium, colors))
+            .debug_selector(|| "picture-no".into())
+            .bg(back)
+            .text_color(color(colors.secondary_foreground))
+            .child(no)
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Answer(None))));
+        let error = self.error(colors).map(|error| error.px_2().py_1().rounded_lg().bg(color(colors.background)));
+        // They can be wider than a small picture.
+        let foot = div()
+            .absolute()
+            .bottom_3()
+            .left(px(-ROOM.0))
+            .right(px(-ROOM.0))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_2()
+            .children(error)
+            .child(div().flex().gap_2().child(ok).child(div().rounded_lg().bg(back).child(cancel)));
         let picture = div()
-            .id("crop-picture")
-            .relative()
-            .flex_none()
+            .id("picture-cut")
+            .debug_selector(|| "picture-cut".into())
+            .role(Role::Group)
+            .aria_label(name)
+            .aria_description(help)
+            .track_focus(&self.focus)
+            .key_context("Overlay")
+            .on_action(cx.listener(|_, _: &Dismiss, _, cx| cx.emit(Answer(None))))
+            .on_action(cx.listener(|this, _: &FocusNext, window, cx| this.step(true, window, cx)))
+            .on_action(cx.listener(|this, _: &FocusPrevious, window, cx| this.step(false, window, cx)))
+            // The text can still go up and down. Who goes elsewhere has changed idea.
+            .block_mouse_except_scroll()
+            .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Answer(None))))
+            .absolute()
+            .left(at.left() - seen.left())
+            .top(at.top() - seen.top())
             .w(px(wide))
             .h(px(high))
-            .child(img(cut.shown.clone()).w(px(wide)).h(px(high)))
+            .child(img(shown).w(px(wide)).h(px(high)).rounded_lg())
             .children(shades)
             .child(inside)
             .children(handles)
+            .child(foot)
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<Taken>, _, cx| {
                 let sides = event.drag(cx).sides;
                 let Ask::Cut { cut, area, from: Some((start, was)) } = &mut this.ask else { return };
@@ -505,38 +563,39 @@ impl PictureDialog {
                 let gone = (gone.x.as_f32(), gone.y.as_f32());
                 *area = if sides == (0, 0) { was.moved(gone, cut.size) } else { was.resized(sides, gone, cut.size) };
                 cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, event, window, cx| {
+                // Only what the picture itself gets: a button has its own Enter.
+                if this.focus.is_focused(window) {
+                    this.key(event, cx);
+                }
             }));
-        let quiet = color(colors.muted_foreground);
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap_3()
-            .child(picture)
-            .child(div().text_size(px(12.)).text_color(quiet).child(help))
-            .into_any_element()
+        let seen_part = div().relative().w(seen.size.width).h(seen.size.height).overflow_hidden().child(picture);
+        Some(anchored().position(seen.origin).child(seen_part).into_any_element())
+    }
+
+    fn error(&self, colors: &lettera_theme::Palette) -> Option<gpui::Stateful<gpui::Div>> {
+        let error = self.error.clone()?;
+        Some(div().id("picture-error").role(Role::Alert).spoken().aria_label(error.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(error))
     }
 }
 
 impl Render for PictureDialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
+        if matches!(self.ask, Ask::Cut { .. }) {
+            return div().children(self.over_picture(&colors, cx));
+        }
         let texts = &cx.global::<Environment>().texts;
-        let (title, yes) = match &self.ask {
-            Ask::Web { .. } => ("imageInsert.urlTitle", "imageInsert.insert"),
-            Ask::Size { .. } => ("imageInsert.placeholderTitle", "imageInsert.insert"),
-            Ask::Cut { .. } => ("image.editImage", "image.crop.apply"),
-        };
-        let yes = if self.working.is_some() && matches!(self.ask, Ask::Web { .. }) { "imageInsert.downloading" } else { yes };
+        let title = if matches!(self.ask, Ask::Web { .. }) { "imageInsert.urlTitle" } else { "imageInsert.placeholderTitle" };
+        let yes = if self.working.is_some() { "imageInsert.downloading" } else { "imageInsert.insert" };
         let (title, yes, no) = (texts.get(title), texts.get(yes), texts.get("common.cancel"));
         let body = match &self.ask {
             Ask::Web { address, keeps, .. } => self.web(address, *keeps, &colors, window, cx),
             Ask::Size { sides, .. } => self.size(sides, &colors, window, cx),
-            Ask::Cut { cut, area, .. } => self.cut(cut, *area, &colors, cx),
+            Ask::Cut { .. } => return div(),
         };
-        let error = self.error.clone().map(|error| {
-            div().id("picture-error").role(Role::Alert).spoken().aria_label(error.clone()).text_size(px(12.)).text_color(color(colors.destructive)).child(error)
-        });
+        let error = self.error(&colors);
         // There is nothing to insert yet, or it is coming.
         let is_off = self.working.is_some() || matches!(&self.ask, Ask::Web { address, .. } if address.read(cx).text().trim().is_empty());
         let sized_as = |button: gpui::Stateful<gpui::Div>| button.px_3().text_size(px(12.));
@@ -551,16 +610,7 @@ impl Render for PictureDialog {
         let body = div().p_4().flex().flex_col().gap_3().child(body).children(error).child(foot).into_any_element();
         let content = vec![dialog_title(title.clone(), &colors), body];
         let keys: Keys<Self> = (|cx| cx.emit(Answer(None)), Self::step);
-        let shown = match self.ask {
-            Ask::Cut { .. } => sheet(("picture-dialog", title, px(ROOM.0 + 48.)), Some(&self.focus), keys, &colors, content, cx).into_any_element(),
-            _ => hung_sheet(("picture-dialog", title, px(440.)), Some(&self.focus), keys, &colors, content, cx).into_any_element(),
-        };
-        div().absolute().inset_0().on_key_down(cx.listener(|this, event, window, cx| {
-            // Only what the dialog itself gets: a button has its own Enter.
-            if this.focus.is_focused(window) {
-                this.key(event, cx);
-            }
-        })).child(shown)
+        div().absolute().inset_0().child(hung_sheet(("picture-dialog", title, px(440.)), Some(&self.focus), keys, &colors, content, cx))
     }
 }
 
@@ -592,13 +642,13 @@ mod tests {
         let whole = image::DynamicImage::ImageRgba8(image::RgbaImage::from_fn(1200, 800, |x, _| image::Rgba(if x < 600 { [255, 0, 0, 255] } else { [0, 0, 255, 128] })));
         let mut png = Vec::new();
         whole.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
-        let cut = Cut::read(&png, "foto.di casa").unwrap();
+        let cut = Cut::read(&png, "foto.di casa", None).unwrap();
         assert_eq!((cut.size, cut.name.as_str(), cut.is_photo), ((600., 400.), "cropped-foto.di casa", false));
         // The right half.
         let area = Area { x: 300., y: 100., w: 300., h: 50. };
         let (format, bytes) = Cut::cut(&cut.whole, cut.size, area, cut.is_photo).unwrap();
         let part = image::load_from_memory(&bytes).unwrap().to_rgba8();
         assert_eq!((format, part.dimensions(), part.get_pixel(0, 0).0), (ImageFormat::Png, (600, 100), [0, 0, 255, 128]));
-        assert!(Cut::read(b"<svg/>", "a").is_err());
+        assert!(Cut::read(b"<svg/>", "a", None).is_err());
     }
 }
