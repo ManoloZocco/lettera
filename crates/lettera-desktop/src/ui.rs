@@ -148,22 +148,6 @@ fn icon_toggle(id: &'static str, picture: &'static str, label: SharedString, on:
         .child(sized(picture, 16., color(colors.primary)))
 }
 
-/// A row of a list where one is chosen. The keys are for the list, also after a click.
-pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, label: SharedString, colors: &Palette) -> Stateful<Div> {
-    pressable((id, at), label, colors)
-        .debug_selector(|| format!("{id}-{at}"))
-        .role(Role::ListBoxOption)
-        .aria_selected(selected)
-        .aria_position_in_set(at + 1)
-        .aria_size_of_set(count)
-        .w_full()
-        .h(px(28.))
-        .justify_start()
-        .when(selected, |row| {
-            row.aria_active_descendant().bg(color(colors.primary.with_alpha(0.12))).text_color(color(colors.primary))
-        })
-}
-
 /// Something that is on or off.
 pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &Palette) -> Stateful<Div> {
     bare(id, label, colors)
@@ -561,7 +545,6 @@ pub(crate) fn dialog<T: 'static>(
 
 /// The top of a panel: its title, and what closes it.
 pub(crate) fn sheet_title<T: 'static>(title: SharedString, close: fn(&mut Context<T>), colors: &Palette, cx: &mut Context<T>) -> AnyElement {
-    let name = cx.global::<crate::Environment>().texts.get("common.close");
     div()
         .flex()
         .items_center()
@@ -571,14 +554,18 @@ pub(crate) fn sheet_title<T: 'static>(title: SharedString, close: fn(&mut Contex
         .border_b_1()
         .border_color(color(colors.border))
         .child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(title))
-        .child(
-            ghost_button("sheet-close", name, colors)
-                .debug_selector(|| "sheet-close".into())
-                .size(px(24.))
-                .child(lit("x", 16., colors))
-                .on_click(cx.listener(move |_, _, _, cx| close(cx))),
-        )
+        .child(sheet_close(close, colors, cx))
         .into_any_element()
+}
+
+/// The button that closes a panel.
+pub(crate) fn sheet_close<T: 'static>(close: fn(&mut Context<T>), colors: &Palette, cx: &mut Context<T>) -> Stateful<Div> {
+    let name = cx.global::<crate::Environment>().texts.get("common.close");
+    ghost_button("sheet-close", name, colors)
+        .debug_selector(|| "sheet-close".into())
+        .size(px(24.))
+        .child(lit("x", 16., colors))
+        .on_click(cx.listener(move |_, _, _, cx| close(cx)))
 }
 
 /// The same as [`dialog`], with nothing of its own in it.

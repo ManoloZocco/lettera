@@ -20,14 +20,13 @@ use crate::look::{self, color};
 use crate::menus::{self, CloseTab, FocusNext, FocusPrevious, Minimize, ShowNews, Zoom};
 use crate::mixer::Mixer;
 use crate::palette::{Dismiss, field_style};
-use crate::popup::{self, Item, Place as MenuPlace, Popup};
+use crate::popup::{HasMenus, Item, Menus, Place as MenuPlace};
 use crate::prose::prose;
 use crate::restore::BackupList;
 use crate::settings_controls::{SMALL, Sized as _, about, back, control, field_box, line, name, read_about, title};
 use crate::settings_rows::{Control, Line, Look, Part, Place, Row, Rows, SYSTEM, Set, clock, commit, own_fonts, version};
 pub(crate) use crate::settings_rows::Section;
 use crate::snippets::SnippetList;
-use crate::status_bar::Spot;
 use crate::sync_panel::SyncPanel;
 use crate::ui::{Reads as _, Spoken as _, bare, ring, step_inside, switch};
 use crate::{Environment, LetteraWindow, Texts, backup, sound, update, writing};
@@ -43,9 +42,6 @@ fn fonts(texts: &Texts, cx: &App) -> Vec<(FontFamily, SharedString)> {
     let others = names.into_iter().map(|name| (FontFamily::Os(name.clone()), name.into()));
     own.clone().into_iter().chain(others).collect()
 }
-
-/// A menu that is open, and the button it is of.
-type Menu = (&'static str, Entity<Popup<Set>>, Subscription);
 
 /// A number that one can write.
 struct Field {
@@ -65,9 +61,7 @@ pub struct SettingsPanel {
     rows: Vec<FocusHandle>,
     scroll: ScrollHandle,
     tabs: [FocusHandle; Section::ALL.len()],
-    /// The buttons that open a menu: where they are, and who has the keys when it closes.
-    menus: Vec<(&'static str, Spot, FocusHandle)>,
-    menu: Option<Menu>,
+    menus: Menus<Set>,
     fields: Vec<Field>,
     message: Option<SharedString>,
     mixer: Entity<Mixer>,
@@ -82,6 +76,16 @@ pub struct SettingsPanel {
     /// The look of the documents.
     example: Style,
     _events: Subscription,
+}
+
+impl HasMenus<Set> for SettingsPanel {
+    fn menus(&mut self) -> &mut Menus<Set> {
+        &mut self.menus
+    }
+
+    fn chosen(&mut self, set: Set, cx: &mut Context<Self>) {
+        change(cx, |settings| set(settings));
+    }
 }
 
 impl Focusable for SettingsPanel {
@@ -294,8 +298,7 @@ impl SettingsPanel {
                 rows: Vec::new(),
                 scroll,
                 tabs: std::array::from_fn(|_| cx.focus_handle()),
-                menus: Vec::new(),
-                menu: None,
+                menus: Menus::default(),
                 fields: Vec::new(),
                 message: None,
                 mixer,
@@ -511,43 +514,8 @@ impl SettingsPanel {
     // The menus of the choices.
 
     fn menu_button(&mut self, id: &'static str, label: SharedString, shown: SharedString, colors: &Palette, items: impl Fn(&App) -> Vec<Item<Set>> + 'static, cx: &mut Context<Self>) -> Stateful<Div> {
-        let at = self.menus.iter().position(|(of, ..)| *of == id).unwrap_or_else(|| {
-            self.menus.push((id, Spot::default(), cx.focus_handle().tab_index(0).tab_stop(true)));
-            self.menus.len() - 1
-        });
-        let (_, spot, focus) = &self.menus[at];
-        select(id, label.clone(), None, shown, colors)
-            .debug_selector(|| id.to_owned())
-            .sized_as((12., 16.))
-            .track_focus(focus)
-            .aria_expanded(self.menu.as_ref().is_some_and(|(of, ..)| *of == id))
-            .child(spot.mark())
-            .on_click(cx.listener(move |this, _, window, cx| {
-                let items = items(cx);
-                this.open_menu(at, label.clone(), items, window, cx);
-            }))
-    }
-
-    fn open_menu(&mut self, at: usize, label: SharedString, items: Vec<Item<Set>>, window: &mut Window, cx: &mut Context<Self>) {
-        let (id, spot, focus) = &self.menus[at];
-        let (id, place, focus) = (*id, MenuPlace::Below(spot.get()), focus.clone());
-        let menu = cx.new(|cx| Popup::new(label, items, place, window, cx));
-        let events = cx.subscribe_in(&menu, window, move |this, menu, popup::Done(set), window, cx| {
-            // A menu that closes loses the keys, and says it again.
-            if this.menu.as_ref().is_none_or(|(_, now, _)| now != menu) {
-                return;
-            }
-            this.menu = None;
-            if menu.focus_handle(cx).is_focused(window) {
-                window.focus(&focus, cx);
-            }
-            if let Some(set) = set {
-                change(cx, |settings| set(settings));
-            }
-            cx.notify();
-        });
-        self.menu = Some((id, menu, events));
-        cx.notify();
+        let button = select(id, label.clone(), None, shown, colors).sized_as((12., 16.));
+        self.menus.on(button, (id, label), MenuPlace::Below, items, cx)
     }
 
     // The numbers to write.
@@ -1120,7 +1088,7 @@ impl Render for SettingsPanel {
             .child(self.head(&colors, window, cx))
             .child(div().flex().flex_1().min_h_0().child(self.sections(&visible, &colors, cx)).child(body))
             .child(self.foot(&colors, cx))
-            .children(self.menu.as_ref().map(|(_, menu, _)| menu.clone()))
+            .children(self.menus.open())
             .children(frame::is_ours(window).then(|| frame::buttons(|(), window, _| window.remove_window(), &colors, window, cx)))
             .children(LetteraWindow::resize_edges(window))
     }

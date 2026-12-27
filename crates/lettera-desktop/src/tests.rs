@@ -3551,6 +3551,21 @@ impl Test<'_> {
     fn chapters(&mut self) -> Vec<String> {
         self.names("ListBoxOption")
     }
+
+    /// Chooses in one of the menus of the panel.
+    fn in_compile(&mut self, menu: &'static str, wanted: &str) -> &mut Self {
+        self.click(menu);
+        let labels = self.window.read_with(self.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).menu(cx).unwrap());
+        let now = self.window.read_with(self.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).menu_at(cx).unwrap());
+        let at = labels.iter().position(|label| label.as_ref() == wanted).unwrap_or_else(|| panic!("{wanted} is not in {labels:?}"));
+        for _ in now..at {
+            self.keys("down");
+        }
+        for _ in at..now {
+            self.keys("up");
+        }
+        self.press("enter")
+    }
 }
 
 const CHAPTERS: [(&str, &str); 2] = [("Alba.md", "Due parole"), ("Notte.md", "Ciao {{nome}}, bene")];
@@ -3569,10 +3584,10 @@ fn a_folder_becomes_a_project_and_its_chapters_one_file(cx: &mut TestAppContext)
     test.keys("alt-down");
     assert_eq!(test.chapters(), ["Notte, 3 parole", "Alba, 2 parole"]);
     assert!(test.names("Status").contains(&"Alba: posizione 2 di 2".into()), "{:?}", test.names("Status"));
-    test.click("chapter↑1").click("chapter↓0");
+    test.click("chapter-up-1").click("chapter-down-0");
     assert_eq!(test.chapters(), ["Notte, 3 parole", "Alba, 2 parole"]);
-    assert_eq!(test.names("Button").iter().filter(|name| name.starts_with("Sposta")).count(), 2);
-    test.click("compile.separator-1").click("compile.headingLevel-1");
+    assert_eq!(test.names("Button").iter().filter(|name| name.starts_with("Sposta")).count(), 4);
+    test.in_compile("compile.separator", "Riga orizzontale").in_compile("compile.headingLevel", "H2");
     test.window.update_in(test.cx, |this, window, cx| {
         let field = this.compile.as_ref().unwrap().0.read(cx).new_focus(0, cx);
         window.focus(&field, cx);
@@ -3580,18 +3595,20 @@ fn a_folder_becomes_a_project_and_its_chapters_one_file(cx: &mut TestAppContext)
     test.write("no me!").keys("tab").write("Ada").keys("tab").press("enter");
     // Beside the project: inside, it would be one more chapter the next time.
     let (project, path) = (PathBuf::from(test.path("libro")), PathBuf::from(test.path("libro.md")));
-    test.click("compile-Markdown");
+    test.in_compile("compile-formats", "Markdown");
     test.cx.simulate_new_path_selection(|place| {
         assert_eq!(Some(place), project.parent());
         Some(path)
     });
     test.cx.run_until_parked();
     assert_eq!(test.on_disk("libro.md"), "## Notte\n\nCiao {{nome}}, bene\n\n---\n\n## Alba\n\nDue parole");
-    test.click("compile-HTML").save_panel("libro.html");
+    test.in_compile("compile-formats", "HTML").save_panel("libro.html");
     assert!(test.on_disk("libro.html").contains("Ciao Ada, bene"));
     // Without chapters there is nothing to make.
     test.click("chapters-all");
-    assert!(test.names("Button").iter().all(|name| !name.starts_with("Esporta")));
+    test.click("compile-export").click("compile-formats");
+    assert!(!test.cx.did_prompt_for_new_path());
+    assert!(test.window.read_with(test.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).menu(cx).is_none()));
     test.click("chapter-1");
     // Asked again with the panel open, it does not forget it.
     test.cx.dispatch_action(crate::menus::CompileProject);
@@ -3643,12 +3660,14 @@ fn the_pages_of_a_manuscript_follow_what_is_chosen(cx: &mut TestAppContext) {
     test.wait(1.);
     assert_eq!(count(&mut test), Some(2));
     test.wait(0.1);
-    assert_eq!(test.names("Image"), ["1 / 2", "2 / 2"]);
-    test.click("compile.separator-1").wait(1.);
+    assert_eq!(test.names("Image"), ["1 / 2"]);
+    test.click("manuscript-pages").keys("end");
+    assert!(test.names("Image").contains(&"2 / 2".into()));
+    test.in_compile("compile.separator", "Riga orizzontale").wait(1.);
     assert_eq!(count(&mut test), Some(1));
     test.click("chapters-all").wait(1.);
     assert_eq!(count(&mut test), None);
-    assert!(test.names("Status").contains(&"Nessuna anteprima disponibile".into()));
+    assert!(test.names("Status").contains(&"Nessun documento selezionato".into()));
 }
 
 #[gpui::test]
@@ -3659,7 +3678,7 @@ fn a_manuscript_can_be_made_in_a_small_window(cx: &mut TestAppContext) {
     for (width, height) in [(1200., 700.), (480., 320.)] {
         test.cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(height)));
         test.cx.run_until_parked();
-        for name in ["compile-PDF", "compile-Markdown", "chapter-0"] {
+        for name in ["compile-export", "compile-formats", "sheet-close", "chapter-0"] {
             let place = test.cx.debug_bounds(name).unwrap();
             assert!(place.top() >= gpui::px(0.) && place.bottom() <= gpui::px(height) && place.right() <= gpui::px(width), "{name} {place:?}");
         }

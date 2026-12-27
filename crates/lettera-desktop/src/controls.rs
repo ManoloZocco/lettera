@@ -291,3 +291,26 @@ pub(crate) fn select(id: impl Into<gpui::ElementId>, label: SharedString, pictur
         .child(div().flex_1().min_w_0().truncate().child(shown))
         .child(sized("chevron-down", 14., color(colors.muted_foreground)))
 }
+
+/// The same in a small row, as wide as the longest of its options.
+pub(crate) fn small_select(id: &'static str, label: SharedString, shown: SharedString, options: impl IntoIterator<Item = SharedString>, colors: &Palette) -> Stateful<Div> {
+    let options = options.into_iter().map(|option| div().h_0().overflow_hidden().invisible().child(option));
+    bare(id, label, colors)
+        .role(Role::ComboBox)
+        .aria_value(shown.clone())
+        .tab_index(0)
+        .relative()
+        .flex_none()
+        .h(px(26.))
+        .gap_2()
+        .rounded_lg()
+        .border_1()
+        .border_color(color(colors.control_border))
+        .pl_3()
+        .pr(px(3.))
+        .text_size(px(11.))
+        .line_height(px(16.5))
+        .text_color(color(colors.foreground))
+        .child(div().flex().flex_col().whitespace_nowrap().children(options).child(shown))
+        .child(sized("chevron-down", 12., color(colors.foreground)))
+}

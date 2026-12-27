@@ -3,10 +3,11 @@
 use std::time::{Duration, Instant};
 
 use gpui::{
-    Anchor, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Window,
+    Anchor, App, Bounds, Context, Div, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Stateful, Subscription, Window,
     accesskit::Toggled, anchored, deferred, div, point, prelude::*, px,
 };
 
+use crate::status_bar::Spot;
 use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::{self, color};
@@ -74,6 +75,70 @@ impl From<Point<Pixels>> for Place {
     }
 }
 
+/// Who has some buttons that open a menu.
+pub(crate) trait HasMenus<T>: Sized {
+    fn menus(&mut self) -> &mut Menus<T>;
+    fn chosen(&mut self, what: T, cx: &mut Context<Self>);
+}
+
+/// The buttons that open a menu, and the one that is open.
+pub(crate) struct Menus<T> {
+    buttons: Vec<(&'static str, Spot, FocusHandle)>,
+    open: Option<(&'static str, Entity<Popup<T>>, Subscription)>,
+}
+
+impl<T> Default for Menus<T> {
+    fn default() -> Self {
+        Self { buttons: Vec::new(), open: None }
+    }
+}
+
+impl<T: Clone + 'static> Menus<T> {
+    /// The menu that is open, to draw over the rest.
+    pub fn open(&self) -> Option<Entity<Popup<T>>> {
+        self.open.as_ref().map(|(_, menu, _)| menu.clone())
+    }
+
+    /// Makes a button open a menu.
+    pub fn on<V: HasMenus<T> + 'static>(
+        &mut self,
+        button: Stateful<Div>,
+        (id, label): (&'static str, SharedString),
+        place: fn(Bounds<Pixels>) -> Place,
+        items: impl Fn(&App) -> Vec<Item<T>> + 'static,
+        cx: &mut Context<V>,
+    ) -> Stateful<Div> {
+        let at = self.buttons.iter().position(|(of, ..)| *of == id).unwrap_or_else(|| {
+            self.buttons.push((id, Spot::default(), cx.focus_handle().tab_index(0).tab_stop(true)));
+            self.buttons.len() - 1
+        });
+        let (_, spot, focus) = &self.buttons[at];
+        let is_open = self.open.as_ref().is_some_and(|(of, ..)| *of == id);
+        button.debug_selector(|| id.to_owned()).track_focus(focus).aria_expanded(is_open).child(spot.mark()).on_click(cx.listener(move |this, _, window, cx| {
+            let items = items(cx);
+            let (_, spot, focus) = &this.menus().buttons[at];
+            let (place, focus) = (place(spot.get()), focus.clone());
+            let menu = cx.new(|cx| Popup::new(label.clone(), items, place, window, cx));
+            let events = cx.subscribe_in(&menu, window, move |this, menu, Done(what), window, cx| {
+                // A menu that closes loses the keys, and says it again.
+                if this.menus().open.as_ref().is_none_or(|(_, now, _)| now != menu) {
+                    return;
+                }
+                this.menus().open = None;
+                if menu.focus_handle(cx).is_focused(window) {
+                    window.focus(&focus, cx);
+                }
+                if let Some(what) = what.clone() {
+                    this.chosen(what, cx);
+                }
+                cx.notify();
+            });
+            this.menus().open = Some((id, menu, events));
+            cx.notify();
+        }))
+    }
+}
+
 /// What the user chose, or nothing.
 pub struct Done<T>(pub Option<T>);
 
@@ -112,6 +177,11 @@ impl<T: Clone + 'static> Popup<T> {
     #[cfg(test)]
     pub fn labels(&self) -> Vec<SharedString> {
         self.items.iter().map(|item| item.label.clone()).collect()
+    }
+
+    #[cfg(test)]
+    pub fn selected(&self) -> usize {
+        self.selected
     }
 
     /// Goes to the next row that starts with what is being typed.

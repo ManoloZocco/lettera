@@ -6,24 +6,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, App, Context, FocusHandle, KeyDownEvent, Pixels, RenderImage, Role, ScrollStrategy, SharedString, UniformListScrollHandle, Window,
-    div, img, prelude::*, px, uniform_list,
+    Animation, AnimationExt as _, AnyElement, App, Context, FocusHandle, Hsla, KeyDownEvent, Pixels, RenderImage, Role, ScrollStrategy, SharedString, Transformation, UniformListScrollHandle, Window,
+    div, hsla, img, percentage, prelude::*, px, uniform_list,
 };
 use lettera_pdf::{A4, Pages};
 
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
+use crate::icons::sized;
 use crate::look::{self, color};
 
 /// How long the pages wait for another change.
 const PAUSE: Duration = Duration::from_millis(750);
-/// How wide a page is on the screen.
-const WIDTH: Pixels = px(320.);
+/// The most and the least that a page is wide on the screen.
+const WIDTHS: (Pixels, Pixels) = (px(640.), px(200.));
 /// What is between two pages.
 const GAP: Pixels = px(12.);
 /// The pages that are ready above and below those on the screen.
 const NEAR: usize = 2;
+
+/// The text over them: they are white in every theme.
+const QUIET: Hsla = hsla(0., 0., 0.32, 1.);
 
 /// What makes the pages, far from the keys: it can take a while.
 pub type Make = Box<dyn FnOnce() -> Result<Pages, String> + Send>;
@@ -43,6 +47,8 @@ pub struct PagesView {
     changes: usize,
     working: bool,
     error: Option<SharedString>,
+    /// How wide a page is on the screen.
+    width: Pixels,
     /// The page that the keys are at.
     at: usize,
     focus: FocusHandle,
@@ -66,12 +72,23 @@ impl PagesView {
             changes: 0,
             working: false,
             error: None,
+            width: WIDTHS.0,
             at: 0,
             focus: cx.focus_handle().tab_stop(true),
             scroll: UniformListScrollHandle::new(),
         };
         this.refresh(cx);
         this
+    }
+
+    /// Makes the pages as wide as the place they are in.
+    pub fn fit(&mut self, room: Pixels, cx: &mut Context<Self>) {
+        let width = (room - GAP * 2.).clamp(WIDTHS.1, WIDTHS.0);
+        if self.width != width {
+            self.width = width;
+            self.forget(|_| false, cx);
+            cx.notify();
+        }
     }
 
     /// Something changed. The pages are made one time after the other, never two together: a book takes a lot
@@ -132,7 +149,8 @@ impl PagesView {
         }
         let pages = self.pages.clone()?;
         self.pictures.insert(page, Picture::Asked);
-        let width = (f32::from(WIDTH) * scale) as u32;
+        let shown = self.width;
+        let width = (f32::from(shown) * scale) as u32;
         cx.spawn(async move |this, cx| {
             let of = pages.clone();
             let picture = cx.background_spawn(async move {
@@ -145,7 +163,7 @@ impl PagesView {
             let Some(image) = picture.await else { return };
             this.update(cx, |this, cx| {
                 // Those of before are not of these pages.
-                let is_now = this.pages.as_ref().is_some_and(|now| Arc::ptr_eq(now, &pages));
+                let is_now = this.width == shown && this.pages.as_ref().is_some_and(|now| Arc::ptr_eq(now, &pages));
                 if is_now && let Some(picture) = this.pictures.get_mut(&page) {
                     *picture = Picture::Ready(image);
                     cx.notify();
@@ -183,13 +201,20 @@ impl Render for PagesView {
         let texts = &cx.global::<Environment>().texts;
         let name = texts.get("compile.previewTitle");
         let count = self.pages.as_ref().map_or(0, |pages| pages.count());
-        let said = match (&self.error, self.working) {
-            (_, true) => Some(texts.get("compile.compiling")),
-            (Some(error), _) => Some(error.clone()),
-            _ if count == 0 => Some(texts.get("compile.noPreview")),
-            _ => None,
+        let status = |said: SharedString| div().id("pages-status").role(Role::Status).spoken().aria_label(said.clone()).absolute().inset_0().flex().flex_col_reverse().items_center().justify_center().gap_3().text_size(px(12.)).text_color(QUIET).child(said);
+        let said = match &self.error {
+            _ if self.working => {
+                let said = texts.get("compile.compiling");
+                let turning = Animation::new(Duration::from_secs(1)).repeat();
+                let wheel = sized("loader-circle", 32., color(colors.primary)).with_animation("pages-wheel", turning, |wheel, share| wheel.with_transformation(Transformation::rotate(percentage(share))));
+                Some(status(said).bg(gpui::white().opacity(0.7)).child(wheel))
+            }
+            Some(error) => Some(status(error.clone()).p_4()),
+            None if count == 0 => Some(status(texts.get("compile.noPreview"))),
+            None => None,
         };
-        let height = WIDTH * (A4.1 / A4.0) as f32;
+        let width = self.width;
+        let height = width * (A4.1 / A4.0) as f32;
         let ring = color(colors.primary);
         let rows = uniform_list(
             "pages",
@@ -200,7 +225,7 @@ impl Render for PagesView {
                 let scale = window.scale_factor();
                 let page = |page: usize| {
                     let picture = this.picture(page, scale, cx);
-                    let sheet = div().w(WIDTH).h(height).bg(gpui::white()).shade(Shade::Medium).children(picture.map(|picture| img(picture).size_full()));
+                    let sheet = div().w(width).h(height).bg(gpui::white()).shade(Shade::Medium).children(picture.map(|picture| img(picture).size_full()));
                     let number = format!("{} / {count}", page + 1);
                     div().id(("page", page)).role(Role::Image).aria_label(number).w_full().h(height + GAP).flex().justify_center().child(sheet).into_any_element()
                 };
@@ -209,22 +234,19 @@ impl Render for PagesView {
         );
         div()
             .id("manuscript-pages")
+            .debug_selector(|| "manuscript-pages".to_owned())
             .role(Role::Group)
             .aria_label(name)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event, _, cx| this.key(event, cx)))
             .relative()
             .size_full()
-            .bg(color(colors.muted))
+            .bg(gpui::white())
             .border_1()
-            .border_color(color(colors.muted))
+            .border_color(gpui::white())
             .focus_visible(move |s| s.border_color(ring))
             .pt_3()
             .child(rows.track_scroll(&self.scroll).size_full())
-            .children(said.map(|said| {
-                let text = div().id("pages-status").role(Role::Status).spoken().aria_label(said.clone()).px_3().py_1().rounded_lg();
-                let text = text.bg(color(colors.background)).text_color(color(colors.muted_foreground)).text_size(px(12.)).child(said);
-                div().absolute().bottom_3().left_0().right_0().flex().justify_center().child(text)
-            }))
+            .children(said)
     }
 }

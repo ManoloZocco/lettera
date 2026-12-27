@@ -18,7 +18,7 @@ export function CompilePreview({ documents, config: _config, pdfPath, compiling 
 
   if (documents.length === 0) {
     return (
-      <div role="status" className="flex-1 flex items-center justify-center text-muted-foreground text-xs">
+      <div role="status" className="flex h-full items-center justify-center text-muted-foreground text-xs">
         {t("compile.noDocuments", "Nessun documento selezionato")}
       </div>
     );
