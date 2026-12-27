@@ -13,6 +13,7 @@ use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::{self, color};
 use crate::palette::Dismiss;
+use lettera_theme::Palette;
 
 /// After this what is typed is another word.
 const PAUSE: Duration = Duration::from_millis(700);
@@ -70,6 +71,8 @@ pub enum Place {
     At(Point<Pixels>),
     /// Above a button, and it ends where the button does.
     Above(Bounds<Pixels>),
+    /// The same, for the formats of a file. Its rows go from side to side.
+    Over(Bounds<Pixels>),
     /// Below a button, and it ends where the button does.
     End(Bounds<Pixels>),
     /// Below the button of a choice from a list, and at least as wide.
@@ -80,6 +83,23 @@ pub enum Place {
     Under(Bounds<Pixels>),
     /// Below a button that is over a picture, and it ends where the button does. Its rows are larger.
     Large(Bounds<Pixels>),
+}
+
+/// How a menu looks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Face {
+    Plain,
+    /// Its name is above the rows.
+    Titled,
+    /// The list of a choice.
+    List,
+    /// The same, with nothing around its rows.
+    Flush,
+    /// The same, of a round button.
+    Round,
+    /// The formats of a file.
+    Formats,
+    Large,
 }
 
 impl From<Point<Pixels>> for Place {
@@ -222,11 +242,26 @@ impl<T: Clone + 'static> Popup<T> {
         let on = items.iter().position(|item| item.on == Some(true));
         let at = at.into();
         // In a list of a choice the one that is on is shown at once.
-        let is_list = matches!(at, Place::Below(_) | Place::Flush(_) | Place::Under(_));
+        let is_list = matches!(Self::face_at(at), Face::List | Face::Flush | Face::Round);
         let (selected, is_lit) = (on.unwrap_or(0), (is_list && on.is_some()) || window.last_input_was_keyboard());
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(selected);
         Self { label, is_titled: false, min_width: 160., note: None, items, at, selected, is_lit, focus, scroll, typed: (String::new(), Instant::now()) }
+    }
+
+    fn face_at(at: Place) -> Face {
+        match at {
+            Place::At(_) | Place::Above(_) | Place::End(_) => Face::Plain,
+            Place::Over(_) => Face::Formats,
+            Place::Below(_) => Face::List,
+            Place::Flush(_) => Face::Flush,
+            Place::Under(_) => Face::Round,
+            Place::Large(_) => Face::Large,
+        }
+    }
+
+    fn face(&self) -> Face {
+        if self.is_titled { Face::Titled } else { Self::face_at(self.at) }
     }
 
     #[cfg(test)]
@@ -285,20 +320,79 @@ impl<T: Clone + 'static> Popup<T> {
     }
 }
 
+impl<T: Clone + 'static> Popup<T> {
+    /// What is in a row, and its colors.
+    fn dress(row: Stateful<Div>, item: &Item<T>, face: Face, selected: bool, colors: &Palette) -> Stateful<Div> {
+        let is_on = item.on == Some(true);
+        let quiet = if item.is_red { colors.destructive } else { colors.muted_foreground };
+        let (ink, lit) = if item.is_red { (quiet, quiet.with_alpha(0.1)) } else { (colors.foreground, colors.foreground.with_alpha(0.05)) };
+        let choice = if is_on { colors.primary } else { colors.foreground };
+        match face {
+            Face::Plain => {
+                let quiet = if is_on { ink } else { quiet };
+                let on = item.on.map(|on| div().w(px(12.)).children(on.then(|| sized("check", 12., color(ink)))));
+                row.px_3()
+                    .h(px(28.))
+                    .text_color(color(quiet))
+                    .when(selected, |row| row.bg(color(lit)).text_color(color(ink)))
+                    .children(on)
+                    .children(item.icon.map(|name| sized(name, 13., color(if selected { ink } else { quiet }))))
+                    .child(item.label.clone())
+            }
+            Face::Titled => {
+                let ink = color(if selected || is_on { colors.foreground } else { colors.muted_foreground });
+                row.px_3()
+                    .h(px(28.))
+                    .text_color(ink)
+                    .when(selected, |row| row.bg(color(lit)))
+                    .children(item.icon.map(|name| sized(name, 14., ink)))
+                    .child(div().flex_1().child(item.label.clone()))
+                    .when(is_on, |row| row.child(sized("check", 12., color(colors.primary))))
+            }
+            Face::List | Face::Flush | Face::Round => {
+                let is_off = item.why_not.is_some();
+                let lit = color(if face == Face::Round { colors.accent } else { colors.foreground.with_alpha(0.1) });
+                row.flex_wrap()
+                    .px_2()
+                    .map(|row| match face {
+                        Face::Flush => row.h(px(28.)),
+                        Face::Round => row.h(px(28.)).py(px(5.)).rounded_sm(),
+                        _ => row.py(px(5.)).rounded_sm(),
+                    })
+                    .text_color(color(choice))
+                    .when(is_on, |row| row.font_weight(FontWeight::MEDIUM))
+                    .when(selected, |row| row.bg(lit))
+                    .when_some(item.font.clone(), |row, font| row.font_family(font))
+                    .children(item.icon.map(|name| sized(name, 13., color(choice)).when(is_off, |icon| icon.opacity(0.5))))
+                    .child(div().flex_1().min_w_0().truncate().when(is_off, |text| text.opacity(0.5)).child(item.label.clone()))
+                    .when(is_on, |row| row.child(sized("check", 12., color(choice))))
+            }
+            Face::Formats => row
+                .px_3()
+                .h(px(32.5))
+                .text_color(color(choice))
+                .when(is_on, |row| row.font_weight(FontWeight::MEDIUM))
+                .when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1))))
+                .child(item.label.clone()),
+            Face::Large => {
+                let (ink, lit) = if item.is_red { (ink, lit) } else { (colors.popover_foreground, colors.accent) };
+                row.px_4()
+                    .h(px(40.))
+                    .text_color(color(ink))
+                    .when(selected, |row| row.bg(color(lit)))
+                    .when(is_on, |row| row.font_weight(FontWeight::SEMIBOLD))
+                    .child(item.label.clone())
+            }
+        }
+    }
+}
+
 impl<T: Clone + 'static> Render for Popup<T> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
-        // The list of a choice has its own look.
-        let list = match self.at {
-            Place::Below(button) if !self.is_titled => Some(button.size.width.max(px(140.))),
-            Place::Flush(button) => Some(button.size.width),
-            Place::Under(_) if !self.is_titled => Some(px(170.)),
-            _ => None,
-        };
+        let face = self.face();
         let items = self.items.iter().enumerate().flat_map(|(ix, item)| {
             let (does, selected) = (item.does.clone(), self.is_lit && ix == self.selected);
-            let quiet = if item.is_red { colors.destructive } else { colors.muted_foreground };
-            let (ink, lit) = if item.is_red { (quiet, quiet.with_alpha(0.1)) } else { (colors.foreground, colors.foreground.with_alpha(0.05)) };
             let line = item.apart.then(|| div().h(px(1.)).my_1().bg(color(colors.border)).into_any_element());
             let row = div()
                 .id(ix)
@@ -311,53 +405,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
                 .items_center()
                 .gap_2()
                 .cursor_pointer();
-            let row = if matches!(self.at, Place::Large(_)) {
-                let (ink, lit) = if item.is_red { (colors.destructive, lit) } else { (colors.popover_foreground, colors.accent) };
-                row.px_4()
-                    .h(px(40.))
-                    .text_color(color(ink))
-                    .when(selected, |row| row.bg(color(lit)))
-                    .when(item.on == Some(true), |row| row.font_weight(FontWeight::SEMIBOLD))
-                    .child(item.label.clone())
-            } else if list.is_some() {
-                let is_on = item.on == Some(true);
-                let ink = if is_on { colors.primary } else { colors.foreground };
-                row.flex_wrap()
-                    .px_2()
-                    .py(px(5.))
-                    .rounded_sm()
-                    .text_color(color(ink))
-                    .when(is_on, |row| row.font_weight(FontWeight::MEDIUM))
-                    .map(|row| match self.at {
-                        Place::Flush(_) => row.h(px(28.)).py_0().rounded_none().when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1)))),
-                        Place::Under(_) => row.h(px(28.)).when(selected, |row| row.bg(color(colors.accent))),
-                        _ => row.when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1)))),
-                    })
-                    .when_some(item.font.clone(), |row, font| row.font_family(font))
-                    .children(item.icon.map(|name| sized(name, 13., color(ink)).when(item.why_not.is_some(), |icon| icon.opacity(0.5))))
-                    .child(div().flex_1().min_w_0().truncate().when(item.why_not.is_some(), |text| text.opacity(0.5)).child(item.label.clone()))
-                    .when(is_on, |row| row.child(sized("check", 12., color(ink))))
-            } else if self.is_titled {
-                let is_on = item.on == Some(true);
-                let ink = color(if selected || is_on { colors.foreground } else { colors.muted_foreground });
-                row.px_3()
-                    .h(px(28.))
-                    .text_color(ink)
-                    .when(selected, |row| row.bg(color(lit)))
-                    .children(item.icon.map(|name| sized(name, 14., ink)))
-                    .child(div().flex_1().child(item.label.clone()))
-                    .when(is_on, |row| row.child(sized("check", 12., color(colors.primary))))
-            } else {
-                let quiet = if item.on == Some(true) { ink } else { quiet };
-                let on = item.on.map(|on| div().w(px(12.)).children(on.then(|| sized("check", 12., color(ink)))));
-                row.px_3()
-                    .h(px(28.))
-                    .text_color(color(quiet))
-                    .when(selected, |row| row.bg(color(lit)).text_color(color(ink)))
-                    .children(on)
-                    .children(item.icon.map(|name| sized(name, 13., color(if selected { ink } else { quiet }))))
-                    .child(item.label.clone())
-            };
+            let row = Self::dress(row, item, face, selected, &colors);
             let row = row
                 .children(item.why_not.clone().map(|why| div().w_full().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(why)))
                 .on_mouse_move(cx.listener(move |this, _, _, cx| {
@@ -380,15 +428,27 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Done(None))))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
-            .min_w(list.unwrap_or(px(if self.is_titled { 200. } else { self.min_width })))
-            .map(|menu| if matches!(self.at, Place::Flush(_)) { menu.rounded_sm().overflow_hidden() } else if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(if matches!(self.at, Place::Under(_)) { Pixels::MAX } else { px(288.) }).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
             .shade(Shade::Large)
             .border_1()
             .border_color(color(colors.border))
             .bg(color(colors.popover))
             .text_size(px(12.))
-            .when(matches!(self.at, Place::Large(_)), |menu| menu.min_w(px(180.)).py(px(6.)).text_size(px(14.)))
-            .when(self.is_titled, |menu| {
+            .map(|menu| match (face, self.at) {
+                (Face::List, Place::Below(button)) => menu.min_w(button.size.width.max(px(140.))).max_h(px(288.)),
+                (Face::Flush, Place::Flush(button)) => menu.min_w(button.size.width),
+                (Face::Round, _) => menu.min_w(px(170.)),
+                (Face::Titled, _) => menu.min_w(px(200.)),
+                (Face::Large, _) => menu.min_w(px(180.)),
+                _ => menu.min_w(px(self.min_width)),
+            })
+            .map(|menu| match face {
+                Face::List | Face::Round => menu.p_1().rounded_lg().max_w(px(420.)).overflow_y_scroll().track_scroll(&self.scroll),
+                Face::Flush => menu.rounded_sm().overflow_hidden(),
+                Face::Formats => menu.rounded_xl().overflow_hidden().text_size(px(11.)).line_height(px(16.5)),
+                Face::Large => menu.py(px(6.)).rounded_xl().text_size(px(14.)),
+                Face::Plain | Face::Titled => menu.py_1().rounded_xl(),
+            })
+            .when(face == Face::Titled, |menu| {
                 let title = div().px_3().py_1().text_size(px(11.)).line_height(px(16.5)).font_weight(FontWeight::MEDIUM);
                 menu.child(title.text_color(color(colors.muted_foreground)).child(self.label.to_uppercase()))
             })
@@ -397,6 +457,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
         let place = match self.at {
             Place::At(at) => anchored().position(at),
             Place::Above(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(6.))),
+            Place::Over(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(4.))),
             Place::End(button) => anchored().anchor(Anchor::TopRight).position(point(button.right(), button.bottom() + px(4.))),
             Place::Below(button) | Place::Flush(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
             Place::Large(button) => anchored().anchor(Anchor::TopRight).position(point(button.right(), button.bottom() + px(5.))),

@@ -749,9 +749,9 @@ impl CompilePanel {
             return both.child(off(main)).child(off(more));
         }
         let lit = move |button: Stateful<Div>| button.tab_index(0).hover(move |s| s.bg(back.opacity(0.9)));
-        let items = |_: &App| FORMATS.map(|(format, name)| Item::new(name.into(), Does::Export(format))).into();
+        let items = move |_: &App| FORMATS.map(|(of, name)| Item::new(name.into(), Does::Export(of)).on(of == format)).into();
         both.child(lit(main).on_click(cx.listener(move |this, _, _, cx| this.export(format, cx))))
-            .child(self.menus.on(lit(more), ("compile-formats", choose), Place::Above, items, cx))
+            .child(self.menus.on(lit(more), ("compile-formats", choose), Place::Over, items, cx))
     }
 }
 
