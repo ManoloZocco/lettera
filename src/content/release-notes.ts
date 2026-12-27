@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Lo stesso file di codice nei due riquadri",
+        description:
+          "Con un file di codice o di testo semplice aperto nei due riquadri, ognuno teneva il suo testo, e tornando nell'altro il salvataggio poteva rimettere quello vecchio. Ora quello che scrivi in uno compare subito anche nell'altro.",
+      },
+      {
+        tag: "fixed",
         title: "Anche Esci chiede se salvare",
         description:
           "Uscendo dal menu, o su Mac con ⌘Q, Lettera si chiudeva subito e le ultime modifiche non ancora salvate andavano perse. Ora chiede se salvarle, come quando chiudi la finestra.",

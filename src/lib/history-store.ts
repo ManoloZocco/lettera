@@ -215,20 +215,10 @@ export async function applyRestoredVersion(filePath: string, markdown: string): 
   );
   if (codeTabs.length > 0) {
     const { codeViewFor } = await import("@/lib/code-view-registry");
-    const hidden = new Set<string>();
-    for (const tab of codeTabs) {
-      const view = codeViewFor(tab.id);
-      if (view) view.replaceText(markdown);
-      else hidden.add(tab.id);
-    }
-    if (hidden.size > 0) {
-      useAppStore.setState((s) => ({
-        panes: s.panes.map((pane) => ({
-          ...pane,
-          tabs: pane.tabs.map((t) => (hidden.has(t.id) ? { ...t, content: markdown, isUnsaved: true } : t)),
-        })) as typeof s.panes,
-      }));
-    }
+    // One view is enough: the other one follows it, and so do the tabs that are not on screen.
+    const view = codeTabs.map((tab) => codeViewFor(tab.id)).find((view) => view !== null);
+    if (view) view.replaceText(markdown);
+    else useAppStore.getState().updateTab(codeTabs[0]!.id, { content: markdown, isUnsaved: true }, { syncMatchingPath: true });
     return;
   }
 

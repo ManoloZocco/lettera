@@ -1,3 +1,5 @@
+import type { ChangeSet, Text } from "@codemirror/state";
+
 /**
  * The live code views, one per pane at most.
  *
@@ -16,6 +18,8 @@ export interface CodeViewHandle {
   revealLine(line: number): void;
   /** Replaces the whole text as an edit: the tab turns unsaved, undo can take it back. */
   replaceText(text: string): void;
+  /** Makes an edit of the view of the same file in the other pane, that has `doc` now. Undo leaves it to that view. */
+  follow?(changes: ChangeSet, doc: Text): void;
   setReadOnly(readOnly: boolean): void;
 }
 

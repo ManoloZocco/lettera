@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { EditorState, Compartment } from "@codemirror/state";
+import { Annotation, Compartment, EditorState, Transaction, type Text } from "@codemirror/state";
 import {
   EditorView,
   keymap,
@@ -16,7 +16,7 @@ import { useCursorStore } from "@/stores/cursor-store";
 import { loadCodeLanguage, type CodeLanguageId } from "@/lib/code-languages";
 import { notifyCodeScroll, notifyCodeTextChange, registerCodeView, takePendingReveal } from "@/lib/code-view-registry";
 import { useAutoSave } from "@/hooks/useAutoSave";
-import { findTab } from "@/lib/tab-text";
+import { codeTwin, findTab } from "@/lib/tab-text";
 import { eventToKeyCombo, getAction, resolveKeybindings } from "@/lib/keybindings";
 import { isTauriDesktop, saveOrSaveAs } from "@/lib/tauri";
 import { registerContentFlusher } from "@/lib/editor-content-flush";
@@ -33,17 +33,16 @@ interface CodeViewProps {
   language: CodeLanguageId;
 }
 
+/** An edit that does not come from this view: from the disk, or from the view of the same file in the other pane. */
+const fromOutside = Annotation.define<boolean>();
+
+/** Of all the tabs that have this file as code: their views hold the same text. */
 function patchTab(tabId: string, patch: Partial<Tab>): void {
-  useAppStore.setState((s) => {
-    const panes = s.panes.map((pane) => ({
-      ...pane,
-      tabs: pane.tabs.map((t) => (t.id === tabId ? { ...t, ...patch } : t)),
-    })) as typeof s.panes;
-    const activePane = panes[s.activePaneIndex];
-    const activeTab = activePane.tabs.find((t) => t.id === activePane.activeTabId);
-    return { panes, tabs: activePane.tabs, isUnsaved: activeTab?.isUnsaved ?? false };
-  });
+  useAppStore.getState().updateTab(tabId, patch, { syncMatchingPath: true });
 }
+
+/** The change that puts `insert` in place of the whole text. */
+const wholeText = (view: EditorView, insert: string | Text) => ({ from: 0, to: view.state.doc.length, insert });
 
 function revealLine(view: EditorView, line: number): void {
   const target = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines));
@@ -77,12 +76,14 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
     const languageSlot = new Compartment();
     const editableSlot = new Compartment();
 
+    // The file can be on screen in the other pane, with edits that the store does not have yet.
+    const text = codeTwin(tabId)?.getText() ?? content;
     const view = new EditorView({
       parent: host,
       state: EditorState.create({
-        doc: content,
+        doc: text,
         extensions: [
-          EditorState.lineSeparator.of(detectLineSeparator(content)),
+          EditorState.lineSeparator.of(detectLineSeparator(text)),
           lineNumbers(),
           highlightActiveLineGutter(),
           highlightActiveLine(),
@@ -99,10 +100,11 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
           languageSlot.of([]),
           editableSlot.of([]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged && findTab(tabId)?.isUnsaved === false) {
-              patchTab(tabId, { isUnsaved: true });
-            }
             if (update.docChanged) {
+              if (!update.transactions.some((tr) => tr.annotation(fromOutside))) {
+                codeTwin(tabId)?.follow?.(update.changes, update.state.doc);
+                if (findTab(tabId)?.isUnsaved === false) patchTab(tabId, { isUnsaved: true });
+              }
               notifyCodeTextChange(tabId);
             }
             if (update.docChanged || update.selectionSet) {
@@ -145,7 +147,12 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
       openSearch: () => openSearchPanel(view),
       gotoLine: () => gotoLine(view),
       revealLine: (line) => revealLine(view, line),
-      replaceText: (text) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }),
+      replaceText: (text) => view.dispatch({ changes: wholeText(view, text) }),
+      follow: (changes, doc) =>
+        view.dispatch({
+          changes: changes.length === view.state.doc.length ? changes : wholeText(view, doc),
+          annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)],
+        }),
       setReadOnly: (readOnly) =>
         view.dispatch({
           effects: editableSlot.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
@@ -196,8 +203,10 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
       const text = view.state.sliceDoc();
       if (diskChanged) {
         if (tab.content !== text) {
-          view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: tab.content } });
-          patchTab(tabId, { isUnsaved: false });
+          view.dispatch({
+            changes: wholeText(view, tab.content),
+            annotations: fromOutside.of(true),
+          });
         }
         return;
       }

@@ -18729,3 +18729,12 @@ destinazione = "crates/lettera-desktop/src/tests.rs (quitting_asks_as_closing_do
 stato = "portata"
 motivo = "difetto dell'app di oggi, corretto; l'app nuova chiedeva già"
 classificato_da = "persona"
+
+[[voce]]
+id = "codice:stesso-file-nei-due-riquadri"
+gruppo = "C"
+origine = "un file di codice aperto nei due riquadri ha un testo solo: quello che si scrive in uno si vede nell'altro (CodeView.tsx, codeTwin in tab-text.ts)"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_same_document_in_two_panes_is_one)"
+stato = "portata"
+motivo = "difetto dell'app di oggi, corretto; nell'app nuova le schede dello stesso file hanno un documento solo"
+classificato_da = "persona"

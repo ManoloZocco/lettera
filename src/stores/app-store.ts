@@ -329,7 +329,7 @@ export function findTabInPanes(
  */
 function copyEditedTwin(path: string): boolean {
   const store = useAppStore.getState();
-  const edited = findTabInPanes(store, (t) => t.path === path && t.isUnsaved && t.kind === undefined && !t.isCardMode);
+  const edited = findTabInPanes(store, (t) => t.path === path && t.isUnsaved && !isPreviewTab(t) && !t.isCardMode);
   if (!edited) return false;
   flushEditorContent();
   store.openTwinInOtherPane(edited.tab.id, edited.pane);
@@ -1954,8 +1954,10 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       ? (srcTabs[Math.min(srcPane.tabs.findIndex((t) => t.id === tabId), srcTabs.length - 1)]?.id ?? null)
       : srcPane.activeTabId;
     newPanes[srcIdx] = { tabs: srcTabs, activeTabId: srcActive };
-    // Add to destination
-    newPanes[dstIdx] = { tabs: [...newPanes[dstIdx].tabs, tab], activeTabId: tab.id };
+    // Add to destination, in place of a twin: it has the same text, and one tab for a file is enough in a pane.
+    const hasPreview = (t: Tab) => state.panes.some((pane) => pane.tabs.some((other) => other.previewSourceId === t.id));
+    const others = newPanes[dstIdx].tabs.filter((t) => !sharesFileWith(t, tab) || hasPreview(t));
+    newPanes[dstIdx] = { tabs: [...others, tab], activeTabId: tab.id };
     const nextActivePaneIndex = srcTabs.length === 0 ? dstIdx : state.activePaneIndex;
     const activePane = newPanes[nextActivePaneIndex];
     const activeTab = activePane.tabs.find((t) => t.id === activePane.activeTabId);

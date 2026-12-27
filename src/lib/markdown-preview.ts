@@ -52,21 +52,23 @@ function activeTabOf(state: State): Tab | undefined {
 
 /**
  * The layout after leaving the preview mode: the rich tab takes the source's
- * place, and the preview tab is removed from its pane.
+ * place, and the preview tab is removed from its pane. So is another code tab of
+ * the document: its text is the one of the rich tab, that it would not follow.
  */
 function layoutAfterLeaving(state: State, source: Located, preview: Located, rich: Tab): Partial<State> {
   const panes = state.panes.map((pane) => ({
     ...pane,
-    tabs: pane.tabs.map((t) => (t.id === source.tab.id ? rich : t)),
+    tabs: pane.tabs
+      .filter((t) => t.id === source.tab.id || !sharesFileWith(t, source.tab))
+      .map((t) => (t.id === source.tab.id ? rich : t)),
   })) as [PaneState, PaneState];
 
   const previewPane = panes[preview.pane];
   const previewIndex = previewPane.tabs.findIndex((t) => t.id === preview.tab.id);
   const tabs = previewPane.tabs.filter((t) => t.id !== preview.tab.id);
-  const activeTabId =
-    previewPane.activeTabId === preview.tab.id
-      ? (tabs[Math.min(previewIndex, tabs.length - 1)]?.id ?? null)
-      : previewPane.activeTabId;
+  const activeTabId = tabs.some((t) => t.id === previewPane.activeTabId)
+    ? previewPane.activeTabId
+    : (tabs[Math.min(previewIndex, tabs.length - 1)]?.id ?? null);
   panes[preview.pane] = { tabs, activeTabId };
 
   // The rich tab's pane becomes the active one, with the rich tab active in it.
@@ -89,7 +91,6 @@ function layoutAfterEntering(
   rich: Located,
   code: Tab,
   preview: Tab,
-  keepUnsavedTwins: boolean,
 ): Partial<State> {
   const richPane = rich.pane;
   const otherPane: PaneIndex = richPane === 0 ? 1 : 0;
@@ -100,9 +101,9 @@ function layoutAfterEntering(
     activeTabId: code.id,
   };
   // The other pane keeps no other copy of the document: its rich or code tab goes.
-  // One with unsaved edits of its own, which this tab does not hold, stays: a twin of the rich tab has the same text.
+  // One with unsaved edits of its own, which this tab does not hold, stays: a twin has the same text.
   const keeps = (t: Tab) =>
-    !isSameDocument(t, rich.tab) || (t.isUnsaved && (keepUnsavedTwins || !sharesFileWith(t, rich.tab)));
+    !isSameDocument(t, rich.tab) || (t.isUnsaved && !sharesFileWith(t, rich.tab));
   panes[otherPane] = {
     tabs: [...state.panes[otherPane].tabs.filter(keeps), preview],
     activeTabId: preview.id,
@@ -233,7 +234,7 @@ async function enterPreview(): Promise<void> {
     const state = useAppStore.getState();
     const located = findTabInPanes(state, (t) => t.id === active.id);
     if (!located) return;
-    useAppStore.setState(layoutAfterEntering(state, located, located.tab, previewOf(located.tab), true));
+    useAppStore.setState(layoutAfterEntering(state, located, located.tab, previewOf(located.tab)));
     return;
   }
 
@@ -268,7 +269,7 @@ async function enterPreview(): Promise<void> {
     lastKnownMtime: rich.tab.lastKnownMtime,
     ...fields,
   };
-  useAppStore.setState(layoutAfterEntering(state, rich, code, previewOf(code), false));
+  useAppStore.setState(layoutAfterEntering(state, rich, code, previewOf(code)));
 }
 
 /**

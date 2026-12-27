@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
-import { findTabInPanes, isCodeTab, useAppStore, type Tab } from "@/stores/app-store";
-import { liveCodeText } from "@/lib/code-view-registry";
+import { findTabInPanes, isCodeTab, sharesFileWith, useAppStore, type Tab } from "@/stores/app-store";
+import { getCodeView, liveCodeText, type CodeViewHandle } from "@/lib/code-view-registry";
 import { documentHtml } from "@/lib/document-html";
 import { flushEditorContent } from "@/lib/editor-content-flush";
 import { composeMarkdownFile, htmlToMarkdown } from "@/lib/markdown";
@@ -15,6 +15,18 @@ import { shownTabId } from "@/lib/shown-tab";
 
 export function findTab(tabId: string): Tab | undefined {
   return findTabInPanes(useAppStore.getState(), (t) => t.id === tabId)?.tab;
+}
+
+/** The view of another code tab with the file of tab `tabId`, if one is on screen: what is written in one is in both. */
+export function codeTwin(tabId: string): CodeViewHandle | null {
+  const tab = findTab(tabId);
+  if (!tab) return null;
+  for (const pane of [0, 1] as const) {
+    const view = getCodeView(pane);
+    const other = view && view.tabId !== tabId ? findTab(view.tabId) : undefined;
+    if (view && other && sharesFileWith(other, tab)) return view.handle;
+  }
+  return null;
 }
 
 /** The rich-text view that holds `tab` now, if any. */
@@ -36,7 +48,7 @@ function viewHolding(tab: Tab): Editor | null {
 export function liveTabText(tab: Tab): string {
   const current = findTab(tab.id);
   if (!current) return tab.content;
-  if (isCodeTab(current)) return liveCodeText(tab.id) ?? current.content;
+  if (isCodeTab(current)) return liveCodeText(tab.id) ?? codeTwin(tab.id)?.getText() ?? current.content;
   const view = viewHolding(tab);
   return view ? documentHtml(view.state.doc) : current.content;
 }
