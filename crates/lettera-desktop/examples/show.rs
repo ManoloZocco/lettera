@@ -11,7 +11,7 @@ use lettera_desktop::{Environment, Start, open_window, prepare};
 
 fn main() {
     let (steps, files): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '?', '@', '!', '%']));
+        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '>', '?', '@', '!', '%']));
     gpui_platform::application().with_assets(lettera_desktop::pictures::Addresses(Some(lettera_desktop::the_web()))).run(move |cx| {
         let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
         prepare(Environment::load(config.into()), cx);
@@ -57,14 +57,14 @@ fn main() {
                         window.update(cx, |_, window, cx| window.dispatch_keystroke(key, cx)).unwrap();
                         return;
                     }
-                    if let Some((x, y)) = step.strip_prefix(['^', '?']).and_then(|at| at.split_once(',')) {
+                    if let Some((x, y)) = step.strip_prefix(['^', '>', '?']).and_then(|at| at.split_once(',')) {
                         let position = gpui::point(gpui::px(x.parse().unwrap()), gpui::px(y.parse().unwrap()));
                         if step.starts_with('?') {
                             let moved = gpui::MouseMoveEvent { position, ..Default::default() };
                             window.update(cx, |_, window, cx| window.dispatch_event(gpui::PlatformInput::MouseMove(moved), cx)).unwrap();
                             return;
                         }
-                        let (button, click_count) = (gpui::MouseButton::Left, 1);
+                        let (button, click_count) = (if step.starts_with('>') { gpui::MouseButton::Right } else { gpui::MouseButton::Left }, 1);
                         let down = gpui::MouseDownEvent { position, button, click_count, ..Default::default() };
                         let up = gpui::MouseUpEvent { position, button, click_count, ..Default::default() };
                         window.update(cx, |_, window, cx| window.dispatch_event(gpui::PlatformInput::MouseDown(down), cx)).unwrap();

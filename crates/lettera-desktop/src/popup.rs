@@ -159,6 +159,8 @@ pub struct Popup<T> {
     items: Vec<Item<T>>,
     at: Place,
     selected: usize,
+    /// If the selected one is shown: not before the pointer is on one, in a menu that the mouse opened.
+    is_lit: bool,
     focus: FocusHandle,
     scroll: ScrollHandle,
     /// The first letters of what the user looks for, and when the last one came.
@@ -178,10 +180,11 @@ impl<T: Clone + 'static> Popup<T> {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(Done(None))).detach();
-        let selected = items.iter().position(|item| item.on == Some(true)).unwrap_or(0);
+        let on = items.iter().position(|item| item.on == Some(true));
+        let (selected, is_lit) = (on.unwrap_or(0), on.is_some() || window.last_input_was_keyboard());
         let scroll = ScrollHandle::new();
         scroll.scroll_to_item(selected);
-        Self { label, is_titled: false, items, at: at.into(), selected, focus, scroll, typed: (String::new(), Instant::now()) }
+        Self { label, is_titled: false, items, at: at.into(), selected, is_lit, focus, scroll, typed: (String::new(), Instant::now()) }
     }
 
     #[cfg(test)]
@@ -189,9 +192,10 @@ impl<T: Clone + 'static> Popup<T> {
         self.items.iter().map(|item| item.label.clone()).collect()
     }
 
+    /// The one that is shown as chosen.
     #[cfg(test)]
-    pub fn selected(&self) -> usize {
-        self.selected
+    pub fn lit(&self) -> Option<usize> {
+        self.is_lit.then_some(self.selected)
     }
 
     /// Goes to the next row that starts with what is being typed.
@@ -213,7 +217,10 @@ impl<T: Clone + 'static> Popup<T> {
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let count = self.items.len();
+        let was_lit = std::mem::replace(&mut self.is_lit, true);
         match event.keystroke.key.as_str() {
+            "down" if !was_lit => {}
+            "enter" | "space" if !was_lit => self.is_lit = false,
             "down" => self.selected = (self.selected + 1) % count,
             "up" => self.selected = (self.selected + count - 1) % count,
             "home" => self.selected = 0,
@@ -246,7 +253,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             _ => None,
         };
         let items = self.items.iter().enumerate().flat_map(|(ix, item)| {
-            let (does, selected) = (item.does.clone(), ix == self.selected);
+            let (does, selected) = (item.does.clone(), self.is_lit && ix == self.selected);
             let quiet = if item.is_red { colors.destructive } else { colors.muted_foreground };
             let (ink, lit) = if item.is_red { (quiet, quiet.with_alpha(0.1)) } else { (colors.foreground, colors.foreground.with_alpha(0.05)) };
             let line = item.apart.then(|| div().h(px(1.)).my_1().bg(color(colors.border)).into_any_element());
@@ -304,14 +311,14 @@ impl<T: Clone + 'static> Render for Popup<T> {
                     .text_color(color(quiet))
                     .when(selected, |row| row.bg(color(lit)).text_color(color(ink)))
                     .children(on)
-                    .children(item.icon.map(|name| sized(name, 13., color(if item.is_red { quiet } else { quiet.with_alpha(0.6) }))))
+                    .children(item.icon.map(|name| sized(name, 13., color(if selected { ink } else { quiet }))))
                     .child(item.label.clone())
             };
             let row = row
                 .children(item.why_not.clone().map(|why| div().w_full().text_size(px(11.)).text_color(color(colors.muted_foreground)).child(why)))
                 .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                    if this.selected != ix {
-                        this.selected = ix;
+                    if this.selected != ix || !this.is_lit {
+                        (this.selected, this.is_lit) = (ix, true);
                         cx.notify();
                     }
                 }))

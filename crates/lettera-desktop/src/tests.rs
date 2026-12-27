@@ -3670,13 +3670,10 @@ impl Test<'_> {
     fn in_compile(&mut self, menu: &'static str, wanted: &str) -> &mut Self {
         self.click(menu);
         let labels = self.window.read_with(self.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).menu(cx).unwrap());
-        let now = self.window.read_with(self.cx, |this, cx| this.compile.as_ref().unwrap().0.read(cx).menu_at(cx).unwrap());
         let at = labels.iter().position(|label| label.as_ref() == wanted).unwrap_or_else(|| panic!("{wanted} is not in {labels:?}"));
-        for _ in now..at {
+        self.keys("home");
+        for _ in 0..at {
             self.keys("down");
-        }
-        for _ in at..now {
-            self.keys("up");
         }
         self.press("enter")
     }
@@ -4717,6 +4714,7 @@ impl Test<'_> {
     fn pick(&mut self, wanted: &str) -> &mut Self {
         let names = self.names("MenuItem");
         let at = names.iter().position(|name| name == wanted).unwrap_or_else(|| panic!("{names:?}"));
+        self.keys("home");
         for _ in 0..at {
             self.keys("down");
         }
@@ -4731,6 +4729,7 @@ impl Test<'_> {
         let labels = crate::tables::EDITS.map(|(_, name, _)| self.cx.update(|_, cx| cx.global::<Environment>().texts.get(name)));
         assert_eq!(at, labels.len());
         let at = labels.iter().position(|name| *name == label).unwrap();
+        self.keys("home");
         for _ in 0..at {
             self.keys("down");
         }
@@ -4871,10 +4870,16 @@ impl Test<'_> {
         self.cx.run_until_parked();
         let labels = self.window.read_with(self.cx, |this, cx| this.modes.menu.as_ref().unwrap().0.read(cx).labels());
         let at = labels.iter().position(|label| label == wanted).unwrap_or_else(|| panic!("{wanted} is not in {labels:?}"));
+        self.keys("home");
         for _ in 0..at {
             self.keys("down");
         }
         self.press("enter")
+    }
+
+    /// Which row of the menu that is open is chosen.
+    fn lit(&mut self) -> Option<usize> {
+        self.window.read_with(self.cx, |this, cx| this.modes.menu.as_ref().unwrap().0.read(cx).lit())
     }
 
     fn renamed(&mut self) -> bool {
@@ -4896,6 +4901,25 @@ fn a_tab_has_a_menu(cx: &mut TestAppContext) {
     assert_eq!((test.tabs(0).len(), test.tabs(1)), (3, vec!["uno".into()]));
     test.in_tab_menu("tab-1-0", "Chiudi scheda");
     assert_eq!(test.tabs(1), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn a_menu_opened_with_the_mouse_has_nothing_chosen(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    let at = test.cx.debug_bounds("tab-0-0").unwrap().center();
+    test.cx.simulate_mouse_down(at, gpui::MouseButton::Right, Default::default());
+    test.cx.simulate_mouse_up(at, gpui::MouseButton::Right, Default::default());
+    test.cx.run_until_parked();
+    assert_eq!(test.lit(), None);
+    test.keys("enter");
+    assert_eq!((test.lit(), test.tabs(0)), (None, vec!["uno".into()]));
+    test.keys("down");
+    assert_eq!(test.lit(), Some(0));
+    test.keys("down");
+    assert_eq!(test.lit(), Some(1));
 }
 
 #[gpui::test]

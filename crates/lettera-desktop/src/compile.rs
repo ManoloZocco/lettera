@@ -197,15 +197,10 @@ impl CompilePanel {
         self.pages.read(cx).count()
     }
 
-    /// What there is in the menu that is open, and where it is.
+    /// What there is in the menu that is open.
     #[cfg(test)]
     pub fn menu(&self, cx: &App) -> Option<Vec<SharedString>> {
         Some(self.menus.open()?.read(cx).labels())
-    }
-
-    #[cfg(test)]
-    pub fn menu_at(&self, cx: &App) -> Option<usize> {
-        Some(self.menus.open()?.read(cx).selected())
     }
 
     #[cfg(test)]
