@@ -18774,3 +18774,12 @@ destinazione = "crates/lettera-disk/src/attributes.rs"
 stato = "portata"
 motivo = "lettera-disk scrive i file delle due app"
 classificato_da = "persona"
+
+[[voce]]
+id = "backup:ripristino-su-un-file-protetto"
+gruppo = "C"
+origine = "ripristinando da un backup su un file in sola lettura o protetto, l'avviso dice che è protetto e che non è stato toccato (BackupRestorePanel.tsx)"
+destinazione = "crates/lettera-desktop/src/window.rs (restore_file)"
+stato = "portata"
+motivo = "stesso testo nelle due app"
+classificato_da = "persona"

@@ -477,6 +477,7 @@
   "settings.saving.restored": "File ripristinato",
   "settings.saving.restoreFailed": "Impossibile ripristinare il file",
   "settings.saving.damagedCopy": "La copia in questo backup è incompleta, quindi il file non è stato toccato. Prova con un backup di un altro momento.",
+  "settings.saving.protectedFile": "«{{name}}» è in sola lettura o protetto, quindi non è stato toccato. Togli la protezione e riprova.",
   "settings.saving.scratchLabel": "Documento non salvato",
   "settings.saving.scratchOpened": "Aperto come nuovo documento",
   "settings.saving.open": "Apri",

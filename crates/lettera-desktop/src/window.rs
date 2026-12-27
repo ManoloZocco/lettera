@@ -682,6 +682,9 @@ impl LetteraWindow {
                 let (text, detail) = match &restored {
                     Ok(()) => ("settings.saving.restored", name.into()),
                     Err(error) if error == DAMAGED_COPY => ("settings.saving.restoreFailed", texts.get("settings.saving.damagedCopy")),
+                    Err(error) if error == READ_ONLY_FILE => {
+                        ("settings.saving.restoreFailed", texts.with("settings.saving.protectedFile", "name", &name))
+                    }
                     Err(_) => ("settings.saving.restoreFailed", name.into()),
                 };
                 let text = texts.get(text);

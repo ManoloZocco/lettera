@@ -477,6 +477,7 @@
   "settings.saving.restored": "File restored",
   "settings.saving.restoreFailed": "Could not restore the file",
   "settings.saving.damagedCopy": "The copy in this backup is incomplete, so the file was left as it is. Try a backup from another time.",
+  "settings.saving.protectedFile": "“{{name}}” is read-only or protected, so it was left as it is. Remove the protection and try again.",
   "settings.saving.scratchLabel": "Unsaved document",
   "settings.saving.scratchOpened": "Opened as new document",
   "settings.saving.open": "Open",

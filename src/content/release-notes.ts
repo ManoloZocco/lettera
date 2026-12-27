@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Un ripristino non riuscito dice perché",
+        description:
+          "Se il file da ripristinare da un backup era in sola lettura o protetto, compariva solo «Impossibile ripristinare il file». Ora Lettera spiega che è protetto, che non è stato toccato e cosa fare.",
+      },
+      {
+        tag: "fixed",
         title: "Mac: il salvataggio conserva i tag del Finder",
         description:
           "Salvando, un documento perdeva i tag e i permessi particolari che gli avevi dato nel Finder, e risultava creato in quel momento. Ora li conserva insieme alla data di creazione, che resta quella giusta anche su Windows.",

@@ -73,3 +73,11 @@ it("spiega che una copia svuotata non ha toccato il file", async () => {
     description: expect.stringContaining("il file non è stato toccato"),
   });
 });
+
+it("dice che il file è protetto, se non si può scrivere", async () => {
+  restore = () => Promise.reject("READ_ONLY_FILE");
+  await restoreFirst();
+  expect(toast.error).toHaveBeenCalledWith("Impossibile ripristinare il file", {
+    description: expect.stringMatching(/«uno\.md» è in sola lettura .* non è stato toccato/),
+  });
+});

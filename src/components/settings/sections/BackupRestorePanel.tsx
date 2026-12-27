@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "@/lib/motion";
 import { toast } from "sonner";
 import { ChevronRight, History, FolderOpen, RotateCcw, Loader2 } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
-import { readDirectory, readFile, restoreFile, DAMAGED_COPY, loadJsonFile, revealPath, registerTrustedScope } from "@/lib/tauri";
+import { readDirectory, readFile, restoreFile, isReadOnlyError, DAMAGED_COPY, loadJsonFile, revealPath, registerTrustedScope } from "@/lib/tauri";
 import { joinPath, getFileName, getFolderPath } from "@/lib/path-utils";
 import { parseBackupTimestamp, readableManifest, SNAPSHOT_MANIFEST_NAME, type SnapshotManifest } from "@/lib/backup";
 import { cn } from "@/lib/utils";
@@ -138,7 +138,10 @@ export function BackupRestorePanel() {
     } catch (err) {
       console.error("Restore failed:", err);
       toast.error(t("settings.saving.restoreFailed", "Could not restore the file"), {
-        description: err === DAMAGED_COPY ? t("settings.saving.damagedCopy") : undefined,
+        description:
+          err === DAMAGED_COPY ? t("settings.saving.damagedCopy")
+          : isReadOnlyError(err) ? t("settings.saving.protectedFile", { name: getFileName(originalPath) })
+          : undefined,
       });
     } finally {
       setRestoring(null);

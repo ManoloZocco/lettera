@@ -2529,6 +2529,28 @@ fn a_file_is_taken_back_from_a_backup(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_backup_says_when_the_file_is_protected(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = with_vault(&folder);
+    let mut test = start(&folder, settings, cx);
+    let path = test.put("vault/uno.md", "prima");
+    test.wait(5.1);
+    test.put_from_outside("vault/uno.md", "adesso");
+    let lock = |locked: bool| {
+        let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+        permissions.set_readonly(locked);
+        std::fs::set_permissions(&path, permissions).unwrap();
+    };
+    lock(true);
+    test.keys("mod-,").search_settings("sfoglia i").click("settings.saving.browseBackups");
+    test.keys("tab").press("enter").click("backup-file-0").answer("Ripristina");
+    let said = test.names("Status");
+    lock(false);
+    assert_eq!(test.on_disk("vault/uno.md"), "adesso");
+    assert!(said.iter().any(|text| text.contains("«uno.md» è in sola lettura")), "{said:?}");
+}
+
+#[gpui::test]
 fn a_folder_for_the_backups_that_goes_away_is_said_once(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let settings = with_vault(&folder);
