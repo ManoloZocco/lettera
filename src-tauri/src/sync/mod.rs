@@ -93,7 +93,15 @@ pub fn sync_upsert_file(key: String, content: String) -> Result<Option<DocumentM
 /// now, and what comes back is what it has to be. Then `sync_file_written`.
 /// With `create`, a file without a document makes one.
 #[tauri::command(async)]
-pub fn sync_mirror_file(key: String, on_disk: Option<String>, create: bool) -> Result<Option<Mirrored>, String> {
+pub fn sync_mirror_file(
+    key: String,
+    on_disk: Option<String>,
+    create: bool,
+    receive: Option<bool>,
+) -> Result<Option<Mirrored>, String> {
+    if receive.unwrap_or_default() {
+        return sync_core::store::receive_file(&key, on_disk.as_deref());
+    }
     sync_core::store::mirror_file(&key, on_disk.as_deref(), create)
 }
 

@@ -61,6 +61,8 @@ pub trait Backend: Send + std::marker::Sync + 'static {
     /// Puts together what a file has now and its document. What comes of it goes to the file, and then to `written`.
     /// With `create`, a file without a document makes one.
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String>;
+    /// The same when a change that came is to be written: what the file has can be of a text of its own.
+    fn receive(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String>;
     fn written(&self, file: &Mirrored) -> Done;
     /// The files that are not yet where their documents are, and where they have to go.
     fn moves(&self) -> Result<Vec<(String, String)>, String>;
@@ -144,6 +146,11 @@ impl Backend for Core {
     fn mirror(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String> {
         let _inside = runtime()?.enter();
         sync_core::store::mirror_file(key, on_disk, create)
+    }
+
+    fn receive(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+        let _inside = runtime()?.enter();
+        sync_core::store::receive_file(key, on_disk)
     }
 
     fn written(&self, file: &Mirrored) -> Done {
@@ -560,7 +567,7 @@ pub fn deleted(path: &str, cx: &App) {
 /// What became of a text that came.
 enum Came {
     Written(PathBuf),
-    /// The file had a text that never was in the document: it is in this one now.
+    /// The file had a text that is not in the document: it is in this one now.
     Apart(PathBuf, PathBuf),
     /// The file could not be written: the text is in the folder of the app in the vault, if there it could.
     Aside(bool),
@@ -581,7 +588,7 @@ fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path
         Ok(_) => Some(read(&path)),
         Err(_) => None,
     };
-    let Some(file) = backend.mirror(key, old.as_ref().and_then(|old| old.as_deref().ok()), false)? else { return Ok(Came::Nothing) };
+    let Some(file) = backend.receive(key, old.as_ref().and_then(|old| old.as_deref().ok()))? else { return Ok(Came::Nothing) };
     let aside = || {
         // What someone wrote is not to be lost for a folder that is only to read.
         let aside = vault::pending_path_of(folder, key).map(|path| write(Path::new(&path), &file.content));

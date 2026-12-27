@@ -1,6 +1,11 @@
+use std::collections::HashMap;
+use std::ops::Range;
+
 use automerge::{AutoCommit, ObjType, ReadDoc, transaction::Transactable, ROOT, ChangeHash};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use super::changes;
 
 /// True when `id` is one of the UUIDs this app generates for its documents.
 ///
@@ -70,6 +75,17 @@ pub struct CrdtDocument {
     /// The heads of the last text given to the host for the file. If the app
     /// stopped before the host could say that it was written, the text tells.
     pub offered: Vec<ChangeHash>,
+    /// The last change made on this device, to the file of it.
+    pub mine: Option<ChangeHash>,
+}
+
+/// Two sides of a document that were changed at the same time: what this device had, and what came.
+struct Apart {
+    /// The heads of what both had.
+    base: Vec<ChangeHash>,
+    theirs: Vec<ChangeHash>,
+    /// Whether the text of this device stays, of two that cannot stay together.
+    wins: bool,
 }
 
 /// What the file of this device has of its document.
@@ -83,8 +99,9 @@ pub enum FileState {
     Whole,
     /// What the document was at these heads.
     Behind(Vec<ChangeHash>),
-    /// Nothing: the document came from a peer, and was never written here. A
-    /// file with its name has a text of its own.
+    /// Nothing: the document came from a peer and was never written here, or the
+    /// text of the file gave way to another. A file with its name has a text of
+    /// its own, that is not to be taken into the document.
     Never,
 }
 
@@ -120,7 +137,7 @@ impl CrdtDocument {
     }
 
     fn with(doc: AutoCommit, id: String) -> Self {
-        Self { doc, id, file: FileState::Whole, file_key: None, offered: Vec::new() }
+        Self { doc, id, file: FileState::Whole, file_key: None, offered: Vec::new(), mine: None }
     }
 
     /// Create a document that mirrors a vault file, keyed by its relative path.
@@ -250,7 +267,11 @@ impl CrdtDocument {
                 self.file = FileState::Whole;
                 Ok(false)
             }
-            FileState::Whole => Ok(self.set_content(text)),
+            FileState::Whole => {
+                self.set_content(text);
+                self.mine = self.doc.get_heads().first().copied();
+                Ok(true)
+            }
             FileState::Never => Ok(false),
             FileState::Behind(heads) => {
                 let Ok(doc) = self.doc.fork_at(heads) else {
@@ -264,10 +285,62 @@ impl CrdtDocument {
                 }
                 let heads = before.doc.get_heads();
                 self.doc.merge(&mut before.doc).map_err(|e| format!("Failed to merge the text of the file: {e}"))?;
+                self.mine = heads.first().copied();
                 self.file = if self.content() == text { FileState::Whole } else { FileState::Behind(heads) };
                 Ok(true)
             }
         }
+    }
+
+    /// Takes out of the document what this device wrote and that cannot stay in one text with what came: see
+    /// `changes::clashes`. Returns whether there was something. The file, that still has it, is then of a text of its
+    /// own, and the host keeps it under another name.
+    ///
+    /// Only one device does it, and all agree on which: the one that wrote the text that gives way. `here` is the text
+    /// of the file, that `take_from_file` has taken.
+    pub fn give_way(&mut self, here: &str) -> Result<bool, String> {
+        let (FileState::Behind(heads), Some(mine)) = (self.file.clone(), self.mine) else { return Ok(false) };
+        let Some(apart) = self.apart(&heads, mine)? else { return Ok(false) };
+        let (Some(base), Some(theirs)) = (self.content_at(&apart.base), self.content_at(&apart.theirs)) else {
+            return Ok(false);
+        };
+        let clashes = changes::clashes(&base, here, &theirs, apart.wins);
+        if clashes.is_empty() {
+            return Ok(false);
+        }
+
+        // Where the text is only what this device had: what came is not touched.
+        let doc = self.doc.fork_at(&heads).map_err(|e| format!("Failed to go back to the text of the file: {e}"))?;
+        let mut before = Self::with(doc, self.id.clone());
+        before.replace_parts("content", here, clashes.into_iter().map(|part| (part, "")));
+        before.touch_updated_at();
+        self.doc.merge(&mut before.doc).map_err(|e| format!("Failed to take a text out of the document: {e}"))?;
+        self.file = FileState::Never;
+        Ok(true)
+    }
+
+    /// Where the document parted between what this device has at `heads` and the rest. `None` if it did not, or if
+    /// `mine` is not among what was changed here since: then it is for the device that did it.
+    fn apart(&mut self, heads: &[ChangeHash], mine: ChangeHash) -> Result<Option<Apart>, String> {
+        // What there is after some heads, each change with those it comes after.
+        let mut after = |heads: &[ChangeHash]| -> Result<HashMap<ChangeHash, Vec<ChangeHash>>, String> {
+            let changes = self.doc.get_changes(heads).map_err(|e| format!("Failed to read the changes: {e}"))?;
+            Ok(changes.into_iter().map(|change| (change.hash(), change.deps().to_vec())).collect())
+        };
+        let theirs = after(heads)?;
+        let base: Vec<ChangeHash> = theirs.values().flatten().filter(|dep| !theirs.contains_key(*dep)).copied().collect();
+        let mut ours = after(&base)?;
+        ours.retain(|hash, _| !theirs.contains_key(hash));
+        if !ours.contains_key(&mine) {
+            return Ok(None);
+        }
+        // The first change of each side: it stays the same while the side grows, and on the other device too.
+        let first = |side: &HashMap<ChangeHash, Vec<ChangeHash>>| {
+            side.iter().filter(|(_, deps)| deps.iter().all(|dep| !side.contains_key(dep))).map(|(hash, _)| *hash).min()
+        };
+        let wins = first(&ours) < first(&theirs);
+        let theirs = self.doc.get_heads().into_iter().filter(|hash| theirs.contains_key(hash)).collect();
+        Ok(Some(Apart { base, theirs, wins }))
     }
 
     fn set_text_field(&mut self, field: &str, new_text: &str) -> bool {
@@ -320,7 +393,21 @@ impl CrdtDocument {
         })
     }
 
-    /// Brings a Text field to `new_text` by splicing only the span that changed.
+    /// Puts other texts in place of some parts of a field that has `old`: in order, in bytes.
+    fn replace_parts<'a>(&mut self, field: &str, old: &str, parts: impl IntoIterator<Item = (Range<usize>, &'a str)>) {
+        let Ok(Some((_, obj))) = self.doc.get(ROOT, field) else { return };
+        // Automerge counts text positions in code points (its default
+        // `TextEncoding::Utf8` measures `chars().count()`), not bytes.
+        let (mut at, mut pos) = (0, 0);
+        for (part, text) in parts {
+            pos += old[at..part.start].chars().count();
+            let _ = self.doc.splice_text(&obj, pos, old[part.clone()].chars().count(), text);
+            pos += text.chars().count();
+            at = part.end;
+        }
+    }
+
+    /// Brings a Text field to `new_text` by splicing only the parts that changed.
     ///
     /// Replacing the whole Text object instead (what this used to do) looks the
     /// same locally but defeats the CRDT: two devices editing different parts
@@ -341,21 +428,13 @@ impl CrdtDocument {
             return false;
         }
 
-        // Automerge counts text positions in code points (its default
-        // `TextEncoding::Utf8` measures `chars().count()`), not bytes.
-        let mut span = changed_span(&old_text, new_text);
         if self.path().is_some_and(|path| path.ends_with(".json")) {
-            span = whole_lines(&old_text, new_text, span);
+            let (start, old_end, new_end) = whole_lines(&old_text, new_text, changed_span(&old_text, new_text));
+            self.replace_parts(field, &old_text, [(start..old_end, &new_text[start..new_end])]);
+        } else {
+            let edits = changes::edits(&old_text, new_text);
+            self.replace_parts(field, &old_text, edits.into_iter().map(|(was, is)| (was, &new_text[is])));
         }
-        let (start, old_end, new_end) = span;
-        let pos = old_text[..start].chars().count();
-        let del = old_text[start..old_end].chars().count();
-        let _ = self.doc.splice_text(
-            &obj,
-            pos,
-            del,
-            &new_text[start..new_end],
-        );
         true
     }
 
@@ -507,6 +586,24 @@ mod tests {
         assert_eq!((&both["every"], &both["size"]), (&3000.into(), &18.into()));
         // The text of a document still merges inside a line.
         assert_eq!(merged("uno.md", "uno due", "Uno due", "uno due!"), "Uno due!");
+    }
+
+    #[test]
+    fn a_change_between_two_others_stays_where_it_was_made() {
+        let text = "Uno.\n\nDue.\n\nTre.\n\nQuattro.\n";
+        let ends = "Uno, prima.\n\nDue.\n\nTre.\n\nQuattro, dopo.\n";
+        let middle = "Uno.\n\nDue bis.\n\nTre.\n\nQuattro.\n";
+        assert_eq!(merged("uno.md", text, ends, middle), "Uno, prima.\n\nDue bis.\n\nTre.\n\nQuattro, dopo.\n");
+        // In a sentence too.
+        let (text, one, two) = ("Il vecchio cane dorme sotto il portico di casa.", "Il cane dorme sotto il portico di pietra.", "Il vecchio cane nero dorme sotto il portico di casa.");
+        assert_eq!(merged("uno.md", text, one, two), "Il cane nero dorme sotto il portico di pietra.");
+    }
+
+    #[test]
+    fn two_texts_in_place_of_one_do_not_mix_their_letters() {
+        let (one, two) = ("La villa sembrava disabitata.\n", "Laggiù non viveva anima viva.\n");
+        let both = merged("uno.md", "La casa era vuota.\n", one, two);
+        assert!(both == format!("{one}{two}") || both == format!("{two}{one}"), "{both}");
     }
 
     #[test]

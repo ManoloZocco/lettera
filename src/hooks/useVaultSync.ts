@@ -44,7 +44,7 @@ interface SyncFileData {
 interface MirroredFile {
   id: string;
   content: string;
-  /** The file has a text that never was in this document: it gets a name of its own. */
+  /** The file has a text that is not in this document: it gets a name of its own. */
   displaced: boolean;
   /** Both had something new. */
   merged: boolean;
@@ -121,7 +121,7 @@ async function receiveInTurn(vaultFolder: string, key: string, target: string): 
     if (await hasThatName(vaultFolder, key)) onDisk = await readFile(target).catch(() => null);
     unreadable = onDisk === null;
   }
-  const file = await invoke<MirroredFile | null>("sync_mirror_file", { key, onDisk, create: false });
+  const file = await invoke<MirroredFile | null>("sync_mirror_file", { key, onDisk, create: false, receive: true });
   if (!file) return false;
   const isWritten = () => invoke("sync_file_written", { id: file.id, heads: file.heads });
   if (onDisk === file.content) {

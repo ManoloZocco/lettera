@@ -163,7 +163,15 @@ pub fn upsert_file(key: &str, content: &str) -> Result<Option<DocumentMeta>, Str
 /// Bring a vault file and its document together, and send what the file had of
 /// new. See `DocumentStore::mirror_by_path`.
 pub fn mirror_file(key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String> {
-    let mut mirrored = with_store(|store| store.mirror_by_path(key, on_disk, create))?;
+    send_change(with_store(|store| store.mirror_by_path(key, on_disk, create))?)
+}
+
+/// The same for what a peer changed. See `DocumentStore::receive_by_path`.
+pub fn receive_file(key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+    send_change(with_store(|store| store.receive_by_path(key, on_disk))?)
+}
+
+fn send_change(mut mirrored: Option<Mirrored>) -> Result<Option<Mirrored>, String> {
     if let Some(Mirrored { id, change, .. }) = &mut mirrored {
         if let Some(snapshot) = change.take() {
             broadcast_local(id, snapshot);

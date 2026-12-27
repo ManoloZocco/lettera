@@ -716,6 +716,24 @@ motivo = "I file JSON si fondono per righe intere: la stessa impostazione cambia
 classificato_da = "persona"
 
 [[voce]]
+id = "sincronizzazione:paragrafi-e-parole"
+gruppo = "C"
+origine = "crates/sync-core/src/changes.rs"
+destinazione = "crates/sync-core/src/changes.rs::what_is_between_two_changes_is_not_one; crates/sync-core/src/document.rs::a_change_between_two_others_stays_where_it_was_made"
+stato = "portata"
+motivo = "Un salvataggio registra solo le parole e i paragrafi cambiati: ciò che un altro dispositivo ha scritto fra due modifiche resta al suo posto."
+classificato_da = "persona"
+
+[[voce]]
+id = "sincronizzazione:paragrafo-riscritto-da-due"
+gruppo = "C"
+origine = "crates/sync-core/src/document.rs (give_way)"
+destinazione = "crates/sync-core/src/storage.rs::a_paragraph_that_two_devices_wrote_again_is_kept_apart_by_one_of_them; crates/lettera-desktop/src/tests.rs::a_paragraph_that_the_other_device_wrote_again_is_not_mixed_with_the_one_here"
+stato = "portata"
+motivo = "Lo stesso paragrafo riscritto su due dispositivi non si mescola: nel documento ne resta uno, e il testo dell'altro dispositivo va in «nome (copia)»."
+classificato_da = "persona"
+
+[[voce]]
 id = "sincronizzazione:posto-vuoto-del-disco"
 gruppo = "C"
 origine = "crates/sync-core/src/storage.rs"

@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Sincronizzazione: i testi scritti insieme non si mescolano",
+        description:
+          "Se due dispositivi modificavano lo stesso documento prima di sentirsi, una correzione poteva finire nel punto sbagliato e due versioni dello stesso paragrafo si univano lettera per lettera. Ora ogni modifica resta dov'è stata fatta. Quando lo stesso paragrafo è stato riscritto su tutti e due, nel documento ne resta uno e l'altra versione è accanto, in un file «(copia)». Conviene aggiornare Lettera su tutti i dispositivi.",
+      },
+      {
+        tag: "fixed",
         title: "Ogni vault tiene le sue impostazioni",
         description:
           "Con le impostazioni «Legate al vault», scegliere un altro vault scriveva le impostazioni in uso sopra quelle che il nuovo vault aveva già. Ora Lettera prende le sue: impostazioni, scorciatoie, snippet, preset delle card e statistiche. Un vault che non ne ha parte da quelle in uso.",

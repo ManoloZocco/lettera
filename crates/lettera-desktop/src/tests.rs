@@ -6082,6 +6082,14 @@ impl crate::sync::Backend for Arc<Swarm> {
         Ok(file)
     }
 
+    fn receive(&self, key: &str, on_disk: Option<&str>) -> Result<Option<sync_core::Mirrored>, String> {
+        let mut file = self.here.receive_by_path(key, on_disk)?;
+        if let Some(bytes) = file.as_mut().and_then(|file| file.change.take()) {
+            self.lands(&bytes)?;
+        }
+        Ok(file)
+    }
+
     fn written(&self, file: &sync_core::Mirrored) -> Result<(), String> {
         self.here.file_written(&file.id, &file.heads)
     }
@@ -6636,6 +6644,25 @@ fn a_file_that_both_devices_had_is_kept_with_another_name(cx: &mut TestAppContex
     assert_eq!(test.on_disk("vault/uno (copia).md"), "di qua");
     assert!(!folder.path().join("vault/due (copia).md").exists(), "they are the same");
     assert_eq!(swarm.has(), files(&[("due.md", "uguale"), ("uno (copia).md", "di qua"), ("uno.md", "di là")]));
+    assert!(test.notices().contains(&"Copia tenuta da parte".to_owned()));
+}
+
+#[gpui::test]
+fn a_paragraph_that_the_other_device_wrote_again_is_not_mixed_with_the_one_here(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    swarm.arrives(&swarm.there.upsert_by_path("uno.md", "Il cane dorme sotto il portico.").unwrap().unwrap().1);
+    test.cx.run_until_parked();
+    test.open("vault/uno.md");
+    // Both write before they hear of each other.
+    let bytes = swarm.there.upsert_by_path("uno.md", "Non si vedeva nessuno.").unwrap().unwrap().1;
+    test.write("Forse ").wait(3.);
+    swarm.arrives(&bytes);
+    test.cx.run_until_parked();
+    let theirs = "Non si vedeva nessuno.";
+    assert_eq!((test.on_disk("vault/uno.md"), test.shown(0)), (theirs.into(), theirs.into()));
+    assert_eq!(test.on_disk("vault/uno (copia).md"), "Forse Il cane dorme sotto il portico.");
+    assert_eq!(swarm.has(), files(&[("a/due.md", "due"), ("uno (copia).md", "Forse Il cane dorme sotto il portico."), ("uno.md", theirs)]));
     assert!(test.notices().contains(&"Copia tenuta da parte".to_owned()));
 }
 

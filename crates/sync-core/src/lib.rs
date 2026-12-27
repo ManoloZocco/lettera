@@ -12,6 +12,7 @@
 // Nei test unwrap() è il modo normale di far fallire il test.
 #![cfg_attr(test, allow(clippy::unwrap_used))]
 
+mod changes;
 pub mod document;
 pub mod network;
 pub mod storage;

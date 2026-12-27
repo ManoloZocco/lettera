@@ -324,6 +324,19 @@ impl DocumentStore {
     /// is being applied, as the document can have been deleted meanwhile. Once
     /// it is written, `file_written` has to be told.
     pub fn mirror_by_path(&self, key: &str, on_disk: Option<&str>, create: bool) -> Result<Option<Mirrored>, String> {
+        self.bring_together(key, on_disk, create, false)
+    }
+
+    /// As `mirror_by_path`, when a change of a peer is to be written in the file.
+    ///
+    /// Only here the text of the file can give way to what came, and be
+    /// `displaced`: the others that ask do not look at the answer, and nobody
+    /// would keep it under another name.
+    pub fn receive_by_path(&self, key: &str, on_disk: Option<&str>) -> Result<Option<Mirrored>, String> {
+        self.bring_together(key, on_disk, false, true)
+    }
+
+    fn bring_together(&self, key: &str, on_disk: Option<&str>, create: bool, can_give_way: bool) -> Result<Option<Mirrored>, String> {
         if !is_valid_vault_key(key) {
             return Err(format!("Refusing a malformed vault key: {key}"));
         }
@@ -342,20 +355,21 @@ impl DocumentStore {
 
         let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
         let doc = docs.get_mut(&id).ok_or_else(|| format!("Document not found: {}", id))?;
-        let before = (doc.file.clone(), doc.file_key.clone(), doc.offered.clone());
+        let state = |doc: &CrdtDocument| (doc.file.clone(), doc.file_key.clone(), doc.offered.clone(), doc.mine);
+        let before = state(doc);
         if doc.path().as_deref() == Some(key) && doc.file_key.take().is_some() {
             // Its own file is still at the old place: the one here is another.
             doc.file = FileState::Never;
         }
         let changed = match on_disk {
-            Some(text) => doc.take_from_file(text)?,
+            Some(text) => doc.take_from_file(text)? | (can_give_way && doc.give_way(text)?),
             None => false,
         };
         let (content, heads) = (doc.content(), doc.doc.get_heads());
         doc.offered = if on_disk == Some(&content) { Vec::new() } else { heads.clone() };
         // First the state: if the app stops here it knows more than the document, and the text of the
         // file goes to a copy. The other way round it would be put in the document twice.
-        if (&doc.file, &doc.file_key, &doc.offered) != (&before.0, &before.1, &before.2) {
+        if state(doc) != before {
             self.save_file(doc)?;
         }
         let change = if changed { Some(self.save_document_internal(doc)?) } else { created };
@@ -644,6 +658,7 @@ impl DocumentStore {
         };
         doc.offered = parse(&record.offered).unwrap_or_default();
         doc.file_key = record.key;
+        doc.mine = record.mine.and_then(|hash| hash.parse().ok());
         Ok(())
     }
 
@@ -657,8 +672,9 @@ impl DocumentStore {
             },
             key: doc.file_key.clone(),
             offered: words(&doc.offered),
+            mine: doc.mine.as_ref().map(ToString::to_string),
         };
-        let is_plain = record.whole && record.key.is_none() && record.offered.is_empty();
+        let is_plain = record.whole && record.key.is_none() && record.offered.is_empty() && record.mine.is_none();
         self.save_file_record(doc.id(), (!is_plain).then_some(record))
     }
 
@@ -739,6 +755,7 @@ struct FileRecord {
     heads: Option<Vec<String>>,
     key: Option<String>,
     offered: Vec<String>,
+    mine: Option<String>,
 }
 
 /// What a vault file has to be, after its document and what was in it came together.
@@ -746,8 +763,9 @@ struct FileRecord {
 pub struct Mirrored {
     pub id: String,
     pub content: String,
-    /// The file has a text that never was in this document: both devices had a
-    /// file with this name. It has to be kept under another one.
+    /// The file has a text that is not in this document: both devices had a
+    /// file with this name, or wrote the same paragraph again. It has to be
+    /// kept under another one.
     pub displaced: bool,
     /// The file had something new and the document too: `content` is both.
     pub merged: bool,
@@ -1125,6 +1143,111 @@ mod tests {
         b.file_written(&file.id, &file.heads).unwrap();
         assert_eq!(writes(&b, "uno.md", Some("di A e B")), "di A e B");
         assert_eq!(writes(&a, "uno.md", Some("di A")), "di A");
+    }
+
+    /// A device whose file has a text: what there is to send, and what the host is told when a change has come.
+    fn saves(store: &DocumentStore, text: &str) -> Vec<u8> {
+        store.mirror_by_path("uno.md", Some(text), true).unwrap().unwrap().change.unwrap()
+    }
+
+    fn receives(store: &DocumentStore, on_disk: &str) -> Mirrored {
+        store.receive_by_path("uno.md", Some(on_disk)).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_paragraph_that_two_devices_wrote_again_is_kept_apart_by_one_of_them() {
+        let of_a = "capo\n\nUna frase tutta di A.\n\nfine";
+        let of_b = "capo\n\nQui invece ha scritto B.\n\nfine, dopo";
+        // Which one gives way depends on the changes, that are not the same each time.
+        for _ in 0..8 {
+            let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+            let [a, b] = two_devices(&dirs);
+            let (from_a, from_b) = (saves(&a, of_a), saves(&b, of_b));
+            // They were changed while apart, and the apps started again.
+            drop((a, b));
+            let [a, b] = [0, 1].map(|at| DocumentStore::new(dirs[at].path()).unwrap());
+            a.merge_remote(&from_b).unwrap();
+            b.merge_remote(&from_a).unwrap();
+            let (at_a, at_b) = (receives(&a, of_a), receives(&b, of_b));
+            assert!(at_a.displaced != at_b.displaced, "one of them, and only one");
+
+            let (loser, winner, on_disk, its_dir, stays) = if at_a.displaced { (a, b, of_a, 0, of_b) } else { (b, a, of_b, 1, of_a) };
+            let file = if at_a.displaced { at_a } else { at_b };
+            // The rest of what it wrote is still there.
+            let whole = if stays == of_b { of_b.to_owned() } else { of_a.replace("fine", "fine, dopo") };
+            assert_eq!(file.content, whole);
+            winner.merge_remote(&file.change.clone().unwrap()).unwrap();
+            let there = receives(&winner, stays);
+            assert_eq!((there.content.as_str(), there.displaced), (whole.as_str(), false));
+
+            // The app stops before the copy is made: it is asked again, also by a save.
+            drop(loser);
+            let loser = DocumentStore::new(dirs[its_dir].path()).unwrap();
+            assert!(loser.mirror_by_path("uno.md", Some(on_disk), true).unwrap().unwrap().displaced);
+            let file = receives(&loser, on_disk);
+            assert!(file.displaced && file.change.is_none() && file.content == whole);
+            loser.file_written(&file.id, &file.heads).unwrap();
+            assert_eq!(writes(&loser, "uno.md", Some(&whole)), whole);
+        }
+    }
+
+    #[test]
+    fn a_device_that_wrote_nothing_makes_no_copy() {
+        for _ in 0..8 {
+            let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+            let third = tempdir().unwrap();
+            let [a, b] = two_devices(&dirs);
+            let c = DocumentStore::new(third.path()).unwrap();
+            c.use_vault("/primo").unwrap();
+            let (_, start) = b.export_all().unwrap().remove(0);
+            c.merge_remote(&start).unwrap();
+            writes(&c, "uno.md", None);
+
+            let of_a = "capo\n\nUna frase tutta di A.\n\nfine";
+            let (from_a, from_b) = (saves(&a, of_a), saves(&b, "capo\n\nQui invece ha scritto B.\n\nfine"));
+            c.merge_remote(&from_a).unwrap();
+            writes(&c, "uno.md", None);
+            c.merge_remote(&from_b).unwrap();
+            let file = receives(&c, of_a);
+            assert!(!file.displaced && file.change.is_none());
+            assert!(file.content.contains("tutta di A") && file.content.contains("ha scritto B"));
+        }
+    }
+
+    #[test]
+    fn a_word_corrected_in_a_paragraph_that_another_device_wrote_again_is_kept_apart() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_devices(&dirs);
+        let start = "capo\n\nIl cane dorme sotto il portico.\n\nfine";
+        b.merge_remote(&saves(&a, start)).unwrap();
+        writes(&b, "uno.md", None);
+        let (corrected, again) = (start.replace("cane", "cane nero"), "capo\n\nNon si vedeva nessuno.\n\nfine");
+        let (from_a, from_b) = (saves(&a, &corrected), saves(&b, again));
+        a.merge_remote(&from_b).unwrap();
+        b.merge_remote(&from_a).unwrap();
+        // Renamed before the change is written: nobody keeps a copy there.
+        let file = a.mirror_by_path("uno.md", Some(&corrected), false).unwrap().unwrap();
+        assert!(!file.displaced && file.change.is_none());
+        let (at_a, at_b) = (receives(&a, &corrected), receives(&b, again));
+        assert!(at_a.displaced && !at_b.displaced);
+        assert_eq!(at_a.content, again);
+        b.merge_remote(&at_a.change.unwrap()).unwrap();
+        assert_eq!(receives(&b, again).content, again);
+    }
+
+    #[test]
+    fn the_same_paragraph_corrected_in_two_places_needs_no_copy() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_devices(&dirs);
+        let start = "Il cane dorme sotto il portico.";
+        b.merge_remote(&saves(&a, start)).unwrap();
+        writes(&b, "uno.md", None);
+        let (one, two) = ("Il cane nero dorme sotto il portico.", "Il cane dorme sotto il portico di pietra.");
+        let (_, from_b) = (saves(&a, one), saves(&b, two));
+        a.merge_remote(&from_b).unwrap();
+        let file = receives(&a, one);
+        assert!(!file.displaced && file.change.is_none());
+        assert_eq!(file.content, "Il cane nero dorme sotto il portico di pietra.");
     }
 
     #[test]
