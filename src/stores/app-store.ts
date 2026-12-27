@@ -585,8 +585,8 @@ interface AppState {
   openFile: (path: string) => Promise<void>;
   /** Opens a blank sheet. */
   newFile: () => void;
-  /** Opens an untitled document with this text already in it: a template, an import, a backup. */
-  newDocument: (content: string, title?: string, parsedDoc?: Tab["parsedDoc"]) => void;
+  /** Opens an untitled document with this text already in it: a template, an import, a backup. In the pane in use, if none is given. */
+  newDocument: (content: string, title?: string, parsedDoc?: Tab["parsedDoc"], paneIndex?: 0 | 1) => void;
   /**
    * Re-reads a file from disk and replaces the content of every tab bound to
    * that path (both panes). Used when an external change is detected.
@@ -842,6 +842,34 @@ export function mirrorActivePane(panes: [PaneState, PaneState], activePaneIndex:
     isUnsaved: active?.isUnsaved ?? false,
     documentTitle: active?.title ?? "Lettera",
   };
+}
+
+/**
+ * Where to put what is asked now in a pane and takes a while to be read: there,
+ * even if the user is in the other one by then, unless the split is closed meanwhile.
+ */
+function paneFor(asked: 0 | 1): () => 0 | 1 {
+  const isSplit = () => useAppStore.getState().splitMode !== "none";
+  const wasSplit = isSplit();
+  return () => (wasSplit && !isSplit() ? 0 : asked);
+}
+
+/**
+ * Shows the tab that a pane has for `path`, if any. Asked before reading a file
+ * and again after: a double click opens the same file twice.
+ */
+function showOpened(path: string, paneIndex: 0 | 1): boolean {
+  const { panes, switchTabInPane } = useAppStore.getState();
+  const existing = panes[paneIndex].tabs.find((t) => t.path === path);
+  if (existing) switchTabInPane(existing.id, paneIndex);
+  return !!existing;
+}
+
+/** `tab` added to a pane, in front. */
+function withTabAdded(state: AppState, tab: Tab, paneIndex: 0 | 1): Partial<AppState> {
+  const panes = [...state.panes] as [PaneState, PaneState];
+  panes[paneIndex] = { tabs: [...panes[paneIndex].tabs, tab], activeTabId: tab.id };
+  return mirrorActivePane(panes, state.activePaneIndex);
 }
 
 /**
@@ -1835,13 +1863,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   },
 
   openFileInPane: async (path, paneIndex) => {
-    // Check if the file is already open in this pane, now and after the reads
-    const openedMeanwhile = () => {
-      const existing = get().panes[paneIndex].tabs.find((t) => t.path === path);
-      if (existing) get().switchTabInPane(existing.id, paneIndex);
-      return !!existing;
-    };
-    if (openedMeanwhile()) return;
+    const pane = paneFor(paneIndex);
+    if (showOpened(path, pane())) return;
 
     if (copyEditedTwin(path)) return;
 
@@ -1868,54 +1891,27 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
           toast.error(codeOpenErrorMessage(err));
           return;
         }
-        if (openedMeanwhile()) return;
+        if (showOpened(path, pane())) return;
         const newTab: Tab = { id: generateTabId(), path, title, isUnsaved: false, lastKnownMtime: mtime, ...fields };
-        const newPanes = [...get().panes] as [PaneState, PaneState];
-        newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
-        const update: Partial<AppState> = { panes: newPanes };
-        if (paneIndex === get().activePaneIndex) {
-          update.tabs = newPanes[paneIndex].tabs;
-          update.activeTabId = newTab.id;
-          update.currentFile = path;
-          update.fileContent = newTab.content;
-          update.documentTitle = title;
-          update.isUnsaved = false;
-        }
-        set(update);
+        set(withTabAdded(get(), newTab, pane()));
         return;
       } else {
         mtime = await mtimeBeforeReading(path);
         const raw = await readFile(path);
         const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
         if (isCardModeDocument(raw)) {
-          if (openedMeanwhile()) return;
+          if (showOpened(path, pane())) return;
           const newTab: Tab = { id: generateTabId(), path, content: raw, title, isUnsaved: false, isCardMode: true };
-          const newPanes = [...get().panes] as [PaneState, PaneState];
-          newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
-          set({ panes: newPanes });
-          if (paneIndex === get().activePaneIndex) {
-            set({ tabs: newPanes[paneIndex].tabs, activeTabId: newTab.id, currentFile: path });
-          }
+          set(withTabAdded(get(), newTab, pane()));
           return;
         }
         const { documentFromFile } = await import("@/lib/markdown-rust");
         ({ content, frontmatter: tabFrontmatter, parsedDoc } = await documentFromFile(raw, path));
       }
 
-      if (openedMeanwhile()) return;
+      if (showOpened(path, pane())) return;
       const newTab: Tab = { id: generateTabId(), path, content, parsedDoc, title, isUnsaved: false, lastKnownMtime: mtime, ...(tabFrontmatter ? { frontmatter: tabFrontmatter } : {}) };
-      const newPanes = [...get().panes] as [PaneState, PaneState];
-      newPanes[paneIndex] = { tabs: [...newPanes[paneIndex].tabs, newTab], activeTabId: newTab.id };
-      const update: Partial<AppState> = { panes: newPanes };
-      if (paneIndex === get().activePaneIndex) {
-        update.tabs = newPanes[paneIndex].tabs;
-        update.activeTabId = newTab.id;
-        update.currentFile = path;
-        update.fileContent = content;
-        update.documentTitle = title;
-        update.isUnsaved = false;
-      }
-      set(update);
+      set(withTabAdded(get(), newTab, pane()));
     } catch (err) {
       console.error("Failed to open file in pane:", err);
     }
@@ -2139,15 +2135,8 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
 
   // File operations — pane-aware
   openFile: async (path: string) => {
-    // If a tab for this path already exists in the active pane, switch to it. Asked again after
-    // the reads: a double click opens the same file twice.
-    const openedMeanwhile = () => {
-      const { panes, activePaneIndex } = get();
-      const existing = panes[activePaneIndex].tabs.find((t) => t.path === path);
-      if (existing) get().switchTab(existing.id);
-      return !!existing;
-    };
-    if (openedMeanwhile()) return;
+    const pane = paneFor(get().activePaneIndex);
+    if (showOpened(path, pane())) return;
 
     if (copyEditedTwin(path)) return;
 
@@ -2173,7 +2162,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       } else if (openKind === "import") {
         // docx / odt / rtf: converted into a new, unsaved Markdown document
         const { openImportedFile } = await import("@/lib/import");
-        await openImportedFile(path, i18n.t.bind(i18n));
+        await openImportedFile(path, i18n.t.bind(i18n), pane);
         return;
       } else if (openKind === "code") {
         // Plain text and source code: kept verbatim for the code view
@@ -2195,7 +2184,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         const { isCardModeDocument } = await import("@/components/card-mode/useCardDocument");
 
         if (isCardModeDocument(raw)) {
-          if (openedMeanwhile()) return;
+          if (showOpened(path, pane())) return;
           // Store raw markdown — CardModeView will parse it
           const newTab: Tab = {
             id: generateTabId(),
@@ -2205,17 +2194,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
             isUnsaved: false,
             isCardMode: true,
           };
-          set((s) => {
-            const pi2 = s.activePaneIndex;
-            const newPanes = [...s.panes] as [PaneState, PaneState];
-            newPanes[pi2] = { tabs: [...newPanes[pi2].tabs, newTab], activeTabId: newTab.id };
-            return {
-              panes: newPanes,
-              tabs: newPanes[pi2].tabs,
-              activeTabId: newTab.id,
-              currentFile: path,
-            };
-          });
+          set(withTabAdded(get(), newTab, pane()));
           get().addRecentFile({
             name: getFileName(path),
             path,
@@ -2262,7 +2241,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         ({ content, frontmatter: tabFrontmatter, parsedDoc } = await documentFromFile(raw, path));
       }
 
-      if (openedMeanwhile()) return;
+      if (showOpened(path, pane())) return;
       const newTab: Tab = {
         id: generateTabId(),
         path,
@@ -2275,20 +2254,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
         ...codeFields,
       };
 
-      set((state) => {
-        const pi2 = state.activePaneIndex;
-        const newPanes = [...state.panes] as [PaneState, PaneState];
-        newPanes[pi2] = { tabs: [...newPanes[pi2].tabs, newTab], activeTabId: newTab.id };
-        return {
-          panes: newPanes,
-          tabs: newPanes[pi2].tabs,
-          activeTabId: newTab.id,
-          currentFile: path,
-          fileContent: content,
-          documentTitle: title,
-          isUnsaved: false,
-        };
-      });
+      set(withTabAdded(get(), newTab, pane()));
 
       get().addRecentFile({
         name,
@@ -2434,7 +2400,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
     get().newDocument("");
   },
 
-  newDocument: (content, title = UNTITLED, parsedDoc) => {
+  newDocument: (content, title = UNTITLED, parsedDoc, paneIndex = get().activePaneIndex) => {
     const newTab: Tab = {
       id: generateTabId(),
       path: NEW_FILE,
@@ -2444,20 +2410,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
       parsedDoc,
     };
 
-    set((state) => {
-      const pi = state.activePaneIndex;
-      const newPanes = [...state.panes] as [PaneState, PaneState];
-      newPanes[pi] = { tabs: [...newPanes[pi].tabs, newTab], activeTabId: newTab.id };
-      return {
-        panes: newPanes,
-        tabs: newPanes[pi].tabs,
-        activeTabId: newTab.id,
-        currentFile: NEW_FILE,
-        fileContent: content,
-        documentTitle: title,
-        isUnsaved: false,
-      };
-    });
+    set(withTabAdded(get(), newTab, paneIndex));
   },
 
   // Document title (derived from active tab)

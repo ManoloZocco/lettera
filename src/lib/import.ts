@@ -283,11 +283,13 @@ export async function handleOpenOrImportFlow(
 
 /**
  * Converts a docx/odt/rtf file to Markdown and opens it as a new, unsaved tab;
- * the original file is never written.
+ * the original file is never written. It opens in the pane that `pane` says once
+ * it is read, or in the one in use.
  */
 export async function openImportedFile(
   filePath: string,
   t: (key: string, opts?: Record<string, string>) => string,
+  pane?: () => 0 | 1,
 ): Promise<void> {
   const { useAppStore } = await import("@/stores/app-store");
   const { markdownToHtml } = await import("@/lib/markdown");
@@ -302,13 +304,13 @@ export async function openImportedFile(
     let warnings: string[];
     if (fromRust) {
       const { parsedDoc } = fromRust;
-      newDocument(parsedDoc.html, stripExtension(getFileName(filePath)), parsedDoc);
+      newDocument(parsedDoc.html, stripExtension(getFileName(filePath)), parsedDoc, pane?.());
       warnings = fromRust.warnings.map(({ kind, count }) =>
         t(`import.lost.${kind}`, count === undefined ? {} : { count: String(count) }),
       );
     } else {
       const result = await importFile(filePath);
-      newDocument(markdownToHtml(result.markdown), result.title);
+      newDocument(markdownToHtml(result.markdown), result.title, undefined, pane?.());
       warnings = result.warnings;
     }
 

@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "I file si aprono dove li hai chiesti",
+        description:
+          "Con lo schermo diviso, se passavi all'altro riquadro mentre un file si stava aprendo o importando, il file finiva lì. Ora si apre nel riquadro in cui l'hai chiesto. E quando scegli un risultato della ricerca nel vault, Lettera aspetta che il file sia sullo schermo prima di andare al punto trovato: con i file grandi il cursore poteva spostarsi nel documento di prima.",
+      },
+      {
+        tag: "fixed",
         title: "Ogni vault tiene le sue impostazioni",
         description:
           "Con le impostazioni «Legate al vault», scegliere un altro vault scriveva le impostazioni in uso sopra quelle che il nuovo vault aveva già. Ora Lettera prende le sue: impostazioni, scorciatoie, snippet, preset delle card e statistiche. Un vault che non ne ha parte da quelle in uso.",

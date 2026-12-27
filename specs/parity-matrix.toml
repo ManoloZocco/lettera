@@ -18702,3 +18702,21 @@ destinazione = "crates/lettera-desktop/src/tests.rs (files_are_made_and_named_in
 stato = "portata"
 motivo = "confrontata dal vivo con l'app di oggi il 27/12/2026"
 classificato_da = "persona"
+
+[[voce]]
+id = "file:riquadro-chiesto"
+gruppo = "C"
+origine = "un file si apre, o si importa, nel riquadro in cui è stato chiesto, anche se intanto si passa all'altro (openFile e openFileInPane in app-store.ts, openImportedFile in import.ts)"
+destinazione = "crates/lettera-desktop/src/window.rs (open e import fissano il riquadro prima di leggere)"
+stato = "portata"
+motivo = "difetto dell'app di oggi, corretto; l'app nuova non lo aveva (letto nel codice, senza una prova sua)"
+classificato_da = "persona"
+
+[[voce]]
+id = "ricerca:salto-nel-documento-giusto"
+gruppo = "C"
+origine = "un risultato della ricerca nel vault sposta il cursore solo quando l'editor mostra quel file (WorkspaceSearch.tsx, when-shown.ts)"
+destinazione = "crates/lettera-desktop/src/window.rs (go_to_hit)"
+stato = "portata"
+motivo = "difetto dell'app di oggi, corretto; l'app nuova aspetta il file e controlla che sia quello davanti (letto nel codice, senza una prova sua)"
+classificato_da = "persona"

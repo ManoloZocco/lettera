@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { findNear } from "@/lib/find-in-document";
 import { getCodeView, setPendingReveal } from "@/lib/code-view-registry";
+import { tabShowing, whenShown } from "@/lib/when-shown";
 import { useTranslation } from "react-i18next";
 import { FolderOpen, Search as SearchIcon } from "lucide-react";
 import { useAppStore } from "@/stores/app-store";
@@ -232,26 +233,25 @@ export function WorkspaceSearch() {
 
   const grouped = useMemo(() => groupHitsByFile(hits), [hits]);
 
+  // Only the last result clicked moves the text.
+  const clicksRef = useRef(0);
   const handleHitClick = useCallback(
     async (hit: SearchHit, skip: number) => {
       const { path, line, snippet, matchStart, matchLength } = hit;
+      const click = ++clicksRef.current;
       await openFile(path);
-      const state = useAppStore.getState();
-      const pane = state.panes[state.activePaneIndex];
-      const tab = pane.tabs.find((t) => t.id === pane.activeTabId);
-      if (tab?.kind === "code") {
+      const shown = tabShowing(path);
+      if (!shown || click !== clicksRef.current) return;
+      const { paneIndex, tab } = shown;
+      if (tab.kind === "code") {
         // A code view counts real lines; it may still be loading.
-        const view = getCodeView(state.activePaneIndex);
+        const view = getCodeView(paneIndex);
         if (view?.tabId === tab.id) view.handle.revealLine(line);
         else setPendingReveal(path, line);
         return;
       }
-      // Small delay gives the editor a frame to mount / load new content
-      // before we jump. Navigate through the live ProseMirror editor without
-      // touching TipTapEditor.tsx (which is out of scope for this task).
-      window.setTimeout(() => {
-        const editor = useAppStore.getState().editor;
-        if (!editor) return;
+      whenShown(path, (editor) => {
+        if (click !== clicksRef.current) return;
         // By its text: the lines of the file are not the blocks of the document.
         const place = findNear(
           editor.state.doc,
@@ -263,7 +263,7 @@ export function WorkspaceSearch() {
         const chain = editor.chain().focus();
         if (place) chain.setTextSelection(place).scrollIntoView();
         chain.run();
-      }, 220);
+      });
     },
     [openFile, query, options],
   );
