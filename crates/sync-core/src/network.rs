@@ -21,7 +21,7 @@
 //! make the protocol idempotent and order-independent, which is what makes
 //! reconnects and late joiners work without extra bookkeeping.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -44,7 +44,6 @@ use iroh::{Endpoint, EndpointAddr, EndpointId, SecretKey};
 use iroh_gossip::api::{Event, GossipReceiver, GossipSender};
 use iroh_gossip::proto::TopicId;
 use iroh_gossip::Gossip;
-use once_cell::sync::Lazy;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
@@ -77,11 +76,10 @@ const RELAY_WAIT: Duration = Duration::from_secs(10);
 const TOPIC_DOMAIN: &[u8] = b"lettera-sync-topic-v1";
 
 /// Global P2P network state.
-static NETWORK: Lazy<RwLock<Option<NetworkState>>> = Lazy::new(|| RwLock::new(None));
+static NETWORK: RwLock<Option<NetworkState>> = RwLock::const_new(None);
 
 /// Partially-received document snapshots, keyed by snapshot id.
-static PENDING: Lazy<Mutex<HashMap<String, PendingSnapshot>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
+static PENDING: Mutex<BTreeMap<String, PendingSnapshot>> = Mutex::new(BTreeMap::new());
 
 /// The symmetric secret shared by every member of a space.
 type SpaceKey = [u8; 32];
@@ -470,7 +468,7 @@ fn accept_chunk(
 }
 
 /// Drop incomplete snapshots that timed out, then enforce the memory cap.
-fn purge_stale(pending: &mut HashMap<String, PendingSnapshot>) {
+fn purge_stale(pending: &mut BTreeMap<String, PendingSnapshot>) {
     let now = Instant::now();
     pending.retain(|id, entry| {
         let keep = now.duration_since(entry.started) < PENDING_TTL;
@@ -1228,7 +1226,7 @@ mod tests {
 
     #[test]
     fn stale_partial_snapshots_are_purged() {
-        let mut pending = HashMap::new();
+        let mut pending = BTreeMap::new();
         pending.insert(
             "old".to_string(),
             PendingSnapshot {

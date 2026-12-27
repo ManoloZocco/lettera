@@ -6,16 +6,15 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, RwLock};
 
-use once_cell::sync::Lazy;
 
 use crate::document::DocumentMeta;
 use crate::storage::{DocumentData, DocumentStore, Mirrored};
 
 /// Overrides the default data directory. Set once, before first use.
-static DATA_DIR: Lazy<RwLock<Option<PathBuf>>> = Lazy::new(|| RwLock::new(None));
+static DATA_DIR: RwLock<Option<PathBuf>> = RwLock::new(None);
 
 /// Global document store, initialized on first use.
-static DOCUMENT_STORE: Lazy<Mutex<Option<DocumentStore>>> = Lazy::new(|| Mutex::new(None));
+static DOCUMENT_STORE: Mutex<Option<DocumentStore>> = Mutex::new(None);
 
 /// Point the store at a specific directory instead of the platform default.
 ///

@@ -112,7 +112,7 @@ impl CrdtDocument {
         }
 
         // Timestamps
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = now_millis();
         let _ = doc.put(ROOT, "created_at", now);
         let _ = doc.put(ROOT, "updated_at", now);
 
@@ -370,9 +370,15 @@ impl CrdtDocument {
     }
 
     fn touch_updated_at(&mut self) {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = now_millis();
         let _ = self.doc.put(ROOT, "updated_at", now);
     }
+}
+
+/// Milliseconds since 1970.
+fn now_millis() -> i64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |since| since.as_millis() as i64)
 }
 
 /// Widens a [`changed_span`] to the lines it touches.

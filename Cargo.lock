@@ -785,10 +785,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c673075a2e0e5f4a1dde27ce9dee1ea4558c7ffe648f576438a20ca1d2acc4b0"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
 ]
 
@@ -6494,13 +6492,11 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chacha20poly1305",
- "chrono",
  "dirs 5.0.1",
  "futures-lite",
  "iroh",
  "iroh-gossip",
  "log",
- "once_cell",
  "rustls",
  "rustls-pemfile",
  "serde",
