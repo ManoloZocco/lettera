@@ -455,6 +455,8 @@
   display: flex;
   gap: 9px;
   flex-wrap: wrap;
+  /* The ring goes 4px out of its color, and the pane cuts what is out of it. */
+  padding: 0 6px;
 }
 
 .wc-accent {
@@ -573,8 +575,8 @@
   flex: 1;
   min-width: 0;
   height: 32px;
-  display: flex;
-  align-items: center;
+  display: block;
+  line-height: 30px;
   padding: 0 10px;
   border-radius: 8px;
   border: 1px solid var(--border);
@@ -766,6 +768,8 @@
   padding: 26px 22px 30px;
   display: flex;
   justify-content: center;
+  /* Stretched, the paper would stop at the bottom of the window and the text would run out of it. */
+  align-items: flex-start;
 }
 
 .welcome-stage__scroll::-webkit-scrollbar {
@@ -780,6 +784,7 @@
 .welcome-paper {
   position: relative;
   width: 100%;
+  min-height: 100%;
   max-width: var(--wc-sheet-width, 65ch);
   border-radius: 10px;
   background: var(--card, var(--background));
@@ -1002,6 +1007,7 @@
 }
 
 .welcome-stage--card .welcome-paper {
+  min-height: 0;
   max-width: min(300px, 100%);
   aspect-ratio: 4 / 5;
   border-radius: 14px;

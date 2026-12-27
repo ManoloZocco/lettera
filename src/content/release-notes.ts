@@ -118,6 +118,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "La finestra di benvenuto",
+        description:
+          "Il testo di prova usciva dal bordo del foglio, il percorso della cartella era scritto con la barra dalla parte sbagliata, e i tasti mostrati erano sempre quelli iniziali anche dopo averli cambiati.",
+      },
+      {
+        tag: "fixed",
         title: "Pulsanti delle tabelle",
         description:
           "Con il cursore fuori dalla tabella, «Elimina riga», «Elimina colonna» ed «Elimina tabella» restavano spenti, e trascinare il «+» non aggiungeva niente. A volte anche gli altri comandi non facevano nulla. Ora agiscono sempre sulla cella sotto il puntatore.",

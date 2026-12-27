@@ -64,7 +64,7 @@ ${nomi.map((n) => `    pub ${n.replaceAll("-", "_")}: Color,`).join("\n")}
 #[rustfmt::skip]
 impl Theme {
     /// The colors that the theme has without an accent.
-    pub(crate) fn base_palette(self) -> Palette {
+    pub fn base_palette(self) -> Palette {
         match self {
 ${righe.join("\n")}
         }

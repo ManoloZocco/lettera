@@ -1,7 +1,7 @@
 //! How the settings and the theme become the look of the editor and of what is around it.
 
 use gpui::{App, Hsla, Pixels, Rgba, SharedString, Window, WindowAppearance, font, linear_color_stop, linear_gradient, px};
-use lettera_config::settings::{Background, ParagraphIndent, Settings};
+use lettera_config::settings::{Background, FontFamily, ParagraphIndent};
 use lettera_editor::{CodeColors, Colors, Style};
 use lettera_theme::{Color, Palette, Theme};
 
@@ -36,8 +36,8 @@ fn theme(window: &Window, cx: &App) -> Theme {
 }
 
 /// The first font of the list that this computer has.
-fn family(settings: &Settings, cx: &App) -> SharedString {
-    let wanted = lettera_theme::font_families(&settings.font_family);
+pub(crate) fn family(font: &FontFamily, cx: &App) -> SharedString {
+    let wanted = lettera_theme::font_families(font);
     let found = wanted.iter().find_map(|wanted| match *wanted {
         "system-ui" | "sans-serif" => Some(".SystemUIFont".to_owned()),
         name => crate::fonts::is_here(name, cx).then(|| name.to_owned()),
@@ -102,7 +102,7 @@ pub fn style(plain: bool, palette: &Palette, cx: &App) -> Style {
 
 fn editor_style(palette: &Palette, cx: &App) -> Style {
     let settings = &cx.global::<Environment>().settings;
-    let text = family(settings, cx);
+    let text = family(&settings.font_family, cx);
     let size = px((settings.font_size * settings.editor_zoom) as f32);
     let zero = cx.text_system().ch_advance(cx.text_system().resolve_font(&font(text.clone())), size);
     let measure = match lettera_theme::text_width(settings.editor_width) {

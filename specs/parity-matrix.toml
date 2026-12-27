@@ -18417,3 +18417,12 @@ destinazione = "Fase 3"
 stato = "aperta"
 motivo = "NVDA, Orca, accenti morti e scrittura giapponese e cinese su Linux provati nella CI (scripts/voce-nuova); resta la scrittura con IME su Windows"
 classificato_da = "persona"
+
+[[voce]]
+id = "benvenuto:foglio-e-tasti"
+gruppo = "C"
+origine = "Finestra di benvenuto: il testo di prova resta nel foglio, il percorso del vault si legge fino alla fine, i tasti mostrati sono quelli scelti dall'utente"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_first_window_has_the_settings_and_a_sheet_to_try_them_on)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"

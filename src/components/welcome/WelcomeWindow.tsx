@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { motion } from "@/lib/motion";
+import { displayShortcut, resolveKeybindings, type ActionId } from "@/lib/keybindings";
 import { useTranslation } from "react-i18next";
 import {
   AlignCenter,
@@ -277,13 +278,13 @@ const PreviewSheet = memo(function PreviewSheet({
 export function WelcomeWindow() {
   const { t, i18n } = useTranslation();
   const platform = usePlatform();
-  const isMac = platform === "macos";
-  const keys = useCallback(
-    (...parts: string[]) => (isMac ? parts.join("") : parts.join("+")),
-    [isMac],
-  );
-  const modKey = isMac ? "⌘" : "Ctrl";
-  const altKey = isMac ? "⌥" : "Alt";
+  // The keys as the reader has them now: any of them can be reassigned.
+  const keybindings = useAppStore((s) => s.keybindings);
+  const keys = useMemo(() => {
+    const resolved = resolveKeybindings(keybindings);
+    return (action: ActionId) =>
+      displayShortcut(resolved[action].replace("Mod", "Ctrl"), platform).replace(/Enter$/, "↩");
+  }, [keybindings, platform]);
 
   const setWelcomeSeen = useAppStore((s) => s.setWelcomeSeen);
 
@@ -718,7 +719,8 @@ export function WelcomeWindow() {
                   className={`wc-folder__path${vaultFolder ? "" : " wc-folder__path--empty"}`}
                   title={vaultFolder || undefined}
                 >
-                  {vaultFolder || t("welcome.study.noFolder")}
+                  {/* The box runs right to left to cut the start of a long path; the path itself does not. */}
+                  <bdi dir="ltr">{vaultFolder || t("welcome.study.noFolder")}</bdi>
                 </span>
                 <button type="button" className="wc-btn" onClick={handlePickVault}>
                   <FolderOpen size={13} aria-hidden="true" />
@@ -759,9 +761,9 @@ export function WelcomeWindow() {
                 disabled={demoCard}
               />
               <div className="wc-shortcuts">
-                <kbd className="wc-kbd">{keys(modKey, altKey, "F")}</kbd>
-                <kbd className="wc-kbd">{keys(modKey, altKey, "D")}</kbd>
-                <kbd className="wc-kbd">{keys(modKey, altKey, "↵")}</kbd>
+                <kbd className="wc-kbd">{keys("mode.focus")}</kbd>
+                <kbd className="wc-kbd">{keys("mode.dialogueFocus")}</kbd>
+                <kbd className="wc-kbd">{keys("mode.distractionFree")}</kbd>
               </div>
             </Field>
 
@@ -770,7 +772,7 @@ export function WelcomeWindow() {
                 icon={<AlignCenter size={14} aria-hidden="true" />}
                 title={t("welcome.modes.typewriter.title")}
                 body={t("welcome.modes.typewriter.body")}
-                shortcut={keys(modKey, altKey, "T")}
+                shortcut={keys("mode.typewriter")}
                 checked={demoTypewriter}
                 onChange={setDemoTypewriter}
                 disabled={demoCard}
@@ -785,7 +787,7 @@ export function WelcomeWindow() {
             </div>
 
             <p className="welcome-field__hint">
-              {t("welcome.modes.howTo", { shortcut: keys(modKey, "K") })}
+              {t("welcome.modes.howTo", { shortcut: keys("view.commandPalette") })}
             </p>
           </>
         );
@@ -797,13 +799,13 @@ export function WelcomeWindow() {
               icon={<Command size={14} aria-hidden="true" />}
               title={t("welcome.ready.palette.title")}
               body={t("welcome.ready.palette.body")}
-              shortcut={keys(modKey, "K")}
+              shortcut={keys("view.commandPalette")}
             />
             <Feature
               icon={<Columns2 size={14} aria-hidden="true" />}
               title={t("welcome.ready.split.title")}
               body={t("welcome.ready.split.body")}
-              shortcut={keys(modKey, "Shift", "\\")}
+              shortcut={keys("view.splitToggle")}
             />
             <Feature
               icon={<Timer size={14} aria-hidden="true" />}
@@ -823,8 +825,8 @@ export function WelcomeWindow() {
             <Feature
               icon={<Keyboard size={14} aria-hidden="true" />}
               title={t("welcome.ready.shortcuts.title")}
-              body={t("welcome.ready.shortcuts.body", { shortcut: keys(modKey, ",") })}
-              shortcut={keys(modKey, "/")}
+              body={t("welcome.ready.shortcuts.body", { shortcut: displayShortcut("Ctrl+,", platform) })}
+              shortcut={keys("view.shortcuts")}
             />
           </div>
         );

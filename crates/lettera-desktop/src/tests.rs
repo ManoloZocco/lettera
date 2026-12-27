@@ -901,9 +901,13 @@ fn the_first_window_has_the_settings_and_a_sheet_to_try_them_on(cx: &mut TestApp
 
     // Enter and the arrows go on; each choice is of the app at once.
     test.click("welcome-step-0").press("enter").click("welcome.look.theme-2").click("welcome-next");
+    test.click("welcome.type.size");
     let before = sheet(&mut test).1;
-    test.click("welcome.type.size+");
+    test.click("welcome.type.lineHeight-2").click("welcome.type.width-0");
+    test.click("welcome-step-2").click("welcome.type.size").keys("right");
     assert_eq!(sheet(&mut test).1, before + gpui::px(1.));
+    let now = test.settings_now();
+    assert_eq!((now.line_height, now.editor_width), (lettera_config::settings::Spacing::Airy, lettera_config::settings::EditorWidth::Narrow));
     test.click("welcome-next").click("welcome.study.goal-2").click("welcome-next");
     assert_eq!(test.settings_now().daily_word_goal, 500.);
 
@@ -919,6 +923,8 @@ fn the_first_window_has_the_settings_and_a_sheet_to_try_them_on(cx: &mut TestApp
     // The last step ends it, and it does not come back by itself.
     test.click("welcome-next");
     assert!(!sheet(&mut test).2);
+    let keys = crate::keys::shown("Mod+Shift+\\");
+    assert!(test.names("Label").iter().any(|name| name.contains(&*keys)), "its features say their keys");
     test.keys("left right").click("welcome-next");
     assert!(test.names("Dialog").is_empty() && test.settings_now().welcome_seen);
     test.write("x");

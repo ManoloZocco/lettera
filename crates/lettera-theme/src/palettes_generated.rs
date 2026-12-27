@@ -58,7 +58,7 @@ pub struct Palette {
 #[rustfmt::skip]
 impl Theme {
     /// The colors that the theme has without an accent.
-    pub(crate) fn base_palette(self) -> Palette {
+    pub fn base_palette(self) -> Palette {
         match self {
             Theme::Light => Palette {
                 background: Color::new(255, 255, 255, 1.0),
