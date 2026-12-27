@@ -1,6 +1,7 @@
 //! How a window looks.
 
 use std::cell::Cell;
+use std::ops::Range;
 use std::panic::Location;
 use std::rc::Rc;
 
@@ -15,6 +16,7 @@ use lettera_theme::Palette;
 use lettera_workspace::{MainView, vault};
 use lettera_workspace::panes::{Kind, PreviewStatus, Split, TabId};
 
+use crate::scrollbar::Scrolled;
 use crate::motion::{Enters as _, Pace};
 use crate::capitals::capitals;
 use crate::shade::{Shade, Shaded as _};
@@ -517,6 +519,107 @@ impl Sights {
     }
 }
 
+/// How many rows out of the screen are drawn too.
+const MORE: usize = 10;
+/// The same, as a distance.
+const NEAR: f32 = 300.;
+
+/// The rows of something that scrolls: only those that are on the screen are drawn.
+#[derive(Clone)]
+pub(crate) struct Seen {
+    scroll: ScrollHandle,
+    /// Where the first row is, from the top of what scrolls.
+    top: Rc<Cell<Pixels>>,
+    /// How far it was when the rows were chosen.
+    chosen: Rc<Cell<Pixels>>,
+    focus: FocusHandle,
+}
+
+impl Seen {
+    pub fn new(scroll: ScrollHandle, cx: &mut App) -> Self {
+        Self { scroll, top: Rc::default(), chosen: Rc::default(), focus: cx.focus_handle() }
+    }
+
+    pub fn scroll(&self) -> &ScrollHandle {
+        &self.scroll
+    }
+
+    pub fn top(&self) -> Pixels {
+        self.top.get()
+    }
+
+    /// How much of the rows is over the screen.
+    fn above(&self) -> f32 {
+        // A quick wheel asks for more than there is.
+        let at = self.scroll.offset().y.max(-self.scroll.max_offset().y);
+        self.chosen.set(at);
+        f32::from(-at - self.top.get())
+    }
+
+    /// The rows of that height that are on the screen, and a few more.
+    pub fn rows(&self, count: usize, height: f32, window: &Window) -> Range<usize> {
+        let first = (self.above() / height).max(0.) as usize;
+        let many = (f32::from(window.viewport_size().height) / height) as usize;
+        first.saturating_sub(MORE).min(count)..(first + many + MORE).min(count)
+    }
+
+    /// From where to where the rows are on the screen, or near it. A screen reader has them all, and so do the keys that go from one to the next.
+    pub fn view(&self, window: &Window, cx: &App) -> Range<f32> {
+        let above = self.above();
+        if window.is_a11y_active() || self.focus.contains_focused(window, cx) {
+            return 0. ..f32::MAX;
+        }
+        above - NEAR..above + f32::from(window.viewport_size().height) + NEAR
+    }
+
+    /// Goes at the top of what holds the rows, that must be `relative`.
+    pub fn look(&self) -> impl IntoElement + use<> {
+        let (top, chosen, scroll) = (self.top.clone(), self.chosen.clone(), self.scroll.clone());
+        let look = move |bounds: Bounds<Pixels>, window: &mut Window, _: &mut App| {
+            let now = bounds.top() - scroll.bounds().top() - scroll.offset().y;
+            // What is above it has another height, or there is less to scroll than before.
+            if Self::is_off(top.replace(now) - now, chosen.get() - scroll.offset().y) {
+                window.request_animation_frame();
+            }
+        };
+        canvas(look, |_, (), _, _| {}).absolute().top_0().left_0().size_full()
+    }
+
+    fn is_off(top: Pixels, scrolled: Pixels) -> bool {
+        top.abs().max(scrolled.abs()) > px(24.)
+    }
+
+    #[cfg(test)]
+    pub fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    /// If the rows that were drawn last are the right ones.
+    #[cfg(test)]
+    pub fn is_settled(&self) -> bool {
+        !Self::is_off(px(0.), self.chosen.get() - self.scroll.offset().y)
+    }
+
+    /// What holds the rows, and knows if one of them has the keys. A click between them does not take the keys from the text.
+    pub fn hold(&self) -> Div {
+        div().track_focus(&self.focus).on_any_mouse_down(|_, window, _| window.prevent_default()).relative().flex_none()
+    }
+
+    /// What holds some rows that are all as tall, of which only the ones on the screen are made.
+    pub fn list(&self, count: usize, (height, gap): (f32, f32), window: &Window, cx: &App, mut row: impl FnMut(usize) -> AnyElement) -> Div {
+        let step = height + gap;
+        let view = self.view(window, cx);
+        let first = ((view.start / step).max(0.) as usize).min(count);
+        let last = ((view.end / step).ceil().max(0.) as usize).clamp(first, count);
+        let rows = (first..last).map(|ix| {
+            let row = row(ix);
+            div().absolute().left_0().right_0().top(px(step * ix as f32)).h(px(height)).child(row)
+        });
+        let rows: Vec<_> = rows.collect();
+        self.hold().h(px((step * count as f32 - gap).max(0.))).child(self.look()).children(rows)
+    }
+}
+
 /// Gives the keys to what comes next in a panel, without going out of it. False if there is nothing.
 pub(crate) fn step_inside(panel: &FocusHandle, next: bool, window: &mut Window, cx: &mut App) -> bool {
     // As many as there can be out of here: one round finds the panel again.
@@ -966,7 +1069,10 @@ impl LetteraWindow {
                     cards.clone().into_any_element()
                 });
                 let is_deck = deck.is_some();
-                let view = deck.unwrap_or_else(|| view.into_any_element());
+                let view = deck.unwrap_or_else(|| {
+                    let colors = self.page_palette(window, cx);
+                    Scrolled::document(("document-bar", pane), view, colors).into_any_element()
+                });
                 let menu = cx.listener(|this, event: &MouseDownEvent, window, cx| this.open_context(Some(event.position), window, cx));
                 let fade = (!is_page && !is_deck).then(|| {
                     let page = color(colors.background);

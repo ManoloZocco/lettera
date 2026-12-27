@@ -11,6 +11,7 @@ use lettera_lang::synonym::{self, Target};
 use lettera_theme::Palette;
 use lettera_thesaurus::{Form, Item, Lookup, lookup_in};
 
+use crate::scrollbar::Scrolls as _;
 use crate::motion::{Enters as _, Pace};
 use crate::notices::Mood;
 use crate::shade::{Shade, Shaded as _};
@@ -331,8 +332,8 @@ impl SynonymsPanel {
             .min_h_0()
             .py_1()
             .overflow_y_scroll()
-            .track_scroll(&self.scroll)
             .children(children)
+            .scrolled_by("bar", &self.scroll)
             .into_any_element()
     }
 }

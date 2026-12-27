@@ -22,6 +22,7 @@ use lettera_lang::language;
 use lettera_model::Value;
 use lettera_project::session::{self, PaneTabs, SplitMode, TabRef};
 use lettera_theme::Palette;
+use crate::ui::Seen;
 use crate::motion::{Fading, Slide};
 use crate::preview::Following;
 use crate::versions::{self, Versions};
@@ -136,6 +137,7 @@ pub struct LetteraWindow {
     pub(crate) view_focus: [FocusHandle; 4],
     pub(crate) search: Option<(Entity<SearchPanel>, Subscription)>,
     pub(crate) outline: Vec<Heading>,
+    pub(crate) outline_seen: Seen,
     /// The headings whose parts are not shown.
     pub(crate) collapsed: HashSet<String>,
     pub(crate) frequency: Option<Frequency>,
@@ -288,6 +290,7 @@ impl LetteraWindow {
             search: None,
             outline: Vec::new(),
             collapsed: HashSet::new(),
+            outline_seen: Seen::new(gpui::ScrollHandle::new(), cx),
             frequency: None,
             written: HashMap::new(),
             restoring: false,

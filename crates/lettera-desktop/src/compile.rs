@@ -14,6 +14,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::Kind;
 use lettera_workspace::paths::folder;
 
+use crate::scrollbar::{Scrolled, Scrolls as _};
 use crate::capitals::capitals;
 use crate::ui::Disabled as _;
 use crate::ui::Spoken as _;
@@ -451,7 +452,7 @@ impl CompilePanel {
                     .flex_1()
                     .min_h_0()
                     .py_1()
-                    .child(rows.track_scroll(&self.scroll).size_full()),
+                    .child(Scrolled::over("bar", rows.track_scroll(&self.scroll).size_full(), self.scroll.0.borrow().base_handle.clone())),
             )
     }
 
@@ -698,7 +699,7 @@ impl Render for CompilePanel {
             self.preview((border, quiet), cx)
         });
         let name = div().flex_none().px_3().py_2().border_b_1().border_color(border).child(heading(&texts_get("compile.settings", cx)));
-        let style = div().id("compile-style").flex_1().min_h_0().overflow_y_scroll().p_3().text_size(px(11.)).line_height(px(16.5)).children(self.style(&colors, window, cx));
+        let style = div().id("compile-style").flex_1().min_h_0().overflow_y_scroll().p_3().text_size(px(11.)).line_height(px(16.5)).children(self.style(&colors, window, cx)).scrolled("style-bar");
         let style = div().flex().flex_col().w(COLUMN).max_w(relative(0.6)).flex_none().border_l_1().border_color(border).child(name).child(style);
         let body = div().flex().flex_1().min_h_0().child(chapters).children(pages).child(style);
         let foot = bar().justify_end().border_t_1().child(self.export_button(&colors, cx));

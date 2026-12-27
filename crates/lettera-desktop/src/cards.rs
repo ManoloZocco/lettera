@@ -12,6 +12,7 @@ use lettera_editor::{Colors, EditorEvent, EditorView, Style};
 use lettera_theme::{Palette, Theme};
 use lettera_workspace::panes::{Kind, Tab, TabId};
 
+use crate::scrollbar::Scrolls as _;
 use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::notices::Mood;
@@ -935,7 +936,6 @@ impl CardsView {
             .aria_label(texts.get(label))
             .size_full()
             .overflow_y_scroll()
-            .track_scroll(&self.scroll)
             .flex();
         let around = div().relative().flex_1().min_w_0().h_full().bg(color(colors.muted));
         let all = 0..self.items.len();
@@ -952,7 +952,7 @@ impl CardsView {
             let cards: Vec<_> = all.map(|ix| self.thumbnail(ix, colors, cx)).collect();
             return around
                 .child(measure.absolute().top_0().left_0().size_full())
-                .child(canvas.flex_wrap().content_start().gap(px(GAP as f32)).p(px(AROUND as f32)).children(cards));
+                .child(canvas.flex_wrap().content_start().gap(px(GAP as f32)).p(px(AROUND as f32)).children(cards).scrolled_by("bar", &self.scroll));
         }
         let (scale, strong, primary) = (self.scale(cx) as f32, color(colors.foreground), color(colors.primary));
         let add = bare("card-add", add.clone(), colors)
@@ -982,7 +982,7 @@ impl CardsView {
                 if key > self.first_keys { div().flex_none().child(card).enters(("card-comes", key), 20., Pace::Time(200)) } else { card }
             })
             .collect();
-        around.child(canvas.flex_col().items_center().gap_6().py(px(48.)).children(cards).child(add))
+        around.child(canvas.flex_col().items_center().gap_6().py(px(48.)).children(cards).child(add).scrolled_by("bar", &self.scroll))
     }
 }
 

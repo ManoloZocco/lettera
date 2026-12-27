@@ -9,6 +9,7 @@ use lettera_editor::EditorView;
 use lettera_model::{Attrs, NodeType, Value};
 use lettera_theme::Palette;
 
+use crate::scrollbar::Scrolls as _;
 use crate::ui::Disabled as _;
 use crate::LetteraWindow;
 use crate::icons::sized;
@@ -291,6 +292,7 @@ impl LetteraWindow {
             .gap_4()
             .p_3()
             .children([padding, line_height, borders, colors_of_lines, width, align, valign])
+            .scrolled("bar")
             .into_any_element()
     }
 }

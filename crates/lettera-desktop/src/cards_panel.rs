@@ -13,6 +13,7 @@ use lettera_config::{Json, json, Object, presets::Preset};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::Palette;
 
+use crate::scrollbar::Scrolls as _;
 use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::Environment;
@@ -1005,12 +1006,12 @@ impl CardsView {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.panel_scroll)
             .pr_3()
             .sized_as((12., 16.))
             .child(head)
             .children(sections)
             .children(self.menus.open())
+            .scrolled_by("bar", &self.panel_scroll)
             .into_any_element()
     }
 

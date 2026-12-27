@@ -12,6 +12,7 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_theme::Palette;
 use lettera_workspace::paths::{extension, file_name, title_of};
 
+use crate::scrollbar::Scrolls as _;
 use crate::capitals::capitals;
 use crate::icons::{sized, thin_path};
 use crate::look::{self, color};
@@ -504,7 +505,7 @@ impl Render for StartScreen {
             .size_full()
             .flex()
             .flex_col()
-            .child(div().id("start-page").flex_1().min_h_0().overflow_y_scroll().child(page))
+            .child(div().id("start-page").flex_1().min_h_0().overflow_y_scroll().child(page).scrolled("bar"))
             .child(arrives("foot", 500, false, self.foot(&colors, cx)))
     }
 }

@@ -58,6 +58,7 @@ mod recent;
 mod recovery;
 mod report;
 mod restore;
+mod scrollbar;
 mod search;
 mod settings_controls;
 mod settings_panel;

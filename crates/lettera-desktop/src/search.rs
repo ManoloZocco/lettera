@@ -17,6 +17,7 @@ use lettera_theme::Palette;
 use lettera_workspace::files::is_searched;
 use lettera_workspace::paths::{file_name, title_of};
 
+use crate::scrollbar::Scrolled;
 use crate::capitals::capitals;
 use crate::ui::Spoken as _;
 use crate::look::{self, color};
@@ -316,7 +317,7 @@ impl Render for SearchPanel {
                     .pl_1()
                     .pr(px(SCROLL_BAR + 4.))
                     .pb_2()
-                    .child(list.track_scroll(&self.scroll).size_full()),
+                    .child(Scrolled::over("bar", list.track_scroll(&self.scroll).size_full(), self.scroll.0.borrow().base_handle.clone()).hides()),
             )
     }
 }

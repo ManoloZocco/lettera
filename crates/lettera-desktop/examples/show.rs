@@ -1,7 +1,7 @@
 //! Opens some files and runs some commands, to look at what the app does without a hand on the keys:
 //! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
 //! the name of an action, a text to type after a `=`, a key after a `~`, a click at `^x,y`, one of the right button at `>x,y`, the pointer at `?x,y`,
-//! a size of the window as `%900x600`, a picture of it to write after a `@`, or a `!` to print what VoiceOver finds, is done
+//! a size of the window as `%900x600`, a picture of it to write after a `@`, a `#` to print how long the frames of half a second take, or a `!` to print what VoiceOver finds, is done
 //! in order, in the last window that opened; the rest are files. With pictures the app stays behind the others, and ends after the last one.
 #![allow(clippy::unwrap_used)]
 
@@ -11,7 +11,7 @@ use lettera_desktop::{Environment, Start, open_window, prepare};
 
 fn main() {
     let (steps, files): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '>', '?', '@', '!', '%']));
+        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '>', '?', '@', '!', '%', '#']));
     gpui_platform::application().with_assets(lettera_desktop::pictures::Addresses(Some(lettera_desktop::the_web()))).run(move |cx| {
         let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
         prepare(Environment::load(config.into()), cx);
@@ -35,6 +35,22 @@ fn main() {
                         })
                         .unwrap();
                     });
+                }
+                // How long the frames of the next half a second take to be made.
+                if step == "#" {
+                    let (start, mut times) = (std::time::Instant::now(), Vec::new());
+                    while start.elapsed() < Duration::from_millis(500) {
+                        let before = std::time::Instant::now();
+                        cx.update(|cx| {
+                            let window = *cx.windows().last().unwrap();
+                            window.update(cx, |_, window, cx| { window.refresh(); window.draw(cx).clear(cx); }).unwrap();
+                        });
+                        times.push(before.elapsed().as_secs_f64() * 1000.);
+                        cx.background_executor().timer(Duration::from_millis(8)).await;
+                    }
+                    times.sort_by(f64::total_cmp);
+                    println!("{} frames: median {:.1} ms, worst {:.1} ms", times.len(), times[times.len() / 2], times[times.len() - 1]);
+                    continue;
                 }
                 cx.update(move |cx| {
                     let window = *cx.windows().last().unwrap();

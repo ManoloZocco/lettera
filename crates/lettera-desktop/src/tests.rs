@@ -7275,3 +7275,69 @@ fn what_opens_and_closes_is_seen_to_move(cx: &mut TestAppContext) {
     pass(&mut test, 100);
     assert!(test.cx.debug_bounds("palette").is_none());
 }
+
+#[gpui::test]
+fn the_bar_of_a_document_follows_it_and_is_dragged(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("lungo.md", &"Una riga di testo.\n\n".repeat(400));
+    test.open("lungo.md").wait(1.);
+    let view = test.window.update_in(test.cx, |this, window, cx| this.active_view(window, cx)).unwrap();
+    let first = |test: &mut Test| view.read_with(test.cx, |view, _| view.first_shown());
+    let shown = view.read_with(test.cx, |view, _| view.viewport());
+    assert_eq!(first(&mut test), 0.);
+    let at = |y: gpui::Pixels| gpui::point(shown.right() - gpui::px(3.), y);
+    // From the top to the half of the bar.
+    let from = at(shown.top() + gpui::px(5.));
+    test.cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::default());
+    test.cx.simulate_mouse_move(at(shown.center().y), gpui::MouseButton::Left, gpui::Modifiers::default());
+    test.cx.simulate_mouse_up(at(shown.center().y), gpui::MouseButton::Left, gpui::Modifiers::default());
+    let half = first(&mut test);
+    assert!((150. ..260.).contains(&half), "{half}");
+    // Out of what moves, a page.
+    test.cx.simulate_click(at(shown.bottom() - gpui::px(3.)), gpui::Modifiers::default());
+    let next = first(&mut test);
+    assert!(next > half && next < half + 60., "{half} {next}");
+    // It does not move the pointer in the text, and the text is not selected.
+    view.read_with(test.cx, |view, _| assert!(view.editor().state().selection().is_empty(view.editor().state().doc())));
+}
+
+#[gpui::test]
+fn of_a_long_list_only_what_is_on_the_screen_is_drawn(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let long: String = (0..400).map(|ix| format!("# Parte {ix}\n\nTesto.\n\n")).collect();
+    let names: Vec<_> = (0..200).map(|ix| format!("f{ix:03}.md")).collect();
+    let mut files: Vec<_> = names.iter().map(|name| (name.as_str(), "Prima riga.\n")).collect();
+    files.push(("a.md", &long));
+    let mut test = tree(&folder, &files, cx);
+    let has = |test: &mut Test, name: String| test.cx.debug_bounds(Box::leak(name.into_boxed_str())).is_some();
+    let count = |test: &mut Test, name: &str, most: usize| (0..most).filter(|ix| has(test, name.replace('#', &format!("{ix:03}")).replace('@', &ix.to_string()))).count();
+    test.click("file-a.md").wait(1.).click("sidebar.outline").wait(0.5);
+    let drawn = count(&mut test, "heading-@", 400);
+    assert!((10..100).contains(&drawn), "{drawn}");
+    test.turn_the_wheel("heading-3", -100_000.).wait(0.1);
+    assert!(has(&mut test, "heading-399".into()) && !has(&mut test, "heading-0".into()));
+    // One that was far away is there, and it is the one that is clicked.
+    test.click("heading-399").write("Il ");
+    assert!(test.shown(0).contains("Il Parte 399"));
+    // A click beside a heading leaves the keys to the text.
+    let row = test.cx.debug_bounds("heading-399").unwrap();
+    test.cx.simulate_click(gpui::point(row.left() - gpui::px(14.), row.center().y), Default::default());
+    test.write("bel ");
+    assert!(test.shown(0).contains("Il bel Parte 399"));
+    // With the keys in the list all of it is there, and it does not draw forever.
+    let seen = test.window.read_with(test.cx, |this, _| this.outline_seen.clone());
+    test.cx.update(|window, cx| window.focus(seen.focus(), cx));
+    test.wait(0.1);
+    assert!(has(&mut test, "heading-0".into()));
+    test.turn_the_wheel("heading-399", 3000.).wait(0.1);
+    assert!(seen.is_settled());
+    // The previews of the files too.
+    test.click("sidebar.files").wait(0.5).click("files-view").wait(1.);
+    let drawn = count(&mut test, "file-f#.md", 200);
+    assert!((3..60).contains(&drawn), "{drawn}");
+    test.turn_the_wheel("file-f001.md", -100_000.).wait(0.1);
+    // The heights that were not known are known now.
+    test.turn_the_wheel("file-f199.md", -100_000.).wait(0.1);
+    assert!(has(&mut test, "file-f199.md".into()) && !has(&mut test, "file-f000.md".into()));
+}

@@ -17,6 +17,7 @@ use lettera_theme::Palette;
 use lettera_workspace::panes::TabId;
 use lettera_workspace::vault;
 
+use crate::scrollbar::Scrolls as _;
 use crate::notices::Mood;
 use crate::ui::Spoken as _;
 use crate::backup::IGNORE_CASE;
@@ -301,6 +302,8 @@ impl LetteraWindow {
             .gap_1()
             .child(caption(texts.get("versions.title"), colors).px_1().pt_1().pb_1())
             .children(rows)
+            .scrolled("bar")
+            .hides()
             .into_any_element()
     }
 }

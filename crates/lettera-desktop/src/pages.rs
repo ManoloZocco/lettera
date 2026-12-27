@@ -11,6 +11,7 @@ use gpui::{
 };
 use lettera_pdf::{A4, Pages};
 
+use crate::scrollbar::Scrolled;
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
 use crate::Environment;
@@ -245,7 +246,7 @@ impl Render for PagesView {
             .border_color(gpui::white())
             .focus_visible(move |s| s.border_color(ring))
             .pt_3()
-            .child(rows.track_scroll(&self.scroll).size_full())
+            .child(Scrolled::over("bar", rows.track_scroll(&self.scroll).size_full(), self.scroll.0.borrow().base_handle.clone()))
             .children(said)
     }
 }

@@ -10,6 +10,7 @@ use lettera_model::{Attrs, Value};
 use lettera_theme::Palette;
 use lettera_workspace::panes::{Tab, TabId};
 
+use crate::scrollbar::Scrolls as _;
 use crate::compile::{area, field};
 use crate::look::{self, color};
 use crate::notices::Mood;
@@ -391,6 +392,7 @@ impl LetteraWindow {
             .child(under_caption(label, colors).child(width.h(px(26.)).justify_between().border_1().border_color(color(colors.control_border)).bg(color(colors.background))))
             .child(div().flex().flex_wrap().gap_1().children(presets).child(own))
             .child(div().flex().flex_col().gap_1().children(acts))
+            .scrolled("bar")
             .into_any_element()
     }
 }

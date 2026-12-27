@@ -11,6 +11,7 @@ use lettera_config::{Json, json, settings::{FontFamily, Settings}};
 use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::Palette;
 
+use crate::scrollbar::{Scrolled, Scrolls as _};
 use crate::capitals::capitals;
 use crate::controls::{Size, Tone, Track, action, action_icon, link, select};
 use crate::environment::{Followed, MACHINE};
@@ -273,7 +274,7 @@ impl SettingsPanel {
         let query = cx.new(|cx| EditorView::field(query, placeholder.clone(), placeholder, style, window, cx));
         let scroll = ScrollHandle::new();
         let mixer = cx.new(|cx| Mixer::new(None, scroll.clone(), cx));
-        let backups = cx.new(|_| BackupList::new(scroll.clone()));
+        let backups = cx.new(|cx| BackupList::new(scroll.clone(), cx));
         let snippets = cx.new(|cx| SnippetList::new(scroll.clone(), cx));
         let sync = SyncPanel::new(scroll.clone(), window, cx);
         cx.new(|cx| {
@@ -910,7 +911,7 @@ impl SettingsPanel {
             .child(search)
     }
 
-    fn sections(&self, visible: &[Section], colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
+    fn sections(&self, visible: &[Section], colors: &Palette, cx: &Context<Self>) -> Scrolled {
         const TAB: &str = "settings-tab";
         let texts = &cx.global::<Environment>().texts;
         let count = visible.len();
@@ -969,6 +970,7 @@ impl SettingsPanel {
             .border_r_1()
             .border_color(color(colors.border))
             .children(tabs)
+            .scrolled("tabs-bar")
     }
 
     fn foot(&self, colors: &Palette, cx: &Context<Self>) -> Div {
@@ -1070,12 +1072,12 @@ impl Render for SettingsPanel {
             .flex_1()
             .min_w_0()
             .overflow_y_scroll()
-            .track_scroll(&self.scroll)
             .p_5()
             .flex()
             .flex_col()
             .children(drawn)
-            .children(empty);
+            .children(empty)
+            .scrolled_by("bar", &self.scroll);
         div()
             .id("settings")
             .key_context("Overlay Lettera")

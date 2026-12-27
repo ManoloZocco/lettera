@@ -720,6 +720,66 @@ impl EditorView {
         self.name = Some(name.into());
     }
 
+    /// Where the blocks are seen.
+    pub fn viewport(&self) -> Bounds<Pixels> {
+        self.list.viewport_bounds()
+    }
+
+    /// How tall each block is: a guess from how long it is, for those that were never shown.
+    fn tall(&self) -> impl Iterator<Item = Pixels> + '_ {
+        let letters = (self.width / (self.style.size * 0.5)).max(20.);
+        let line = self.style.size * self.style.line_height;
+        let gap = self.style.size * self.style.paragraph_gap;
+        let end = self.doc().content().size();
+        self.blocks.iter().enumerate().map(move |(ix, block)| {
+            if let Some((_, flow)) = &block.flow {
+                return flow.height;
+            }
+            let next = self.starts.get(ix + 1).copied().unwrap_or(end);
+            let long = next.saturating_sub(self.starts[ix]) as f32;
+            line * (long / letters).ceil().max(1.) + gap
+        })
+    }
+
+    /// How far the document has gone by and how far it can go, for a bar.
+    pub fn scrolled(&self) -> (Pixels, Pixels) {
+        let top = self.list.logical_scroll_top();
+        let (mut at, mut all) = (Pixels::ZERO, Pixels::ZERO);
+        for (ix, high) in self.tall().enumerate() {
+            if ix == top.item_ix {
+                at = all + top.offset_in_item;
+            }
+            all += high;
+        }
+        if top.item_ix >= self.blocks.len() {
+            at = all;
+        }
+        let most = all + self.around.0 + self.around.1 - self.viewport().size.height;
+        (at.min(most.max(Pixels::ZERO)), most.max(Pixels::ZERO))
+    }
+
+    /// Goes to a place told in the same way.
+    pub fn scroll_to(&mut self, to: Pixels, cx: &mut Context<Self>) {
+        let mut left = to.max(Pixels::ZERO);
+        let mut item_ix = 0;
+        for high in self.tall() {
+            if left < high {
+                break;
+            }
+            left -= high;
+            item_ix += 1;
+        }
+        let last = self.blocks.len().saturating_sub(1);
+        if item_ix > last {
+            (item_ix, left) = (last, Pixels::ZERO);
+        }
+        self.list.scroll_to(gpui::ListOffset {
+            item_ix,
+            offset_in_item: left,
+        });
+        cx.notify();
+    }
+
     /// The first block that is shown, counting from 0, and the part of it that has gone by.
     pub fn first_shown(&self) -> f32 {
         let top = self.list.logical_scroll_top();

@@ -14,6 +14,7 @@ use lettera_formats::html;
 use lettera_lang::count;
 use lettera_theme::{Palette, Theme};
 
+use crate::scrollbar::Scrolls as _;
 use crate::motion::{Enters as _, Pace};
 use crate::ui::Disabled as _;
 use crate::controls::{ACTION, Scale, Tone, Track, scale_slider};
@@ -905,7 +906,7 @@ impl Render for Welcome {
         let content = div().flex().flex_col().gap(px(18.)).pb_1().children(self.content(&look, cx)).enters(("welcome-step", self.step as usize), 8., STEP);
         let scrolled = |body: Div| {
             let body = body.id("welcome-body").role(Role::Group).aria_label(region.clone());
-            body.flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll)
+            body.flex_1().min_h_0().overflow_y_scroll()
         };
         let foot = self.foot(&look, cx);
         let light = linear_gradient(180., linear_color_stop(primary.opacity(0.04), 0.), linear_color_stop(primary.opacity(0.), 1.));
@@ -920,7 +921,7 @@ impl Render for Welcome {
             })
             .child(div().absolute().top_0().left_0().right_0().h(px(220.)).rounded_tl(ROUND).when(look.is_narrow, |top| top.rounded_tr(ROUND)).bg(light))
             .child(brand)
-            .map(|side| if is_narrow { side.child(scrolled(div().child(head).child(content))) } else { side.child(head).child(scrolled(div().child(content))) })
+            .map(|side| if is_narrow { side.child(scrolled(div().child(head).child(content)).scrolled_by("bar", &self.scroll)) } else { side.child(head).child(scrolled(div().child(content)).scrolled_by("bar", &self.scroll)) })
             .child(foot);
         let stage = self.stage(&look, window, cx);
         let (width, height) = if is_narrow { ((view.width * 0.94).min(px(560.)), (view.height * 0.92).min(px(660.))) } else { ((view.width * 0.94).min(px(1060.)), (view.height * 0.88).min(px(720.))) };

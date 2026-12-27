@@ -1,8 +1,7 @@
 //! The files of the folder in the sidebar: to open them, and to make, name, move and throw them away.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -28,7 +27,8 @@ use crate::notices::{Mood, Remedy};
 use crate::palette::{Dismiss, field_style};
 use crate::popup::{self, Item, Place, Popup};
 use crate::status_bar::Spot;
-use crate::ui::{SCROLL_BAR, ghost_button, hint, list_row, lit, nothing, quiet_button, ring, search_box, small_icon_button};
+use crate::scrollbar::Scrolls as _;
+use crate::ui::{SCROLL_BAR, Seen, ghost_button, hint, list_row, lit, nothing, quiet_button, ring, search_box, small_icon_button};
 use crate::window::LetteraWindow;
 use crate::{Environment, recent, sync, time};
 
@@ -38,8 +38,6 @@ const LEVELS: usize = 3;
 const RECENT: usize = 6;
 /// How tall a row of the tree is.
 const ROW: f32 = 24.;
-/// How many rows are made over and under those that can be seen.
-const MORE: usize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Sort {
@@ -99,8 +97,9 @@ pub struct Tree {
     are_recents_closed: bool,
     pub(crate) focus: FocusHandle,
     scroll: ScrollHandle,
-    /// Where the first row is, from the top of what scrolls.
-    top: Rc<Cell<Pixels>>,
+    seen: Seen,
+    /// How tall the cards are, by the path of their file.
+    heights: Heights,
     naming: Option<(Naming, Entity<EditorView>, [Subscription; 2])>,
     /// Where the name is written, if it is not in the row: by the menu that it was asked from.
     naming_at: Option<Point<Pixels>>,
@@ -108,9 +107,23 @@ pub struct Tree {
     pub(crate) menu: Option<(Entity<Popup<Act>>, Subscription)>,
 }
 
+type Heights = Rc<RefCell<HashMap<String, f32>>>;
+
+/// How tall the card of a folder is, and that of a file that was never shown.
+const FOLDER_CARD: f32 = 26.;
+const FILE_CARD: f32 = 74.;
+
+/// The room of a card that is out of the screen.
+fn empty(height: f32) -> AnyElement {
+    div().flex_none().h(px(height)).into_any_element()
+}
+
 impl Tree {
     pub fn new(cx: &mut App) -> Self {
+        let scroll = ScrollHandle::new();
         Self {
+            seen: Seen::new(scroll.clone(), cx),
+            heights: Heights::default(),
             sort: Sort::default(),
             filter: None,
             wanted: String::new(),
@@ -123,8 +136,7 @@ impl Tree {
             previews: HashMap::new(),
             are_recents_closed: false,
             focus: cx.focus_handle(),
-            scroll: ScrollHandle::new(),
-            top: Rc::default(),
+            scroll,
             naming: None,
             naming_at: None,
             sort_button: Spot::default(),
@@ -159,18 +171,10 @@ impl Tree {
         self.project.clone()
     }
 
-    /// The rows that are on the screen, and a few more.
-    fn seen(&self, count: usize, window: &Window) -> Range<usize> {
-        let above = -self.scroll.offset().y - self.top.get();
-        let first = (f32::from(above) / ROW).max(0.) as usize;
-        let many = (f32::from(window.viewport_size().height) / ROW) as usize;
-        first.saturating_sub(MORE).min(count)..(first + many + MORE).min(count)
-    }
-
     /// Scrolls until a row is on the screen.
     fn show_row(&self, at: usize) {
         let (offset, height) = (self.scroll.offset(), self.scroll.bounds().size.height);
-        let top = self.top.get() + px(ROW * at as f32);
+        let top = self.seen.top() + px(ROW * at as f32);
         let least = height - top - px(ROW);
         self.scroll.set_offset(point(offset.x, offset.y.min(least).max(-top)));
     }
@@ -995,20 +999,30 @@ impl LetteraWindow {
     }
 
     /// The files as cards, with their first lines.
-    fn file_cards(&self, inside: &str, files: &[FileEntry], colors: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn file_cards(&self, inside: &str, files: &[FileEntry], at: &mut f32, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let is_new = matches!(self.tree.named_in_row(), Some(Naming::New { inside: here, .. }) if here == inside);
         let mut cards: Vec<AnyElement> = is_new.then(|| self.name_field(None, 0, colors, cx)).flatten().into_iter().collect();
+        let view = self.tree.seen.view(window, cx);
+        if !cards.is_empty() {
+            *at += ROW;
+        }
         for (ix, file) in files.iter().enumerate() {
+            let from = *at;
+            let tall = if file.is_directory { FOLDER_CARD } else { self.tree.heights.borrow().get(&file.path).copied().unwrap_or(FILE_CARD) };
+            *at += tall;
+            let is_seen = *at > view.start && from < view.end;
             if matches!(self.tree.named_in_row(), Some(Naming::Old { path, .. }) if *path == file.path) {
                 cards.extend(self.name_field(Some(file), 0, colors, cx));
                 continue;
             }
             if file.is_directory {
                 let open = self.is_open(file);
-                cards.push(self.folder_card(file, open, colors, cx));
+                cards.push(if is_seen { self.folder_card(file, open, colors, cx) } else { empty(tall) });
                 if open {
-                    cards.extend(self.file_cards(&file.path, file.children.as_deref().unwrap_or_default(), colors, cx));
+                    cards.extend(self.file_cards(&file.path, file.children.as_deref().unwrap_or_default(), at, colors, window, cx));
                 }
+            } else if !is_seen {
+                cards.push(empty(tall));
             } else {
                 cards.push(self.file_card(file, ix + 1 == files.len(), colors, cx));
             }
@@ -1088,10 +1102,15 @@ impl LetteraWindow {
                     .child(title),
             )
             .children(preview.map(|text| div().text_size(px(11.)).line_height(px(15.4)).text_color(quiet).line_clamp(2).text_ellipsis().child(text)));
-        let path = file.path.clone();
-        self.with_file(card, file, colors, cx)
-            .on_click(cx.listener(move |this, _, window, cx| this.open_row(&path, false, window, cx)))
-            .into_any_element()
+        let (path, heights, own) = (file.path.clone(), self.tree.heights.clone(), file.path.clone());
+        let measure = canvas(
+            move |bounds, _, _| {
+                heights.borrow_mut().insert(own, bounds.size.height.into());
+            },
+            |_, (), _, _| {},
+        );
+        let card = self.with_file(card, file, colors, cx).on_click(cx.listener(move |this, _, window, cx| this.open_row(&path, false, window, cx)));
+        div().relative().flex_none().child(card).child(measure.absolute().top_0().left_0().size_full()).into_any_element()
     }
 
     /// Some files of the settings, one below the other.
@@ -1236,7 +1255,7 @@ impl LetteraWindow {
     fn tree_part(&self, root: &str, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
         let files = self.tree.shown.clone();
         let rows = self.tree_rows(&files);
-        let seen = self.tree.seen(rows.len(), window);
+        let seen = self.tree.seen.rows(rows.len(), ROW, window);
         let made: Vec<_> = seen
             .clone()
             .map(|ix| {
@@ -1244,17 +1263,7 @@ impl LetteraWindow {
                 div().absolute().left_0().right_0().top(px(ROW * ix as f32)).h(px(ROW)).children(row)
             })
             .collect();
-        let (top, scroll, root) = (self.tree.top.clone(), self.tree.scroll.clone(), root.to_owned());
-        let look = canvas(
-            move |bounds, window, _| {
-                let now = bounds.top() - scroll.bounds().top() - scroll.offset().y;
-                // What is above it has another height.
-                if (top.replace(now) - now).abs() > px(ROW) {
-                    window.refresh();
-                }
-            },
-            |_, _, _, _| {},
-        );
+        let root = root.to_owned();
         div()
             .id("tree")
             .role(Role::Tree)
@@ -1277,7 +1286,7 @@ impl LetteraWindow {
             .on_drop(cx.listener(move |this, dragged: &Dragged, window, cx| this.move_into(&dragged.path, &root, window, cx)))
             .relative()
             .h(px(ROW * rows.len() as f32))
-            .child(look.absolute().size_full())
+            .child(self.tree.seen.look())
             .children(made)
     }
 
@@ -1313,7 +1322,6 @@ impl LetteraWindow {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.tree.scroll)
             .pl_1()
             .pr(px(SCROLL_BAR + 4.))
             .pb_2()
@@ -1332,7 +1340,7 @@ impl LetteraWindow {
                 .child(lit("folder-open", 28., colors).opacity(0.5))
                 .child(open)
                 .on_click(cx.listener(|this, _, window, cx| this.ask_folder(window, cx)));
-            return panel.child(scrolls).child(div().flex().flex_none().justify_center().px_2().py_3().child(button)).children(menu);
+            return panel.child(scrolls.scrolled_by("bar", &self.tree.scroll).hides()).child(div().flex().flex_none().justify_center().px_2().py_3().child(button)).children(menu);
         };
         let project = self.tree.project.clone().filter(|_| !has_cards).map(|title| {
             div()
@@ -1348,14 +1356,17 @@ impl LetteraWindow {
             }))
             .children(project)
             .map(|all| match has_cards {
-                true => all.children(self.file_cards(&root, &files, colors, cx)),
+                true => {
+                    let cards = self.file_cards(&root, &files, &mut 0., colors, window, cx);
+                    all.child(self.tree.seen.hold().child(self.tree.seen.look()).children(cards))
+                }
                 false => all.child(self.tree_part(&root, colors, window, cx)),
             })
             .when(files.is_empty() && !is_making, |all| all.child(self.no_files(&root, colors, cx)));
         panel
             .children(filter.map(|field| div().flex_none().px_2().pt_2().pb_1().child(search_box(&field, colors, window, cx))))
             .child(self.tools(&root, has_cards, colors, cx))
-            .child(scrolls)
+            .child(scrolls.scrolled_by("bar", &self.tree.scroll).hides())
             .children(menu)
     }
 

@@ -11,6 +11,7 @@ use lettera_model::{NodeType, Value};
 use lettera_theme::Palette;
 use lettera_workspace::paths::file_name;
 
+use crate::scrollbar::Scrolls as _;
 use crate::motion::Enters as _;
 use crate::capitals::capitals;
 use crate::divider::Edge;
@@ -330,7 +331,7 @@ impl LetteraWindow {
         let panel = match now {
             Panel::Files => self.files_panel(colors, window, cx).into_any_element(),
             Panel::Search => div().flex_1().min_h_0().children(self.search_panel(window, cx)).into_any_element(),
-            Panel::Outline => self.outline_panel(colors, cx),
+            Panel::Outline => self.outline_panel(colors, window, cx),
             Panel::Statistics => self.statistics_panel(colors, window, cx),
             Panel::Versions => self.versions_panel(colors, cx),
             Panel::Cards => {
@@ -366,7 +367,7 @@ impl LetteraWindow {
         self.give_keys(window, cx);
     }
 
-    fn outline_panel(&self, colors: &Palette, cx: &mut Context<Self>) -> AnyElement {
+    fn outline_panel(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let texts = self.texts(cx);
         let quiet = color(colors.muted_foreground);
         if self.outline.is_empty() {
@@ -377,7 +378,8 @@ impl LetteraWindow {
         let now = self.outline.iter().rev().find(|heading| heading.pos <= self.status.cursor).map(|heading| heading.pos);
         let (label, untitled, words) = (texts.get("sidebar.outline"), texts.get("sidebar.untitledHeading"), texts.get("common.words"));
         let headings = visible(&self.outline, |heading| self.collapsed.contains(&heading.text));
-        let rows: Vec<_> = headings.into_iter().enumerate().map(|(ix, (heading, parent))| {
+        let rows = self.outline_seen.list(headings.len(), (24., 0.), window, cx, |ix| {
+            let (heading, parent) = headings[ix];
             let name = if heading.text.trim().is_empty() { untitled.clone() } else { heading.text.clone().into() };
             let count = texts.number(heading.words);
             let (pos, text, selected) = (heading.pos, heading.text.clone(), now == Some(heading.pos));
@@ -427,7 +429,8 @@ impl LetteraWindow {
                         .child(div().flex_none().text_size(px(11.)).text_color(quiet).child(format!("{count}w")))
                         .on_click(cx.listener(move |this, _, window, cx| this.go_to_heading(pos, window, cx))),
                 )
-        }).collect();
+                .into_any_element()
+        });
         div()
             .id("outline")
             .role(Role::Navigation)
@@ -439,7 +442,9 @@ impl LetteraWindow {
             .pr(px(SCROLL_BAR + 4.))
             .pt_1()
             .pb_2()
-            .children(rows)
+            .child(rows)
+            .scrolled_by("bar", self.outline_seen.scroll())
+            .hides()
             .into_any_element()
     }
 
@@ -631,7 +636,9 @@ impl LetteraWindow {
                     .p_3()
                     .child(body)
                     .children(streaks)
-                    .child(summary),
+                    .child(summary)
+                    .scrolled("bar")
+                    .hides(),
             )
             .into_any_element()
     }

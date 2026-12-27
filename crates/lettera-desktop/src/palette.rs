@@ -9,6 +9,7 @@ use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 use lettera_workspace::panes::{PreviewStatus, TabId};
 
+use crate::scrollbar::Scrolls as _;
 use crate::motion::{Enters as _, Pace};
 use crate::shade::{Shade, Shaded as _};
 use crate::ui::Spoken as _;
@@ -602,7 +603,7 @@ impl Render for CommandPalette {
             Some(message) => list.child(
                 div().px_4().py_6().flex().justify_center().text_size(px(12.)).line_height(px(16.)).text_color(color(ink)).child(message),
             ),
-            None => list.track_scroll(&self.scroll).children((0..count).map(|at| self.row(at, &colors, cx))),
+            None => list.children((0..count).map(|at| self.row(at, &colors, cx))),
         };
         let place = self.place(window);
         let panel = div()
@@ -639,7 +640,7 @@ impl Render for CommandPalette {
                     .child(keys(escape, &colors)),
             )
             .child(div().id("found").role(Role::Status).spoken().aria_label(status).absolute().size_0())
-            .child(list)
+            .child(list.scrolled_by("bar", &self.scroll))
             .children(self.has_squares().then(|| self.squares(&colors, window, cx)));
         div()
             .key_context("Overlay")

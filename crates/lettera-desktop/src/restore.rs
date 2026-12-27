@@ -2,11 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, Div, Role, ScrollHandle, SharedString, Stateful, Task, Window, div, prelude::*, px};
+use gpui::{App, Context, Div, Role, ScrollHandle, SharedString, Stateful, Task, Window, div, prelude::*, px};
 use lettera_project::backup::{MANIFEST_NAME, parse_snapshot_name};
 use lettera_project::date::DateTime;
 use lettera_theme::Palette;
 
+use crate::ui::Seen;
+use crate::scrollbar::Scrolls as _;
 use crate::Environment;
 use crate::backup::{folders, manifest};
 use crate::controls::{Size, Tone, action, action_icon};
@@ -48,7 +50,7 @@ pub struct BackupList {
     shown: Option<usize>,
     /// The button, the head of each backup, and then the files of the one that is shown.
     sights: Sights,
-    inner: ScrollHandle,
+    seen: Seen,
     reading: Task<()>,
 }
 
@@ -91,8 +93,8 @@ fn backups(folder: &Path) -> Vec<Backup> {
 
 impl BackupList {
     /// `scroll` is what it is in.
-    pub fn new(scroll: ScrollHandle) -> Self {
-        Self { backups: None, is_open: false, shown: None, sights: Sights::new(scroll), inner: ScrollHandle::new(), reading: Task::ready(()) }
+    pub fn new(scroll: ScrollHandle, cx: &mut App) -> Self {
+        Self { backups: None, is_open: false, shown: None, sights: Sights::new(scroll), seen: Seen::new(ScrollHandle::new(), cx), reading: Task::ready(()) }
     }
 
     /// Shows them, or hides them.
@@ -169,7 +171,7 @@ impl BackupList {
             .child(button)
     }
 
-    fn backup(&self, at: usize, backup: &Backup, colors: &Palette, cx: &Context<Self>) -> Div {
+    fn backup(&self, at: usize, backup: &Backup, colors: &Palette, window: &Window, cx: &Context<Self>) -> Div {
         let texts = &cx.global::<Environment>().texts;
         let (date, is_shown) = (texts.date(&backup.date), self.shown == Some(at));
         let count = texts.with("settings.saving.snapshotFiles", "count", &texts.number(backup.files.len()));
@@ -190,8 +192,8 @@ impl BackupList {
                 cx.notify();
             }));
         let files = is_shown.then(|| {
-            let files = backup.files.iter().enumerate().map(|(ix, file)| self.file((at, ix), file, colors, cx));
-            div().px_3().pb_2().flex().flex_col().gap_1().children(files)
+            let files = self.seen.list(backup.files.len(), (24., 4.), window, cx, |ix| self.file((at, ix), &backup.files[ix], colors, cx).into_any_element());
+            div().px_3().pb_2().child(files)
         });
         div().when(at > 0, |row| row.border_t_1().border_color(color(colors.border))).child(head).children(files)
     }
@@ -219,10 +221,10 @@ impl Render for BackupList {
             let rows = match &self.backups {
                 None => vec![says("common.loading")],
                 Some(backups) if backups.is_empty() => vec![says("settings.saving.noSnapshots")],
-                Some(backups) => backups.iter().enumerate().map(|(at, backup)| self.backup(at, backup, &colors, cx).into_any_element()).collect(),
+                Some(backups) => backups.iter().enumerate().map(|(at, backup)| self.backup(at, backup, &colors, window, cx).into_any_element()).collect(),
             };
-            let list = div().id("backups").max_h(px(256.)).overflow_y_scroll().track_scroll(&self.inner).rounded_lg().border_1();
-            self.sights.around(0, list.border_color(color(colors.border)).children(rows))
+            let list = div().id("backups").max_h(px(256.)).overflow_y_scroll().rounded_lg().border_1();
+            self.sights.around(0, list.border_color(color(colors.border)).children(rows).scrolled_by("bar", self.seen.scroll()))
         });
         div().flex().flex_col().gap_2().child(div().flex().child(button)).children(list)
     }

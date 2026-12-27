@@ -6,6 +6,7 @@ use gpui::{
 };
 use lettera_theme::Palette;
 
+use crate::scrollbar::Scrolls as _;
 use crate::Environment;
 use crate::icons::sized;
 use crate::keys::{self, Shortcut};
@@ -267,7 +268,6 @@ impl Render for ShortcutsPanel {
         let body = div()
             .id("shortcuts-list")
             .overflow_y_scroll()
-            .track_scroll(&self.scroll)
             .max_h(window.viewport_size().height * 0.7 - px(51.))
             .px_5()
             .py_4()
@@ -275,6 +275,7 @@ impl Render for ShortcutsPanel {
             .flex_col()
             .gap_5()
             .children(groups)
+            .scrolled_by("bar", &self.scroll)
             .into_any_element();
         let head = sheet_title(name.clone(), close, &colors, cx);
         sheet(("shortcuts", name, px(512.)), Some(&self.focus), keys, &colors, vec![head, body], cx)
