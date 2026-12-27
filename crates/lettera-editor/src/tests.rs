@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     Bounds, Entity, EntityInputHandler, Focusable, Modifiers, MouseButton, Pixels, Point,
@@ -1369,7 +1370,11 @@ fn the_columns_are_side_by_side(cx: &mut TestAppContext) {
     let (one, two) = (t.position("uno"), t.position("due"));
     let (one, two) = (t.place(one), t.place(two));
     assert_eq!(one.top(), two.top());
-    assert!(two.left() > one.left() + px(50.));
+    // Three tenths of what the space between them leaves.
+    let style = Style::default();
+    let gap = style.size * 1.333;
+    let expected = (style.measure - gap) * 0.3 + gap;
+    assert!((two.left() - one.left() - expected).abs() < px(1.));
 }
 
 #[gpui::test]
@@ -1635,4 +1640,55 @@ fn a_highlight_goes_a_little_beyond_its_text(cx: &mut TestAppContext) {
     assert!((lit - plain - more).abs() < px(0.5), "{plain} {lit}");
     let (plain, lit) = (end("a uno **due** b"), end("a ==uno **due**== b"));
     assert!((lit - plain - more).abs() < px(0.5), "{plain} {lit}");
+}
+
+#[gpui::test]
+fn a_click_on_the_number_of_a_note_goes_to_the_note_and_back(cx: &mut TestAppContext) {
+    let far = "riga\n\n".repeat(80);
+    let mut t = open(&format!("prima[^1] dopo\n\n{far}[^1]: La nota."), cx);
+    let before = t
+        .view
+        .read_with(t.cx, |v, _| v.editor().state().selection());
+    let shown = |t: &mut Test| t.view.read_with(t.cx, |v, _| v.shown().0);
+    let citation = t.position("prima") + 5;
+    let (from, to) = (t.place(citation), t.place(citation + 1));
+    let on_it = point((from.left() + to.left()) / 2., from.center().y);
+    t.click(on_it, Modifiers::default());
+    assert!(shown(&mut t) > 40, "the note is on the screen");
+    let after = t
+        .view
+        .read_with(t.cx, |v, _| v.editor().state().selection());
+    assert_eq!(before, after, "the cursor stays where it was");
+    let note = t.position("La nota");
+    let text = t.place(note);
+    let view = t.view.read_with(t.cx, |v, _| v.shown().1);
+    assert!(view.contains(&text.origin));
+    // The number is before the text, and it is not text.
+    t.click(
+        point(text.left() - px(10.), text.center().y),
+        Modifiers::default(),
+    );
+    assert_eq!(shown(&mut t), 0);
+    assert_eq!(
+        before,
+        t.view
+            .read_with(t.cx, |v, _| v.editor().state().selection())
+    );
+    // The light goes away by itself.
+    assert!(t.view.read_with(t.cx, |v, _| v.is_flashing()));
+    for _ in 0..70 {
+        t.cx.executor().advance_clock(Duration::from_millis(33));
+        t.cx.run_until_parked();
+    }
+    assert!(t.view.read_with(t.cx, |v, _| !v.is_flashing()));
+}
+
+#[gpui::test]
+fn a_picture_that_cannot_be_shown_takes_little_room(cx: &mut TestAppContext) {
+    let mut t = open("prima\n\n![Un gatto](gatto.png)\n\ndopo", cx);
+    let (before, after) = (t.position("prima"), t.position("dopo"));
+    t.input(|v, _, cx| v.set_pictures(Rc::new(|_| None), cx));
+    t.cx.run_until_parked();
+    let room = t.place(after).top() - t.place(before).top();
+    assert!(room > px(120.) && room < px(220.), "{room:?}");
 }

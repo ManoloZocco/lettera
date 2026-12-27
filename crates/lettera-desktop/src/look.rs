@@ -117,6 +117,7 @@ fn editor_style(palette: &Palette, cx: &App) -> Style {
         font: text,
         size,
         measure,
+        missing: cx.global::<Environment>().texts.get("image.loadFailed"),
         line_height: lettera_theme::line_height(settings.line_height),
         paragraph_gap: default.paragraph_gap * lettera_theme::spacing(settings.paragraph_spacing),
         heading_gap: lettera_theme::spacing(settings.heading_spacing),

@@ -45,6 +45,8 @@ pub struct Style {
     pub bottom_share: f32,
     /// The colours.
     pub colors: Colors,
+    /// What is said in the place of a picture that cannot be shown.
+    pub missing: SharedString,
 }
 
 /// The colours of an editor.
@@ -129,6 +131,7 @@ impl Default for Style {
             side: px(40.),
             side_share: 1.,
             colors: Colors::default(),
+            missing: "This picture cannot be shown".into(),
         }
     }
 }

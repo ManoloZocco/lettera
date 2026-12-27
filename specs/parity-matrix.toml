@@ -18588,3 +18588,29 @@ destinazione = "crates/lettera-desktop/src/pictures.rs (a_picture_says_what_it_i
 stato = "portata"
 motivo = "confrontato a vista con l'app di oggi il 27/12/2026"
 classificato_da = "persona"
+
+[[voce]]
+id = "aspetto:colonne-larghezza"
+gruppo = "C"
+origine = "le colonne affiancate hanno la larghezza scelta, per esempio 30% e 70% (LayoutColumn.ts, globals.css)"
+destinazione = "crates/lettera-editor/src/tests.rs (the_columns_are_side_by_side)"
+stato = "portata"
+motivo = "confrontato a vista con l'app di oggi il 27/12/2026"
+classificato_da = "persona"
+
+[[voce]]
+id = "note:vai-e-torna"
+gruppo = "C"
+origine = "un clic sul numero di una nota porta alla nota, e dal numero della nota si torna al testo; il punto d'arrivo si illumina per due secondi (Footnote.ts)"
+destinazione = "crates/lettera-editor/src/tests.rs (a_click_on_the_number_of_a_note_goes_to_the_note_and_back)"
+stato = "portata"
+classificato_da = "persona"
+
+[[voce]]
+id = "aspetto:immagine-mancante-e-segnaposto"
+gruppo = "C"
+origine = "un'immagine che non si carica è un riquadro piccolo con un avviso, e un segnaposto ha il bordo tratteggiato, le misure e la descrizione (ImageNodeView.tsx)"
+destinazione = "crates/lettera-editor/src/tests.rs (a_picture_that_cannot_be_shown_takes_little_room, a_long_text_for_a_picture_stays_under_it)"
+stato = "portata"
+motivo = "confrontato a vista con l'app di oggi il 27/12/2026"
+classificato_da = "persona"

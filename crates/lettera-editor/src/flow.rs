@@ -13,7 +13,7 @@ use lettera_model::{NodeType, Value};
 
 use crate::formula::{Formula, FormulaKind};
 use crate::inline::{Inline, Item, Look, parse_color};
-use crate::layout::{Align, Paragraph, Shape};
+use crate::layout::{Align, Caret, Paragraph, Shape};
 use crate::pictures::{Extent, Name, Sizes};
 use crate::spelling::Spelling;
 use crate::style::{Style, callout, heading};
@@ -117,6 +117,28 @@ pub(crate) struct Quad {
     pub border: Hsla,
     pub border_width: Edges<Pixels>,
     pub radius: Corners<Pixels>,
+    pub dashed: bool,
+    /// What is drawn in it, with the colour of the border.
+    pub icon: Option<Icon>,
+}
+
+/// A drawing in the place of a picture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Icon {
+    /// For a picture that is still to be chosen.
+    Picture,
+    /// For one that cannot be shown.
+    Missing,
+}
+
+impl Icon {
+    /// Its name and its source.
+    pub fn source(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Self::Picture => ("editor/image", include_bytes!("icons/image.svg")),
+            Self::Missing => ("editor/image-off", include_bytes!("icons/image-off.svg")),
+        }
+    }
 }
 
 /// What something that is not text does.
@@ -128,6 +150,24 @@ pub(crate) enum Part {
     Cell,
     /// The box of a task.
     Check(bool),
+    /// The number of a note, in the text.
+    Citation,
+    /// The number at the start of a note: its position is the one of the note.
+    Number,
+    /// The whole note.
+    Note,
+}
+
+impl Part {
+    /// If a click is for it, and not for the text that it has inside.
+    pub fn takes_clicks(&self) -> bool {
+        !matches!(self, Self::Cell | Self::Note)
+    }
+
+    /// If a click goes to the other end of a note.
+    pub fn is_link(&self) -> bool {
+        matches!(self, Self::Citation | Self::Number)
+    }
 }
 
 /// How far from the box of a task a click still takes it.
@@ -263,6 +303,15 @@ fn number(node: &Node, name: &str) -> Option<f32> {
         Value::String(text) => text.trim_end_matches("px").parse().ok(),
         _ => None,
     }
+}
+
+/// A part of the width, in hundredths: `30%`, or only `30`.
+fn percent(node: &Node, name: &str) -> Option<f32> {
+    let share = match node.attrs().get(name)? {
+        Value::String(text) => text.trim().trim_end_matches('%').parse().ok(),
+        _ => number(node, name),
+    };
+    share.filter(|share| *share > 0.)
 }
 
 fn string<'a>(node: &'a Node, name: &str) -> Option<&'a str> {
@@ -446,6 +495,23 @@ impl Builder<'_> {
                 Rc::new(self.make(node.clone(), inline, shape, painted))
             }
         };
+        let mut inner = 0;
+        for child in node.content().iter() {
+            if child.kind() == &NodeType::FootnoteRef {
+                let caret = |unit, upstream| {
+                    let byte = text.inline.byte(unit);
+                    text.paragraph.caret(Caret { byte, upstream })
+                };
+                let (from, to) = (caret(inner, false), caret(inner + child.size(), true));
+                self.flow.parts.push(Placed {
+                    bounds: Bounds::from_corners(from.origin, to.bottom_right()) + at,
+                    pos: start + inner,
+                    size: child.size(),
+                    part: Part::Citation,
+                });
+            }
+            inner += child.size();
+        }
         self.place(text, start, at, label)
     }
 
@@ -583,6 +649,8 @@ impl Builder<'_> {
             border: gpui::transparent_black(),
             border_width: Edges::default(),
             radius: Corners::default(),
+            dashed: false,
+            icon: None,
         });
         self.flow.quads.len() - 1
     }
@@ -645,12 +713,38 @@ impl Builder<'_> {
                     line_height: 1.6,
                     ..shape(look)
                 };
-                let indent = em * 1.6;
                 let top = at.y + em * 0.45;
                 let index = number(node, "index").unwrap_or(0.);
-                self.label(format!("{index}."), point(at.x, top), shape.clone());
-                shape.width -= indent;
-                self.text(node, pos + 1, point(at.x + indent, top), shape, false) + em * 0.45
+                let mut number = shape.clone();
+                number.align = Align::Left;
+                number.base.color = colors.accent;
+                number.base.font.weight = gpui::FontWeight::SEMIBOLD;
+                let mark = format!("{index}. ");
+                let wide = self.measure(&mark, &number.base);
+                let high = self.label(mark, point(at.x, top), number) - top;
+                let mut part = |bounds, part| {
+                    self.flow.parts.push(Placed {
+                        bounds,
+                        pos,
+                        size: node.size(),
+                        part,
+                    });
+                };
+                part(
+                    Bounds::new(point(at.x, top), size(wide, high)),
+                    Part::Number,
+                );
+                // The text starts beside the number, and goes on under it.
+                shape.indent = wide + em * 0.222;
+                let bottom = self.text(node, pos + 1, point(at.x, top), shape, false) + em * 0.45;
+                let all = Bounds::new(at, size(width, bottom - at.y));
+                self.flow.parts.push(Placed {
+                    bounds: all,
+                    pos,
+                    size: node.size(),
+                    part: Part::Note,
+                });
+                bottom
             }
             NodeType::MathBlock | NodeType::MermaidDiagram
                 if !self.is_split(node)
@@ -737,16 +831,7 @@ impl Builder<'_> {
                     (text.to_owned(), shape)
                 };
                 let (open, close) = (mark("“"), mark("”"));
-                let run = TextRun {
-                    len: open.0.len(),
-                    font: inner.look.font.clone(),
-                    color: inner.look.color,
-                    background_color: None,
-                    underline: None,
-                    strikethrough: None,
-                };
-                let system = self.window.text_system();
-                let wide = system.layout_line(&open.0, em, &[run], None).width;
+                let wide = self.measure(&open.0, &inner.look);
                 inner.opens = first.map(|first| (first, wide));
                 let bottom = self.children(
                     node,
@@ -792,6 +877,15 @@ impl Builder<'_> {
                     width - x * 2. - px(4.),
                     &inner,
                 ) + y;
+                // The space after the last item of a list stays inside.
+                let is_list = |node: &Node| {
+                    matches!(
+                        node.kind(),
+                        NodeType::BulletList | NodeType::OrderedList | NodeType::TaskList
+                    )
+                };
+                let after = node.content().last().filter(|last| is_list(last));
+                let bottom = bottom + after.map_or(px(0.), |_| em * 0.222 * self.style.item_gap);
                 let back = &mut self.flow.quads[back];
                 back.radius = Corners::all(px(8.));
                 back.border = color;
@@ -818,6 +912,20 @@ impl Builder<'_> {
         }
     }
 
+    /// How wide a short text is, on one line.
+    fn measure(&self, text: &str, look: &Look) -> Pixels {
+        let run = TextRun {
+            len: text.len(),
+            font: look.font.clone(),
+            color: look.color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let system = self.window.text_system();
+        system.layout_line(text, look.size, &[run], None).width
+    }
+
     fn leaf(&mut self, node: &Node, pos: usize, bounds: Bounds<Pixels>) {
         self.flow.parts.push(Placed {
             bounds,
@@ -836,15 +944,22 @@ impl Builder<'_> {
         around: &Around,
     ) -> Pixels {
         let em = self.style.size;
-        let own = string(node, "src")
-            .and_then(|src| self.sizes.get(&Name::Picture(src.to_owned().into())))
-            .and_then(|known| known.as_ref().ok())
-            .map(|own| own.size);
+        let known = string(node, "src")
+            .and_then(|src| self.sizes.get(&Name::Picture(src.to_owned().into())));
+        let own = known.and_then(|known| known.as_ref().ok());
+        let own = own.map(|own| own.size);
+        // The one that keeps the place of another has no address, and there is nothing to draw.
+        let placeholder = node.attrs().get("placeholder") == Some(&Value::Bool(true));
+        let missing = !placeholder && matches!(known, Some(Err(_)));
+        let mut look = around.look.clone();
+        look.color = self.style.colors.muted;
+        look.size = em * 0.667;
         // The width that someone chose is in hundredths of the column.
         let wide = match (string(node, "widthPreset"), number(node, "width")) {
             (Some("full"), _) => width,
             (Some("wide"), _) => width * 1.2,
             (_, Some(share)) => width * (share / 100.),
+            _ if missing => self.measure(&self.style.missing, &look).ceil().min(width),
             _ => {
                 let natural = number(node, "phWidth").map(px).or(own.map(|own| own.width));
                 natural.unwrap_or(width).min(width)
@@ -856,11 +971,9 @@ impl Builder<'_> {
             .map(|own| own.height / own.width)
             .or(ratio(number(node, "phWidth"), number(node, "phHeight")))
             .unwrap_or(9. / 16.);
-        let high = wide * ratio;
+        let high = if missing { px(120.) } else { wide * ratio };
         let bounds = Bounds::new(at + point((width - wide) / 2., px(0.)), size(wide, high));
         self.leaf(node, pos, bounds);
-        // The one that keeps the place of another has no address, and there is nothing to draw.
-        let placeholder = node.attrs().get("placeholder") == Some(&Value::Bool(true));
         let src = string(node, "src").filter(|_| !placeholder);
         self.flow.pictures.push(PlacedPicture {
             bounds,
@@ -870,36 +983,81 @@ impl Builder<'_> {
             pos,
             column: width,
         });
-        let mut look = around.look.clone();
-        look.color = self.style.colors.muted;
-        look.size = em * 0.8;
-        let shape = Shape {
+        let mut shape = Shape {
             width: wide,
             align: Align::Center,
-            line_height: 1.4,
+            line_height: 4. / 3.,
             indent: Pixels::ZERO,
             base: look,
         };
         if own.is_none() {
-            let quad = self.quad(bounds, self.style.colors.surface);
-            self.flow.quads[quad].radius = Corners::all(PICTURE_RADIUS);
-            let size = match (number(node, "phWidth"), number(node, "phHeight")) {
-                (Some(w), Some(h)) if placeholder => Some(format!("{w} × {h}")),
-                _ => None,
-            };
+            let colors = &self.style.colors;
+            let (surface, border) = (colors.surface, colors.border);
             let alt = string(node, "alt").map(str::to_owned);
-            let said: Vec<String> = size.into_iter().chain(alt).collect();
-            if !said.is_empty() {
-                let middle = bounds.origin + point(px(0.), high / 2. - em * 0.6);
-                self.label(said.join("  ·  "), middle, shape.clone());
-            }
+            let back = self.quad(bounds, surface);
+            let quad = &mut self.flow.quads[back];
+            quad.radius = Corners::all(PICTURE_RADIUS);
+            let (icon, said) = if placeholder {
+                quad.radius = Corners::all(px(12.));
+                quad.fill = surface.opacity(0.4);
+                (quad.border, quad.border_width) = (border, Edges::all(px(2.)));
+                quad.dashed = true;
+                let size = number(node, "phWidth").zip(number(node, "phHeight"));
+                let size = size.map(|(w, h)| format!("{w} × {h}"));
+                let said = size.into_iter().chain(alt).collect();
+                (Some((Icon::Picture, px(32.))), said)
+            } else if missing {
+                quad.radius = Corners::all(px(12.));
+                let said = vec![self.style.missing.to_string()];
+                (Some((Icon::Missing, px(40.))), said)
+            } else {
+                (None, alt.into_iter().collect::<Vec<_>>())
+            };
+            self.stand_in(bounds, icon, said, &shape);
         }
         match string(node, "caption") {
             Some(caption) => {
-                let below = bounds.origin + point(px(0.), high + em * 0.4);
+                shape.width = width;
+                shape.line_height = 1.43;
+                shape.base.size = em * 0.778;
+                let below = point(at.x, bounds.bottom() + px(8.));
                 self.label(caption.to_owned(), below, shape)
             }
             None => bounds.bottom(),
+        }
+    }
+
+    /// What there is in the place of a picture: a drawing and some words, one below the other in the
+    /// middle.
+    fn stand_in(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        icon: Option<(Icon, Pixels)>,
+        said: Vec<String>,
+        shape: &Shape,
+    ) {
+        let (gap, from) = (px(8.), self.flow.texts.len());
+        let mut y = bounds.top();
+        if let Some((icon, side)) = icon {
+            let left = bounds.center().x - side / 2.;
+            let place = Bounds::new(point(left, y), size(side, side));
+            let quad = self.quad(place, gpui::transparent_black());
+            let quad = &mut self.flow.quads[quad];
+            (quad.icon, quad.border) = (Some(icon), shape.base.color);
+            y += side + gap;
+        }
+        for text in said {
+            y = self.label(text, point(bounds.left(), y), shape.clone()) + gap;
+        }
+        // Now that their height is known, they go in the middle.
+        let down = (bounds.size.height - (y - gap - bounds.top())) / 2.;
+        for text in &mut self.flow.texts[from..] {
+            text.at.y += down;
+        }
+        if icon.is_some()
+            && let Some(quad) = self.flow.quads.last_mut()
+        {
+            quad.bounds.origin.y += down;
         }
     }
 
@@ -1019,19 +1177,24 @@ impl Builder<'_> {
         let shares: Vec<_> = row
             .content()
             .iter()
-            .map(|c| {
-                number(c, "width")
-                    .filter(|w| *w > 0.)
-                    .unwrap_or(100. / count)
-            })
+            .map(|c| percent(c, "width").unwrap_or(100. / count))
             .collect();
         let total: f32 = shares.iter().sum();
         let room = (width - gap * (count - 1.)).max(px(1.));
+        // They shrink to leave room for the space between them, but do not grow to fill the row.
+        let room = room.min(width * (total / 100.));
         let (mut x, mut inner, mut bottom) = (at.x, pos + 1, at.y);
         for (column, share) in row.content().iter().zip(shares) {
             let wide = room * (share / total);
             let outer = std::mem::replace(&mut self.column, (x, x + wide));
-            bottom = bottom.max(self.children(column, inner + 1, point(x, at.y), wide, around));
+            // What is outside of the first and of the last block stays in the column.
+            let edge = |node: Option<&Node>| node.map(|n| self.margins(n, around));
+            let content = column.content();
+            let above = edge(content.first()).unwrap_or_default().0;
+            let below = edge(content.last()).unwrap_or_default().1;
+            let top = point(x, at.y + above);
+            let end = self.children(column, inner + 1, top, wide, around);
+            bottom = bottom.max(end + below);
             self.column = outer;
             x += wide + gap;
             inner += column.size();

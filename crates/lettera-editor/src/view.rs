@@ -286,6 +286,10 @@ pub struct EditorView {
     clock: Instant,
     cursor_on: bool,
     blink: Option<Task<()>>,
+    /// The end of a note that someone has just gone to.
+    flash: Option<Flash>,
+    /// The mouse is on the number of a note.
+    on_link: bool,
     find_picture: Option<FindPicture>,
     /// The places that wait for something: their ends.
     places: Vec<(Place, usize, usize)>,
@@ -333,6 +337,18 @@ fn height_of(
     }
     height
 }
+
+/// The end of a note that is lit.
+struct Flash {
+    pos: usize,
+    /// From 1 to 0.
+    strength: f32,
+    _task: Task<()>,
+}
+
+/// How long it is lit, and how often it changes.
+const FLASH: Duration = Duration::from_secs(2);
+const FLASH_STEP: Duration = Duration::from_millis(33);
 
 /// The sign in the box of a task that is done. It is drawn: the fonts of the text may not have it.
 fn paint_tick(bounds: Bounds<Pixels>, color: Hsla, window: &mut Window) {
@@ -462,6 +478,8 @@ impl EditorView {
             clock: cx.background_executor().now(),
             cursor_on: true,
             blink: None,
+            flash: None,
+            on_link: false,
             find_picture: None,
             places: Vec::new(),
             last_place: 0,
@@ -947,6 +965,15 @@ impl EditorView {
                         Name::Picture(address) if address.is_empty() => continue,
                         Name::Picture(_) => {
                             let Some(found) = self.picture_source(&picture.node) else {
+                                if self.find_picture.is_some() && !self.sizes.contains_key(name) {
+                                    let (view, name) = (cx.entity(), name.clone());
+                                    let nothing = Err(SharedString::default());
+                                    cx.defer(move |cx| {
+                                        view.update(cx, |this, cx| {
+                                            this.picture_loaded(&name, nothing, cx)
+                                        });
+                                    });
+                                }
                                 continue;
                             };
                             pictures::Origin::Picture(found)
@@ -1613,6 +1640,80 @@ impl EditorView {
     }
 
     /// Keeps the cursor on for a while, then makes it blink.
+    /// The first block that is shown, and where.
+    #[cfg(test)]
+    pub(crate) fn shown(&self) -> (usize, Bounds<Pixels>) {
+        let list = &self.list;
+        (list.logical_scroll_top().item_ix, list.viewport_bounds())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_flashing(&self) -> bool {
+        self.flash.is_some()
+    }
+
+    /// From the number of a note to the note, or back: it goes in the middle of what is shown, and is
+    /// lit for a while. The cursor stays where it is.
+    fn other_end(&mut self, pos: usize, window: &Window, cx: &mut Context<Self>) {
+        let Some(from) = self.doc().node_at(pos) else {
+            return;
+        };
+        let (Some(id), kind) = (from.attrs().get("id"), from.kind()) else {
+            return;
+        };
+        let mut found = None;
+        self.doc().descendants(|node, at| {
+            let is_note = matches!(
+                node.kind(),
+                NodeType::FootnoteRef | NodeType::FootnoteContent
+            );
+            if is_note && node.kind() != kind && node.attrs().get("id") == Some(id) {
+                found = found.or(Some(at));
+            }
+            found.is_none()
+        });
+        let Some(pos) = found else { return };
+        // The note has its text one step inside.
+        let inside = pos + usize::from(kind == &NodeType::FootnoteRef);
+        if let Some((block, caret)) = self.caret(inside, false, window) {
+            let view = self.list.viewport_bounds().size.height;
+            let above = if block == 0 {
+                self.around.0
+            } else {
+                Pixels::ZERO
+            };
+            let place = (view - caret.size.height) / 2.;
+            self.scroll_block_to(block, caret.top() + above - place, window);
+        }
+        self.reveal = false;
+        let task = cx.spawn(async move |this, cx| {
+            let start = cx.background_executor().now();
+            loop {
+                cx.background_executor().timer(FLASH_STEP).await;
+                let gone = cx.background_executor().now() - start;
+                let left = 1. - gone.as_secs_f32() / FLASH.as_secs_f32();
+                let still = this.update(cx, |this, cx| {
+                    if left <= 0. {
+                        this.flash = None;
+                    } else if let Some(flash) = &mut this.flash {
+                        // It goes away fast at first, and slowly at the end.
+                        flash.strength = left * left;
+                    }
+                    cx.notify();
+                });
+                if still.is_err() || left <= 0. {
+                    break;
+                }
+            }
+        });
+        self.flash = Some(Flash {
+            pos,
+            strength: 1.,
+            _task: task,
+        });
+        cx.notify();
+    }
+
     fn blink(&mut self, cx: &mut Context<Self>) {
         self.cursor_on = true;
         self.blink = Some(cx.spawn(async move |this, cx| {
@@ -2010,13 +2111,13 @@ impl EditorView {
         Some((pos, caret.upstream))
     }
 
-    /// The part that is drawn at a point: a leaf or the box of a task.
+    /// The part that is drawn at a point: a leaf, the box of a task or the number of a note.
     fn part_at(&self, at: Point<Pixels>) -> Option<(usize, Part)> {
         let (ix, origin, flow) = self.block_at(at.y)?;
         let part = flow
             .parts
             .iter()
-            .find(|p| p.part != Part::Cell && p.bounds.contains(&(at - origin)))?;
+            .find(|p| p.part.takes_clicks() && p.bounds.contains(&(at - origin)))?;
         Some((self.starts.get(ix)? + part.pos, part.part.clone()))
     }
 
@@ -2099,6 +2200,10 @@ impl EditorView {
                 });
                 // The cursor stays where it is, maybe far from here.
                 self.reveal = false;
+                return;
+            }
+            Some((pos, part)) if part.is_link() && ev.click_count == 1 => {
+                self.other_end(pos, window, cx);
                 return;
             }
             Some((pos, Part::Leaf)) => {
@@ -2252,6 +2357,12 @@ impl EditorView {
                 self.on_handle = on_handle;
                 cx.notify();
             }
+        }
+        let part = self.part_at(ev.position).filter(|_| !pressed);
+        let on_link = part.is_some_and(|(_, part)| part.is_link());
+        if on_link != self.on_link {
+            self.on_link = on_link;
+            cx.notify();
         }
         let on_edge = !pressed && self.edge_at(ev.position).is_some();
         if on_edge != self.on_edge {
@@ -2757,7 +2868,11 @@ impl EditorView {
             Some(y) if y + top >= margin => view - margin - caret.size.height,
             _ => margin,
         };
-        let (mut item_ix, mut offset) = (block, top - place);
+        self.scroll_block_to(block, top - place, window);
+    }
+
+    /// Puts at the top what is at some distance from the start of a block, above it if negative.
+    fn scroll_block_to(&mut self, mut item_ix: usize, mut offset: Pixels, window: &Window) {
         while offset < Pixels::ZERO && item_ix > 0 {
             item_ix -= 1;
             offset += self.block_height(item_ix, window);
@@ -2891,14 +3006,27 @@ impl EditorView {
         let base = self.starts[ix];
         for q in &flow.quads {
             let bounds = q.bounds + origin;
-            if bounds.intersects(&visible) {
+            if !bounds.intersects(&visible) {
+                continue;
+            }
+            if let Some(icon) = q.icon {
+                let (name, source) = icon.source();
+                let still = gpui::TransformationMatrix::unit();
+                // Without it there are still the words.
+                let _ = window.paint_svg(bounds, name.into(), Some(source), still, q.border, cx);
+            } else {
+                let style = if q.dashed {
+                    gpui::BorderStyle::Dashed
+                } else {
+                    gpui::BorderStyle::Solid
+                };
                 window.paint_quad(quad(
                     bounds,
                     q.radius,
                     q.fill,
                     q.border_width,
                     q.border,
-                    gpui::BorderStyle::Solid,
+                    style,
                 ));
             }
         }
@@ -2925,8 +3053,15 @@ impl EditorView {
                     matches!(selection, Selection::Cells { .. })
                         && ranges.iter().any(|(a, _)| *a == range.0 + 1)
                 }
-                Part::Check(_) => false,
+                Part::Check(_) | Part::Citation | Part::Number | Part::Note => false,
             };
+            if let Some(flash) = &self.flash
+                && flash.pos == base + part.pos
+                && matches!(part.part, Part::Citation | Part::Note)
+            {
+                let light = colors.accent.opacity(0.2 * flash.strength);
+                window.paint_quad(fill(part.bounds + origin, light).corner_radii(px(2.)));
+            }
             if selected {
                 window.paint_quad(fill(part.bounds + origin, colors.selection));
             }
@@ -3408,6 +3543,8 @@ impl Render for EditorView {
                 }
             } else if self.on_edge || self.sizing.is_some() {
                 CursorStyle::ResizeLeftRight
+            } else if self.on_link {
+                CursorStyle::PointingHand
             } else {
                 CursorStyle::IBeam
             })
