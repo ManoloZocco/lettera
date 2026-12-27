@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Cercare nei file di codice dalla palette",
+        description:
+          "Con un file di codice aperto, la palette dei comandi offre anche Vai alla riga, Cerca e Cerca e sostituisci. Inoltre la ricerca non si riapre più da sola quando si passa a un altro file.",
+      },
+      {
+        tag: "fixed",
         title: "Durante un aggiornamento non si perde testo",
         description:
           "Mentre Lettera si aggiorna nei documenti aperti non si può scrivere, perché il testo aggiunto in quel momento andrebbe perso al riavvio. Ora vale anche per quelli aperti dopo l'inizio dell'aggiornamento e per le card.",

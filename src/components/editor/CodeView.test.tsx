@@ -115,6 +115,17 @@ describe("CodeView", () => {
     expect([view.state.readOnly, view.contentDOM.getAttribute("contenteditable")]).toEqual([false, "true"]);
   });
 
+  it("opens the search when it is asked for, and not for a request made before the view was there", () => {
+    useAppStore.getState().requestFind(false);
+    useAppStore.getState().requestGoToLine();
+    mount();
+    expect(container.querySelector(".cm-panel")).toBeNull();
+    act(() => useAppStore.getState().requestFind(true));
+    expect(container.querySelector(".cm-search")).not.toBeNull();
+    act(() => useAppStore.getState().requestGoToLine());
+    expect(container.querySelector(".cm-gotoLine, .cm-dialog")).not.toBeNull();
+  });
+
   it("renders the text with line numbers and no spellcheck", () => {
     mount();
     expect(container.querySelector(".cm-lineNumbers")).not.toBeNull();

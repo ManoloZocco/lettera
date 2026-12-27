@@ -64,7 +64,9 @@ const CARD_PRESENTATION_ENABLED = false;
 /** Module-level command definitions — built once, never reconstructed.
  *
  * Commands flagged `requiresEditor: true` are filtered out when the palette is
- * opened without a mounted TipTap editor (e.g. on the Start Screen). Other
+ * opened without a mounted TipTap editor (e.g. on the Start Screen), except
+ * those flagged `inCode: true` while a code tab is active: its view, which is
+ * not a TipTap editor, answers the request. Other
  * commands work globally against the store. */
 const COMMANDS_DEF = [
   // Formatting
@@ -241,7 +243,7 @@ const COMMANDS_DEF = [
       void writeClipboardText(text);
     });
   }},
-  { id: "go-to-line", labelKey: "command.goToLine", shortcut: "Ctrl+G", icon: <Hash size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: () => useAppStore.getState().requestGoToLine() },
+  { id: "go-to-line", labelKey: "command.goToLine", shortcut: "Ctrl+G", icon: <Hash size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, inCode: true, action: () => useAppStore.getState().requestGoToLine() },
   { id: "thesaurus", labelKey: "command.thesaurus", shortcut: "Ctrl+Shift+T", icon: <BookA size={14} aria-hidden="true" />, categoryKey: "command.category.edit", keywords: ["sinonimi", "synonyms", "thesaurus", "dizionario", "parola", "word"], requiresEditor: true, action: () => useAppStore.getState().requestThesaurus() },
   { id: "paste-plain-text", labelKey: "command.pastePlainText", shortcut: "Ctrl+Shift+V", icon: <Clipboard size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: (e: Editor) => {
     void pastePlainText(e);
@@ -249,8 +251,8 @@ const COMMANDS_DEF = [
   { id: "copy-as-html", labelKey: "command.copyAsHtml", icon: <Code size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: (e: Editor) => {
     void writeClipboardText(e.getHTML());
   }},
-  { id: "find", labelKey: "command.find", shortcut: "Ctrl+F", icon: <Search size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: () => useAppStore.getState().requestFind(false) },
-  { id: "replace", labelKey: "command.findReplace", shortcut: "Ctrl+H", icon: <Replace size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: () => useAppStore.getState().requestFind(true) },
+  { id: "find", labelKey: "command.find", shortcut: "Ctrl+F", icon: <Search size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, inCode: true, action: () => useAppStore.getState().requestFind(false) },
+  { id: "replace", labelKey: "command.findReplace", shortcut: "Ctrl+H", icon: <Replace size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, inCode: true, action: () => useAppStore.getState().requestFind(true) },
 
   // Export
   { id: "export-md", labelKey: "command.exportMarkdown", icon: <Download size={14} aria-hidden="true" />, categoryKey: "command.category.export", requiresEditor: true, action: (editor: Editor) => {
@@ -378,6 +380,10 @@ export function CommandPalette({
   const canPreviewMarkdown = previewStatus !== "none";
   const hasPreviewPair = previewStatus === "active";
   const isSplit = useAppStore((s) => visible && s.splitMode !== "none");
+  const isCode = useAppStore((s) => {
+    const pane = s.panes[s.activePaneIndex];
+    return visible && isCodeTab(pane.tabs.find((tab) => tab.id === pane.activeTabId));
+  });
 
   const isGoToLine = query.startsWith(":");
 
@@ -394,7 +400,7 @@ export function CommandPalette({
       icon: def.icon,
       category: t(def.categoryKey),
       keywords: "keywords" in def ? [...(def.keywords ?? [])] : [],
-      requiresEditor: "requiresEditor" in def ? def.requiresEditor : false,
+      requiresEditor: "requiresEditor" in def && !(isCode && "inCode" in def),
       action: def.action as (editor: Editor | null, payload?: Record<string, unknown>) => void,
     }));
 
@@ -421,7 +427,7 @@ export function CommandPalette({
     const all = [...baseCommands, ...fileCommands];
     // Without an editor (e.g. Start Screen), hide commands that need one.
     return editor ? all : all.filter((c) => !c.requiresEditor);
-  }, [t, tabs, recentFiles, editor, canPreviewMarkdown, hasPreviewPair, isSplit]);
+  }, [t, tabs, recentFiles, editor, canPreviewMarkdown, hasPreviewPair, isSplit, isCode]);
 
   const filtered = useMemo(() => {
     if (!query.trim()) return COMMANDS;

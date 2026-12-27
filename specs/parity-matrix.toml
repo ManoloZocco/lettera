@@ -18792,3 +18792,12 @@ destinazione = "crates/lettera-desktop/src/update.rs"
 stato = "portata"
 motivo = "l'app nuova non blocca: si scrive durante lo scaricamento, e i documenti si salvano prima di riaprirla"
 classificato_da = "persona"
+
+[[voce]]
+id = "palette:comandi-di-ricerca-nei-file-di-codice"
+gruppo = "C"
+origine = "con una scheda codice la palette ha Vai alla riga, Cerca e Cerca e sostituisci, e una vista nuova non riapre la ricerca chiesta a un'altra (useViewRequest.ts)"
+destinazione = "crates/lettera-desktop/src/palette.rs (commands, con text)"
+stato = "portata"
+motivo = "l'app nuova li mostra già con qualunque testo, e i comandi vanno alla vista che ha il fuoco"
+classificato_da = "persona"

@@ -12,6 +12,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab, undo, redo } from
 import { search, searchKeymap, openSearchPanel, gotoLine } from "@codemirror/search";
 import { indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import { useAppStore, type Tab } from "@/stores/app-store";
+import { useViewRequest } from "@/hooks/useViewRequest";
 import { useCursorStore } from "@/stores/cursor-store";
 import { loadCodeLanguage, type CodeLanguageId } from "@/lib/code-languages";
 import { notifyCodeScroll, notifyCodeTextChange, registerCodeView, takePendingReveal } from "@/lib/code-view-registry";
@@ -230,18 +231,8 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
   }, [tabId, paneIndex]);
 
   // Find / go-to-line requests from the menu and the palette, as TipTapEditor handles them.
-  const findRequest = useAppStore((s) => s.findRequest);
-  const goToLineRequest = useAppStore((s) => s.goToLineRequest);
-  useEffect(() => {
-    if (!findRequest || !viewRef.current) return;
-    if (useAppStore.getState().activePaneIndex !== paneIndex) return;
-    openSearchPanel(viewRef.current);
-  }, [findRequest, paneIndex]);
-  useEffect(() => {
-    if (!goToLineRequest || !viewRef.current) return;
-    if (useAppStore.getState().activePaneIndex !== paneIndex) return;
-    gotoLine(viewRef.current);
-  }, [goToLineRequest, paneIndex]);
+  useViewRequest(useAppStore((s) => s.findRequest), paneIndex, () => viewRef.current && openSearchPanel(viewRef.current));
+  useViewRequest(useAppStore((s) => s.goToLineRequest), paneIndex, () => viewRef.current && gotoLine(viewRef.current));
 
   return <div ref={hostRef} className="code-view flex-1 min-h-0 overflow-hidden" data-testid="code-view" />;
 }

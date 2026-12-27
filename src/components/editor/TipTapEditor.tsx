@@ -8,6 +8,7 @@ import { createDocumentExtensions } from "./document-extensions";
 import { useEditorSurfaceStyle } from "./useEditorSurfaceStyle";
 import { setDialogueFocusEnabled } from "./extensions/DialogueFocus";
 import { useAppStore, sharesFileWith } from "@/stores/app-store";
+import { useViewRequest } from "@/hooks/useViewRequest";
 import { useCursorStore } from "@/stores/cursor-store";
 import { resolveEditorFontCss } from "@/lib/themes";
 import { useEffect, useCallback, useState, useRef, lazy, Suspense } from "react";
@@ -793,31 +794,21 @@ export function TipTapEditor({ content = "", onUpdate, paneIndex }: TipTapEditor
   useKeybindings({ editor, onAction: handleAction, isActive: isActivePane });
 
   // Respond to find/replace requests dispatched via the store (e.g. from CommandPalette)
-  useEffect(() => {
-    if (!findRequest) return;
-    if (paneIndex !== undefined && useAppStore.getState().activePaneIndex !== paneIndex) return;
-    setFindShowReplace(findRequest.showReplace);
+  useViewRequest(findRequest, paneIndex, ({ showReplace }) => {
+    setFindShowReplace(showReplace);
     setFindVisible(true);
-  }, [findRequest, paneIndex]);
+  });
 
   // Respond to go-to-line requests by opening the global palette prefilled
   // with ":" so the user can just type the line number and press Enter.
-  useEffect(() => {
-    if (!goToLineRequest) return;
-    if (paneIndex !== undefined && useAppStore.getState().activePaneIndex !== paneIndex) return;
+  useViewRequest(goToLineRequest, paneIndex, () => {
     const store = useAppStore.getState();
     store.setCommandPaletteInitialQuery(":");
     store.setCommandPaletteVisible(true);
-  }, [goToLineRequest, paneIndex]);
+  });
 
   // Thesaurus requests from the menu, the palette and the bubble toolbar.
-  useEffect(() => {
-    if (!thesaurusRequest) return;
-    if (paneIndex !== undefined && useAppStore.getState().activePaneIndex !== paneIndex) return;
-    openThesaurus();
-    // Only a new request opens it, not a new openThesaurus.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thesaurusRequest, paneIndex]);
+  useViewRequest(thesaurusRequest, paneIndex, openThesaurus);
 
   // The word it was opened on belongs to the tab that was showing.
   useEffect(() => {

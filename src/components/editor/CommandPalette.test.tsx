@@ -258,6 +258,27 @@ describe("CommandPalette go to line", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it("con una scheda codice attiva ci sono Vai alla riga, Trova e Sostituisci, e arrivano alla sua vista", () => {
+    for (const [name, asked] of [
+      ["command.goToLine", () => useAppStore.getState().goToLineRequest],
+      ["command.findReplace", () => useAppStore.getState().findRequest?.showReplace === true],
+      ["command.find", () => useAppStore.getState().findRequest?.showReplace === false],
+    ] as const) {
+      openOnCodeTab(name);
+      const option = document.querySelector('[role="option"]');
+      expect(option?.textContent).toContain(name);
+      pressEnter();
+      expect(asked()).toBeTruthy();
+      act(() => root?.unmount());
+      container?.remove();
+    }
+  });
+
+  it("con una scheda codice attiva i comandi del testo formattato restano fuori", () => {
+    openOnCodeTab("toolbar.bold");
+    expect(document.querySelector('[role="option"]')).toBeNull();
+  });
+
   it("se la vista codice non è ancora montata, la riga la aspetta", () => {
     // The code view is loaded lazily: it may not be registered yet.
     const onClose = openOnCodeTab(":3");
