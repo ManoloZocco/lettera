@@ -71,6 +71,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Ritaglio delle immagini preciso",
+        description:
+          "L'area di ritaglio era spostata di qualche punto rispetto alla figura: si teneva una parte un po' diversa da quella scelta. Ora combacia, e anche la cornice dell'immagine selezionata le sta attorno senza vuoti. Con un'immagine selezionata non compare più la barra del formato del testo.",
+      },
+      {
+        tag: "fixed",
         title: "Card: esportazione e colori tutti visibili",
         description:
           "In modalità Card il riquadro «Esporta» finiva dietro la prima card e il pannello dei colori era tagliato dal bordo della colonna: ora si vedono interi. Nel riquadro c'è anche il PDF, i colori di sfondo hanno il nome nella tua lingua e, con i margini scritti a mano, non risulta più scelto «Normale».",

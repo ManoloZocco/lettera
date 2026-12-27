@@ -142,8 +142,15 @@ struct Sizing {
 /// The least and the most that a picture can take of its column, in hundredths.
 pub const PICTURE_SHARES: (f64, f64) = (10., 150.);
 
-/// How near to an edge of a picture the mouse takes it.
+/// How near to an edge of a picture the mouse takes it, from out of it.
 const EDGE: Pixels = px(6.);
+
+/// What shows that an edge can be taken, and how far it is from the edge.
+const SIDE: gpui::Size<Pixels> = gpui::Size {
+    width: px(6.),
+    height: px(48.),
+};
+const SIDE_INSET: Pixels = px(6.);
 
 /// A block that the mouse took by its grip.
 #[derive(Debug, Clone, Copy)]
@@ -672,6 +679,8 @@ impl EditorView {
             item_ix: block,
             offset_in_item: below,
         });
+        // Who asks for a place does not want that of the cursor.
+        self.reveal = false;
         cx.notify();
     }
 
@@ -1385,6 +1394,13 @@ impl EditorView {
         found.then(|| (pos, node.clone(), share))
     }
 
+    /// Where the picture that is selected is in the window, and what can be seen of the document.
+    pub fn selected_picture_place(&self) -> Option<(Bounds<Pixels>, Bounds<Pixels>)> {
+        let (pos, ..) = self.selected_picture()?;
+        let (bounds, _) = self.placed_picture(pos)?;
+        Some((bounds, self.list.viewport_bounds()))
+    }
+
     /// Where the picture at a position is in the window, and how wide is its column.
     pub(crate) fn placed_picture(&self, pos: usize) -> Option<(Bounds<Pixels>, Pixels)> {
         let ix = self
@@ -1413,9 +1429,11 @@ impl EditorView {
         if at.y < bounds.top() || at.y > bounds.bottom() {
             return None;
         }
-        let side = if (at.x - bounds.right()).abs() <= EDGE {
+        // From just out of the picture to the end of the handle, that is inside.
+        let near = |from_edge: Pixels| (-EDGE..=SIDE_INSET + SIDE.width).contains(&from_edge);
+        let side = if near(bounds.right() - at.x) {
             1.
-        } else if (at.x - bounds.left()).abs() <= EDGE {
+        } else if near(at.x - bounds.left()) {
             -1.
         } else {
             return None;
@@ -2889,9 +2907,18 @@ impl EditorView {
         let last = Selection::at_end(state.doc())
             .ends(state.doc())
             .map_or(usize::MAX, |(_, to)| to.pos());
+        let picked = match selection {
+            Selection::Node(pos) if self.can_write() => flow
+                .pictures
+                .iter()
+                .find(|p| matches!(p.name, Name::Picture(_)) && base + p.pos == pos),
+            _ => None,
+        };
         for part in &flow.parts {
             let range = (base + part.pos, base + part.pos + part.size);
             let selected = match part.part {
+                // A picture that is selected has a frame.
+                Part::Leaf if picked.is_some_and(|p| p.pos == part.pos) => false,
                 Part::Leaf => ranges.iter().any(|(a, b)| *a <= range.0 && range.1 <= *b),
                 Part::Cell => {
                     matches!(selection, Selection::Cells { .. })
@@ -2910,13 +2937,7 @@ impl EditorView {
                 );
             }
         }
-        if let Selection::Node(pos) = selection
-            && self.can_write()
-            && let Some(picture) = flow
-                .pictures
-                .iter()
-                .find(|p| matches!(p.name, Name::Picture(_)) && base + p.pos == pos)
-        {
+        if let Some(picture) = picked {
             let mut bounds = picture.bounds + origin;
             // While it is being taken it is only a frame: the text goes to its place at the end.
             if let Some(to) = self.sizing.and_then(|sizing| sizing.to) {
@@ -2924,17 +2945,22 @@ impl EditorView {
                 let high = bounds.size.height * (wide / bounds.size.width.max(px(1.)));
                 let left = bounds.center().x - wide / 2.;
                 bounds = Bounds::new(point(left, bounds.top()), size(wide, high));
-                window.paint_quad(gpui::outline(
-                    bounds,
-                    colors.accent,
-                    gpui::BorderStyle::Solid,
-                ));
             }
-            for x in [bounds.left(), bounds.right()] {
-                let handle = size(px(4.), bounds.size.height.min(px(32.)));
-                let at = point(x, bounds.center().y);
-                let handle = Bounds::centered_at(at, handle);
-                window.paint_quad(fill(handle, colors.accent).corner_radii(px(2.)));
+            let ring = gpui::outline(
+                bounds.dilate(px(2.)),
+                colors.accent,
+                gpui::BorderStyle::Solid,
+            );
+            window.paint_quad(
+                ring.corner_radii(PICTURE_RADIUS + px(2.))
+                    .border_widths(px(2.)),
+            );
+            let inset = SIDE_INSET + SIDE.width / 2.;
+            let color = colors.accent.opacity(if self.on_edge { 1. } else { 0.7 });
+            for x in [bounds.left() + inset, bounds.right() - inset] {
+                let handle = size(SIDE.width, SIDE.height.min(bounds.size.height));
+                let handle = Bounds::centered_at(point(x, bounds.center().y), handle);
+                window.paint_quad(fill(handle, color).corner_radii(SIDE.width / 2.));
             }
         }
         let mut waits = false;

@@ -1030,8 +1030,10 @@
 .tiptap img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
-  margin: 1rem 0;
+  border-radius: 8px;
+  /* The space around it is of its box (ImageNodeView): here it would be inside
+     the frame of the selected picture, and the crop area would not be over it. */
+  margin: 0;
 }
 
 /* Heading spacing. margin-bottom scales with the headingSpacing setting

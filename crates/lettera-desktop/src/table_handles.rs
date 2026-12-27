@@ -228,9 +228,9 @@ impl FormatBar {
         let follow = canvas(
             |_, _, _| {},
             move |_, (), window, cx| {
-                // The editor knows where the table is when it is painted.
-                let (was, now) = (this.read(cx).table.at, this.read(cx).table_now(window, cx));
-                if was != now {
+                // The editor knows where the table and the picture are when it is painted.
+                let bar = this.read(cx);
+                if bar.table.at != bar.table_now(window, cx) || bar.picture.at != bar.picture_now(cx) {
                     let this = this.clone();
                     window.defer(cx, move |_, cx| this.update(cx, |_, cx| cx.notify()));
                 }

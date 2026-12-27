@@ -1,7 +1,7 @@
 //! Opens some files and runs some commands, to look at what the app does without a hand on the keys:
 //! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
 //! the name of an action, a text to type after a `=`, a key after a `~`, a click at `^x,y`, the pointer at `?x,y`,
-//! a picture of the window to write after a `@`, or a `!` to print what VoiceOver finds, is done
+//! a size of the window as `%900x600`, a picture of it to write after a `@`, or a `!` to print what VoiceOver finds, is done
 //! in order, in the last window that opened; the rest are files. With pictures the app stays behind the others, and ends after the last one.
 #![allow(clippy::unwrap_used)]
 
@@ -11,7 +11,7 @@ use lettera_desktop::{Environment, Start, open_window, prepare};
 
 fn main() {
     let (steps, files): (Vec<_>, Vec<_>) =
-        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '?', '@', '!']));
+        std::env::args().skip(1).partition(|arg| arg.contains("::") || arg.starts_with(['=', '~', '^', '?', '@', '!', '%']));
     gpui_platform::application().with_assets(lettera_desktop::pictures::Addresses(Some(lettera_desktop::the_web()))).run(move |cx| {
         let config = std::env::var_os("LETTERA_CONFIG").expect("LETTERA_CONFIG is a folder to spoil");
         prepare(Environment::load(config.into()), cx);
@@ -45,6 +45,11 @@ fn main() {
                     if step == "!" {
                         // Out of here: the system asks the app while it answers.
                         cx.foreground_executor().spawn(async { heard::print() }).detach();
+                        return;
+                    }
+                    if let Some((wide, high)) = step.strip_prefix('%').and_then(|size| size.split_once('x')) {
+                        let size = gpui::size(gpui::px(wide.parse().unwrap()), gpui::px(high.parse().unwrap()));
+                        window.update(cx, |_, window, _| window.resize(size)).unwrap();
                         return;
                     }
                     if step.starts_with('~') {

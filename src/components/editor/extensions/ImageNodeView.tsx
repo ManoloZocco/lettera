@@ -256,7 +256,7 @@ export function ImageNodeView({ editor, getPos, node, updateAttributes, deleteNo
             ref={containerRef}
             className={`relative inline-block transition-all ${
               showControls
-                ? "ring-2 ring-ring rounded-lg"
+                ? "ring-2 ring-ring rounded-md"
                 : ""
             } ${resizing ? "select-none" : ""}`}
             style={widthStyle}

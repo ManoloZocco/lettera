@@ -39,6 +39,7 @@ mod title;
 mod welcome;
 mod picture_dialog;
 mod picture_edit;
+mod picture_handle;
 mod web;
 mod install;
 mod update;

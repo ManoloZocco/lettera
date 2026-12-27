@@ -1532,6 +1532,25 @@ fn the_edges_of_a_picture_make_it_wider(cx: &mut TestAppContext) {
     assert_eq!(still, Some(f64::from(wide)));
     t.input(|v, w, cx| v.change(w, cx, |editor, _| editor.undo(0)));
     assert!(!t.markdown().contains("width"), "{}", t.markdown());
+    // What shows that the edge can be taken is inside: it can be taken there too, and not further in.
+    for (inside, takes) in [(10., true), (30., false)] {
+        let from = edge - gpui::point(px(inside), px(0.));
+        t.cx.simulate_mouse_down(from, left, Default::default());
+        t.cx.simulate_mouse_move(
+            from + gpui::point(px(30.), px(0.)),
+            left,
+            Default::default(),
+        );
+        t.cx.simulate_mouse_up(
+            from + gpui::point(px(30.), px(0.)),
+            left,
+            Default::default(),
+        );
+        assert_eq!(t.markdown().contains("width"), takes, "{inside}");
+        if takes {
+            t.input(|v, w, cx| v.change(w, cx, |editor, _| editor.undo(0)));
+        }
+    }
 }
 
 #[gpui::test]

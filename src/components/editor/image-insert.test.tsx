@@ -226,6 +226,25 @@ describe("a picture goes in the document it was added to", () => {
     expect(editor!.getHTML()).toBe("<p>uno</p>");
   });
 
+  it("shows no bar of the text when a picture is selected", async () => {
+    const [editor] = await mount([sheet("a", "/doc/a.md", '<p>uno</p><img src="localfile://a.png">')]);
+    const bar = () => document.querySelector(".lettera-bubble-toolbar");
+    // The keys: in jsdom the text has no place on the screen, so it is given one.
+    vi.spyOn(editor!.view, "coordsAtPos").mockReturnValue({ left: 10, right: 20, top: 10, bottom: 20 });
+    const select = async (change: () => void) => {
+      await act(async () => {
+        editor!.view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", shiftKey: true, bubbles: true }));
+        change();
+      });
+      await pause(60);
+    };
+    await select(() => editor!.commands.setTextSelection({ from: 1, to: 4 }));
+    expect(bar()).not.toBeNull();
+    await select(() => editor!.commands.setNodeSelection(5));
+    await pause(400);
+    expect(bar()).toBeNull();
+  });
+
   it("cropped, when the other document has a picture in the same place", async () => {
     const image = (name: string) => `<img src="localfile://${name}">`;
     const [editor] = await mount([sheet("a", "/doc/a.md", image("a.png")), sheet("b", "/doc/b.md", image("b.png"))]);

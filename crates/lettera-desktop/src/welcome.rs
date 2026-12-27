@@ -72,6 +72,8 @@ pub struct Welcome {
     focus: FocusHandle,
     next: FocusHandle,
     scroll: ScrollHandle,
+    /// If the sheet is under the rest, with less around its text.
+    is_narrow: bool,
     _events: Subscription,
 }
 
@@ -127,6 +129,7 @@ impl Welcome {
                 focus: cx.focus_handle(),
                 next: cx.focus_handle().tab_index(0).tab_stop(true),
                 scroll: ScrollHandle::new(),
+                is_narrow: is_narrow(window),
                 _events: events,
             }
         }))
@@ -137,6 +140,8 @@ impl Welcome {
         let sheet = cx.new(|cx| {
             let mut view = EditorView::new(doc, style, window, cx);
             view.select(Selection::cursor(at), window, cx);
+            // It is seen from its start.
+            view.scroll_to_block(0, px(0.), window, cx);
             view
         });
         let events = cx.subscribe(&sheet, |_, _, event, cx| match event {
@@ -156,7 +161,8 @@ impl Welcome {
         if is_card {
             Style { size: style.size * 0.66, side: px(24.), top: px(0.), bottom: px(0.), ..style }
         } else {
-            Style { side: px(32.) - CORNER, top: px(30.) - CORNER, bottom: px(34.) - CORNER, ..style }
+            let (side, top, bottom) = if is_narrow(window) { (22., 20., 22.) } else { (32., 30., 34.) };
+            Style { side: px(side) - CORNER, top: px(top) - CORNER, bottom: px(bottom) - CORNER, ..style }
         }
     }
 
@@ -466,7 +472,7 @@ impl Welcome {
                 .bg(linear_gradient(180., linear_color_stop(hidden, 0.), linear_color_stop(back, 0.7)))
                 .child(texts.get("welcome.modes.distraction.hint"))
         });
-        let (top, bottom) = if look.is_narrow { (16., 20.) } else { (26., 30.) };
+        let (top, bottom) = if look.is_narrow { (16., 0.) } else { (26., 30.) };
         let room = div().size_full().relative().flex().justify_center().items_center().child(paper).children(guide);
         div()
             .id("welcome-stage")
@@ -554,6 +560,12 @@ impl Welcome {
             .child(div().flex().gap(px(7.)).children(back).child(next))
             .into_any_element()
     }
+}
+
+/// If there is no room for the sheet beside the rest.
+fn is_narrow(window: &Window) -> bool {
+    let view = window.viewport_size();
+    view.width < px(940.) || view.height < px(620.)
 }
 
 /// How the window looks now.
@@ -847,7 +859,10 @@ impl Render for Welcome {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = window.viewport_size();
         // One above the other, if there is no room for two columns.
-        let is_narrow = view.width < px(940.) || view.height < px(620.);
+        let is_narrow = is_narrow(window);
+        if std::mem::replace(&mut self.is_narrow, is_narrow) != is_narrow {
+            self.show_modes(window, cx);
+        }
         let is_short = view.height < px(520.);
         let sheet_share = if is_short { 0.9 / 2.9 } else { 0.35 };
         let look = Looks { colors: look::palette(window, cx), is_dark: look::is_dark(window, cx), is_narrow, sheet_share, around: px(if is_narrow { 14. } else { 22. }) };

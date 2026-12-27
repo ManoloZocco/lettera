@@ -205,7 +205,7 @@ export function CropOverlay({ imgSrc, onApply, onCancel }: CropOverlayProps) {
   ];
 
   return (
-    <div ref={containerRef} className="relative inline-block select-none">
+    <div ref={containerRef} className="relative block select-none">
       {/* The image being cropped */}
       <img
         ref={imgRef}
@@ -281,19 +281,20 @@ export function CropOverlay({ imgSrc, onApply, onCancel }: CropOverlayProps) {
 
       {/* Apply / Cancel buttons */}
       {imgLoaded && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2 z-20">
+        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2 z-20 font-sans">
           <Button variant="primary" size="md"
             className="px-4 py-1.5 text-sm font-medium"
             onClick={handleApply}
           >
             {t("image.crop.apply")}
           </Button>
-          <button
-            className="px-4 py-1.5 text-sm font-medium rounded-md bg-secondary text-secondary-foreground hover:bg-secondary/90 transition-colors"
+          <Button variant="secondary" size="md"
+            // Over a picture it needs a full background.
+            className="px-4 py-1.5 text-sm font-medium bg-secondary text-secondary-foreground hover:bg-accent"
             onClick={onCancel}
           >
             {t("image.crop.cancel")}
-          </button>
+          </Button>
         </div>
       )}
     </div>

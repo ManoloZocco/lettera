@@ -74,17 +74,34 @@ fn can_cut(node: &Node) -> bool {
 
 /// The rows of the menu for a picture.
 pub fn items<T>(node: &Node, texts: &Texts, does: impl Fn(Edit) -> T) -> Vec<Item<T>> {
-    let there = EDITS.into_iter().filter(|(edit, ..)| *edit != Edit::Cut || can_cut(node));
+    items_of(EDITS.into_iter().filter(|(edit, ..)| *edit != Edit::Cut || can_cut(node)), node, texts, does)
+}
+
+fn items_of<T>(there: impl Iterator<Item = (Edit, &'static str, bool)>, node: &Node, texts: &Texts, does: impl Fn(Edit) -> T) -> Vec<Item<T>> {
     let preset = text(node, "widthPreset");
     let item = |(edit, name, apart)| {
         let item = Item::new(texts.get(name), does(edit)).apart(apart);
         match edit {
             Edit::Wide => item.on(preset == Some("wide")),
             Edit::Full => item.on(preset == Some("full")),
+            Edit::Delete => item.red(),
             _ => item,
         }
     };
     there.map(item).collect()
+}
+
+/// Those of the button that is over the picture: one that is there is not replaced from here.
+pub(crate) fn own_items<T>(node: &Node, texts: &Texts, does: impl Fn(Edit) -> T) -> Vec<Item<T>> {
+    let will_come = node.attrs().get("placeholder") == Some(&Value::Bool(true));
+    let there = EDITS.into_iter().filter(|(edit, ..)| match edit {
+        Edit::FromFile | Edit::FromWeb => will_come,
+        Edit::Cut => !will_come && can_cut(node),
+        _ => true,
+    });
+    // There is a line only after the ways to replace it.
+    let there = there.map(|(edit, name, apart)| (edit, name, apart && (will_come || edit != Edit::Caption)));
+    items_of(there, node, texts, does)
 }
 
 /// The texts of the picture that is selected.
@@ -140,11 +157,17 @@ impl LetteraWindow {
             Edit::FromWeb => self.ask_picture(id, &view, true, For::Web, window, cx),
             Edit::Cut => self.cut_picture(id, &view, &node, window, cx),
             Edit::Caption | Edit::Alt => {
-                self.open_panel(Panel::Picture, cx);
+                // In the panel if it is there, or under the picture.
+                let in_panel = self.sidebar_open && self.panel == Panel::Picture;
                 self.make_picture_fields(&view, window, cx);
-                if let Some(fields) = &self.picture_fields {
-                    let field = if what == Edit::Alt { &fields.alt } else { &fields.caption };
+                let Some(fields) = &self.picture_fields else { return };
+                let field = if what == Edit::Alt { &fields.alt } else { &fields.caption }.clone();
+                let style = field_style(&look::palette(window, cx), px(if in_panel { 12. } else { 14. }), cx);
+                field.update(cx, |field, cx| field.set_style(style, cx));
+                if in_panel {
                     window.focus(&field.focus_handle(cx), cx);
+                } else {
+                    self.format.update(cx, |bar, cx| bar.write_under_picture(field, window, cx));
                 }
             }
             Edit::Wide => set(&view, &[("widthPreset", toggle("wide")), ("width", Value::Null)], window, cx),

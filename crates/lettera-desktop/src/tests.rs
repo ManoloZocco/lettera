@@ -5735,8 +5735,18 @@ fn a_picture_has_its_texts_and_its_width(cx: &mut TestAppContext) {
     assert!(test.names("MenuItem").contains(&"Sostituisci da URL…".to_owned()), "{:?}", test.names("MenuItem"));
     assert_eq!(test.names("MenuItemRadio"), ["Larghezza ampia", "Larghezza piena"]);
     test.keys("escape");
-    // The panel, with the keys already in the field.
-    test.edit_picture(Edit::Caption).write("Il gatto").edit_picture(Edit::Alt).write("Un gatto");
+    // From the button over the picture: one that is there is not replaced.
+    test.click("picture-menu");
+    assert_eq!(test.names("MenuItem"), ["Modifica immagine", "Modifica didascalia", "Modifica testo alternativo", "Elimina immagine"]);
+    // The field is under the picture, with the keys already in it.
+    test.click("menu-1").write("Il gatto");
+    assert!(test.cx.debug_bounds("picture-text").is_some());
+    test.keys("escape");
+    assert!(test.cx.debug_bounds("picture-text").is_none());
+    // Or in the panel, if it is there.
+    test.window.update(test.cx, |this, cx| this.open_panel(Panel::Picture, cx));
+    test.edit_picture(Edit::Alt).write("Un gatto");
+    assert!(test.cx.debug_bounds("picture-text").is_none());
     test.wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "uno\n\n![Un gatto](foto.png)<!-- img:{\"caption\":\"Il gatto\"} -->\n\ndue");
     // Written one letter at a time, and undone together.

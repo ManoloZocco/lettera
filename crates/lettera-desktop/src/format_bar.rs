@@ -183,11 +183,12 @@ pub struct FormatBar {
     /// Where the button with the kinds of block is.
     turn: Rc<Cell<Bounds<Pixels>>>,
     pub(crate) table: crate::table_handles::Handles,
+    pub(crate) picture: crate::picture_handle::Handle,
 }
 
 impl FormatBar {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        Self { tools: std::array::from_fn(|_| cx.focus_handle()), view: None, known: None, link: None, menu: None, asking: None, at: None, turn: Rc::default(), table: crate::table_handles::Handles::new(cx) }
+        Self { tools: std::array::from_fn(|_| cx.focus_handle()), view: None, known: None, link: None, menu: None, asking: None, at: None, turn: Rc::default(), table: crate::table_handles::Handles::new(cx), picture: crate::picture_handle::Handle::new(cx) }
     }
 
     /// The editor that is in front.
@@ -198,6 +199,7 @@ impl FormatBar {
         self.close_link(cx);
         (self.known, self.menu) = (None, None);
         self.table.forget();
+        self.picture.forget();
         self.view = view.map(|view| {
             let events = cx.subscribe(&view, |this, _, event, _| {
                 if matches!(event, EditorEvent::Changed | EditorEvent::Selected) {
@@ -221,7 +223,7 @@ impl FormatBar {
 
     /// Gives the keys to the first button, if the bar is there.
     pub fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let first = if self.at.is_some() && self.link.is_none() { Some(&self.tools[0]) } else { self.table.first() };
+        let first = if self.at.is_some() && self.link.is_none() { Some(&self.tools[0]) } else { self.picture.button().or_else(|| self.table.first()) };
         if let Some(first) = first {
             window.focus(first, cx);
             cx.notify();
@@ -666,7 +668,8 @@ impl Render for FormatBar {
             .size_0()
         });
         let handles = self.table_handles(&colors, window, cx);
-        div().absolute().size_0().children(handles).children(bar).children(after).children(self.menu.as_ref().map(|(menu, _)| menu.clone()))
+        let picture = self.picture_handle(&colors, window, cx);
+        div().absolute().size_0().children(handles).children(picture).children(bar).children(after).children(self.menu.as_ref().map(|(menu, _)| menu.clone()))
     }
 }
 

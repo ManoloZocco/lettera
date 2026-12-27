@@ -1,4 +1,5 @@
 import type { Editor } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
 import { useEffect, useRef, useState, useCallback, useMemo, useReducer } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -68,6 +69,11 @@ export function clearInlineFormatting(editor: Editor): boolean {
       return true;
     })
     .run();
+}
+
+/** If no text is selected: a picture, or a formula, has no bold and no alignment. */
+function hasNoText({ state: { selection } }: Editor): boolean {
+  return selection.empty || selection instanceof NodeSelection;
 }
 
 export function BubbleToolbar({ editor }: BubbleToolbarProps) {
@@ -225,7 +231,7 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
 
   // Position for mouse selections: use DOM range bounding rect (accurate for mouse)
   const updatePositionMouse = useCallback(() => {
-    const { empty } = editor.state.selection;
+    const empty = hasNoText(editor);
     const isLink = editor.isActive("link");
     if (empty && !isLink) { if (!pinnedRef.current && !showLinkInputRef.current) setVisible(false); return; }
 
@@ -254,7 +260,8 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
 
   // Position for keyboard selections: use coordsAtPos on actual characters (not block rect)
   const updatePositionKeyboard = useCallback(() => {
-    const { from, to, empty } = editor.state.selection;
+    const { from, to } = editor.state.selection;
+    const empty = hasNoText(editor);
     const isLink = editor.isActive("link");
     if (empty && !isLink) { if (!pinnedRef.current && !showLinkInputRef.current) setVisible(false); return; }
 

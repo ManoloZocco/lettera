@@ -75,6 +75,8 @@ pub enum Place {
     Flush(Bounds<Pixels>),
     /// Below the middle of a round button.
     Under(Bounds<Pixels>),
+    /// Below a button that is over a picture, and it ends where the button does. Its rows are larger.
+    Large(Bounds<Pixels>),
 }
 
 impl From<Point<Pixels>> for Place {
@@ -259,7 +261,15 @@ impl<T: Clone + 'static> Render for Popup<T> {
                 .items_center()
                 .gap_2()
                 .cursor_pointer();
-            let row = if list.is_some() {
+            let row = if matches!(self.at, Place::Large(_)) {
+                let (ink, lit) = if item.is_red { (colors.destructive, lit) } else { (colors.popover_foreground, colors.accent) };
+                row.px_4()
+                    .h(px(40.))
+                    .text_color(color(ink))
+                    .when(selected, |row| row.bg(color(lit)))
+                    .when(item.on == Some(true), |row| row.font_weight(FontWeight::SEMIBOLD))
+                    .child(item.label.clone())
+            } else if list.is_some() {
                 let is_on = item.on == Some(true);
                 let ink = if is_on { colors.primary } else { colors.foreground };
                 row.flex_wrap()
@@ -326,6 +336,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .border_color(color(colors.border))
             .bg(color(colors.popover))
             .text_size(px(12.))
+            .when(matches!(self.at, Place::Large(_)), |menu| menu.min_w(px(180.)).py(px(6.)).text_size(px(14.)))
             .when(self.is_titled, |menu| {
                 let title = div().px_3().py_1().text_size(px(11.)).line_height(px(16.5)).font_weight(FontWeight::MEDIUM);
                 menu.child(title.text_color(color(colors.muted_foreground)).child(self.label.to_uppercase()))
@@ -335,6 +346,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             Place::At(at) => anchored().position(at),
             Place::Above(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(6.))),
             Place::Below(button) | Place::Flush(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
+            Place::Large(button) => anchored().anchor(Anchor::TopRight).position(point(button.right(), button.bottom() + px(5.))),
             Place::Under(button) => {
                 let away = px(if self.is_titled { 4. } else { 6. });
                 anchored().anchor(Anchor::TopCenter).position(point(button.center().x, button.bottom() + away))

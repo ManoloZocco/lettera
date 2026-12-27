@@ -293,6 +293,33 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "immagine:cornice-e-pulsante"
+gruppo = "C"
+origine = "src/components/editor/extensions/ImageNodeView.tsx (cornice, maniglie e pulsante con il menu sulla figura scelta)"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_picture_has_its_texts_and_its_width)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagine:maniglie-dentro"
+gruppo = "C"
+origine = "src/components/editor/extensions/ImageNodeView.tsx (le maniglie della larghezza stanno dentro i bordi)"
+destinazione = "crates/lettera-editor/src/tests.rs (the_edges_of_a_picture_make_it_wider)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "immagine:area-di-ritaglio"
+gruppo = "C"
+origine = "src/styles/globals.css (la figura non ha margini suoi: il ritaglio le sta esattamente sopra)"
+destinazione = "crates/lettera-desktop/src/picture_dialog.rs (the_part_to_keep_stays_in_the_picture)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "inizio:tasto-apri-cartella"
 gruppo = "C"
 origine = "src/components/start-screen/StartScreen.tsx (il tasto di «Apri cartella» è scritto nell'ordine di Apple, ⇧⌘O)"
@@ -4212,6 +4239,15 @@ id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the doc
 gruppo = "C"
 origine = "src/components/editor/image-insert.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs: a_picture_goes_where_it_was_pasted"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/image-insert.test.tsx#a picture goes in the document it was added to > shows no bar of the text when a picture is selected"
+gruppo = "C"
+origine = "src/components/editor/image-insert.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_picture_has_its_texts_and_its_width)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"
