@@ -4,8 +4,9 @@
 //! View / Tools / Window / Help) and forwards custom menu items to the
 //! frontend via the `menu://command` event.
 //!
-//! Predefined items (Cut/Copy/Paste/Undo/Redo/Quit/Minimize/Maximize/…) are
-//! wired directly to the OS and are NOT forwarded to the frontend.
+//! Predefined items (Cut/Copy/Paste/Minimize/Maximize/…) are wired directly
+//! to the OS and are NOT forwarded to the frontend. Quit is not one of them:
+//! the one of the OS ends the app at once, with what is not saved.
 //!
 //! Menu labels are intentionally hard-coded in English: Tauri v2 menu labels
 //! are static Rust strings, and runtime re-translation when the i18n language
@@ -15,6 +16,7 @@
 
 use crate::commands::menu::MenuEnabledUpdate;
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{
     menu::{
         Menu, MenuBuilder, MenuEvent, MenuItemBuilder, MenuItemKind, PredefinedMenuItem,
@@ -22,6 +24,20 @@ use tauri::{
     },
     AppHandle, Emitter, Runtime,
 };
+
+const QUIT: &str = "app.quit";
+
+/// If there is a page that asks about what is not saved (useCloseGuard) before
+/// it quits. Without one, while it loads or once it is gone, Quit ends the app.
+static IS_QUIT_GUARDED: AtomicBool = AtomicBool::new(false);
+
+pub fn set_quit_guarded(is_guarded: bool) {
+    IS_QUIT_GUARDED.store(is_guarded, Ordering::SeqCst);
+}
+
+fn ends_at_once(id: &str) -> bool {
+    id == QUIT && !IS_QUIT_GUARDED.load(Ordering::SeqCst)
+}
 
 #[derive(Clone, Serialize)]
 pub struct MenuCommandPayload {
@@ -88,7 +104,11 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         .item(&PredefinedMenuItem::hide_others(app, None)?)
         .item(&PredefinedMenuItem::show_all(app, None)?)
         .separator()
-        .item(&PredefinedMenuItem::quit(app, None)?)
+        .item(
+            &MenuItemBuilder::with_id(QUIT, "Quit Lettera")
+                .accelerator("Cmd+Q")
+                .build(app)?,
+        )
         .build()?;
 
     // ── File ────────────────────────────────────────────────────────────
@@ -141,7 +161,7 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     {
         file = file
             .separator()
-            .item(&PredefinedMenuItem::quit(app, Some("Quit"))?);
+            .item(&MenuItemBuilder::with_id(QUIT, "Quit").build(app)?);
     }
 
     let file = file.build()?;
@@ -448,12 +468,16 @@ pub fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
 
 /// Forwards custom menu items to the frontend as `menu://command` events.
 ///
-/// Predefined items (undo/redo/cut/copy/paste/quit/…) generate menu events
+/// Predefined items (cut/copy/paste/minimize/…) generate menu events
 /// with opaque numeric ids that do not contain a dot — we filter those out
 /// so the OS can continue to handle them natively.
 pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
     let id = event.id().as_ref();
     if !id.contains('.') {
+        return;
+    }
+    if ends_at_once(id) {
+        app.exit(0);
         return;
     }
     if let Err(err) = app.emit(
@@ -463,5 +487,20 @@ pub fn on_menu_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
         },
     ) {
         log::warn!("Failed to emit menu://command for {id}: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quit_ends_the_app_at_once_only_without_a_page_that_asks() {
+        assert!(ends_at_once(QUIT));
+        set_quit_guarded(true);
+        assert!(!ends_at_once(QUIT));
+        set_quit_guarded(false);
+        assert!(ends_at_once(QUIT));
+        assert!(!ends_at_once("file.save"));
     }
 }

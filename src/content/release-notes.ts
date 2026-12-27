@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Anche Esci chiede se salvare",
+        description:
+          "Uscendo dal menu, o su Mac con ⌘Q, Lettera si chiudeva subito e le ultime modifiche non ancora salvate andavano perse. Ora chiede se salvarle, come quando chiudi la finestra.",
+      },
+      {
+        tag: "fixed",
         title: "I file si aprono dove li hai chiesti",
         description:
           "Con lo schermo diviso, se passavi all'altro riquadro mentre un file si stava aprendo o importando, il file finiva lì. Ora si apre nel riquadro in cui l'hai chiesto. E quando scegli un risultato della ricerca nel vault, Lettera aspetta che il file sia sullo schermo prima di andare al punto trovato: con i file grandi il cursore poteva spostarsi nel documento di prima.",

@@ -252,6 +252,10 @@ export async function dispatchMenuCommand(id: string): Promise<void> {
 
   switch (id) {
     // ── App / Window / Help ───────────────────────────────
+    case "app.quit":
+      // useCloseGuard listens to it: it asks about what is not saved.
+      return;
+
     case "window.settings":
       await openSettingsWindow();
       return;

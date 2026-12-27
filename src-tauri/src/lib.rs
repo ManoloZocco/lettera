@@ -198,6 +198,12 @@ pub fn run() {
         })
         .menu(menu::build_menu)
         .on_menu_event(menu::on_menu_event)
+        .on_page_load(|webview, payload| {
+            // The page that asked before quitting is gone: the new one says when it does.
+            if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+                menu::set_quit_guarded(false);
+            }
+        })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::Destroyed = event {
                 if window.label() == "main" {
@@ -331,6 +337,7 @@ pub fn run() {
             clipboard::read_clipboard_text,
             clipboard::write_clipboard_text,
             menu_commands::update_menu_enabled,
+            menu_commands::guard_quit,
             diagnostics::read_crash_logs,
             diagnostics::get_system_info,
             fonts::list_system_font_families,

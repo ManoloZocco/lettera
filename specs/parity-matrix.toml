@@ -18720,3 +18720,12 @@ destinazione = "crates/lettera-desktop/src/window.rs (go_to_hit)"
 stato = "portata"
 motivo = "difetto dell'app di oggi, corretto; l'app nuova aspetta il file e controlla che sia quello davanti (letto nel codice, senza una prova sua)"
 classificato_da = "persona"
+
+[[voce]]
+id = "uscita:esci-chiede-se-salvare"
+gruppo = "C"
+origine = "Esci dal menu e ⌘Q chiedono delle modifiche non salvate, come chiudere la finestra; senza una pagina che risponda l'app si chiude subito (useCloseGuard.ts, src-tauri/src/menu.rs)"
+destinazione = "crates/lettera-desktop/src/tests.rs (quitting_asks_as_closing_does)"
+stato = "portata"
+motivo = "difetto dell'app di oggi, corretto; l'app nuova chiedeva già"
+classificato_da = "persona"

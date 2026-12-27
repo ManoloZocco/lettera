@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import { useAppStore } from "@/stores/app-store";
 import { reportSaveError, saveAllDocuments } from "@/lib/tauri";
@@ -10,48 +11,50 @@ import { getDesktopPlatform } from "@/lib/platform";
 import { reloadPage } from "@/lib/reload-page";
 
 /**
- * Intercepts the window close event. If there are unsaved changes in any
- * tab, asks whether to save them, and closes only once nothing that exists
+ * Intercepts the window close event and Quit in the menu. If there are unsaved changes in any
+ * tab, asks whether to save them, and goes only once nothing that exists
  * only in memory would be lost.
  *
  * On a Mac, as in the other Mac apps, closing the window does not quit
  * Lettera: the window hides and the page starts over out of sight, in the
  * state a new launch would give, so a click on the Dock icon shows it at
- * once (RunEvent::Reopen in src-tauri/src/lib.rs). Quitting is Lettera › Quit.
+ * once (RunEvent::Reopen in src-tauri/src/lib.rs). Quitting is Lettera › Quit,
+ * that comes here as long as `guard_quit` says so (src-tauri/src/menu.rs).
  */
 export function useCloseGuard() {
   const { t } = useTranslation();
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
+    const unlisten: (() => void)[] = [];
+    let isGone = false;
+    /** Runs `stop` when the hook goes, or now if it is gone already. */
+    const onGone = (stop: () => void) => (isGone ? stop() : unlisten.push(stop));
 
     async function setup() {
       try {
-        const [{ getCurrentWindow }, { message }, platform] = await Promise.all([
+        const [{ getCurrentWindow }, { listen }, { exit }, { message }, platform] = await Promise.all([
           import("@tauri-apps/api/window"),
+          import("@tauri-apps/api/event"),
+          import("@tauri-apps/plugin-process"),
           import("@tauri-apps/plugin-dialog"),
           getDesktopPlatform(),
         ]);
         const appWindow = getCurrentWindow();
         const close = async () => {
-          await persistSessionNow(useAppStore.getState()).catch(() => {});
-          // The user has decided about each document: none has to come back.
-          await dropDrafts();
           if (platform !== "macos") return appWindow.destroy();
           await appWindow.hide();
           reloadPage();
         };
 
-        unlisten = await appWindow.onCloseRequested(async (event) => {
-          // The guard decides when and how the window goes, through close().
-          event.preventDefault();
+        /** True if nothing would be lost, or the user says so. */
+        const mayLeave = async (): Promise<boolean> => {
           // Any tab counts, whatever the panes show: with a code view or an
           // image in front there is no TipTap editor, and the other tabs'
           // changes are still only in memory.
           const hasUnsaved = useAppStore.getState().panes.some((pane) => pane.tabs.some((t) => t.isUnsaved));
 
           // Nothing to lose: the window goes straight away.
-          if (!hasUnsaved) return close();
+          if (!hasUnsaved) return true;
 
           const saveLabel = t("closeGuard.saveAndClose");
           const discardLabel = t("closeGuard.discard");
@@ -64,7 +67,7 @@ export function useCloseGuard() {
           // "Cancel" or as the cancel label: the window stays as it is.
           const save = choice === saveLabel || choice === "Yes";
           const discard = choice === discardLabel || choice === "No";
-          if (!save && !discard) return;
+          if (!save && !discard) return false;
 
           if (save) {
             // Counted before saving: a save marks every tab of the same file
@@ -85,19 +88,55 @@ export function useCloseGuard() {
                 const documents = cardMode.map((name) => t("common.quotedName", { name }));
                 toast.error(t("closeGuard.cardModeBlocks", { documents }), { id: "close-guard:card-mode" });
               }
-              return;
+              return false;
             }
           }
 
           // Everything saved, or the user chose to discard it.
-          await close();
-        });
+          return true;
+        };
+
+        // One question at a time: ⌘Q held down, or pressed again, asks once.
+        let isLeaving = false;
+        const leave = async (go: () => Promise<void>) => {
+          if (isLeaving) return;
+          isLeaving = true;
+          try {
+            if (!(await mayLeave())) return;
+            await persistSessionNow(useAppStore.getState()).catch(() => {});
+            // The user has decided about each document: none has to come back.
+            await dropDrafts();
+            await go();
+          } finally {
+            isLeaving = false;
+          }
+        };
+
+        onGone(
+          await appWindow.onCloseRequested(async (event) => {
+            // The guard decides when and how the window goes, through close().
+            event.preventDefault();
+            await leave(close);
+          }),
+        );
+        onGone(
+          await listen<{ id: string }>("menu://command", ({ payload }) => {
+            if (payload.id !== "app.quit") return;
+            leave(() => exit(0)).catch((err: unknown) => console.error("Failed to quit:", err));
+          }),
+        );
+        if (isGone) return;
+        onGone(() => void invoke("guard_quit", { isGuarded: false }));
+        await invoke("guard_quit", { isGuarded: true });
       } catch {
         // Dev mode without Tauri — no-op
       }
     }
 
     setup();
-    return () => unlisten?.();
+    return () => {
+      isGone = true;
+      unlisten.forEach((stop) => stop());
+    };
   }, [t]);
 }
