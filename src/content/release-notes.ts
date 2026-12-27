@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Windows: ogni file con il suo programma",
+        description:
+          "Installando Lettera su Windows, il doppio clic apriva in Lettera anche i documenti Word, i file di testo e gli script .bat, che così non partivano più. Ora Lettera è il programma predefinito solo per i file Markdown; gli altri la trovano in «Apri con». Con questo aggiornamento tornano al programma che li apriva prima, o a quello previsto da Windows, tranne quelli per cui avevi scelto tu Lettera. Per aprirne altri sempre in Lettera, sceglila da «Apri con».",
+      },
+      {
+        tag: "fixed",
         title: "Card salvate con più attenzione",
         description:
           "Con le stesse card nei due riquadri, o le card in uno e il testo nell'altro, un salvataggio poteva cancellare le modifiche dell'altro. Ora sono un documento solo: quello che cambi in uno si vede subito anche nell'altro. Se il file cambia fuori da Lettera, le card si aggiornano o ti viene chiesto cosa tenere. Un'interruzione durante il salvataggio non lascia più il file a metà, e uscendo dalle card con «Esci» restano titolo ed etichette del documento.",

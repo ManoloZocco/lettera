@@ -18747,3 +18747,12 @@ destinazione = "crates/lettera-desktop/src/tests.rs (the_same_deck_in_two_panes_
 stato = "portata"
 motivo = "difetto dell'app di oggi, corretto; nell'app nuova le card dello stesso file sono già un documento solo"
 classificato_da = "persona"
+
+[[voce]]
+id = "windows:tipi-di-file"
+gruppo = "C"
+origine = "l'installatore di Windows fa di Lettera il programma predefinito solo per il Markdown; gli altri tipi stanno in «Apri con» e tornano a chi li apriva (src-tauri/windows/associations.nsh)"
+destinazione = "scripts/app-nuova/pacchetto-altri.ts (stesse istruzioni), scripts/passaggio/windows.ps1"
+stato = "portata"
+motivo = "difetto dell'installatore di oggi, corretto; quello dell'app nuova al posto di questa usa lo stesso file"
+classificato_da = "persona"

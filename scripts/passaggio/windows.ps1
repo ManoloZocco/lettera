@@ -59,7 +59,13 @@ if ($all.Count -ne 1 -or $all[0].DisplayVersion -ne "0.99.0") { Stop-Test "app i
 Good "è installata una volta sola"
 $command = Opens md
 if ($command -ne "`"$exe`" `"%1`"") { Stop-Test "un .md si apre con: $command" }
-Good "i tipi di file aprono l'app nuova"
+function Offered($ending, $class) { (Get-Item "HKCU:\Software\Classes\.$ending\OpenWithProgids" -ErrorAction SilentlyContinue).Property -contains $class }
+$offered = @{ txt = "Plain Text and Source Code"; bat = "Plain Text and Source Code"; docx = "Rich Text Document" }
+foreach ($ending in $offered.Keys) {
+  if ((Opens $ending) -match "lettera.exe") { Stop-Test "un .$ending si apre con Lettera: $(Opens $ending)" }
+  if (-not (Offered $ending $offered[$ending])) { Stop-Test "Lettera non è in «Apri con» per .$ending" }
+}
+Good "i Markdown aprono l'app nuova, gli altri tipi la trovano in «Apri con»"
 
 $settings = (Read-File "$config/settings.json") + (Read-File "$config/lettera-settings.json")
 foreach ($entry in '"dailyWordGoal":\s*777', '"themeMode":\s*"dark"') {
@@ -77,5 +83,8 @@ Start-Process "$env:LOCALAPPDATA\Lettera\uninstall.exe" -ArgumentList "/S" -Wait
 $gone = Wait-For 30 { -not (Test-Path $exe) }
 if (-not $gone -or (Installed).Count -ne 0) { Stop-Test "la disinstallazione ha lasciato l'app" }
 if ((Opens md) -match "lettera.exe") { Stop-Test "dopo la disinstallazione un .md si apre ancora con: $(Opens md)" }
+foreach ($ending in $offered.Keys) {
+  if (Offered $ending $offered[$ending]) { Stop-Test "dopo la disinstallazione Lettera è ancora in «Apri con» per .$ending" }
+}
 if (-not (Test-Path "$config/settings.json")) { Stop-Test "la disinstallazione ha tolto le impostazioni" }
 Good "si disinstalla, e le impostazioni restano"

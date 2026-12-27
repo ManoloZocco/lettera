@@ -15,7 +15,7 @@ import { chmod, cp, mkdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { EXECUTABLE, IDENTITY, IN_PLACE, NAME, associations, build, root, version, writeContents } from "./comune";
+import { EXECUTABLE, IDENTITY, IN_PLACE, NAME, build, root, version, writeContents } from "./comune";
 
 const [where, ...flags] = process.argv.slice(2);
 if (!where) throw new Error("uso: bun scripts/app-nuova/pacchetto-altri.ts <cartella> [--debug] [--al-posto]");
@@ -55,9 +55,8 @@ await Bun.write(
 );
 
 /**
- * Il modello dell'installatore di cargo-packager con due correzioni: il comando che apre un file ha
- * le virgolette (senza, non va nella cartella di un utente con uno spazio nel nome), e disinstallando
- * i tipi di file si lasciano davvero (il modello legge un campo che non c'è).
+ * Il modello dell'installatore di cargo-packager, che tratta i tipi di file come quello dell'app di
+ * oggi, con le stesse istruzioni.
  */
 async function installer(): Promise<string> {
   const from = "https://raw.githubusercontent.com/crabnebula-dev/cargo-packager/cargo-packager-v0.11.8/crates/packager/src/package/nsis/installer.nsi";
@@ -66,13 +65,14 @@ async function installer(): Promise<string> {
   let text = await answer.text();
   const sum = new Bun.CryptoHasher("sha256").update(text).digest("hex");
   if (sum !== "3ff5fde09ae24dfc031ab91f939b290f394e2c6d3549f2c43c37414716a47b7a") throw new Error(`il modello è cambiato: ${sum}`);
-  const fixes = [
-    [String.raw`"$INSTDIR\${MAINBINARYNAME}.exe $\"%1$\""`, String.raw`"$\"$INSTDIR\${MAINBINARYNAME}.exe$\" $\"%1$\""`],
-    ["{{#each association.ext as |ext| ~}}", "{{#each association.extensions as |ext| ~}}"],
+  const additions = [
+    ['!include "FileAssociation.nsh"\n', `!include "${join(root, "src-tauri/windows/associations.nsh")}"\n`],
+    ["  ; Register deep links\n", "  !insertmacro NSIS_HOOK_POSTINSTALL\n"],
+    ["  ; Delete deep links\n", "  !insertmacro NSIS_HOOK_POSTUNINSTALL\n"],
   ] as const;
-  for (const [wrong, right] of fixes) {
-    if (text.split(wrong).length !== 2) throw new Error(`nel modello non c'è: ${wrong}`);
-    text = text.replace(wrong, () => right);
+  for (const [place, addition] of additions) {
+    if (text.split(place).length !== 2) throw new Error(`nel modello non c'è: ${place}`);
+    text = text.replace(place, () => place + addition);
   }
   const path = join(out, "installer.nsi");
   await Bun.write(path, text);
@@ -95,7 +95,6 @@ const config = {
   binaries: [{ path: EXECUTABLE, main: true }],
   icons: icons.map((name) => join(root, "src-tauri/icons", name)),
   resources: ["thesaurus", "dictionaries", "sounds", "licenses", ...(windows ? [] : ["libraries"])].map((name) => ({ src: join(contents, name), target: name })),
-  ...(windows && IN_PLACE ? { fileAssociations: associations.map(({ ext, name }) => ({ extensions: ext, name })) } : {}),
   deb: {
     desktopTemplate: join(out, "lettera.desktop"),
     // Ciò che GPUI apre mentre gira, e che il programma non dichiara.
@@ -103,7 +102,7 @@ const config = {
   },
   nsis: {
     installMode: "currentUser",
-    ...(windows ? { template: await installer() } : {}),
+    ...(windows && IN_PLACE ? { template: await installer() } : {}),
     languages: ["Italian", "English"],
     // cargo-packager non ha i suoi testi in italiano.
     customLanguageFiles: { Italian: join(import.meta.dir, "italiano.nsh") },
