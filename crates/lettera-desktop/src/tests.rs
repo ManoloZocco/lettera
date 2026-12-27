@@ -6563,6 +6563,130 @@ fn the_settings_of_todays_app_are_taken_once() {
     assert!(!new.join("snippets.json").exists());
 }
 
+#[test]
+fn the_settings_that_todays_app_keeps_in_a_vault_become_of_the_new_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let (today, new, vault) = (folder.path().join("oggi"), folder.path().join("nuova"), folder.path().join("vault"));
+    std::fs::create_dir_all(vault.join(".lettera")).unwrap();
+    std::fs::create_dir_all(&today).unwrap();
+    let machine = serde_json::json!({ "vaultFolder": vault, "configLocation": "vault", "dailyWordGoal": 1 });
+    std::fs::write(today.join("lettera-settings.json"), machine.to_string()).unwrap();
+    std::fs::write(today.join("settings.json"), r#"{"dailyWordGoal": 2}"#).unwrap();
+    std::fs::write(vault.join(".lettera/settings.json"), r#"{"dailyWordGoal": 3}"#).unwrap();
+    crate::environment::take_over(&today, &new).unwrap();
+    let mut environment = Environment::load(new.clone());
+    assert_eq!(environment.settings.daily_word_goal, 3.);
+    assert_eq!(environment.settings.vault_folder, vault.to_string_lossy());
+    environment.change(|settings| settings.daily_word_goal = 4.);
+    assert!(environment.save());
+    assert_eq!(std::fs::read_to_string(vault.join(".lettera/settings.json")).unwrap(), r#"{"dailyWordGoal": 3}"#);
+}
+
+#[gpui::test]
+fn the_settings_can_live_in_the_vault(cx: &mut TestAppContext) {
+    use lettera_config::location::ConfigLocation::{App, Vault};
+    let folder = tempfile::tempdir().unwrap();
+    let vault = |name: &str| folder.path().join(name).to_string_lossy().into_owned();
+    for name in ["uno", "due/.lettera", "tre"] {
+        std::fs::create_dir_all(folder.path().join(name)).unwrap();
+    }
+    let two = r#"{"dailyWordGoal": 222, "language": "it"}"#;
+    std::fs::write(folder.path().join("due/.lettera/settings.json"), two).unwrap();
+    std::fs::write(folder.path().join("due/.lettera/snippets.json"), r#"[{"id": "a", "trigger": ";due", "content": "Due"}]"#).unwrap();
+    let mut test = start(&folder, Settings { vault_folder: vault("uno"), ..settings() }, cx);
+    let change = |test: &mut Test, change: fn(&mut Settings)| {
+        test.cx.update(|_, cx| crate::settings_panel::change(cx, change));
+        test.cx.run_until_parked();
+    };
+    let goal = |test: &Test, file: &str| {
+        let file: serde_json::Value = serde_json::from_str(&test.on_disk(file)).unwrap();
+        assert!(file.get("vaultFolder").is_none() && file.get("configLocation").is_none());
+        file["dailyWordGoal"].as_f64().unwrap()
+    };
+    change(&mut test, |settings| settings.daily_word_goal = 111.);
+    test.cx.update(|_, cx| crate::settings_panel::open(Some(crate::settings_panel::Section::Data), cx));
+    test.follow();
+
+    // Who asks for it brings the settings there, and the old ones stay.
+    change(&mut test, |settings| settings.config_location = Vault);
+    assert!(test.spoken().contains("Impostazioni spostate nella nuova sede"));
+    change(&mut test, |settings| settings.daily_word_goal = 112.);
+    assert_eq!((goal(&test, "uno/.lettera/settings.json"), goal(&test, "config/settings.json")), (112., 111.));
+    assert!(test.on_disk("uno/.lettera/snippets.json").starts_with('['));
+
+    // Another vault has its own.
+    let to = vault("due");
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.vault_folder = to));
+    let trigger = |test: &mut Test| test.cx.update(|_, cx| cx.global::<Environment>().snippets.first().map(|snippet| snippet.trigger.clone()));
+    assert_eq!((test.settings_now().daily_word_goal, trigger(&mut test).as_deref()), (222., Some(";due")));
+    assert_eq!(goal(&test, "uno/.lettera/settings.json"), 112.);
+    // One that has none begins with those of now.
+    let to = vault("tre");
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.vault_folder = to));
+    assert_eq!((goal(&test, "tre/.lettera/settings.json"), test.on_disk("tre/.lettera/snippets.json").contains(";due")), (222., true));
+    change(&mut test, |settings| settings.daily_word_goal = 333.);
+
+    // They are found again, also if the disk was away: what is done without it does not go over them.
+    let config = folder.path().join("config");
+    assert_eq!(Environment::load(config.clone()).settings.daily_word_goal, 333.);
+    std::fs::rename(vault("tre"), vault("via")).unwrap();
+    let mut alone = Environment::load(config.clone());
+    assert_eq!((alone.settings.daily_word_goal, alone.settings.config_location), (333., Vault));
+    alone.change(|settings| settings.daily_word_goal = 1.);
+    assert!(alone.save() && !folder.path().join("tre").exists());
+    std::fs::rename(vault("via"), vault("tre")).unwrap();
+    alone.change(|settings| settings.daily_word_goal = 2.);
+    assert!(alone.save() && alone.save_snippets());
+    assert_eq!(goal(&test, "tre/.lettera/settings.json"), 333.);
+    assert_eq!(Environment::load(config).settings.daily_word_goal, 333.);
+
+    change(&mut test, |settings| settings.config_location = App);
+    assert_eq!(goal(&test, "config/settings.json"), 333.);
+}
+
+#[gpui::test]
+fn the_words_of_a_day_follow_the_settings_and_are_not_lost(cx: &mut TestAppContext) {
+    use lettera_config::location::ConfigLocation::Vault;
+    let folder = tempfile::tempdir().unwrap();
+    let vault = folder.path().join("vault");
+    std::fs::create_dir_all(vault.join(".lettera")).unwrap();
+    let mut test = start(&folder, Settings { vault_folder: vault.to_string_lossy().into_owned(), ..settings() }, cx);
+    test.put("uno.md", "");
+    test.open("uno.md").write("tre parole nuove ").wait(3.);
+    test.cx.update(|_, cx| crate::writing::keep(None, cx));
+    let words = |test: &mut Test| test.cx.update(|_, cx| cx.global::<crate::writing::Writing>().words_today());
+    let mine = words(&mut test);
+    assert!(mine > 0);
+    // The vault has the count of another device.
+    let mut there: serde_json::Value = serde_json::from_str(&test.on_disk("config/writing-stats.json")).unwrap();
+    let day = &mut there["daily"][0];
+    day["byDevice"] = serde_json::json!({ "altro": day["byDevice"][test.on_disk("config/device-id")] });
+    std::fs::write(vault.join(".lettera/writing-stats.json"), there.to_string()).unwrap();
+    test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.config_location = Vault));
+    assert_eq!(words(&mut test), 2 * mine);
+    assert!(test.on_disk("vault/.lettera/writing-stats.json").contains("altro"));
+    assert!(!test.on_disk("config/writing-stats.json").contains("altro"));
+}
+
+#[gpui::test]
+fn the_settings_of_a_vault_travel_with_it(cx: &mut TestAppContext) {
+    use lettera_config::location::{ConfigFile, ConfigLocation, sync_key};
+    let folder = tempfile::tempdir().unwrap();
+    let (mut test, swarm) = synced(&folder, cx);
+    test.cx.update(|_, cx| {
+        crate::settings_panel::change(cx, |settings| (settings.config_location, settings.daily_word_goal) = (ConfigLocation::Vault, 700.));
+    });
+    test.cx.run_until_parked();
+    let key = sync_key(ConfigLocation::Vault, ConfigFile::Settings);
+    let sent = swarm.file_of_the_app(&key);
+    assert!(sent.contains("\"dailyWordGoal\": 700"));
+    swarm.writes(&key, &sent.replace("700", "900"));
+    swarm.writes(&sync_key(ConfigLocation::App, ConfigFile::Settings), &sent.replace("700", "100"));
+    test.cx.run_until_parked();
+    assert_eq!(test.settings_now().daily_word_goal, 900.);
+    assert!(test.on_disk("vault/.lettera/settings.json").contains("900"));
+}
+
 #[gpui::test]
 fn the_abbreviations_of_the_system_are_expanded(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();

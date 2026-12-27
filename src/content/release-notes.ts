@@ -61,8 +61,14 @@ export function hasNotesSince(notes: ReleaseNote[], lastSeen: string, current: s
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
     version: "0.2.94",
-    date: "2026-12-26",
+    date: "2026-12-27",
     highlights: [
+      {
+        tag: "fixed",
+        title: "Ogni vault tiene le sue impostazioni",
+        description:
+          "Con le impostazioni «Legate al vault», scegliere un altro vault scriveva le impostazioni in uso sopra quelle che il nuovo vault aveva già. Ora Lettera prende le sue: impostazioni, scorciatoie, snippet, preset delle card e statistiche. Un vault che non ne ha parte da quelle in uso.",
+      },
       {
         tag: "fixed",
         title: "Modelli nella tua lingua",

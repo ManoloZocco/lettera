@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 // The saved configuration the app finds on disk at startup.
 const saved = vi.hoisted(() => ({
   settings: { skipStartScreen: true, language: "en" } as Record<string, unknown>,
+  files: new Map<string, unknown>(),
 }));
 
 vi.mock("@/lib/tauri", async (importOriginal) => {
@@ -14,13 +15,13 @@ vi.mock("@/lib/tauri", async (importOriginal) => {
     getConfigDir: vi.fn(async () => "/config"),
     registerTrustedScope: vi.fn(async () => {}),
     loadSettings: vi.fn(async () => saved.settings),
-    loadJsonFile: vi.fn(async () => null),
+    loadJsonFile: vi.fn(async (path: string) => saved.files.get(path) ?? null),
     saveSettings: vi.fn(async () => {}),
-    saveJsonFile: vi.fn(async () => {}),
+    saveJsonFile: vi.fn(async (path: string, data: unknown) => void saved.files.set(path, data)),
     createDirectory: vi.fn(async () => {}),
-    fileExists: vi.fn(async () => false),
-    readFile: vi.fn(async () => ""),
-    writeFile: vi.fn(async () => {}),
+    fileExists: vi.fn(async (path: string) => saved.files.has(path)),
+    readFile: vi.fn(async (path: string) => JSON.stringify(saved.files.get(path))),
+    writeFile: vi.fn(async (path: string, text: string) => void saved.files.set(path, JSON.parse(text))),
   };
 });
 
@@ -96,6 +97,38 @@ describe("useAppConfiguration at startup", () => {
       observer.disconnect();
       delete saved.settings.themeMode;
       useAppStore.setState((s) => ({ settings: { ...s.settings, themeMode: "auto" } }));
+    }
+  });
+
+  // The settings in use used to be written over those the new vault had.
+  it("takes the settings of another vault when they are bound to the vault", async () => {
+    const goal = (path: string) => (saved.files.get(path) as { dailyWordGoal?: number } | undefined)?.dailyWordGoal;
+    const { settings, snippets } = useAppStore.getState();
+    saved.settings = { ...saved.settings, configLocation: "vault", vaultFolder: "/uno" };
+    saved.files.set("/uno/.lettera/settings.json", { dailyWordGoal: 111 });
+    saved.files.set("/uno/.lettera/snippets.json", [{ id: "1", trigger: ";uno", content: "Uno" }]);
+    saved.files.set("/due/.lettera/settings.json", { dailyWordGoal: 222 });
+    try {
+      await startApp();
+      expect(useAppStore.getState().settings.dailyWordGoal).toBe(111);
+
+      useAppStore.getState().setVaultFolder("/due");
+      await vi.waitFor(() => expect(useAppStore.getState().settings.dailyWordGoal).toBe(222));
+      expect(useAppStore.getState().settings.vaultFolder).toBe("/due");
+      expect(useAppStore.getState().snippets).toEqual([]);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(goal("/due/.lettera/settings.json")).toBe(222);
+      expect(goal("/uno/.lettera/settings.json")).toBe(111);
+
+      // One that has none starts from the settings in use.
+      useAppStore.getState().setVaultFolder("/tre");
+      await vi.waitFor(() => expect(goal("/tre/.lettera/settings.json")).toBe(222));
+      expect(useAppStore.getState().settings.dailyWordGoal).toBe(222);
+    } finally {
+      delete saved.settings.configLocation;
+      delete saved.settings.vaultFolder;
+      saved.files.clear();
+      useAppStore.setState({ settings, snippets });
     }
   });
 });

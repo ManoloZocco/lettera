@@ -12,7 +12,7 @@ use lettera_editor::{EditorEvent, EditorView, Style};
 use lettera_theme::Palette;
 
 use crate::controls::{Size, Tone, Track, action, action_icon, link, select};
-use crate::environment::MACHINE;
+use crate::environment::{Followed, MACHINE};
 use crate::frame;
 use crate::icons::sized;
 use crate::keys::{self, Shortcut};
@@ -30,7 +30,7 @@ use crate::snippets::SnippetList;
 use crate::status_bar::Spot;
 use crate::sync_panel::SyncPanel;
 use crate::ui::{Reads as _, Spoken as _, bare, ring, step_inside, switch};
-use crate::{Environment, LetteraWindow, Texts, backup, sound, update};
+use crate::{Environment, LetteraWindow, Texts, backup, sound, update, writing};
 
 /// The fonts of the app, and then the ones of the computer.
 fn fonts(texts: &Texts, cx: &App) -> Vec<(FontFamily, SharedString)> {
@@ -114,14 +114,13 @@ pub(crate) fn choose_folder(set: fn(&mut Settings, String), cx: &mut App) {
 /// Changes the settings, and how every window looks.
 pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
     let environment = cx.global_mut::<Environment>();
-    let language = environment.settings.language.clone();
-    let vault = environment.settings.vault_folder.clone();
+    let was = environment.settings.clone();
     let backups = |settings: &Settings| (settings.backup_folder.clone(), settings.backup_interval);
-    let before = backups(&environment.settings);
     environment.change(change);
-    let saved = environment.save();
-    let mut new_language = environment.settings.language != language;
-    if environment.settings.vault_folder != vault {
+    let followed = environment.follow(&was);
+    let saved = environment.save() && !matches!(followed, Followed::Brought { saved: false, .. });
+    let mut new_language = environment.settings.language != was.language;
+    if environment.settings.vault_folder != was.vault_folder {
         // A vault can have its own translations, also of the language of now.
         environment.find_languages();
         new_language |= environment.languages.iter().any(|own| own.code == environment.settings.language);
@@ -130,8 +129,16 @@ pub fn change(cx: &mut App, change: impl FnOnce(&mut Settings)) {
         environment.take_words();
         menus::in_the_menu_bar(cx);
     }
-    if backups(&cx.global::<Environment>().settings) != before {
+    if backups(&cx.global::<Environment>().settings) != backups(&was) {
         backup::schedule(cx);
+    }
+    if followed != Followed::Stayed {
+        menus::bind_keys(cx);
+        writing::follow(followed == Followed::Took, cx);
+    }
+    if let Followed::Brought { is_asked: true, .. } = followed {
+        let environment = cx.global::<Environment>();
+        tell(format!("{}: {}", environment.texts.get("settings.configLocation.moved"), environment.home().display()).into(), cx);
     }
     sound::follow(cx);
     changed(new_language, saved.then_some(()).ok_or(MACHINE), cx);
@@ -628,7 +635,7 @@ impl SettingsPanel {
         let Control::Schedule { on, set, times, note } = &row.control else { return gpui::Empty.into_any_element() };
         let (on, set) = (*on, set.clone());
         let explained = row.about.iter().map(|text| read_about(row.id, text, colors)).chain(on.then(|| read_about("schedule-note", note, colors)));
-        let words = div().flex_1().min_w_0().flex().flex_col().gap_1().child(title((row.id, 1_usize), row.label.clone(), colors)).children(explained);
+        let words = div().flex_1().min_w_0().flex().flex_col().gap_1().child(title((row.id, 101_usize), row.label.clone(), colors)).children(explained);
         let switch = switch(row.id, row.label.clone(), on, colors).on_click(move |_, _, cx| change(cx, |settings| set(settings)));
         let head = div().flex().items_start().justify_between().gap_4().child(words).child(switch);
         let times = on.then(|| {
@@ -783,7 +790,7 @@ impl SettingsPanel {
                 div().flex().flex_col().gap_2().child(words).child(part).into_any_element()
             }
             (_, control) => {
-                let title = title((row.id, 1_usize), row.label.clone(), colors);
+                let title = title((row.id, 101_usize), row.label.clone(), colors);
                 let body = div().flex().flex_col();
                 let (above, below) = match control {
                     Control::Choices(Look::Tiles, _) => (12., 12.),

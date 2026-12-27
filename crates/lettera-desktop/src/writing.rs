@@ -33,7 +33,8 @@ impl Writing {
         self.session.stats(time::now_ms())
     }
 
-    fn change(&mut self, folder: &Path, change: impl FnOnce(&WritingStats, &str) -> WritingStats) {
+    /// `folder` is the one of this computer, `home` the one of the settings.
+    fn change(&mut self, folder: &Path, home: &Path, change: impl FnOnce(&WritingStats, &str) -> WritingStats) {
         if self.device.is_empty() {
             self.device = uuid::Uuid::new_v4().to_string();
             std::fs::create_dir_all(folder).ok();
@@ -44,7 +45,7 @@ impl Writing {
             return;
         }
         let written = serde_json::to_vec_pretty(&self.stats).map_err(|error| error.to_string());
-        if let Err(error) = written.and_then(|text| lettera_disk::atomic_write(&folder.join(FILE), &text)) {
+        if let Err(error) = written.and_then(|text| lettera_disk::atomic_write(&home.join(FILE), &text)) {
             crate::report::complain!("{FILE} was not saved: {error}");
         }
     }
@@ -52,8 +53,9 @@ impl Writing {
 
 /// Changes the statistics, writes them and gives them to the other devices.
 fn change(cx: &mut App, change: impl FnOnce(&WritingStats, &str) -> WritingStats) {
-    let folder = cx.global::<Environment>().config_dir.clone();
-    cx.global_mut::<Writing>().change(&folder, change);
+    let environment = cx.global::<Environment>();
+    let (folder, home) = (environment.config_dir.clone(), environment.home());
+    cx.global_mut::<Writing>().change(&folder, &home, change);
     if let Ok(text) = serde_json::to_string_pretty(&cx.global::<Writing>().stats) {
         cx.global::<Environment>().share(FILE, text);
     }
@@ -68,9 +70,9 @@ pub fn receive(text: &str, cx: &mut App) {
     }
 }
 
-pub fn start(cx: &mut App) {
-    let folder = &cx.global::<Environment>().config_dir;
-    let read = match std::fs::read_to_string(folder.join(FILE)) {
+/// The statistics of a folder, or nothing if they cannot be read.
+fn read(home: &Path) -> Option<WritingStats> {
+    let read = match std::fs::read_to_string(home.join(FILE)) {
         Ok(text) => serde_json::from_str(&text).map_err(|error| error.to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(WritingStats::default()),
         Err(error) => Err(error.to_string()),
@@ -78,8 +80,28 @@ pub fn start(cx: &mut App) {
     if let Err(error) = &read {
         crate::report::complain!("{FILE} was not read: {error}");
     }
+    read.ok()
+}
+
+/// The settings are in another place. `takes` is if the statistics that are there take the place of those of now;
+/// otherwise the two are put together.
+pub fn follow(takes: bool, cx: &mut App) {
+    let there = read(&cx.global::<Environment>().home());
+    let writing = cx.global_mut::<Writing>();
+    writing.unreadable = there.is_none();
+    let there = there.unwrap_or_default();
+    if takes {
+        writing.stats = apply_retention(&there, time::today());
+    } else {
+        change(cx, |stats, _| stats::receive(stats, &there, time::today()).unwrap_or_else(|| stats.clone()));
+    }
+}
+
+pub fn start(cx: &mut App) {
+    let environment = cx.global::<Environment>();
+    let (folder, read) = (&environment.config_dir, read(&environment.home()));
     let device = std::fs::read_to_string(folder.join(DEVICE)).unwrap_or_default().trim().to_owned();
-    let (unreadable, stats) = (read.is_err(), apply_retention(&read.unwrap_or_default(), time::today()));
+    let (unreadable, stats) = (read.is_none(), apply_retention(&read.unwrap_or_default(), time::today()));
     cx.set_global(Writing { stats, session: Session::new(time::now_ms()), device, unreadable });
 }
 

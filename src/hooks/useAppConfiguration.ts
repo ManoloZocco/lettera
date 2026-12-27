@@ -31,11 +31,18 @@ import {
   sharedSettings,
   stripMachineLocalSettings,
   type ConfigFile,
+  type ConfigMove,
 } from "@/lib/config-location";
 import { createDirectory, fileExists, readFile, writeFile } from "@/lib/tauri";
 
 /** Cached config dir path — resolved once on startup, never changes. */
 let cachedConfigDir: string | null = null;
+
+/**
+ * The configuration changing home. Nothing is written while it does: what
+ * waits to be saved would end up over the files that are being read.
+ */
+let moving: Promise<void> = Promise.resolve();
 
 async function getConfigDirCached(): Promise<string> {
   if (!cachedConfigDir) {
@@ -67,6 +74,57 @@ async function resolveConfigDir(): Promise<string> {
     }
   }
   return dir;
+}
+
+/**
+ * Puts the configuration found in a folder into the store; false without
+ * settings there. What is missing stays as it is, or goes back to empty when
+ * the store holds what belongs to another vault.
+ */
+async function loadConfiguration(dir: string, clears = false): Promise<boolean> {
+  const [fullSettings, keybindings, snippets, cardPresets, writingStats] = await Promise.all([
+    loadJsonFile<Partial<AppSettings>>(joinPath(dir, "settings.json")).catch(() => null),
+    loadJsonFile<KeybindingsMap>(joinPath(dir, "keybindings.json")).catch(() => null),
+    loadJsonFile<SnippetsList>(joinPath(dir, "snippets.json")).catch(() => null),
+    loadJsonFile<CardPreset[]>(joinPath(dir, "card-presets.json")).catch(() => null),
+    loadJsonFile<WritingStats>(joinPath(dir, "writing-stats.json")).catch(() => null),
+  ]);
+
+  const store = useAppStore.getState();
+  if (fullSettings) {
+    if (clears) {
+      store.setKeybindings({});
+      store.setSnippets([]);
+      store.setCardPresets([]);
+      store.setWritingStats({ daily: [], monthly: [], longestStreak: 0 });
+    }
+    // Whatever describes this machine stays as the bootstrap file left
+    // it: a settings file that came from another device would otherwise
+    // point this one at a vault that is not here.
+    store.loadSettings(stripMachineLocalSettings(fullSettings));
+  }
+  if (keybindings) store.setKeybindings(keybindings);
+  if (snippets) store.setSnippets(snippets);
+  if (Array.isArray(cardPresets)) store.setCardPresets(cardPresets);
+  if (writingStats) store.setWritingStats(applyRetention(writingStats));
+
+  // `store` is the state from before the loads above: every set() makes
+  // a new state object, so the loaded settings are only on getState().
+  const { language } = useAppStore.getState().settings;
+  if (language) store.setLanguage(language);
+  return fullSettings !== null;
+}
+
+/** Copies the configuration files; those that are not there are skipped. */
+async function copyConfiguration(plan: ConfigMove[]): Promise<void> {
+  for (const move of plan) {
+    try {
+      if (!(await fileExists(move.source))) continue;
+      await writeFile(move.destination, await readFile(move.source));
+    } catch (err) {
+      console.error(`Could not move ${move.file}:`, err);
+    }
+  }
 }
 
 /**
@@ -106,11 +164,13 @@ function subscribeAutoSaveJson<T>(
   guardRef: RefObject<boolean>,
 ) {
   let timer: ReturnType<typeof setTimeout>;
-  const unsub = useAppStore.subscribe(selector, (data) => {
+  const unsub = useAppStore.subscribe(selector, () => {
     if (!guardRef.current) return;
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
+        await moving;
+        const data = selector(useAppStore.getState());
         const dir = await resolveConfigDir();
         await saveJsonFile(joinPath(dir, filename), data);
         void pushConfig(filename, data);
@@ -168,39 +228,7 @@ export function useAppConfiguration(): boolean {
 
         // 2. Then the configuration itself, from whichever sede is in force.
         const dir = await resolveConfigDir();
-        const [fullSettings, keybindings, snippets, cardPresets, writingStats] = await Promise.all([
-          loadJsonFile<Partial<AppSettings>>(joinPath(dir, "settings.json")).catch(() => null),
-          loadJsonFile<KeybindingsMap>(joinPath(dir, "keybindings.json")).catch(() => null),
-          loadJsonFile<SnippetsList>(joinPath(dir, "snippets.json")).catch(() => null),
-          loadJsonFile<CardPreset[]>(joinPath(dir, "card-presets.json")).catch(() => null),
-          loadJsonFile<WritingStats>(joinPath(dir, "writing-stats.json")).catch(() => null),
-        ]);
-
-        if (fullSettings) {
-          // Whatever describes this machine stays as the bootstrap file left
-          // it: a settings file that came from another device would otherwise
-          // point this one at a vault that is not here.
-          store.loadSettings(stripMachineLocalSettings(fullSettings));
-        }
-        if (keybindings) {
-          store.setKeybindings(keybindings);
-        }
-        if (snippets) {
-          store.setSnippets(snippets);
-        }
-        if (Array.isArray(cardPresets)) {
-          store.setCardPresets(cardPresets);
-        }
-        if (writingStats) {
-          store.setWritingStats(applyRetention(writingStats));
-        }
-
-        // `store` is the state from before the loads above: every set() makes
-        // a new state object, so the loaded settings are only on getState().
-        const { language } = useAppStore.getState().settings;
-        if (language) {
-          store.setLanguage(language);
-        }
+        await loadConfiguration(dir);
 
         // 3. Check for pending files and handle skipStartScreen before marking loaded
         let pendingFiles: string[] = [];
@@ -242,7 +270,7 @@ export function useAppConfiguration(): boolean {
       (location, previous) => {
         if (!configLoadedRef.current || location === previous) return;
 
-        void (async () => {
+        moving = moving.then(async () => {
           try {
             const appDir = await getConfigDirCached();
             const { vaultFolder } = useAppStore.getState().settings;
@@ -253,14 +281,7 @@ export function useAppConfiguration(): boolean {
             await createDirectory(destinationDir);
             await registerTrustedScope(destinationDir);
 
-            for (const move of plan) {
-              try {
-                if (!(await fileExists(move.source))) continue;
-                await writeFile(move.destination, await readFile(move.source));
-              } catch (err) {
-                console.error(`Could not move ${move.file}:`, err);
-              }
-            }
+            await copyConfiguration(plan);
 
             const { toast } = await import("sonner");
             toast.success(i18n.t("settings.configLocation.moved"), {
@@ -270,7 +291,36 @@ export function useAppConfiguration(): boolean {
           } catch (err) {
             console.error("Could not move the configuration:", err);
           }
-        })();
+        });
+      },
+    );
+  }, []);
+
+  // With the configuration bound to the vault, another vault brings its own.
+  // Only one that has none starts from the settings in use: written over what
+  // it had, they would be lost for every device that opens it.
+  useEffect(() => {
+    return useAppStore.subscribe(
+      (state) => state.settings.vaultFolder,
+      (vaultFolder, previous) => {
+        if (!configLoadedRef.current) return;
+        const { configLocation } = useAppStore.getState().settings;
+        if (configLocation !== "vault") return;
+
+        moving = moving.then(async () => {
+          try {
+            const appDir = await getConfigDirCached();
+            const from = configDirFor(configLocation, appDir, previous);
+            const dir = await resolveConfigDir();
+            if (dir !== configDirFor(configLocation, appDir, vaultFolder)) return;
+            if (dir === from || (await loadConfiguration(dir, true))) return;
+            await copyConfiguration(
+              CONFIG_FILES.map((file) => ({ file, source: joinPath(from, file), destination: joinPath(dir, file) })),
+            );
+          } catch (err) {
+            console.error("Could not read the configuration of the vault:", err);
+          }
+        });
       },
     );
   }, []);

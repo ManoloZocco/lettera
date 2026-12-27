@@ -229,7 +229,7 @@ pub fn start(cx: &mut App) {
 pub(crate) fn follow(backend: Arc<dyn Backend>, cx: &mut App) {
     let (jobs, mut waiting) = unbounded::<Job>();
     let (events, mut happened) = unbounded();
-    let (share, mut shared) = unbounded::<(ConfigFile, String)>();
+    let (share, mut shared) = unbounded::<(String, String)>();
     cx.background_spawn({
         let backend = backend.clone();
         async move {
@@ -247,10 +247,9 @@ pub(crate) fn follow(backend: Arc<dyn Backend>, cx: &mut App) {
     .detach();
     // The settings that this device writes are for the others too.
     cx.spawn(async move |cx| {
-        while let Some((file, text)) = shared.next().await {
+        while let Some((key, text)) = shared.next().await {
             cx.update(|cx| {
                 if cx.global::<Sync>().status.running {
-                    let key = location::sync_key(ConfigLocation::App, file);
                     send(cx, move |backend| backend.upsert(&key, &text));
                 }
             });
@@ -832,11 +831,11 @@ fn tell(text: &str, detail: &str, name: &str, cx: &mut App) {
     }
 }
 
-/// Takes the settings, the keys, the snippets, the looks of the cards or the statistics of another device. Those of a
-/// vault are of today's app, until this one takes its place.
+/// Takes the settings, the keys, the snippets, the looks of the cards or the statistics of another device, if they are
+/// of the same place as those of here.
 fn take_settings(which: ConfigFile, place: ConfigLocation, text: &str, cx: &mut App) {
-    let settings = &cx.global::<Environment>().settings;
-    if place != ConfigLocation::App || location::effective(settings.config_location, &settings.vault_folder) != place {
+    let environment = cx.global::<Environment>();
+    if [environment.wanted_place(), environment.place()] != [place; 2] {
         return;
     }
     let mut names = Names::default();
