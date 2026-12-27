@@ -97,8 +97,7 @@ fn new_field(label: SharedString, text: &str, window: &Window, cx: &App) -> Opti
 /// Says something that went wrong in the window in front: the one that asked may not be there.
 fn tell(key: &'static str, detail: String, cx: &mut App) {
     cx.defer(move |cx| {
-        let window = cx.active_window().or_else(|| cx.windows().first().copied());
-        let Some(window) = window.and_then(|window| window.downcast::<LetteraWindow>()) else { return };
+        let Some(window) = crate::front(cx) else { return };
         window
             .update(cx, |this, _, cx| {
                 let text = cx.global::<Environment>().texts.get(key);
@@ -645,7 +644,7 @@ impl LetteraWindow {
     }
 
     fn show_compile(&mut self, project: Project, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.backups) = (None, None, None);
+        self.palette = None;
         self.compile = CompilePanel::new(project, window, cx).map(|panel| {
             let events = cx.subscribe_in(&panel, window, |this, panel, _: &Closed, window, cx| {
                 panel.update(cx, |panel, cx| panel.save(cx));

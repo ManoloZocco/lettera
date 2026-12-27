@@ -55,7 +55,9 @@ mod recovery;
 mod report;
 mod restore;
 mod search;
+mod settings_controls;
 mod settings_panel;
+mod settings_rows;
 mod side;
 mod snippets;
 mod sound;
@@ -256,11 +258,16 @@ fn files_of(urls: &[String]) -> Vec<String> {
     urls.iter().filter_map(path).collect()
 }
 
+/// The window with documents that is in front of the others: the user may be in the settings, or in another app.
+fn front(cx: &App) -> Option<gpui::WindowHandle<LetteraWindow>> {
+    let windows = cx.active_window().into_iter().chain(cx.window_stack().unwrap_or_default()).chain(cx.windows());
+    windows.into_iter().find_map(|window| window.downcast())
+}
+
 /// Opens some files in the window that the user sees, or in a new one with what was open the last time.
 /// The window comes to the front.
 fn open_files(files: Vec<String>, cx: &mut App) {
-    let window = cx.active_window().and_then(|window| window.downcast::<LetteraWindow>());
-    match window.or_else(|| cx.windows().iter().find_map(|window| window.downcast::<LetteraWindow>())) {
+    match front(cx) {
         Some(window) => drop(window.update(cx, |this, window, cx| {
             this.start(Start::Files(files), window, cx);
             window.activate_window();
@@ -304,7 +311,7 @@ pub fn run() {
     no_windows_of_the_system();
     let application = gpui_platform::application().with_assets(pictures::Addresses(Some(the_web())));
     application.on_reopen(|cx| {
-        if cx.windows().is_empty() {
+        if front(cx).is_none() {
             open_window(Start::Session, cx);
         }
     });

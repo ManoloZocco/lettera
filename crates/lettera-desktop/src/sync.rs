@@ -325,7 +325,8 @@ fn going(what: Go, cx: &mut App) -> Task<()> {
         return Task::ready(());
     }
     (sync.busy, sync.error) = (true, None);
-    let (backend, events, stops) = (sync.backend.clone(), sync.events.clone(), what == Go::Stop);
+    let (backend, events) = (sync.backend.clone(), sync.events.clone());
+    let (stops, rotates) = (what == Go::Stop, what == Go::Rotate);
     sync.starting = matches!(what, Go::Create | Go::Join(_));
     cx.refresh_windows();
     // What was done before goes with the network of before.
@@ -352,6 +353,10 @@ fn going(what: Go, cx: &mut App) -> Task<()> {
                     sync.error = kept.err().map(Into::into);
                     if stops {
                         sync.compared = None;
+                    }
+                    if rotates {
+                        let text = cx.global::<Environment>().texts.get("settings.sync.rotated");
+                        crate::settings_panel::tell(text, cx);
                     }
                 }
                 Err(error) => sync.error = Some(error.into()),
@@ -822,8 +827,7 @@ fn files_changed(cx: &mut App) {
 fn tell(text: &str, detail: &str, name: &str, cx: &mut App) {
     let texts = &cx.global::<Environment>().texts;
     let (text, detail) = (texts.get(text), texts.with(detail, "name", name));
-    let window = cx.active_window().or_else(|| cx.windows().first().copied());
-    if let Some(window) = window.and_then(|window| window.downcast::<LetteraWindow>()) {
+    if let Some(window) = crate::front(cx) {
         window.update(cx, |this, _, cx| this.notify(&format!("sync:{name}"), text, Some(detail), None, cx)).ok();
     }
 }

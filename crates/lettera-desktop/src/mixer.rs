@@ -418,7 +418,7 @@ impl Mixer {
                     .on_click(cx.listener(|this, _, window, cx| this.bring_back(window, cx))),
             )
         });
-        div().flex().flex_col().gap_2().child(div().font_weight(FontWeight::MEDIUM).child(title)).child(list).children(back)
+        div().mt_4().flex().flex_col().gap_3().child(crate::settings_controls::title("saved-mixes-title", title, colors)).child(list).children(back)
     }
 
     fn channel(&self, channel: Channel, colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
@@ -593,7 +593,7 @@ impl Render for Mixer {
             .flex_col()
             .gap_4()
             .text_size(px(if is_panel { 11. } else { 12. }))
-            .line_height(relative(1.5))
+            .line_height(px(if is_panel { 16.5 } else { 16. }))
             .child(head)
             .child(self.mix_menu(&colors, cx))
             .child(channels)

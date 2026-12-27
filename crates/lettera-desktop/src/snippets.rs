@@ -1,6 +1,6 @@
 //! The snippets in the settings: an abbreviation, and the text that Tab or the space put in its place.
 
-use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, Pixels, Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, prelude::*, px};
+use gpui::{App, Context, Div, Entity, FocusHandle, Focusable, FontWeight, Role, ScrollHandle, SharedString, Stateful, Subscription, Window, div, prelude::*, px};
 use lettera_config::Object;
 use lettera_config::snippets::{MAX_SNIPPETS, Snippet, is_trigger_unique, is_valid_trigger};
 use lettera_doc::Node;
@@ -8,13 +8,15 @@ use lettera_editor::{EditorEvent, EditorView};
 use lettera_formats::markdown;
 use lettera_theme::Palette;
 
-use crate::ui::Spoken as _;
+use crate::controls::{Size, Tone, action, action_icon};
 use crate::environment::SNIPPETS;
+use crate::icons::sized;
 use crate::look::{self, color};
 use crate::menus::RenameTab;
 use crate::palette::{Dismiss, field_style};
+use crate::settings_controls::{SMALL, Sized as _, field_box};
 use crate::settings_panel::changed;
-use crate::ui::{Sights, button, outlined, plain};
+use crate::ui::{Sights, Spoken as _, bare};
 use crate::Environment;
 
 /// What the editors put in place of the abbreviations.
@@ -77,7 +79,11 @@ impl SnippetList {
             let texts = &cx.global::<Environment>().texts;
             let (name, hint) = (texts.get(name), texts.get(hint));
             let field = cx.new(|cx| {
-                let field = EditorView::field(doc, name, hint, style.clone(), window, cx);
+                let mut style = style.clone();
+                if has_lines {
+                    style.font = "JetBrains Mono".into();
+                }
+                let field = EditorView::field(doc, name, hint, style, window, cx);
                 if has_lines { field.with_lines() } else { field }
             });
             let events = cx.subscribe_in(&field, window, |this: &mut Self, _, event, window, cx| match event {
@@ -156,29 +162,34 @@ impl SnippetList {
         cx.notify();
     }
 
-    fn form(&self, form: &Form, colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
+    fn form(&self, form: &Form, colors: &Palette, window: &Window, cx: &Context<Self>) -> Stateful<Div> {
         let texts = &cx.global::<Environment>().texts;
         let title = texts.get(if form.old.is_some() { "settings.snippets.editSnippet" } else { "settings.snippets.newSnippet" });
         let save = texts.get(if form.old.is_some() { "common.save" } else { "common.add" });
-        let field = |key: &str, field: &Entity<EditorView>, height: Pixels| {
-            let frame = div().h(height).px_2().py(px(5.)).rounded_lg().border_1().border_color(color(colors.border)).child(field.clone());
-            div().flex().flex_col().gap_1().child(texts.get(key)).child(frame)
+        let field = |key: &str, field: &Entity<EditorView>, height: f32| {
+            let has_keys = field.focus_handle(cx).is_focused(window);
+            let name = div().sized_as(SMALL).text_color(color(colors.muted_foreground)).child(texts.get(key));
+            div().flex().flex_col().gap_1().child(name).child(field_box(has_keys, colors).h(px(height)).child(field.clone()))
         };
         let error = form.error.clone().map(|error| {
-            div().id("snippet-error").role(Role::Alert).spoken().aria_label(error.clone()).text_color(color(colors.destructive)).child(error)
+            let alert = div().id("snippet-error").role(Role::Alert).spoken().aria_label(error.clone()).sized_as(SMALL);
+            alert.text_color(color(colors.destructive)).child(error)
         });
+        let button = |id: &'static str, name: SharedString, tone| {
+            action(id, name.clone(), tone, Size::Medium, colors).px_3().text_size(px(12.)).debug_selector(|| id.to_owned()).child(name)
+        };
         let buttons = div()
             .flex()
             .gap_2()
-            .child(
-                outlined("snippet-save", save, colors)
-                    .debug_selector(|| "snippet-save".into())
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-            )
-            .child(
-                outlined("snippet-cancel", texts.get("common.cancel"), colors)
-                    .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
-            );
+            .child(button("snippet-save", save, Tone::Primary).on_click(cx.listener(|this, _, window, cx| this.save(window, cx))))
+            .child(button("snippet-cancel", texts.get("common.cancel"), Tone::Secondary).on_click(cx.listener(|this, _, window, cx| this.close(window, cx))));
+        let fields = div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(field("settings.snippets.trigger", &form.trigger, 30.))
+            .child(field("settings.snippets.label", &form.label, 30.))
+            .child(field("settings.snippets.content", &form.content, 62.).pb_1p5());
         div()
             .id("snippet-form")
             .role(Role::Group)
@@ -193,10 +204,9 @@ impl SnippetList {
             .rounded_xl()
             .border_1()
             .border_color(color(colors.border))
-            .child(title)
-            .child(field("settings.snippets.trigger", &form.trigger, px(30.)))
-            .child(field("settings.snippets.label", &form.label, px(30.)))
-            .child(field("settings.snippets.content", &form.content, px(90.)))
+            .bg(color(colors.foreground).opacity(0.02))
+            .child(div().sized_as((12., 16.)).font_weight(FontWeight::MEDIUM).child(title))
+            .child(fields)
             .children(error)
             .child(buttons)
     }
@@ -208,52 +218,82 @@ impl Render for SnippetList {
         self.sights.prepare(1 + cx.global::<Environment>().snippets.len(), window, cx);
         let environment = cx.global::<Environment>();
         let texts = &environment.texts;
-        let quiet = color(colors.muted_foreground);
-        let none = (environment.snippets.is_empty() && self.form.is_none())
-            .then(|| plain(texts.get("settings.snippets.empty")).text_color(quiet));
+        let (strong, quiet, red) = (color(colors.foreground), color(colors.muted_foreground), color(colors.destructive));
+        let none = (environment.snippets.is_empty() && self.form.is_none()).then(|| {
+            let text = texts.get("settings.snippets.empty");
+            let none = div().id("snippets-none").role(Role::Status).spoken().aria_label(text.clone()).py_4().flex().justify_center();
+            none.sized_as((12., 16.)).text_color(quiet).child(text)
+        });
         let rows = environment.snippets.iter().enumerate().map(|(at, snippet)| {
             let label: SharedString = snippet.label.clone().unwrap_or_else(|| snippet.trigger.clone()).into();
-            let action = |what: &'static str, shown: &str, key: &str| {
-                let name = texts.with(key, "label", &label);
-                button((what, at), name, &colors).debug_selector(|| format!("{what}-{at}")).child(texts.get(shown))
+            let button = |what: &'static str, picture, key: &str| {
+                action((what, at), texts.with(key, "label", &label), Tone::Ghost, Size::Icon, &colors)
+                    .debug_selector(|| format!("{what}-{at}"))
+                    .child(action_icon(picture, 12., Tone::Ghost, &colors))
             };
-            let edit = action("snippet-edit", "menu.edit.title", "settings.snippets.editLabel")
+            let edit = button("snippet-edit", "pencil", "settings.snippets.editLabel")
                 .on_click(cx.listener(move |this, _, window, cx| this.open(Some(at), window, cx)));
-            let delete = action("snippet-delete", "common.delete", "settings.snippets.deleteLabel")
-                .text_color(color(colors.destructive))
+            let name = texts.with("settings.snippets.deleteLabel", "label", &label);
+            let delete = bare(("snippet-delete", at), name, &colors)
+                .debug_selector(|| format!("snippet-delete-{at}"))
+                .group("snippet-delete")
+                .tab_index(0)
+                .flex_none()
+                .size(px(24.))
+                .rounded_lg()
+                .hover(move |s| s.bg(strong.opacity(0.1)))
+                .child(sized("trash2", 12., quiet).group_hover("snippet-delete", move |s| s.text_color(red)))
                 .on_click(cx.listener(move |this, _, window, cx| this.delete(at, window, cx)));
             let trigger = div()
                 .flex_none()
                 .px_1p5()
+                .py_0p5()
                 .rounded_sm()
+                .bg(strong.opacity(0.05))
                 .border_1()
                 .border_color(color(colors.border))
+                .sized_as(SMALL)
                 .font_family("JetBrains Mono")
+                .text_color(color(colors.primary))
                 .child(snippet.trigger.clone());
             let line = div()
                 .on_action(cx.listener(move |this, _: &RenameTab, window, cx| this.open(Some(at), window, cx)))
                 .flex()
                 .items_center()
-                .gap_2()
-                .child(trigger)
-                .child(div().flex_1().min_w_0().truncate().text_color(quiet).child(label.clone()))
-                .child(edit)
-                .child(delete);
+                .justify_between()
+                .py_1p5()
+                .px_2()
+                .rounded_lg()
+                .hover(move |s| s.bg(strong.opacity(0.05)))
+                .child(div().flex().items_center().gap_2().min_w_0().child(trigger).child(div().min_w_0().truncate().sized_as((12., 16.)).text_color(quiet).child(label.clone())))
+                .child(div().flex().flex_none().items_center().gap_1().child(edit).child(delete));
             self.sights.around(1 + at, line)
         });
         let rows: Vec<_> = rows.collect();
         let last = match &self.form {
-            Some(form) => self.form(form, &colors, cx).into_any_element(),
-            None => outlined("snippet-add", texts.get("settings.snippets.addSnippet"), &colors)
-                .debug_selector(|| "snippet-add".into())
-                .track_focus(&self.add)
-                .on_click(cx.listener(|this, _, window, cx| this.open(None, window, cx)))
-                .into_any_element(),
+            Some(form) => self.form(form, &colors, window, cx).into_any_element(),
+            None => {
+                let name = texts.get("settings.snippets.addSnippet");
+                let button = bare("snippet-add", name.clone(), &colors)
+                    .debug_selector(|| "snippet-add".into())
+                    .group("snippet-add")
+                    .track_focus(&self.add)
+                    .h(px(24.))
+                    .gap_1p5()
+                    .sized_as((12., 16.))
+                    .text_color(quiet)
+                    .hover(move |s| s.text_color(strong))
+                    .child(sized("plus", 14., quiet).group_hover("snippet-add", move |s| s.text_color(strong)))
+                    .child(name)
+                    .on_click(cx.listener(|this, _, window, cx| this.open(None, window, cx)));
+                button.into_any_element()
+            }
         };
         let full = self.is_full.then(|| {
             let text = texts.with("settings.snippets.maxReached", "count", &MAX_SNIPPETS.to_string());
-            div().id("snippets-full").role(Role::Alert).spoken().aria_label(text.clone()).text_color(color(colors.destructive)).child(text)
+            div().id("snippets-full").role(Role::Alert).spoken().aria_label(text.clone()).sized_as(SMALL).text_color(red).child(text)
         });
-        div().flex().flex_col().gap_2().children(none).children(rows).child(self.sights.around(0, last).flex().flex_col().when(self.form.is_none(), |last| last.items_start())).children(full)
+        let last = self.sights.around(0, last).flex().flex_col().when(self.form.is_none(), |last| last.items_start());
+        div().flex().flex_col().gap_4().children(none).children(rows).child(last).children(full)
     }
 }

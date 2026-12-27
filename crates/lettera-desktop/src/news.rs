@@ -11,7 +11,8 @@ use lettera_theme::Palette;
 
 use crate::Environment;
 use crate::look::{self, color};
-use crate::settings_panel::{self, version};
+use crate::settings_panel;
+use crate::settings_rows::version;
 use crate::ui::{Keys, PANEL_WIDTH, button, dialog, outlined, step_inside};
 
 const RELEASES: &str = "https://github.com/ManoloZocco/Lettera/releases";

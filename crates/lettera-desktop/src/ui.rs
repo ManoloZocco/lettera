@@ -21,7 +21,7 @@ use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, CopyReport, ShowSnippets, Import, Export, InsertFootnote, OpenSettings, ShowAbout, ShowShortcuts, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, CopyReport, Import, Export, InsertFootnote, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -166,8 +166,11 @@ pub(crate) fn choice(id: &'static str, at: usize, count: usize, selected: bool, 
 
 /// Something that is on or off.
 pub(crate) fn switch(id: &'static str, label: SharedString, on: bool, colors: &Palette) -> Stateful<Div> {
-    button(id, label, colors)
+    bare(id, label, colors)
+        .tab_index(0)
         .debug_selector(|| id.to_owned())
+        .flex_none()
+        .rounded_full()
         .role(Role::Switch)
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
         .child(
@@ -851,7 +854,7 @@ impl LetteraWindow {
             icon_button("settings", "settings", texts.get("titlebar.settings"), colors)
                 .occlude()
                 .mr(px(if cfg!(target_os = "macos") { INSET - AROUND } else { 4. }))
-                .on_click(cx.listener(|this, _, window, cx| this.toggle_settings(window, cx))),
+                .on_click(|_, _, cx| crate::settings_panel::open(None, cx)),
         );
         frame::moves(div().id("title-bar"), window)
             .on_click(|event, window, _| {
@@ -1032,12 +1035,8 @@ impl Render for LetteraWindow {
             .on_modifiers_changed(|event, _, cx| sound::modifiers(event, cx))
             .on_action(cx.listener(|this, _: &New, window, cx| this.new_document(window, cx)))
             .on_action(cx.listener(|this, _: &CommandPalette, window, cx| this.toggle_palette("", window, cx)))
-            .on_action(cx.listener(|this, _: &OpenSettings, window, cx| this.toggle_settings(window, cx)))
-            .on_action(cx.listener(|this, _: &ShowAbout, window, cx| this.show_about(window, cx)))
-            .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| this.show_shortcuts(window, cx)))
             .on_action(cx.listener(|this, _: &ShowTemplates, window, cx| this.show_templates(window, cx)))
             .on_action(cx.listener(|_, _: &CopyReport, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(crate::report::text()))))
-            .on_action(cx.listener(|this, _: &ShowSnippets, window, cx| this.show_snippets(window, cx)))
             .on_action(|_: &Import, window, cx| window.dispatch_action(Box::new(Open), cx))
             .when(whole, |page| page.on_action(cx.listener(|this, _: &Export, window, cx| {
                 let kind = this.texts(cx).get("command.category.export");
@@ -1045,7 +1044,6 @@ impl Render for LetteraWindow {
             })))
             .on_action(cx.listener(|this, _: &ShowNews, window, cx| this.show_news(window, cx)))
             .on_action(cx.listener(|this, _: &ShowWelcome, window, cx| this.show_welcome(window, cx)))
-            .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
             .on_action(cx.listener(|this, _: &CompileProject, window, cx| this.compile_project(false, window, cx)))
             .on_action(cx.listener(|this, _: &CreateProject, window, cx| this.compile_project(true, window, cx)))
             .when(text, |page| page.on_action(cx.listener(|this, _: &ShowVersions, window, cx| this.show_versions(window, cx))))
@@ -1162,13 +1160,11 @@ impl Render for LetteraWindow {
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
-            .children(self.backups.as_ref().map(|(backups, _)| backups.clone()))
             .children(self.news.as_ref().map(|(news, _)| news.clone()))
             .children(self.templates.as_ref().map(|(templates, _)| templates.clone()))
             .children(self.welcome.as_ref().map(|(welcome, _)| welcome.clone()))
             .children(self.picture_dialog.as_ref().map(|(dialog, _)| dialog.clone()))
             .children(self.compile.as_ref().map(|(compile, _)| compile.clone()))
-            .children(self.settings.as_ref().map(|(settings, _)| settings.clone()))
             .children(self.palette.as_ref().map(|(palette, _)| palette.clone()))
             .children(self.modes.menu.as_ref().map(|(menu, _)| menu.clone()))
             .children((frame::has_buttons(window) && (!page || self.modes.top)).then(|| self.window_buttons(&colors, window, cx)))

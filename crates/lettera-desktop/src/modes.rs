@@ -180,8 +180,8 @@ impl LetteraWindow {
 
     /// Escape: back from the page alone, if there is nothing else to close.
     pub(crate) fn leave_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let is_busy = self.find.is_some() || self.palette.is_some() || self.settings.is_some()
-            || self.backups.is_some() || self.renaming.is_some() || self.modes.menu.is_some() || self.tree.is_busy();
+        let is_busy = self.find.is_some() || self.palette.is_some()
+            || self.renaming.is_some() || self.modes.menu.is_some() || self.tree.is_busy();
         if self.modes.is_page() && !is_busy {
             self.set_mode(Mode::Normal, window, cx);
         } else {

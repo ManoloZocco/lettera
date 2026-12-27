@@ -17,7 +17,9 @@ use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::modes::{Mode, Modes};
 use crate::palette::Dismiss;
-use crate::settings_panel::{self, Rows, control, languages, own_fonts};
+use crate::settings_controls::control;
+use crate::settings_panel;
+use crate::settings_rows::{Rows, languages, own_fonts};
 use crate::ui::{button, option, outlined, plain, step_inside, switch};
 use crate::{Environment, Texts, keys};
 

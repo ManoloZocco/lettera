@@ -1,9 +1,12 @@
 //! What the system does not draw around a window: the three buttons on Windows, and where the desktop
 //! leaves the whole frame to the apps (GNOME on Wayland) also how it is moved and resized.
 
-use gpui::{ClickEvent, Context, CursorStyle, Decorations, Div, MouseButton, ResizeEdge, Role, Stateful, Window, WindowControlArea, div, prelude::*, px, rgb};
+use std::rc::Rc;
+
+use gpui::{App, ClickEvent, Context, CursorStyle, Decorations, Div, MouseButton, ResizeEdge, Role, Stateful, Window, WindowControlArea, div, prelude::*, px, rgb};
 use lettera_theme::Palette;
 
+use crate::Environment;
 use crate::icons::icon;
 use crate::look::color;
 use crate::modes::TITLE_HEIGHT;
@@ -20,7 +23,7 @@ const CORNER: f32 = 12.;
 const CLOSE: u32 = 0xc42b1c;
 
 /// The app draws the frame by itself.
-fn is_ours(window: &Window) -> bool {
+pub(crate) fn is_ours(window: &Window) -> bool {
     matches!(window.window_decorations(), Decorations::Client { .. })
 }
 
@@ -42,10 +45,10 @@ pub(crate) fn moves(bar: Stateful<Div>, window: &Window) -> Stateful<Div> {
     })
 }
 
-impl LetteraWindow {
-    /// Minimize, maximize and close, over everything: they work also with a dialog open.
-    pub(crate) fn window_buttons(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        let texts = self.texts(cx);
+/// Minimize, maximize and close, over everything: they work also with a dialog open.
+pub(crate) fn buttons(close: impl Fn(&(), &mut Window, &mut App) + 'static, colors: &Palette, window: &Window, cx: &App) -> Stateful<Div> {
+    let texts = &cx.global::<Environment>().texts;
+    let close = Rc::new(close);
         let maximize = if window.is_maximized() { "window.restore" } else { "window.maximize" };
         let buttons = [
             ("window.minimize", "minus", WindowControlArea::Min),
@@ -56,6 +59,7 @@ impl LetteraWindow {
         let buttons = buttons.map(|(name, picture, area)| {
             let closes = area == WindowControlArea::Close;
             let hover = if closes { rgb(CLOSE).into() } else { color(colors.muted) };
+            let close = close.clone();
             div()
                 .id(name)
                 .role(Role::Button)
@@ -72,7 +76,7 @@ impl LetteraWindow {
                 .h_full()
                 .hover(move |s| s.bg(hover))
                 .child(icon(picture, ink).when(closes, |icon| icon.group_hover(name, |s| s.text_color(gpui::white()))))
-                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                .on_click(move |event, window, cx| {
                     // There the system acts on the mouse by itself, from the area.
                     if cfg!(target_os = "windows") && matches!(event, ClickEvent::Mouse(_)) {
                         return;
@@ -80,14 +84,22 @@ impl LetteraWindow {
                     match area {
                         WindowControlArea::Min => window.minimize_window(),
                         WindowControlArea::Max => window.zoom_window(),
-                        _ if this.should_close(window, cx) => window.remove_window(),
-                        _ => {}
+                        _ => close(&(), window, cx),
                     }
-                }))
+                })
         });
         div().id("window-buttons").absolute().top_0().right_0().h(TITLE_HEIGHT).flex().children(buttons)
     }
 
+impl LetteraWindow {
+    pub(crate) fn window_buttons(&self, colors: &Palette, window: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
+        let close = cx.listener(|this, (): &(), window, cx| {
+            if this.should_close(window, cx) {
+                window.remove_window();
+            }
+        });
+        buttons(close, colors, window, cx)
+    }
     /// From where the window is resized, when the frame is of the app.
     pub(crate) fn resize_edges(window: &Window) -> Vec<Stateful<Div>> {
         if !is_ours(window) || window.is_maximized() || window.is_fullscreen() {

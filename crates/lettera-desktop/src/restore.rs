@@ -1,231 +1,229 @@
-//! The panel to look in the backups, and to take a file back.
+//! The backups in the settings, where a file is taken back.
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
-use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Role, ScrollStrategy, SharedString,
-    UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
-};
+use gpui::{Context, Div, Role, ScrollHandle, SharedString, Stateful, Task, Window, div, prelude::*, px};
 use lettera_project::backup::{MANIFEST_NAME, parse_snapshot_name};
 use lettera_project::date::DateTime;
+use lettera_theme::Palette;
 
-use crate::ui::Spoken as _;
 use crate::Environment;
 use crate::backup::{folders, manifest};
+use crate::controls::{Size, Tone, action, action_icon};
+use crate::files::reveal_name;
+use crate::icons::sized;
 use crate::look::{self, color};
-use crate::ui::{Keys, PANEL_WIDTH, button, choice, dialog};
+use crate::settings_controls::{SMALL, Sized as _};
+use crate::ui::{Sights, Spoken as _, bare};
+
+/// Where a file of a backup was.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Was {
+    At(String),
+    /// Nowhere: it was a document without a file.
+    Loose,
+    /// The oldest backups do not say it.
+    Unknown,
+}
 
 /// A file that is in a backup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct File {
     pub title: String,
     pub copy: PathBuf,
-    /// Where it was; `None` for a document that had no file.
-    pub original: Option<String>,
+    pub was: Was,
     pub size: Option<u64>,
 }
 
-/// What the user did in the panel.
-pub enum Chosen {
-    Nothing,
-    /// A file, and the date of its backup.
-    File(File, SharedString),
+struct Backup {
+    date: DateTime,
+    files: Vec<File>,
 }
 
-pub struct BackupsPanel {
-    folder: PathBuf,
-    /// From the newest, with the names of their folders.
-    backups: Vec<(DateTime, String)>,
-    /// The files of the chosen one.
-    files: Rc<Vec<File>>,
-    /// The backup and the file that are chosen.
-    at: (usize, usize),
-    /// If the keys are for the files.
-    in_files: bool,
-    focus: (FocusHandle, FocusHandle),
-    scroll: (UniformListScrollHandle, UniformListScrollHandle),
+pub struct BackupList {
+    /// From the newest; `None` while they are being read. Reading them again leaves the old ones.
+    backups: Option<Vec<Backup>>,
+    is_open: bool,
+    /// The one whose files are shown.
+    shown: Option<usize>,
+    /// The button, the head of each backup, and then the files of the one that is shown.
+    sights: Sights,
+    inner: ScrollHandle,
+    reading: Task<()>,
 }
 
-impl EventEmitter<Chosen> for BackupsPanel {}
-
-impl Focusable for BackupsPanel {
-    fn focus_handle(&self, _: &App) -> FocusHandle {
-        if self.in_files { self.focus.1.clone() } else { self.focus.0.clone() }
-    }
-}
-
-/// The files of a backup that can go back to their place. The oldest ones do not say where that was, and
-/// have none.
+/// The files of a backup.
 fn files(backup: &Path) -> Vec<File> {
-    let entries = manifest(backup).map(|manifest| manifest.files).unwrap_or_default();
+    let Some(manifest) = manifest(backup) else {
+        let names = std::fs::read_dir(backup).into_iter().flatten().flatten();
+        let names = names.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file())).filter_map(|entry| entry.file_name().into_string().ok());
+        let mut names: Vec<_> = names.filter(|name| name != MANIFEST_NAME).collect();
+        names.sort();
+        return names.into_iter().map(|name| File { copy: backup.join(&name), title: name, was: Was::Unknown, size: None }).collect();
+    };
     let file = |entry: lettera_project::backup::ManifestFile| {
         let name = entry.name.filter(|name| name != MANIFEST_NAME)?;
         // It is a name, not a way to another folder.
         if Path::new(&name).components().any(|part| !matches!(part, std::path::Component::Normal(_))) {
             return None;
         }
-        let loose = entry.is_scratch == Some(true);
-        let original = entry.original_path.filter(|path| !loose && !path.is_empty());
-        let title = match loose {
-            true => name.strip_prefix("scratch_").unwrap_or(&name).trim_end_matches(".md").to_owned(),
-            false => name.clone(),
+        let was = match entry.original_path.filter(|path| !path.is_empty()) {
+            _ if entry.is_scratch == Some(true) => Was::Loose,
+            Some(path) => Was::At(path),
+            None => Was::Unknown,
         };
-        (loose || original.is_some()).then(|| File { title, copy: backup.join(&name), original, size: entry.size.map(|size| size as u64) })
+        let title = match was {
+            Was::Loose => name.strip_prefix("scratch_").unwrap_or(&name).trim_end_matches(".md").to_owned(),
+            _ => name.clone(),
+        };
+        Some(File { title, copy: backup.join(&name), was, size: entry.size.map(|size| size as u64) })
     };
-    entries.into_iter().filter_map(file).collect()
+    manifest.files.into_iter().filter_map(file).collect()
 }
 
-impl BackupsPanel {
-    pub fn new(cx: &mut App) -> Entity<Self> {
+/// The backups of a folder that have something, from the newest.
+fn backups(folder: &Path) -> Vec<Backup> {
+    let mut names: Vec<_> = folders(folder).into_iter().filter_map(|name| Some((parse_snapshot_name(&name)?, name))).collect();
+    names.sort_by(|a, b| b.1.cmp(&a.1));
+    let backups = names.into_iter().map(|(date, name)| Backup { date, files: files(&folder.join(name)) });
+    backups.filter(|backup| !backup.files.is_empty()).collect()
+}
+
+impl BackupList {
+    /// `scroll` is what it is in.
+    pub fn new(scroll: ScrollHandle) -> Self {
+        Self { backups: None, is_open: false, shown: None, sights: Sights::new(scroll), inner: ScrollHandle::new(), reading: Task::ready(()) }
+    }
+
+    /// Shows them, or hides them.
+    pub fn open(&mut self, is_open: bool, cx: &mut Context<Self>) {
+        self.is_open = is_open;
+        cx.notify();
+        if !is_open {
+            return;
+        }
         let folder = PathBuf::from(&cx.global::<Environment>().settings.backup_folder).join("backup");
-        let mut backups: Vec<_> = folders(&folder).into_iter().filter_map(|name| Some((parse_snapshot_name(&name)?, name))).collect();
-        backups.sort_by(|a, b| b.1.cmp(&a.1));
-        cx.new(|cx| {
-            let mut this = Self {
-                folder,
-                backups,
-                files: Rc::default(),
-                at: (0, 0),
-                in_files: false,
-                focus: (cx.focus_handle(), cx.focus_handle()),
-                scroll: Default::default(),
-            };
-            this.select(0, cx);
-            this
-        })
+        let read = cx.background_spawn(async move { backups(&folder) });
+        self.reading = cx.spawn(async move |this, cx| {
+            let read = read.await;
+            this.update(cx, |this, cx| {
+                this.shown = this.shown.filter(|at| *at < read.len());
+                this.backups = Some(read);
+                cx.notify();
+            })
+            .ok();
+        });
     }
 
-    fn select(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some((_, name)) = self.backups.get(at) else { return };
-        self.files = Rc::new(files(&self.folder.join(name)));
-        (self.at, self.in_files) = ((at, 0), false);
-        self.scroll.0.scroll_to_item(at, ScrollStrategy::Nearest);
-        self.scroll.1.scroll_to_item(0, ScrollStrategy::Top);
-        cx.notify();
-    }
-
-    fn select_file(&mut self, at: usize, cx: &mut Context<Self>) {
-        self.in_files = true;
-        self.at.1 = at;
-        self.scroll.1.scroll_to_item(at, ScrollStrategy::Nearest);
-        cx.notify();
-    }
-
-    fn choose(&self, cx: &mut Context<Self>) {
-        if let (Some((at, _)), Some(file)) = (self.backups.get(self.at.0), self.files.get(self.at.1)) {
-            let date = cx.global::<Environment>().texts.date(at);
-            cx.emit(Chosen::File(file.clone(), date));
+    /// Takes back a file, in the window of the documents.
+    fn take(&self, (backup, file): (usize, usize), window: &mut Window, cx: &mut Context<Self>) {
+        let Some(backup) = self.backups.as_ref().and_then(|backups| backups.get(backup)) else { return };
+        let Some(file) = backup.files.get(file).cloned() else { return };
+        if file.was == Was::Unknown {
+            return cx.reveal_path(&file.copy);
         }
+        let (date, asks) = (cx.global::<Environment>().texts.date(&backup.date), window.window_handle());
+        // It asks here, and this window is busy now.
+        cx.defer(move |cx| {
+            if let Some(window) = crate::front(cx) {
+                window.update(cx, |this, window, cx| this.restore_file(file, &date, asks, window, cx)).ok();
+            }
+        });
     }
 
-    fn other_list(&mut self, _next: bool, window: &mut Window, cx: &mut Context<Self>) {
-        self.in_files = !self.in_files;
-        window.focus(&self.focus_handle(cx), cx);
-    }
-
-    /// A key for the list of the backups, or for the one of the files.
-    fn key(&mut self, in_files: bool, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let (at, count) = if in_files { (self.at.1, self.files.len()) } else { (self.at.0, self.backups.len()) };
-        let last = count.saturating_sub(1);
-        let to = match event.keystroke.key.as_str() {
-            "down" => (at + 1).min(last),
-            "up" => at.saturating_sub(1),
-            "home" => 0,
-            "end" => last,
-            "enter" if in_files => {
-                self.choose(cx);
-                return cx.stop_propagation();
-            }
-            "enter" | "left" | "right" => {
-                self.other_list(true, window, cx);
-                return cx.stop_propagation();
-            }
-            _ => return,
+    fn file(&self, at: (usize, usize), file: &File, colors: &Palette, cx: &Context<Self>) -> Stateful<Div> {
+        let texts = &cx.global::<Environment>().texts;
+        let (name, picture) = match file.was {
+            Was::At(_) => (texts.get("settings.saving.restore"), Some("rotate-ccw")),
+            Was::Loose => (texts.get("settings.saving.open"), None),
+            Was::Unknown => (texts.get(reveal_name()), Some("folder-open")),
         };
-        if in_files {
-            self.select_file(to, cx);
+        let label: SharedString = format!("{name}: {}", file.title).into();
+        let (primary, quiet) = (color(colors.primary), color(colors.muted_foreground));
+        let button = if file.was == Was::Unknown {
+            action(("backup-file", at.1), label, Tone::Ghost, Size::Icon, colors).children(picture.map(|name| action_icon(name, 10., Tone::Ghost, colors)))
         } else {
-            self.select(to, cx);
-        }
-        cx.stop_propagation();
+            bare(("backup-file", at.1), label, colors)
+                .tab_index(0)
+                .flex_none()
+                .h(px(24.))
+                .px_1p5()
+                .gap_1()
+                .rounded_sm()
+                .text_color(primary)
+                .hover(move |s| s.bg(primary.opacity(0.1)))
+                .children(picture.map(|name| sized(name, 10., primary)))
+                .child(name)
+        };
+        let button = button.debug_selector(|| format!("backup-file-{}", at.1)).on_click(cx.listener(move |this, _, window, cx| this.take(at, window, cx)));
+        let sign = if file.was == Was::Loose { "✎ " } else { "" };
+        div()
+            .id(("backup-row", at.1))
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .sized_as(SMALL)
+            .text_color(quiet)
+            .child(div().min_w_0().truncate().child(format!("{sign}{}", file.title)))
+            .child(button)
+    }
+
+    fn backup(&self, at: usize, backup: &Backup, colors: &Palette, cx: &Context<Self>) -> Div {
+        let texts = &cx.global::<Environment>().texts;
+        let (date, is_shown) = (texts.date(&backup.date), self.shown == Some(at));
+        let count = texts.with("settings.saving.snapshotFiles", "count", &texts.number(backup.files.len()));
+        let strong = color(colors.foreground);
+        let head = bare(("backup", at), format!("{date}, {count}").into(), colors)
+            .debug_selector(|| format!("backup-{at}"))
+            .tab_index(0)
+            .aria_expanded(is_shown)
+            .w_full()
+            .justify_between()
+            .px_3()
+            .py_2()
+            .hover(move |s| s.bg(strong.opacity(0.05)))
+            .child(div().sized_as((12., 16.)).text_color(strong).child(date))
+            .child(div().sized_as(SMALL).text_color(color(colors.muted_foreground)).child(count))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.shown = (this.shown != Some(at)).then_some(at);
+                cx.notify();
+            }));
+        let files = is_shown.then(|| {
+            let files = backup.files.iter().enumerate().map(|(ix, file)| self.file((at, ix), file, colors, cx));
+            div().px_3().pb_2().flex().flex_col().gap_1().children(files)
+        });
+        div().when(at > 0, |row| row.border_t_1().border_color(color(colors.border))).child(head).children(files)
     }
 }
 
-impl Render for BackupsPanel {
+impl Render for BackupList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = look::palette(window, cx);
-        let border = color(colors.border);
+        self.sights.prepare(1, window, cx);
         let texts = &cx.global::<Environment>().texts;
-        let title: SharedString = texts.get("settings.saving.browseBackups").trim_end_matches('…').to_owned().into();
-        let (restore, open) = (texts.get("settings.saving.restore"), texts.get("settings.saving.open"));
-        let count = texts.with("settings.saving.snapshotFiles", "count", &texts.number(self.files.len()));
-        let keys: Keys<Self> = (|cx| cx.emit(Chosen::Nothing), Self::other_list);
-        if self.backups.is_empty() {
-            let message = texts.get("settings.saving.noSnapshots");
-            let quiet = color(colors.muted_foreground);
-            let body = div().id("backups-none").role(Role::Status).spoken().aria_label(message.clone()).p_6().text_color(quiet).child(message);
-            return dialog(("backups", title, PANEL_WIDTH), Some(&self.focus.0), keys, &colors, vec![body.into_any_element()], cx).into_any_element();
-        }
-        let dates = uniform_list(
-            "backups-list",
-            self.backups.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                let row = |at: usize| {
-                    let date = cx.global::<Environment>().texts.date(&this.backups[at].0);
-                    choice("backup", at, this.backups.len(), at == this.at.0, date.clone(), &colors)
-                        .child(date)
-                        .on_click(cx.listener(move |this, _, _, cx| this.select(at, cx)))
-                };
-                range.map(row).collect::<Vec<_>>()
-            }),
-        );
-        let files = uniform_list(
-            "backup-files",
-            self.files.len(),
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                let count = this.files.len();
-                let row = |at: usize| {
-                    let file = &this.files[at];
-                    let loose = file.original.is_none().then(|| cx.global::<Environment>().texts.get("settings.saving.scratchLabel"));
-                    let label = loose.map_or_else(|| file.title.clone(), |loose| format!("{} ({loose})", file.title));
-                    choice("backup-file", at, count, at == this.at.1, label.clone().into(), &colors)
-                        .child(div().min_w_0().truncate().child(label))
-                        .on_click(cx.listener(move |this, _, _, cx| this.select_file(at, cx)))
-                };
-                range.filter(|at| *at < count).map(row).collect::<Vec<_>>()
-            }),
-        );
-        let list = |id: &'static str, label: SharedString, focus: &FocusHandle, in_files: bool, rows: AnyElement, cx: &mut Context<Self>| {
-            div()
-                .id(id)
-                .role(Role::ListBox)
-                .aria_label(label)
-                .track_focus(focus)
-                .on_key_down(cx.listener(move |this, event, window, cx| this.key(in_files, event, window, cx)))
-                .h_full()
-                .p_2()
-                .child(rows)
+        let name = texts.get("settings.saving.browseBackups");
+        let button = action("settings.saving.browseBackups", name.clone(), Tone::Outline, Size::Medium, &colors)
+            .debug_selector(|| "settings.saving.browseBackups".into())
+            .aria_expanded(self.is_open)
+            .child(action_icon("history", 12., Tone::Outline, &colors))
+            .child(name)
+            .child(action_icon(if self.is_open { "chevron-down" } else { "chevron-right" }, 12., Tone::Outline, &colors))
+            .on_click(cx.listener(|this, _, _, cx| this.open(!this.is_open, cx)));
+        let says = |key: &str| {
+            let text = texts.get(key);
+            let says = div().id("backups-none").role(Role::Status).spoken().aria_label(text.clone()).px_3().py_2().sized_as(SMALL);
+            says.text_color(color(colors.muted_foreground)).child(text).into_any_element()
         };
-        let dates = dates.track_scroll(&self.scroll.0).size_full().into_any_element();
-        let files = files.track_scroll(&self.scroll.1).size_full().into_any_element();
-        let body = div()
-            .flex()
-            .h(px(340.))
-            .child(list("backups-dates", title.clone(), &self.focus.0, false, dates, cx).w(px(190.)).border_r_1().border_color(border))
-            .child(list("backups-files", count, &self.focus.1, true, files, cx).flex_1().min_w_0());
-        let foot = self.files.get(self.at.1).map(|file| {
-            let name = if file.original.is_some() { restore } else { open };
-            let label = format!("{name}: {}", file.title).into();
-            let action = button("backup-restore", label, &colors)
-                .debug_selector(|| "backup-restore".to_owned())
-                .border_1()
-                .border_color(border)
-                .child(name)
-                .on_click(cx.listener(|this, _, _, cx| this.choose(cx)));
-            div().flex().justify_end().px_4().py_2().border_t_1().border_color(border).child(action).into_any_element()
+        let list = self.is_open.then(|| {
+            let rows = match &self.backups {
+                None => vec![says("common.loading")],
+                Some(backups) if backups.is_empty() => vec![says("settings.saving.noSnapshots")],
+                Some(backups) => backups.iter().enumerate().map(|(at, backup)| self.backup(at, backup, &colors, cx).into_any_element()).collect(),
+            };
+            let list = div().id("backups").max_h(px(256.)).overflow_y_scroll().track_scroll(&self.inner).rounded_lg().border_1();
+            self.sights.around(0, list.border_color(color(colors.border)).children(rows))
         });
-        let content = [Some(body.into_any_element()), foot].into_iter().flatten().collect();
-        dialog(("backups", title, PANEL_WIDTH), None, keys, &colors, content, cx).into_any_element()
+        div().flex().flex_col().gap_2().child(div().flex().child(button)).children(list)
     }
 }

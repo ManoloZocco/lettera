@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
+use gpui::{AnyWindowHandle, Entity, TestAppContext, VisualTestContext};
 use lettera_config::ambient::{Channel, Variant};
 use lettera_config::settings::{FocusScope, FontFamily, Settings, TypingSound};
 use lettera_sound::ambient::Status;
@@ -18,6 +18,7 @@ use tempfile::TempDir;
 use crate::cards_panel::Section;
 use crate::export::Format;
 use crate::modes::Mode;
+use crate::settings_panel::SettingsPanel;
 use crate::sound::{self, Sounds, Source};
 use crate::{Environment, LetteraWindow, Start, prepare};
 
@@ -32,6 +33,9 @@ pub(crate) fn sounds(cx: &mut gpui::App) {
 
 struct Test<'a> {
     window: Entity<LetteraWindow>,
+    /// The window of the documents, and the one that the user is in.
+    main: AnyWindowHandle,
+    at: AnyWindowHandle,
     cx: &'a mut VisualTestContext,
     folder: &'a TempDir,
 }
@@ -51,7 +55,12 @@ fn start<'a>(folder: &'a TempDir, settings: Settings, cx: &'a mut TestAppContext
     });
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
-    Test { window, cx, folder }
+    whole(window, cx, folder)
+}
+
+fn whole<'a>(window: Entity<LetteraWindow>, cx: &'a mut VisualTestContext, folder: &'a TempDir) -> Test<'a> {
+    let main = cx.update(|window, _| window.window_handle());
+    Test { window, main, at: main, cx, folder }
 }
 
 impl Test<'_> {
@@ -96,8 +105,52 @@ impl Test<'_> {
         } else {
             keys.replace("mod-up", "ctrl-home").replace("mod-down", "ctrl-end").replace("mod", "ctrl")
         };
-        self.cx.simulate_keystrokes(&keys);
+        for key in keys.split(' ') {
+            self.cx.simulate_keystrokes(key);
+            self.follow();
+        }
         self
+    }
+
+    /// The keys and the mouse go to the window that is in front: the settings have one of their own.
+    fn follow(&mut self) {
+        self.cx.run_until_parked();
+        let app: &mut TestAppContext = self.cx;
+        let windows = app.update(|cx| cx.windows());
+        let front = app.update(|cx| cx.active_window()).filter(|window| windows.contains(window)).unwrap_or(self.main);
+        if front == self.at || !windows.contains(&front) {
+            return;
+        }
+        self.at = front;
+        self.cx = VisualTestContext::from_window(front, self.cx).into_mut();
+        self.cx.update(|window, _| window.activate_window());
+        self.cx.run_until_parked();
+    }
+
+    /// The window of the documents, also when it is behind the settings.
+    fn behind(&mut self) -> VisualTestContext {
+        VisualTestContext::from_window(self.main, self.cx)
+    }
+
+    fn settings_panel(&mut self) -> Entity<SettingsPanel> {
+        let app: &mut TestAppContext = self.cx;
+        app.update(|cx| crate::settings_panel::window(cx).unwrap().entity(cx).unwrap())
+    }
+
+    /// Runs a command, as from the menu bar.
+    fn does(&mut self, what: impl gpui::Action) -> &mut Self {
+        self.cx.update(|window, cx| window.dispatch_action(Box::new(what), cx));
+        self.follow();
+        self
+    }
+
+    /// Puts the keys in the search of the settings.
+    fn search_settings(&mut self, text: &str) -> &mut Self {
+        let panel = self.settings_panel();
+        let focus = panel.read_with(self.cx, |panel, cx| panel.query_focus(cx));
+        self.cx.update(|window, cx| window.focus(&focus, cx));
+        self.cx.run_until_parked();
+        self.write(text)
     }
 
     fn wait(&mut self, seconds: f32) -> &mut Self {
@@ -108,7 +161,7 @@ impl Test<'_> {
 
     fn answer(&mut self, button: &str) -> &mut Self {
         self.cx.simulate_prompt_answer(button);
-        self.cx.run_until_parked();
+        self.follow();
         self
     }
 
@@ -126,7 +179,8 @@ impl Test<'_> {
 
     /// The text that an editor shows.
     fn shown(&mut self, pane: usize) -> String {
-        self.window.update_in(self.cx, |this, window, cx| {
+        let mut cx = self.behind();
+        self.window.update_in(&mut cx, |this, window, cx| {
             let id = this.panes.panes()[pane].active().unwrap().id();
             let view = this.view(id, window, cx).unwrap();
             view.read(cx).editor().state().doc().text_content()
@@ -783,8 +837,8 @@ fn a_backup_of_a_deck_without_a_file_opens_as_a_deck(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     let copy = PathBuf::from(test.put("copia.md", CARDS));
     test.window.update_in(test.cx, |this, window, cx| {
-        let file = crate::restore::File { copy, original: None, title: "Carte".into(), size: None };
-        this.restore_file(file, "oggi", window, cx);
+        let file = crate::restore::File { copy, was: crate::restore::Was::Loose, title: "Carte".into(), size: None };
+        this.restore_file(file, "oggi", window.window_handle(), window, cx);
     });
     test.cx.run_until_parked();
     assert_eq!(test.cards(), ["una", "due"]);
@@ -797,9 +851,9 @@ fn the_menu_says_which_version_this_is(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.keys("mod-,").click("settings-search").write("wikizionario");
     for _ in 0..2 {
-        test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowAbout), cx));
+        test.does(crate::menus::ShowAbout);
         test.cx.run_until_parked();
-        assert!(test.spoken().contains(crate::settings_panel::version()));
+        assert!(test.spoken().contains(crate::settings_rows::version()));
     }
 }
 
@@ -815,12 +869,11 @@ fn what_is_written_in_the_panels_is_read_out_loud(cx: &mut TestAppContext) {
     test.put("uno.md", "uno");
     test.open("uno.md").wait(1.);
     assert!(test.names("Label").contains(&"1 min lettura".to_owned()));
-    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowStatistics), cx));
+    test.does(crate::menus::ShowStatistics);
     says(&mut test, "stats.streaks");
     test.keys("mod-,");
     says(&mut test, "settings.editor.recentFilesLimitDesc");
-    test.window.update_in(test.cx, |this, window, cx| this.show_welcome(window, cx));
-    test.cx.run_until_parked();
+    test.does(crate::menus::ShowWelcome);
     says(&mut test, "welcome.hello.subtitle");
 }
 
@@ -871,7 +924,7 @@ fn the_first_window_has_the_settings_and_a_sheet_to_try_them_on(cx: &mut TestApp
     test.write("x");
     assert_eq!(test.shown(0), "xuno");
     // Again, from the settings; Escape is enough.
-    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowWelcome), cx));
+    test.does(crate::menus::ShowWelcome);
     test.cx.run_until_parked();
     assert_eq!(test.names("Dialog").len(), 1);
     test.keys("escape");
@@ -1044,12 +1097,12 @@ fn the_menus_that_only_open_something_else(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
     test.open("uno.md");
-    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::Export), cx));
+    test.does(crate::menus::Export);
     test.cx.run_until_parked();
     let found = test.found().unwrap();
     assert_eq!(found.iter().take(6).filter(|name| name.starts_with("Esporta") || name.starts_with("Stampa")).count(), 6, "{found:?}");
     test.keys("escape");
-    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowSnippets), cx));
+    test.does(crate::menus::ShowSnippets);
     test.cx.run_until_parked();
     let text = test.cx.update(|_, cx| cx.global::<Environment>().texts.get("settings.snippets.addSnippet"));
     assert!(test.names("Button").contains(&text.to_string()), "{:?}", test.names("Button"));
@@ -1368,12 +1421,14 @@ fn a_screen_reader_does_not_go_below_a_panel(cx: &mut TestAppContext) {
     test.put("uno.md", "uno");
     test.open("uno.md");
     let covered = |test: &mut Test| test.spoken().contains("GenericContainer");
-    for keys in ["mod-,", "mod-k"] {
-        assert!(!covered(&mut test));
-        test.keys(keys);
-        assert!(covered(&mut test), "{keys}");
-        test.keys("escape");
-    }
+    assert!(!covered(&mut test));
+    test.does(crate::menus::ShowNews);
+    assert!(covered(&mut test));
+    test.keys("escape");
+    assert!(!covered(&mut test));
+    test.keys("mod-k");
+    assert!(covered(&mut test));
+    test.keys("escape");
     assert!(!covered(&mut test));
 }
 
@@ -2029,7 +2084,7 @@ impl Test<'_> {
         self.cx.run_until_parked();
         let place = self.cx.debug_bounds(name).unwrap_or_else(|| panic!("{name} is not there")).center();
         self.cx.simulate_click(place, Default::default());
-        self.cx.run_until_parked();
+        self.follow();
         self
     }
 
@@ -2044,11 +2099,12 @@ impl Test<'_> {
 
     /// The names of the rows of the settings.
     fn rows(&mut self) -> Vec<String> {
-        self.window.read_with(self.cx, |this, cx| this.settings.as_ref().unwrap().0.read(cx).labels(cx))
+        self.settings_panel().read_with(self.cx, |panel, cx| panel.labels(cx))
     }
 
     fn has_settings(&mut self) -> bool {
-        self.window.read_with(self.cx, |this, _| this.settings.is_some())
+        let app: &mut TestAppContext = self.cx;
+        app.update(|cx| crate::settings_panel::window(cx).is_some())
     }
 }
 
@@ -2066,11 +2122,11 @@ fn the_settings_open_change_and_close(cx: &mut TestAppContext) {
     test.keys("up up");
     assert_eq!(test.rows()[0], "Lettera");
     test.keys("up");
+    assert_eq!(test.rows()[0], "Margini");
+    test.keys("up up up");
     assert_eq!(test.rows()[0], "Snippet");
     test.keys("up");
     assert_eq!(test.rows()[0], "Nuovo documento");
-    test.keys("up");
-    assert_eq!(test.rows()[0], "Margini");
     test.keys("home down down").click("settings.editor.fontSize+");
     // The last but one: the tab key brings it on the screen.
     for _ in 0..60 {
@@ -2078,9 +2134,8 @@ fn the_settings_open_change_and_close(cx: &mut TestAppContext) {
             break;
         }
         test.keys("tab");
-        let there = test.window.update_in(test.cx, |this, window, cx| {
-            this.settings.as_ref().unwrap().0.read(cx).row_with_keys(window, cx)
-        });
+        let panel = test.settings_panel();
+        let there = test.cx.update(|window, cx| panel.read(cx).row_with_keys(window, cx));
         if there.as_deref() == Some("Tipografia intelligente") {
             test.click("settings.editor.smartTypography");
         }
@@ -2118,12 +2173,7 @@ fn a_word_finds_its_settings(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.keys("mod-,");
-    test.window.update_in(test.cx, |this, window, cx| {
-        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
-        window.focus(&focus, cx);
-    });
-    test.cx.run_until_parked();
-    test.write("interlinea");
+    test.search_settings("interlinea");
     // In the editor and in the PDF: the first section that has it.
     assert_eq!(test.rows(), ["Interlinea"]);
     test.keys("mod-a").write("nulla di simile");
@@ -2138,7 +2188,7 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     test.keys("mod-,");
     // Every section, as a screen reader has it: role, name and the rest.
     let mut sections = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..12 {
         let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
         let nodes = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone());
         sections.push(nodes.collect::<Vec<_>>());
@@ -2148,15 +2198,15 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
         let found = sections[section].iter().find(|node| node["role"] == role && node["label"] == label);
         found.unwrap_or_else(|| panic!("no {role} «{label}»: {:?}", sections[section])).clone()
     };
-    find(0, "Dialog", "Impostazioni");
+    find(0, "Main", "Impostazioni");
     assert_eq!(find(0, "TabList", "Impostazioni")["orientation"], "Vertical");
-    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Suoni", "Vault e dati", "Lingua", "Esporta", "Scorciatoie", "Snippet"].into_iter().enumerate() {
+    for (ix, name) in ["Generali", "Aspetto", "Editor", "Modalità di scrittura", "Suoni", "Vault e dati", "Scorciatoie", "Snippet", "Scrittura quotidiana", "Lingua", "Esporta", "Info"].into_iter().enumerate() {
         let tab = find(ix, "Tab", name);
         assert_eq!((&tab["selected"], &tab["position_in_set"]), (&true.into(), &(ix + 1).into()), "{name}");
         find(ix, "TabPanel", name);
         // Whatever can be used has a name.
         for node in &sections[ix] {
-            let used = ["Button", "Switch", "Slider", "Tab", "TextInput", "ListBox", "ListBoxOption", "Group"];
+            let used = ["Button", "Switch", "Slider", "Tab", "TextInput", "ComboBox", "ListBox", "ListBoxOption", "Group"];
             if used.iter().any(|role| node["role"] == *role) {
                 assert!(node["label"].as_str().is_some_and(|label| !label.is_empty()), "{node}");
             }
@@ -2164,27 +2214,30 @@ fn the_settings_are_told_to_who_does_not_see_them(cx: &mut TestAppContext) {
     }
     let switch = find(0, "Switch", "Riprendi da dove avevi lasciato");
     assert_eq!((switch["toggled"].as_str(), switch["description"].is_string()), (Some("True"), true));
-    find(0, "Group", "Modalità di avvio");
-    assert_eq!(find(0, "Button", "Schermata principale")["toggled"], "True");
-    assert_eq!(find(0, "Button", "Foglio bianco (Avvio rapido)")["toggled"], "False");
+    assert_eq!(find(0, "ComboBox", "Modalità di avvio")["value"], "Schermata principale");
+    find(0, "Group", "Vista file barra laterale");
+    assert_eq!(find(0, "Button", "Albero")["toggled"], "True");
+    assert_eq!(find(0, "Button", "Anteprime")["toggled"], "False");
     let steps = find(0, "Slider", "File recenti da conservare");
     assert_eq!((steps["value"].as_str(), steps["max_numeric_value"].as_f64()), (Some("5"), Some(20.)));
     let actions = steps["on_action"].to_string();
     assert!(actions.contains("Increment") && actions.contains("Decrement"), "{actions}");
-    assert_eq!(find(2, "ListBox", "Famiglia carattere")["value"], "Literata");
-    assert_eq!(find(2, "ListBoxOption", "Literata")["selected"], true);
+    assert_eq!(find(2, "ComboBox", "Famiglia carattere")["value"], "Literata");
 }
 
 #[gpui::test]
 fn the_arrows_go_through_the_fonts(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
-    test.keys("mod-, down down tab end");
+    test.keys("mod-, down down tab").press("enter").keys("end enter");
     let last = test.settings_now().font_family;
-    test.keys("home");
+    test.press("enter").keys("home enter");
     assert_eq!(test.settings_now().font_family, FontFamily::Literata);
-    test.keys("down");
+    test.press("enter").keys("down enter");
     assert_eq!(test.settings_now().font_family, FontFamily::Inter);
+    // The first letters of a name go to it.
+    test.press("enter").write("lit").keys("enter");
+    assert_eq!(test.settings_now().font_family, FontFamily::Literata);
     assert_ne!(last, FontFamily::Literata);
 }
 
@@ -2289,27 +2342,28 @@ fn a_file_is_taken_back_from_a_backup(cx: &mut TestAppContext) {
     test.write("adesso ").wait(2.1).write("non salvato ");
     assert_eq!(test.on_disk("vault/uno.md"), "adesso prima");
     test.keys("mod-,");
-    test.window.update_in(test.cx, |this, window, cx| {
-        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
-        window.focus(&focus, cx);
-    });
-    test.write("sfoglia i").click("settings.saving.browseBackups");
-    assert_eq!(test.names("ListBox").len(), 2);
-    assert_eq!(test.names("ListBoxOption").len(), 4, "{:?}", test.names("ListBoxOption"));
-    test.keys("tab down enter").answer("Ripristina");
+    test.search_settings("sfoglia i").click("settings.saving.browseBackups");
+    let files = |test: &mut Test| test.names("Button").into_iter().filter(|name| name.contains(": ")).collect::<Vec<_>>();
+    assert_eq!((test.names("Button").iter().filter(|name| name.ends_with("3 file")).count(), files(&mut test).len()), (1, 0));
+    // The keyboard is enough: the backup, and then its files.
+    test.keys("tab").press("enter");
+    assert_eq!(files(&mut test), ["Ripristina: due.md", "Ripristina: uno.md", "Apri: Senza titolo"]);
+    test.keys("tab tab").press("enter").answer("Ripristina");
     assert_eq!((test.shown(0), test.on_disk("vault/uno.md")), ("prima".into(), "prima".into()));
     assert_eq!(test.notices(), ["File ripristinato", "Aggiornato dal disco"]);
-    // After a click the keys are still for the list.
-    test.click("backup-file-0").keys("down up");
     // A copy that an older version emptied does not take the place of a good file.
     let copy = std::fs::read_dir(folder.path().join("copie/backup")).unwrap().next().unwrap().unwrap().path();
     std::fs::write(copy.join("due.md"), "").unwrap();
-    test.keys("up enter").answer("Ripristina");
+    test.click("backup-file-0").answer("Ripristina");
     assert_eq!(test.on_disk("vault/due.md"), "due");
     assert_eq!(test.notices().last().unwrap(), "Impossibile ripristinare il file");
     // The document without a file is another document.
-    test.keys("end enter escape");
+    test.click("backup-file-2").keys("escape");
     assert_eq!(test.tabs(0), ["Senza titolo*", "uno", "Senza titolo*"]);
+    // From the menu they are open at once.
+    test.does(crate::menus::ShowBackups);
+    assert!(test.cx.debug_bounds("backup-0").is_some());
+    test.keys("escape");
     assert!(test.shown(0).starts_with("parola parola"));
 }
 
@@ -2392,13 +2446,12 @@ fn the_folders_are_chosen_in_the_settings(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.keys("mod-,").click("settings.tabs.vaultData");
-    assert_eq!(test.rows(), ["Vault", "Sincronizzazione P2P", "Backup", "Salvataggio automatico"]);
+    assert_eq!(test.rows(), ["Vault", "Impostazioni", "Salvataggio automatico", "Sincronizzazione P2P", "Backup", "Cronologia versioni nel vault", "Sfoglia i backup…"]);
     let path = folder.path().to_owned();
     test.click("settings.vaultData.vault");
     test.cx.simulate_path_prompt_response(|_| Some(vec![path.clone()]));
     test.cx.run_until_parked();
     assert_eq!(test.settings_now().vault_folder, path.to_string_lossy());
-    assert_eq!(test.rows().len(), 5);
     test.click("settings.vaultData.vault-clear");
     assert_eq!(test.settings_now().vault_folder, "");
 }
@@ -2411,12 +2464,15 @@ fn what_is_behind_the_settings_does_not_take_the_keys(cx: &mut TestAppContext) {
     test.open("uno.md").write("1 ").keys("mod-, mod-f f2").write("x");
     assert!(test.has_settings());
     assert!(test.window.read_with(test.cx, |this, _| this.find.is_none()));
-    assert_eq!((test.shown(0), test.tabs(0)), ("1 uno".into(), vec!["uno*".to_owned()]));
+    // Who goes to another window has saved.
+    assert_eq!((test.shown(0), test.on_disk("uno.md")), ("1 uno".into(), "1 uno".into()));
+    test.keys("escape").write("2 ");
+    assert_eq!((test.shown(0), test.tabs(0)), ("1 2 uno".into(), vec!["uno*".to_owned()]));
     // The automatic save on again saves what was waiting.
     test.wait(60.);
     test.cx.update(|_, cx| crate::settings_panel::change(cx, |settings| settings.auto_save_interval = 2000.));
     test.wait(2.1);
-    assert_eq!(test.on_disk("uno.md"), "1 uno");
+    assert_eq!(test.on_disk("uno.md"), "1 2 uno");
 }
 
 #[gpui::test]
@@ -2566,15 +2622,6 @@ fn the_edges_are_dragged_and_have_keys(cx: &mut TestAppContext) {
 }
 
 impl Test<'_> {
-    /// Gives the keys to the filter of the settings.
-    fn focus_filter(&mut self) {
-        self.cx.run_until_parked();
-        self.window.update_in(self.cx, |this, window, cx| {
-            let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
-            window.focus(&focus, cx);
-        });
-        self.cx.run_until_parked();
-    }
 }
 
 #[gpui::test]
@@ -2584,7 +2631,7 @@ fn the_user_chooses_the_keys(cx: &mut TestAppContext) {
     let bold = "keybindings.action.format.bold";
     test.put("uno.md", "uno");
     test.open("uno.md").keys("mod-,");
-    test.focus_filter();
+    test.search_settings("");
     test.write("grassetto").click(bold);
     // The keys of another command: they are exchanged. What writes is not taken.
     test.keys("a mod-k");
@@ -2605,7 +2652,7 @@ fn the_user_chooses_the_keys(cx: &mut TestAppContext) {
     assert_eq!(Environment::load(folder.path().join("config")).shortcuts.len(), 2);
 
     test.keys("escape mod-,");
-    test.focus_filter();
+    test.search_settings("");
     test.write("grassetto").click("keybindings.action.format.bold-reset");
     // Also the command that had taken these keys.
     test.keys("escape mod-a mod-b").wait(2.1);
@@ -3939,7 +3986,7 @@ fn who_chooses_a_keyboard_hears_it(cx: &mut TestAppContext) {
     test.keys("mod-,").click("settings.tabs.sounds").click("settings.experience.typingSound-2");
     assert!(test.loudness() > 0.);
     while test.loudness() > 0. {}
-    test.click("settings.experience.volume−");
+    test.keys("tab left");
     assert!(test.loudness() > 0.);
     let now = test.mix();
     assert_eq!((now.typing_sound, now.typing_volume), (TypingSound::CherryMxBrown, 0.45));
@@ -4096,7 +4143,7 @@ fn a_mix_is_saved_with_a_name(cx: &mut TestAppContext) {
     change(&mut test, |settings| settings.ambient_mix[Channel::Noise].on = false);
     test.turn_the_wheel("mix-0", 5000.).click("mixes").click("menu-2").press("up enter").keys("escape");
     assert_eq!(names(&mut test).len(), 2, "there is nothing to save");
-    assert!(test.window.read_with(test.cx, |this, _| this.settings.is_some()), "the menu closed, and not the settings");
+    assert!(test.has_settings(), "the menu closed, and not the settings");
     test.click("mixes").click("menu-1");
     assert_eq!(test.mix().ambient_mix[Channel::Noise].volume, 0.8);
 }
@@ -4242,8 +4289,9 @@ fn a_snippet_is_changed_and_deleted(cx: &mut TestAppContext) {
 fn what_has_the_keys_is_in_sight(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
+    test.keys("mod-,");
     test.cx.simulate_resize(gpui::size(gpui::px(1000.), gpui::px(480.)));
-    test.keys("mod-,").click("settings.tabs.sounds");
+    test.click("settings.tabs.sounds");
     let height = test.cx.update(|window, _| window.viewport_size().height);
     assert!(test.cx.debug_bounds("mixer-noise").unwrap().top() > height, "it is below");
     // The switch of the last channel, with its key.
@@ -4276,8 +4324,8 @@ fn a_translation_of_the_community_is_a_language_as_the_others(cx: &mut TestAppCo
     test.click("settings.language.community-0");
     assert_eq!(test.mix().language, "de");
     // What it does not say is in English.
-    let dialogs = test.names("Dialog");
-    assert!(dialogs.contains(&"Einstellungen".to_owned()), "{dialogs:?}");
+    let settings = test.names("Main");
+    assert!(settings.contains(&"Einstellungen".to_owned()), "{settings:?}");
     assert!(test.names("Tab").contains(&"General".to_owned()));
 }
 
@@ -4289,7 +4337,7 @@ fn a_file_with_some_words_changes_only_those(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.cx.update(|_, cx| cx.global_mut::<Environment>().find_languages());
     test.keys("mod-,").click("settings.tabs.language");
-    assert!(test.names("Dialog").contains(&"Preferenze".to_owned()));
+    assert!(test.names("Main").contains(&"Preferenze".to_owned()));
     assert!(test.names("Tab").contains(&"Generali".to_owned()), "{:?}", test.names("Tab"));
     assert!(test.cx.debug_bounds("settings.language.community-0").is_none(), "it is not another language");
     // The settings cover the document: its link is not for now.
@@ -4302,7 +4350,7 @@ fn the_app_says_what_it_is_and_whom_it_owes(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.keys("mod-,").click("settings.tabs.about");
-    let version = crate::settings_panel::version();
+    let version = crate::settings_rows::version();
     assert!(version.starts_with("0.") && version != env!("CARGO_PKG_VERSION"), "{version}");
     assert_eq!(test.names("Link"), ["Download e versioni", "Guida all'installazione", "Codice sorgente"]);
     test.click("about.links.source");
@@ -4785,12 +4833,7 @@ fn a_diagram_shows_its_source_too_if_the_settings_say_so(cx: &mut TestAppContext
     };
     let closed = height(&mut test);
     test.keys("mod-,");
-    test.window.update_in(test.cx, |this, window, cx| {
-        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
-        window.focus(&focus, cx);
-    });
-    test.cx.run_until_parked();
-    test.write("diagrammi");
+    test.search_settings("diagrammi");
     assert_eq!(test.rows(), ["Diagrammi: mostra codice e anteprima"]);
     test.click("settings.editor.mermaidSplitView").keys("escape").wait(1.);
     assert!(test.settings_now().mermaid_split_view);
@@ -4987,7 +5030,7 @@ fn files_from_the_system_are_the_only_ones(cx: &mut TestAppContext) {
     let (window, cx) = cx.add_window_view(LetteraWindow::new);
     window.update_in(cx, |this, window, cx| this.start(crate::Start::Files(vec![due]), window, cx));
     cx.run_until_parked();
-    let mut test = Test { window, cx, folder: &folder };
+    let mut test = whole(window, cx, &folder);
     assert_eq!(test.tabs(0), ["due"]);
 }
 
@@ -5083,7 +5126,7 @@ fn the_page_has_the_font_that_was_chosen(cx: &mut TestAppContext) {
     };
     test.open("uno.md");
     assert!(font(&mut test).contains("Literata"));
-    test.keys("mod-, down down tab home down escape");
+    test.keys("mod-, down down tab").press("enter").keys("home down enter escape");
     assert_eq!(font(&mut test), "Inter");
     // One that this computer does not have.
     test.cx.update(|_, cx| {
@@ -5266,7 +5309,7 @@ fn the_news_are_shown_once_after_a_new_version(cx: &mut TestAppContext) {
     use crate::news::are_to_show;
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
-    let current = crate::settings_panel::version();
+    let current = crate::settings_rows::version();
     let ask = |test: &mut Test| {
         let shown = test.cx.update(|_, cx| are_to_show(cx));
         test.cx.run_until_parked();
@@ -6080,11 +6123,7 @@ fn the_space_is_made_joined_changed_and_left_in_the_settings(cx: &mut TestAppCon
     assert_eq!(*swarm.asked.lock().unwrap(), [Go::Join("di prima".into())], "the space of the last time");
     // Only its row, to have all of it in sight.
     test.keys("mod-,");
-    test.window.update_in(test.cx, |this, window, cx| {
-        let focus = this.settings.as_ref().unwrap().0.read(cx).query_focus(cx);
-        window.focus(&focus, cx);
-    });
-    test.write("p2p");
+    test.search_settings("p2p");
     assert!(test.spoken().contains("Scegli prima una cartella vault"));
     test.click("sync-copy");
     assert_eq!(test.cx.read_from_clipboard().and_then(|item| item.text()).as_deref(), Some("spazio"));
@@ -6102,7 +6141,7 @@ fn the_space_is_made_joined_changed_and_left_in_the_settings(cx: &mut TestAppCon
     test.keys("tab tab tab").press("enter");
     assert!(!folder.path().join("config/sync-ticket").exists());
     assert!(test.cx.update(|_, cx| !cx.global::<Sync>().status.running));
-    test.click("sync-ticket").write("storto").click("sync-join");
+    test.click("sync-way-1").click("sync-ticket").write("storto").click("sync-join");
     assert!(test.spoken().contains("invalid ticket"));
     test.keys("mod-a").click("sync-ticket").keys("mod-a").write("buono").press("enter");
     assert_eq!(test.on_disk("config/sync-ticket"), "buono");
@@ -6187,7 +6226,7 @@ fn the_first_keys_are_in_the_new_sheet(cx: &mut TestAppContext) {
     });
     // At once: nothing waits for a page that has to load.
     cx.simulate_input("subito");
-    let mut test = Test { window, cx, folder: &folder };
+    let mut test = whole(window, cx, &folder);
     assert_eq!((test.shown(0), test.tabs(0).len()), ("subito".into(), 1));
 }
 

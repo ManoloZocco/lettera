@@ -24,6 +24,15 @@ impl Shortcut {
         self.key.strip_prefix(PREFIX).unwrap_or(self.key)
     }
 
+    /// The group it is shown in: the last word of its name in the texts.
+    pub fn group(&self) -> &'static str {
+        match self.id().split_once('.').unwrap_or_default() {
+            ("format", "h1" | "h2" | "h3") => "headings",
+            ("mode", _) => "writingModes",
+            (group, _) => group,
+        }
+    }
+
     /// The keys of now, and if it was the user to choose them.
     pub fn now(&self, chosen: &[(String, String)]) -> (String, bool) {
         let mine = chosen.iter().find(|(id, _)| id == self.id());
@@ -49,9 +58,9 @@ pub const ALL: &[Shortcut] = shortcuts! {
     "edit.redo", "Mod+Shift+Z", editor::Redo;
     "edit.find", "Mod+F", menus::Find;
     "edit.findReplace", REPLACE, menus::Replace;
-    "edit.thesaurus", "Mod+Shift+T", menus::Synonyms;
     "edit.duplicateSelection", "Mod+Shift+D", editor::Duplicate;
     "edit.pastePlainText", "Mod+Shift+V", editor::PasteText;
+    "edit.thesaurus", "Mod+Shift+T", menus::Synonyms;
     "format.bold", "Mod+B", editor::Bold;
     "format.italic", "Mod+I", editor::Italic;
     "format.underline", "Mod+U", editor::Underline;
@@ -188,6 +197,11 @@ pub fn shown(keys: &str) -> SharedString {
         key => key,
     });
     shown.into()
+}
+
+/// The keys with the names that are on a keyboard, where they are chosen.
+pub(crate) fn written(keys: &str) -> SharedString {
+    keys.replace("Mod", if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }).into()
 }
 
 /// The keys as GPUI wants them. With a sign that is above another one, both ways of saying it.

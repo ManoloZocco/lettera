@@ -1,5 +1,7 @@
 //! A menu that opens where the user clicked.
 
+use std::time::{Duration, Instant};
+
 use gpui::{
     Anchor, App, Bounds, Context, EventEmitter, FocusHandle, Focusable, FontWeight, KeyDownEvent, MouseButton, Pixels, Point, Role, ScrollHandle, SharedString, Window,
     accesskit::Toggled, anchored, deferred, div, point, prelude::*, px,
@@ -9,6 +11,9 @@ use crate::shade::{Shade, Shaded as _};
 use crate::icons::sized;
 use crate::look::{self, color};
 use crate::palette::Dismiss;
+
+/// After this what is typed is another word.
+const PAUSE: Duration = Duration::from_millis(700);
 
 /// A row of a menu.
 pub struct Item<T> {
@@ -81,6 +86,8 @@ pub struct Popup<T> {
     selected: usize,
     focus: FocusHandle,
     scroll: ScrollHandle,
+    /// The first letters of what the user looks for, and when the last one came.
+    typed: (String, Instant),
 }
 
 impl<T: 'static> EventEmitter<Done<T>> for Popup<T> {}
@@ -97,12 +104,31 @@ impl<T: Clone + 'static> Popup<T> {
         window.focus(&focus, cx);
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(Done(None))).detach();
         let selected = items.iter().position(|item| item.on == Some(true)).unwrap_or(0);
-        Self { label, is_titled: false, items, at: at.into(), selected, focus, scroll: ScrollHandle::new() }
+        let scroll = ScrollHandle::new();
+        scroll.scroll_to_item(selected);
+        Self { label, is_titled: false, items, at: at.into(), selected, focus, scroll, typed: (String::new(), Instant::now()) }
     }
 
     #[cfg(test)]
     pub fn labels(&self) -> Vec<SharedString> {
         self.items.iter().map(|item| item.label.clone()).collect()
+    }
+
+    /// Goes to the next row that starts with what is being typed.
+    fn find(&mut self, typed: &str) {
+        let now = Instant::now();
+        if now.duration_since(self.typed.1) > PAUSE {
+            self.typed.0.clear();
+        }
+        self.typed.0.push_str(&typed.to_lowercase());
+        self.typed.1 = now;
+        // The same letter again is for the one after.
+        let from = self.selected + usize::from(self.typed.0 == typed.to_lowercase());
+        let order = (from..self.items.len()).chain(0..from.min(self.items.len()));
+        let found = |ix: &usize| self.items[*ix].label.to_lowercase().starts_with(&self.typed.0);
+        if let Some(found) = order.into_iter().find(found) {
+            self.selected = found;
+        }
     }
 
     fn key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
@@ -118,8 +144,12 @@ impl<T: Clone + 'static> Popup<T> {
                     cx.emit(Done(item.map(|item| item.does.clone())));
                 }
             }
-            _ => return,
+            _ => match &event.keystroke.key_char {
+                Some(typed) if !event.keystroke.modifiers.modified() || event.keystroke.modifiers.shift => self.find(typed),
+                _ => return,
+            },
         }
+        self.scroll.scroll_to_item(self.selected);
         cx.stop_propagation();
         cx.notify();
     }

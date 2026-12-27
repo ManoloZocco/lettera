@@ -77,7 +77,7 @@ pub fn start(cx: &mut App) {
     let source = Source {
         get: Arc::new(web::get),
         key: KEY,
-        current: crate::settings_panel::version(),
+        current: crate::settings_rows::version(),
         targets: Arc::new(install::targets),
         install: Arc::new(install::install),
         restart,
@@ -122,7 +122,9 @@ fn find(source: &Source, channel: UpdateChannel) -> Result<Option<Update>, Strin
 
 /// Tells something to the window that the user is in.
 fn say(text: SharedString, cx: &mut App) {
-    if let Some(window) = cx.active_window().and_then(|window| window.downcast::<LetteraWindow>()) {
+    if let Some(settings) = cx.active_window().and_then(|window| window.downcast::<crate::settings_panel::SettingsPanel>()) {
+        settings.update(cx, |panel, _, cx| panel.tell(text, cx)).ok();
+    } else if let Some(window) = crate::front(cx) {
         window.update(cx, |this, _, cx| this.notify("update", text, None, None, cx)).ok();
     }
 }

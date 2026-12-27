@@ -22,6 +22,8 @@ pub(crate) enum Tone {
     Primary,
     /// One with an edge.
     Outline,
+    /// One that is beside it, for who changes idea.
+    Secondary,
     /// One that is seen only under the pointer.
     Ghost,
     /// One that takes something away.
@@ -35,6 +37,7 @@ pub(crate) enum Size {
     Medium,
     Large,
     /// A square for an icon.
+    Icon,
     LargeIcon,
 }
 
@@ -48,6 +51,7 @@ fn inks(tone: Tone, colors: &Palette) -> [Hsla; 4] {
     match tone {
         Tone::Primary => [color(colors.primary_foreground), primary, color(colors.primary_foreground), primary.opacity(0.9)],
         Tone::Outline => [quiet, none, strong, strong.opacity(0.05)],
+        Tone::Secondary => [quiet, strong.opacity(0.1), strong, strong.opacity(0.2)],
         Tone::Ghost => [quiet, none, strong, strong.opacity(0.1)],
         Tone::Destructive => [red, none, red, red.opacity(0.1)],
     }
@@ -76,6 +80,7 @@ pub(crate) fn action(id: impl Into<gpui::ElementId>, label: SharedString, tone: 
         Size::Small => button.h(px(24.)).px_2(),
         Size::Medium => button.h(px(28.)).px(px(10.)),
         Size::Large => button.h(px(32.)).px_3(),
+        Size::Icon => button.size(px(24.)),
         Size::LargeIcon => button.size(px(32.)),
     }
 }
@@ -111,38 +116,73 @@ pub(crate) fn segment((id, ix): (&'static str, usize), label: SharedString, sele
 /// What a slider does with a new value.
 pub(crate) type Slide = Rc<dyn Fn(f64, &mut Window, &mut App)>;
 
+/// The numbers of a slider.
+#[derive(Clone)]
+pub(crate) struct Scale {
+    pub value: f64,
+    pub range: (f64, f64),
+    /// The least that a value changes by.
+    pub step: f64,
+    /// How far an arrow goes.
+    pub arrow: f64,
+    /// The value, as it is said.
+    pub text: SharedString,
+}
+
+/// How a slider looks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Track {
+    /// A ring on a grey line.
+    Plain,
+    /// The line has a color up to the handle, as in the controls of the system.
+    Filled,
+    /// A full handle on a thin grey line.
+    Thin,
+}
+
 /// A value from 0 to 1 on a line.
 pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: bool, slide: Slide, colors: &Palette) -> Stateful<Div> {
+    let percent = (value * 100.).round();
+    let scale = Scale { value: percent, range: (0., 100.), step: 1., arrow: 5., text: format!("{percent}%").into() };
+    scale_slider(id, label, scale, Track::Plain, off, Rc::new(move |to, window, cx| slide(to / 100., window, cx)), colors)
+}
+
+/// A number on a line.
+pub(crate) fn scale_slider(id: &'static str, label: SharedString, scale: Scale, track: Track, off: bool, slide: Slide, colors: &Palette) -> Stateful<Div> {
     /// How large the handle is.
     const THUMB: f32 = 16.;
-    /// How far an arrow goes.
-    const STEP: f64 = 0.05;
-    let percent = (value * 100.).round();
-    let by = move |more: bool| ((percent / 100. + if more { STEP } else { -STEP }) * 100.).round().clamp(0., 100.) / 100.;
+    let Scale { value, range: (least, most), step, arrow, text } = scale;
+    let on_a_step = move |to: f64| (least + ((to - least) / step).round() * step).clamp(least, most);
+    let by = move |more: bool| on_a_step(value + if more { arrow } else { -arrow });
     let by_voice = |more: bool| {
         let slide = slide.clone();
         move |_: Option<&ActionData>, window: &mut Window, cx: &mut App| slide(by(more), window, cx)
     };
     let at = move |place: Pixels, line: Bounds<Pixels>| {
         let along = (place - line.left() - px(THUMB / 2.)) / (line.size.width - px(THUMB));
-        (f64::from(along).clamp(0., 1.) * 100.).round() / 100.
+        on_a_step(least + f64::from(along).clamp(0., 1.) * (most - least))
     };
-    let line = div()
-        .absolute()
-        .left_0()
-        .right_0()
-        .top(px(7.))
-        .h(px(6.))
-        .rounded_full()
-        .bg(color(colors.foreground).opacity(0.1));
-    let share = value.clamp(0., 1.) as f32;
+    let share = ((value - least) / (most - least)).clamp(0., 1.) as f32;
+    let (is_filled, tall) = (track == Track::Filled, if track == Track::Thin { 4. } else { 6. });
+    // Up to the middle of the handle.
+    let filled = is_filled.then(|| {
+        let end = div().absolute().left(relative(share)).w(px(THUMB / 2.));
+        div()
+            .absolute()
+            .top(px(7.))
+            .left_0()
+            .right(px(THUMB))
+            .h(px(6.))
+            .child(div().absolute().left_0().w(relative(share)).h_full().rounded_l_full().bg(color(colors.primary)))
+            .child(end.h_full().bg(color(colors.primary)))
+    });
     let thumb = div()
         .size(px(THUMB))
         .flex_none()
         .rounded_full()
         .border_2()
         .border_color(color(colors.primary))
-        .bg(color(colors.background))
+        .bg(color(if track == Track::Plain { colors.background } else { colors.primary }))
         .shade(Shade::Small);
     let place = div().absolute().top(px(2.)).left_0().right(px(THUMB)).h(px(THUMB)).child(div().absolute().left(relative(share)).child(thumb));
     let slider = div()
@@ -150,15 +190,16 @@ pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: boo
         .debug_selector(|| id.to_owned())
         .role(Role::Slider)
         .aria_label(label)
-        .aria_value(format!("{percent}%"))
-        .aria_numeric_value(percent)
-        .aria_min_numeric_value(0.)
-        .aria_max_numeric_value(100.)
+        .aria_value(text)
+        .aria_numeric_value(value)
+        .aria_min_numeric_value(least)
+        .aria_max_numeric_value(most)
         .relative()
         .w_full()
         .h(px(20.))
         .rounded_full()
-        .child(line)
+        .child(div().absolute().top(px(10. - tall / 2.)).h(px(tall)).left_0().right_0().rounded_full().bg(color(colors.foreground).opacity(0.1)))
+        .children(filled)
         .child(place);
     if off {
         return slider.a11y_synthetic_children(|builder| builder.parent_node().set_disabled()).opacity(0.4).cursor_not_allowed();
@@ -174,8 +215,8 @@ pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: boo
             let to = match event.keystroke.key.as_str() {
                 "left" | "down" => by(false),
                 "right" | "up" => by(true),
-                "home" => 0.,
-                "end" => 1.,
+                "home" => least,
+                "end" => most,
                 _ => return,
             };
             cx.stop_propagation();
@@ -211,10 +252,28 @@ pub(crate) fn slider(id: &'static str, label: SharedString, value: f64, off: boo
         )
 }
 
+/// A text that does something, with a line under it.
+pub(crate) fn link(id: impl Into<gpui::ElementId>, label: SharedString, size: f32, colors: &Palette) -> Stateful<Div> {
+    let strong = color(colors.foreground);
+    bare(id, label.clone(), colors)
+        .group(ACTION)
+        .tab_index(0)
+        .flex_none()
+        .gap_1p5()
+        .h(px(24.))
+        .text_size(px(size))
+        .text_color(color(colors.muted_foreground))
+        .hover(move |s| s.text_color(strong))
+        // The line is a little below the text.
+        .child(div().relative().child(label).child(div().absolute().left_0().right_0().bottom(px(1.)).h(px(1.)).bg(color(colors.muted_foreground))))
+}
+
 /// The button of a choice from a list, with what is chosen. It opens a menu below it.
 pub(crate) fn select(id: impl Into<gpui::ElementId>, label: SharedString, picture: Option<&'static str>, shown: SharedString, colors: &Palette) -> Stateful<Div> {
     let primary = color(colors.primary);
     bare(id, label, colors)
+        .role(Role::ComboBox)
+        .aria_value(shown.clone())
         .tab_index(0)
         .relative()
         .w_full()

@@ -116,8 +116,7 @@ pub(crate) fn tick(now: i64, cx: &mut App) {
 
 /// The document in front, which a finished session is about.
 fn file_in_front(cx: &App) -> Option<String> {
-    let window = cx.active_window().or_else(|| cx.windows().into_iter().next())?.downcast::<LetteraWindow>()?;
-    window.read(cx).ok()?.panes.active()?.path.clone()
+    crate::front(cx)?.read(cx).ok()?.panes.active()?.path.clone()
 }
 
 /// If there is a session, or a break.

@@ -1,9 +1,10 @@
 //! The commands of the app, their keys and the menu bar.
 
-use gpui::{App, AsyncApp, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
+use gpui::{App, AsyncApp, Context, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window, actions};
 use lettera_editor::actions as editor;
 
 use crate::picture_edit::{InsertFromWeb, InsertPlaceholder};
+use crate::settings_panel::{self, Section};
 use crate::tables::InsertTable;
 use crate::window::LetteraWindow;
 use crate::{Environment, Start, open_window};
@@ -108,8 +109,16 @@ pub fn install(cx: &mut App) {
     cx.on_keyboard_layout_change(bind_keys).detach();
     cx.on_action(|_: &NewWindow, cx| open_window(Start::Empty, cx));
     // With a window open it is the window that answers. On macOS the app can have none.
-    cx.on_action(|_: &New, cx| open_window(Start::New, cx));
-    cx.on_action(|_: &Open, cx| open_window(Start::Ask, cx));
+    // The one of the settings leaves it to one with documents.
+    cx.on_action(|_: &New, cx| start_in_front(Start::New, cx));
+    cx.on_action(|_: &Open, cx| start_in_front(Start::Ask, cx));
+    cx.on_action(|_: &ShowNews, cx| in_front(cx, LetteraWindow::show_news).unwrap_or_default());
+    cx.on_action(|_: &ShowWelcome, cx| in_front(cx, LetteraWindow::show_welcome).unwrap_or_default());
+    cx.on_action(|_: &ShowBackups, cx| settings_panel::open_backups(cx));
+    cx.on_action(|_: &OpenSettings, cx| settings_panel::open(None, cx));
+    cx.on_action(|_: &ShowAbout, cx| settings_panel::open(Some(Section::About), cx));
+    cx.on_action(|_: &ShowShortcuts, cx| settings_panel::open(Some(Section::Shortcuts), cx));
+    cx.on_action(|_: &ShowSnippets, cx| settings_panel::open(Some(Section::Snippets), cx));
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
@@ -117,11 +126,34 @@ pub fn install(cx: &mut App) {
     cx.on_action(quit);
     cx.on_window_closed(|cx, _| {
         // As in the other apps of macOS, closing the last window does not end the app there.
-        if !cfg!(target_os = "macos") && cx.windows().is_empty() {
+        if crate::front(cx).is_some() {
+            return;
+        }
+        if !cfg!(target_os = "macos") {
             cx.quit();
+        } else if let Some(settings) = settings_panel::window(cx) {
+            // Alone they would have no documents to change.
+            settings.update(cx, |_, window, _| window.remove_window()).ok();
         }
     })
     .detach();
+}
+
+/// Does something in the window with documents that is in front, that comes before the others. If there is one.
+fn in_front(cx: &mut App, does: impl FnOnce(&mut LetteraWindow, &mut Window, &mut Context<LetteraWindow>)) -> Option<()> {
+    crate::front(cx)?
+        .update(cx, |this, window, cx| {
+            window.activate_window();
+            does(this, window, cx);
+        })
+        .ok()
+}
+
+fn start_in_front(start: Start, cx: &mut App) {
+    let given = start.clone();
+    if in_front(cx, |this, window, cx| this.start(given, window, cx)).is_none() {
+        open_window(start, cx);
+    }
 }
 
 /// The menu bar, in the language of the settings.

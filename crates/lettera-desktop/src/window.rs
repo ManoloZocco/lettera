@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use futures::lock::Mutex;
-use gpui::{
+use gpui::{AnyWindowHandle, 
     AsyncWindowContext, Context, Entity, FocusHandle, Focusable, PathPromptOptions, PromptButton,
     PromptLevel, Resource, SharedString, Subscription, Task, WeakEntity, Window, prelude::*, px,
 };
@@ -43,9 +43,8 @@ use crate::palette::{self, Choice, CommandPalette, Entry};
 use crate::recent;
 use crate::recovery::{self, Kept};
 use crate::compile::CompilePanel;
-use crate::restore::{self, BackupsPanel};
+use crate::restore::{self, Was};
 use crate::search::{Chosen as Place, SearchPanel};
-use crate::settings_panel::{Done, Section, SettingsPanel};
 use crate::side::{Heading, Panel, View, outline};
 use crate::start_screen::{Chosen, StartScreen};
 use crate::status_bar::Bar;
@@ -161,12 +160,10 @@ pub struct LetteraWindow {
     pub(crate) pomodoro: Option<(Entity<PomodoroPanel>, Subscription)>,
     /// What a screen reader hears of something that was done.
     pub(crate) said: SharedString,
-    pub(crate) settings: Option<(Entity<SettingsPanel>, Subscription)>,
     pub(crate) versions: Versions,
     pub(crate) news: Option<(Entity<NewsPanel>, Subscription)>,
     pub(crate) templates: Option<(Entity<Templates>, Subscription)>,
     pub(crate) welcome: Option<(Entity<Welcome>, Subscription)>,
-    pub(crate) backups: Option<(Entity<BackupsPanel>, Subscription)>,
     pub(crate) picture_dialog: Option<(Entity<crate::picture_dialog::PictureDialog>, Subscription)>,
     pub(crate) picture_fields: Option<crate::picture_edit::Fields>,
     /// The picture to cut, that is being read.
@@ -297,9 +294,7 @@ impl LetteraWindow {
             mixer: None,
             pomodoro: None,
             said: SharedString::default(),
-            settings: None,
             versions: Versions::default(),
-            backups: None,
             news: None,
             templates: None,
             welcome: None,
@@ -544,59 +539,14 @@ impl LetteraWindow {
         }
         self.give_modes(cx);
         self.restyle(window, cx);
-        if let Some((panel, _)) = &self.settings {
-            panel.update(cx, |panel, cx| panel.restyle(window, cx));
-        }
         if let Some((panel, _)) = &self.welcome {
             panel.update(cx, |panel, cx| panel.settings_changed(new_language, window, cx));
         }
     }
 
-    /// Opens the settings, or closes them.
-    pub fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.backups, self.compile) = (None, None, None);
-        (self.news, self.welcome, self.templates) = (None, None, None);
-        if self.settings.take().is_none()
-            && let Some(panel) = SettingsPanel::new(window, cx)
-        {
-            let events = cx.subscribe_in(&panel, window, |this, _, _: &Done, window, cx| {
-                this.settings = None;
-                this.give_keys(window, cx);
-                cx.notify();
-            });
-            self.settings = Some((panel, events));
-        }
-        self.give_keys(window, cx);
-        cx.notify();
-    }
-
-    fn show_settings(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
-        // Also if they are open on what the user is looking for.
-        self.settings = None;
-        self.toggle_settings(window, cx);
-        if let Some((panel, _)) = &self.settings {
-            panel.clone().update(cx, |panel, cx| panel.show(section, window, cx));
-        }
-    }
-
-    /// Opens the settings where they say which version this is.
-    pub fn show_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_settings(Section::About, window, cx);
-    }
-
-    /// Opens the settings on the keys of the commands.
-    pub fn show_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_settings(Section::Shortcuts, window, cx);
-    }
-
-    /// Opens the settings where the snippets are.
-    pub fn show_snippets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_settings(Section::Snippets, window, cx);
-    }
-
     /// Opens the documents that one can start from.
     pub fn show_templates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.backups, self.compile) = (None, None, None, None);
+        (self.palette, self.compile) = (None, None);
         (self.news, self.welcome, self.templates) = (None, None, None);
         let panel = Templates::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, templates::Chosen(text), window, cx| {
@@ -614,7 +564,7 @@ impl LetteraWindow {
 
     /// Opens what is new.
     pub fn show_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.backups, self.compile, self.welcome, self.templates) = (None, None, None, None, None, None);
+        (self.palette, self.compile, self.welcome, self.templates) = (None, None, None, None);
         let panel = NewsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, _: &news::Closed, window, cx| {
             this.news = None;
@@ -628,7 +578,7 @@ impl LetteraWindow {
 
     /// Opens the first settings, with a sheet to try them on.
     pub fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.backups, self.compile, self.news, self.templates) = (None, None, None, None, None, None);
+        (self.palette, self.compile, self.news, self.templates) = (None, None, None, None);
         let Some(panel) = Welcome::new(window, cx) else { return };
         let events = cx.subscribe_in(&panel, window, |this, _, _: &welcome::Done, window, cx| {
             this.welcome = None;
@@ -640,29 +590,10 @@ impl LetteraWindow {
         cx.notify();
     }
 
-    /// Opens the backups, to take a file back.
-    pub fn show_backups(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.settings, self.compile) = (None, None, None);
-        (self.news, self.welcome, self.templates) = (None, None, None);
-        let panel = BackupsPanel::new(cx);
-        let events = cx.subscribe_in(&panel, window, |this, _, chosen: &restore::Chosen, window, cx| match chosen {
-            restore::Chosen::Nothing => {
-                this.backups = None;
-                this.give_keys(window, cx);
-                cx.notify();
-            }
-            // The panel stays, for another one.
-            restore::Chosen::File(file, date) => this.restore_file(file.clone(), date, window, cx),
-        });
-        self.backups = Some((panel, events));
-        self.give_keys(window, cx);
-        cx.notify();
-    }
-
-    /// Puts back a file from a backup, after asking. A document that had no file opens as a new one.
-    pub(crate) fn restore_file(&mut self, file: restore::File, date: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// Puts back a file from a backup, after asking in the window that `asks`. A document that had no file opens as a new one.
+    pub(crate) fn restore_file(&mut self, file: restore::File, date: &str, asks: AnyWindowHandle, window: &mut Window, cx: &mut Context<Self>) {
         let texts = self.texts(cx);
-        let Some(path) = file.original else {
+        let Was::At(path) = file.was else {
             let read = std::fs::read_to_string(&file.copy).map_err(|error| error.to_string());
             let text = match read.and_then(|text| Document::parse(&text)) {
                 Ok(document) => {
@@ -674,12 +605,19 @@ impl LetteraWindow {
                 Err(_) => "settings.saving.restoreFailed",
             };
             let text = self.texts(cx).get(text);
+            crate::settings_panel::tell(text.clone(), cx);
             return self.notify("backups", text, Some(file.title.into()), None, cx);
         };
         let name = file_name(&path).to_owned();
         let question = texts.with("settings.saving.restoreConfirm", "name", &name).replace("{{date}}", date);
         let buttons = [PromptButton::ok(texts.get("settings.saving.restore")), PromptButton::cancel(texts.get("common.cancel"))];
-        let answer = window.prompt(PromptLevel::Warning, &question, None, &buttons, cx);
+        // The window of the documents can be the one that asks, that is busy.
+        let answer = if asks == window.window_handle() {
+            window.prompt(PromptLevel::Warning, &question, None, &buttons, cx)
+        } else {
+            let Ok(answer) = asks.update(cx, |_, window, cx| window.prompt(PromptLevel::Warning, &question, None, &buttons, cx)) else { return };
+            answer
+        };
         let turn = self.turn.clone();
         cx.spawn_in(window, async move |this, cx| {
             if answer.await != Ok(0) {
@@ -700,6 +638,7 @@ impl LetteraWindow {
                     Err(_) => ("settings.saving.restoreFailed", name.into()),
                 };
                 let text = texts.get(text);
+                crate::settings_panel::tell(format!("{text}: {detail}").into(), cx);
                 this.notify("backups", text, Some(detail), None, cx);
                 if restored.is_ok() {
                     // A save that waits for its turn has nothing more to write.
@@ -827,10 +766,6 @@ impl LetteraWindow {
             palette.focus_handle(cx)
         } else if let Some((dialog, _)) = &self.picture_dialog {
             dialog.focus_handle(cx)
-        } else if let Some((settings, _)) = &self.settings {
-            settings.focus_handle(cx)
-        } else if let Some((backups, _)) = &self.backups {
-            backups.focus_handle(cx)
         } else if let Some((news, _)) = &self.news {
             news.focus_handle(cx)
         } else if let Some((welcome, _)) = &self.welcome {
@@ -849,7 +784,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     pub(crate) fn is_covered(&self) -> bool {
-        self.settings.is_some() || self.backups.is_some() || self.news.is_some() || self.welcome.is_some() || self.templates.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
+        self.news.is_some() || self.welcome.is_some() || self.templates.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.

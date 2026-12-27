@@ -2,7 +2,7 @@
 //! `LETTERA_CONFIG=/a/folder cargo run --example show -- lettera::CommandPalette file.md`. What is
 //! the name of an action, a text to type after a `=`, a key after a `~`, a click at `^x,y`, the pointer at `?x,y`,
 //! a picture of the window to write after a `@`, or a `!` to print what VoiceOver finds, is done
-//! in order; the rest are files. With pictures the app stays behind the others, and ends after the last one.
+//! in order, in the last window that opened; the rest are files. With pictures the app stays behind the others, and ends after the last one.
 #![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
@@ -26,7 +26,7 @@ fn main() {
                 // The system does not ask to draw what nobody sees.
                 if pictures {
                     cx.update(|cx| {
-                        let window = *cx.windows().first().unwrap();
+                        let window = *cx.windows().last().unwrap();
                         window.update(cx, |_, window, cx| {
                             window.refresh();
                             window.draw(cx).clear(cx);
@@ -35,7 +35,7 @@ fn main() {
                     });
                 }
                 cx.update(move |cx| {
-                    let window = *cx.windows().first().unwrap();
+                    let window = *cx.windows().last().unwrap();
                     if let Some(file) = step.strip_prefix('@') {
                         let picture = window.update(cx, |_, window, _| window.render_to_image().unwrap());
                         picture.unwrap().save(file).unwrap();

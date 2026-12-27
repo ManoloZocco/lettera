@@ -52,8 +52,7 @@ pub fn schedule(cx: &mut App) {
 
 /// Tells the user, in the window in front.
 fn stopped(cx: &mut App) {
-    let window = cx.active_window().or_else(|| cx.windows().first().copied());
-    let Some(window) = window.and_then(|window| window.downcast::<LetteraWindow>()) else { return };
+    let Some(window) = crate::front(cx) else { return };
     window
         .update(cx, |this, _, cx| {
             let texts = &cx.global::<Environment>().texts;

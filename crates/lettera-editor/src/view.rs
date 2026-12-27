@@ -2971,7 +2971,9 @@ impl EditorView {
                         }
                     }
                 }
-                if !matches!(selection, Selection::Cells { .. }) {
+                // A field that is left has all of it selected, for who comes back.
+                let is_left = self.field.is_some() && !self.focus.is_focused(window);
+                if !is_left && !matches!(selection, Selection::Cells { .. }) {
                     for (from, to) in ranges
                         .iter()
                         .filter(|(a, b)| a < b && *a <= end && *b >= start)
