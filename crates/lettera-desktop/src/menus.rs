@@ -5,7 +5,7 @@ use lettera_editor::actions as editor;
 
 use crate::picture_edit::{InsertFromWeb, InsertPlaceholder};
 use crate::settings_panel::{self, Section};
-use crate::tables::InsertTable;
+use crate::tables::{Edit, EditTable, InsertTable};
 use crate::window::LetteraWindow;
 use crate::{Environment, Start, open_window};
 
@@ -30,6 +30,7 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new(key!("k"), CommandPalette, None),
         KeyBinding::new(key!("g"), GoToLine, None),
+        KeyBinding::new(key!("/"), ShowShortcuts, None),
         KeyBinding::new(key!(","), OpenSettings, None),
         // The plus is above the equals sign on some keyboards, and alone on others.
         KeyBinding::new(key!("="), ZoomIn, None),
@@ -75,6 +76,9 @@ pub fn bind_keys(cx: &mut App) {
         // In today's app it is ⌘⌫, that in every text deletes the line up to the cursor.
         KeyBinding::new(key!("shift-backspace"), DeleteCard, Some("Canvas > LetteraEditor")),
         KeyBinding::new(key!("alt-z"), UndoCards, Some("Cards")),
+        KeyBinding::new(key!("shift-backspace"), EditTable(Edit::DeleteRow), Some("LetteraEditor")),
+        KeyBinding::new(key!("alt-backspace"), EditTable(Edit::DeleteColumn), Some("LetteraEditor")),
+        KeyBinding::new(key!("alt-shift-backspace"), EditTable(Edit::DeleteTable), Some("LetteraEditor")),
         KeyBinding::new("escape", LeavePage, Some("Page")),
         KeyBinding::new(key!("alt-="), PageLarger, Some("Page")),
         KeyBinding::new(key!("alt-+"), PageLarger, Some("Page")),
@@ -117,7 +121,7 @@ pub fn install(cx: &mut App) {
     cx.on_action(|_: &ShowBackups, cx| settings_panel::open_backups(cx));
     cx.on_action(|_: &OpenSettings, cx| settings_panel::open(None, cx));
     cx.on_action(|_: &ShowAbout, cx| settings_panel::open(Some(Section::About), cx));
-    cx.on_action(|_: &ShowShortcuts, cx| settings_panel::open(Some(Section::Shortcuts), cx));
+    cx.on_action(|_: &ShowShortcuts, cx| in_front(cx, LetteraWindow::show_shortcuts).unwrap_or_default());
     cx.on_action(|_: &ShowSnippets, cx| settings_panel::open(Some(Section::Snippets), cx));
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());

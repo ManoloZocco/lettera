@@ -36,6 +36,7 @@ use crate::find::{Closed, FindPanel};
 use crate::look;
 use crate::modes::{self, Modes};
 use crate::news::{self, NewsPanel};
+use crate::shortcuts_panel::{self, ShortcutsPanel};
 use crate::templates::{self, Templates};
 use crate::welcome::{self, Welcome};
 use crate::notices::{self, Notice, Remedy};
@@ -162,6 +163,7 @@ pub struct LetteraWindow {
     pub(crate) said: SharedString,
     pub(crate) versions: Versions,
     pub(crate) news: Option<(Entity<NewsPanel>, Subscription)>,
+    pub(crate) shortcuts: Option<(Entity<ShortcutsPanel>, Subscription)>,
     pub(crate) templates: Option<(Entity<Templates>, Subscription)>,
     pub(crate) welcome: Option<(Entity<Welcome>, Subscription)>,
     pub(crate) picture_dialog: Option<(Entity<crate::picture_dialog::PictureDialog>, Subscription)>,
@@ -296,6 +298,7 @@ impl LetteraWindow {
             said: SharedString::default(),
             versions: Versions::default(),
             news: None,
+            shortcuts: None,
             templates: None,
             welcome: None,
             picture_dialog: None,
@@ -544,10 +547,29 @@ impl LetteraWindow {
         }
     }
 
+    /// Takes away the panels over the documents.
+    fn uncover(&mut self) {
+        (self.palette, self.compile, self.shortcuts) = (None, None, None);
+        (self.news, self.welcome, self.templates) = (None, None, None);
+    }
+
+    /// Opens all the keys.
+    pub fn show_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.uncover();
+        let panel = ShortcutsPanel::new(cx);
+        let events = cx.subscribe_in(&panel, window, |this, _, _: &shortcuts_panel::Closed, window, cx| {
+            this.shortcuts = None;
+            this.give_keys(window, cx);
+            cx.notify();
+        });
+        self.shortcuts = Some((panel, events));
+        self.give_keys(window, cx);
+        cx.notify();
+    }
+
     /// Opens the documents that one can start from.
     pub fn show_templates(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.compile) = (None, None);
-        (self.news, self.welcome, self.templates) = (None, None, None);
+        self.uncover();
         let panel = Templates::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, templates::Chosen(text), window, cx| {
             this.templates = None;
@@ -564,7 +586,7 @@ impl LetteraWindow {
 
     /// Opens what is new.
     pub fn show_news(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.compile, self.welcome, self.templates) = (None, None, None, None);
+        self.uncover();
         let panel = NewsPanel::new(cx);
         let events = cx.subscribe_in(&panel, window, |this, _, _: &news::Closed, window, cx| {
             this.news = None;
@@ -578,8 +600,8 @@ impl LetteraWindow {
 
     /// Opens the first settings, with a sheet to try them on.
     pub fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        (self.palette, self.compile, self.news, self.templates) = (None, None, None, None);
         let Some(panel) = Welcome::new(window, cx) else { return };
+        self.uncover();
         let events = cx.subscribe_in(&panel, window, |this, _, _: &welcome::Done, window, cx| {
             this.welcome = None;
             this.give_keys(window, cx);
@@ -768,6 +790,8 @@ impl LetteraWindow {
             dialog.focus_handle(cx)
         } else if let Some((news, _)) = &self.news {
             news.focus_handle(cx)
+        } else if let Some((shortcuts, _)) = &self.shortcuts {
+            shortcuts.focus_handle(cx)
         } else if let Some((welcome, _)) = &self.welcome {
             welcome.focus_handle(cx)
         } else if let Some((templates, _)) = &self.templates {
@@ -784,7 +808,7 @@ impl LetteraWindow {
 
     /// If there is a panel over the documents: what is typed is not for them.
     pub(crate) fn is_covered(&self) -> bool {
-        self.news.is_some() || self.welcome.is_some() || self.templates.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
+        self.news.is_some() || self.shortcuts.is_some() || self.welcome.is_some() || self.templates.is_some() || self.compile.is_some() || self.picture_dialog.is_some()
     }
 
     /// Opens the panel to find, or goes back to it.

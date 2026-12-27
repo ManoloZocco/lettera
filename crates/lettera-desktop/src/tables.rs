@@ -172,7 +172,10 @@ impl LetteraWindow {
         if self.is_covered() {
             return;
         }
-        let Some(view) = self.active_view(window, cx).filter(|view| table_of(view.read(cx)).is_some()) else { return };
+        let Some(view) = self.active_view(window, cx).filter(|view| table_of(view.read(cx)).is_some()) else {
+            // The keys can be of something else.
+            return cx.propagate();
+        };
         if what == Edit::Look {
             return self.open_panel(Panel::Table, cx);
         }

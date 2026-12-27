@@ -21,7 +21,7 @@ use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, CopyReport, Import, Export, InsertFootnote, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, CopyReport, Import, Export, InsertFootnote, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowNews, ShowShortcuts, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -1042,6 +1042,7 @@ impl Render for LetteraWindow {
                 let kind = this.texts(cx).get("command.category.export");
                 this.toggle_palette(&kind, window, cx);
             })))
+            .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| this.show_shortcuts(window, cx)))
             .on_action(cx.listener(|this, _: &ShowNews, window, cx| this.show_news(window, cx)))
             .on_action(cx.listener(|this, _: &ShowWelcome, window, cx| this.show_welcome(window, cx)))
             .on_action(cx.listener(|this, _: &CompileProject, window, cx| this.compile_project(false, window, cx)))
@@ -1161,6 +1162,7 @@ impl Render for LetteraWindow {
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))
             .children(self.news.as_ref().map(|(news, _)| news.clone()))
+            .children(self.shortcuts.as_ref().map(|(shortcuts, _)| shortcuts.clone()))
             .children(self.templates.as_ref().map(|(templates, _)| templates.clone()))
             .children(self.welcome.as_ref().map(|(welcome, _)| welcome.clone()))
             .children(self.picture_dialog.as_ref().map(|(dialog, _)| dialog.clone()))

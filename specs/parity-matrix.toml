@@ -338,6 +338,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "interfaccia:pannello-scorciatoie"
+gruppo = "C"
+origine = "src/components/editor/ShortcutsPanel.tsx (⌘/ apre tutte le scorciatoie, che si cambiano anche da lì; un tasto già preso si rifiuta)"
+destinazione = "crates/lettera-desktop/src/tests.rs (all_the_keys_are_in_one_panel_and_are_changed_there, every_command_that_says_its_keys_has_them)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "interfaccia:quadretti-tabella"
 gruppo = "C"
 origine = "src/components/editor/CommandPalette.tsx (la grandezza della tabella si sceglie con i quadretti, i numeri o i tasti)"
@@ -369,6 +378,15 @@ id = "interfaccia:tabella-pulsanti-sui-bordi"
 gruppo = "C"
 origine = "src/components/editor/TableHandles.tsx (i pulsanti compaiono col mouse; trascinati aggiungono righe e colonne o tolgono quelle vuote)"
 destinazione = "crates/lettera-desktop/src/tests.rs::the_buttons_of_a_table_come_with_the_pointer_and_are_dragged"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:tasti-elimina-tabella"
+gruppo = "B"
+origine = "src/components/editor/TipTapEditor.tsx (⇧⌘⌫ elimina la riga, ⌥⌘⌫ la colonna, ⇧⌥⌘⌫ la tabella)"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_keys_take_away_the_parts_of_a_table)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

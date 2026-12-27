@@ -59,6 +59,7 @@ mod settings_controls;
 mod settings_panel;
 mod settings_rows;
 mod side;
+mod shortcuts_panel;
 mod snippets;
 mod sound;
 mod spelling;

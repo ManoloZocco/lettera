@@ -10,12 +10,18 @@ use gpui::{
 use lettera_theme::Palette;
 
 use crate::Environment;
+use crate::controls::{Size, Tone, action, action_icon, link};
+use crate::icons::sized;
 use crate::look::{self, color};
+use crate::prose::prose;
 use crate::settings_panel;
 use crate::settings_rows::version;
-use crate::ui::{Keys, PANEL_WIDTH, button, dialog, outlined, step_inside};
+use crate::ui::{Keys, LIT, PANEL_WIDTH, bare, lit, sheet, step_inside};
 
 const RELEASES: &str = "https://github.com/ManoloZocco/Lettera/releases";
+
+/// How high the panel is without its text.
+const AROUND: Pixels = px(139.);
 
 /// A thing that changed, with the key of what kind of change it is.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -171,32 +177,43 @@ impl NewsPanel {
         cx.emit(Closed);
     }
 
-    fn release(release: &Release, colors: &Palette, cx: &App) -> gpui::AnyElement {
+    fn release(release: &Release, is_first: bool, colors: &Palette, cx: &App) -> gpui::AnyElement {
         let texts = &cx.global::<Environment>().texts;
-        let quiet = color(colors.muted_foreground);
+        let (strong, quiet) = (color(colors.foreground), color(colors.muted_foreground));
         let changes = release.changes.iter().map(|change| {
             let kind = texts.get(&format!("whatsNew.tag.{}", change.kind));
-            let is_new = change.kind == "new";
-            let tag = div().flex_none().w(px(84.)).child(
-                div()
-                    .px_1p5()
-                    .py_0p5()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(color(if is_new { colors.primary } else { colors.border }))
-                    .when(is_new, |tag| tag.bg(color(colors.primary)).text_color(color(colors.primary_foreground)))
-                    .text_size(px(11.))
-                    .text_center()
-                    .child(kind),
-            );
-            let words = div().w_0().flex_1().child(div().child(change.title.clone())).child(div().text_size(px(12.)).text_color(quiet).child(change.about.clone()));
+            let (ink, back, edge) = match change.kind.as_str() {
+                "new" => (color(colors.primary_foreground), color(colors.primary), color(colors.primary)),
+                "improved" => (strong, strong.opacity(0.1), color(colors.border)),
+                _ => (strong, gpui::transparent_black(), strong.opacity(0.4)),
+            };
+            let tag = div()
+                .flex_none()
+                .mt_0p5()
+                .px_1p5()
+                .py_0p5()
+                .rounded_lg()
+                .border_1()
+                .border_color(edge)
+                .bg(back)
+                .text_color(ink)
+                .text_size(px(11.))
+                .line_height(px(16.5))
+                .font_weight(FontWeight::MEDIUM)
+                .child(kind.to_uppercase());
+            let words = div()
+                .flex_1()
+                .min_w_0()
+                .child(div().text_size(px(14.)).line_height(px(20.)).child(prose(change.title.clone())))
+                .child(div().mt_0p5().text_size(px(12.)).line_height(px(19.5)).text_color(quiet).child(prose(change.about.clone())));
             div().w_full().flex().items_start().gap_3().child(tag).child(words)
         });
         // The width of the list, or the text is measured to go to a new line and then painted on one.
         div()
             .w_full()
             .px_6()
-            .py_3()
+            .pt(px(if is_first { 20. } else { 4. }))
+            .pb_5()
             .flex()
             .flex_col()
             .gap_3()
@@ -205,8 +222,8 @@ impl NewsPanel {
                     .flex()
                     .items_baseline()
                     .gap_2()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(format!("v{}", release.version)))
-                    .child(div().text_size(px(12.)).text_color(quiet).child(texts.date_of(&release.date))),
+                    .child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(format!("v{}", release.version)))
+                    .child(div().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(texts.date_of(&release.date))),
             )
             .children(changes)
             .into_any_element()
@@ -236,34 +253,81 @@ impl Render for NewsPanel {
         let keys: Keys<Self> = (Self::close, |this, forward, window, cx| {
             step_inside(&this.focus, forward, window, cx);
         });
+        let (strong, primary, line) = (color(colors.foreground), color(colors.primary), color(colors.border));
+        let date = self.releases.first().map(|release| texts.day_of(&release.date));
+        let date = date.map(|date| div().mt_0p5().text_size(px(11.)).line_height(px(16.5)).text_color(color(colors.muted_foreground)).child(date));
+        let close = texts.get("common.close");
+        let head = div()
+            .flex()
+            .items_start()
+            .gap_3()
+            .px_6()
+            .pt_5()
+            .pb_4()
+            .border_b_1()
+            .border_color(line)
+            .child(div().flex_none().mt_0p5().rounded_xl().bg(primary.opacity(0.1)).p_2().child(sized("sparkles", 18., primary)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().text_size(px(16.)).line_height(px(24.)).font_weight(FontWeight::SEMIBOLD).child(title.clone()))
+                    .children(date),
+            )
+            .child(
+                bare("news-close", close, &colors)
+                    .debug_selector(|| "news-close".into())
+                    .tab_index(0)
+                    .group(LIT)
+                    .size(px(24.))
+                    .hover(move |s| s.text_color(strong).bg(strong.opacity(0.05)))
+                    .child(lit("x", 16., &colors))
+                    .on_click(cx.listener(|_, _, _, cx| Self::close(cx))),
+            )
+            .into_any_element();
         let releases = self.releases;
-        let rows = list(self.list.clone(), move |ix, _, cx| Self::release(&releases[ix], &colors, cx)).size_full();
+        let rows = list(self.list.clone(), move |ix, _, cx| Self::release(&releases[ix], ix == 0, &colors, cx)).size_full();
         let body = div()
             .id("news")
             .role(Role::Document)
             .aria_label(spoken)
             .track_focus(&self.text)
             .on_key_down(cx.listener(|this, event, _, cx| this.key(event, cx)))
-            .h(px(440.).min(window.viewport_size().height * 0.65))
+            .relative()
+            .h(window.viewport_size().height * 0.8 - AROUND)
             .child(rows)
+            // Above the text, that would cover it.
+            .when(self.text.is_focused(window) && window.last_input_was_keyboard(), |body| {
+                body.child(div().absolute().inset_0().border_2().border_color(color(colors.ring)))
+            })
             .into_any_element();
         let foot = div()
             .flex()
+            .items_center()
             .justify_between()
-            .px_4()
-            .py_2()
+            .gap_3()
+            .px_6()
+            .py_3()
             .border_t_1()
-            .border_color(color(colors.border))
+            .border_color(line)
+            .bg(gpui::black().opacity(0.02))
             .child(
-                button("news-all", all.clone(), &colors)
+                link("news-all", all, 11., &colors)
                     .role(Role::Link)
                     .debug_selector(|| "news-all".into())
-                    .child(format!("{all} ↗"))
+                    .child(action_icon("external-link", 11., Tone::Ghost, &colors))
                     .on_click(|_, _, cx| cx.open_url(RELEASES)),
             )
-            .child(outlined("news-done", done, &colors).debug_selector(|| "news-done".into()).on_click(cx.listener(|_, _, _, cx| Self::close(cx))))
+            .child(
+                action("news-done", done.clone(), Tone::Primary, Size::Large, &colors)
+                    .debug_selector(|| "news-done".into())
+                    .px_4()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(done)
+                    .on_click(cx.listener(|_, _, _, cx| Self::close(cx))),
+            )
             .into_any_element();
-        dialog(("whats-new", title, PANEL_WIDTH), Some(&self.focus), keys, &colors, vec![body, foot], cx)
+        sheet(("whats-new", title, PANEL_WIDTH), Some(&self.focus), keys, &colors, vec![head, body, foot], cx)
     }
 }
 

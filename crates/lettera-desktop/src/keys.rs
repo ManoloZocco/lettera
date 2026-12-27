@@ -33,6 +33,17 @@ impl Shortcut {
         }
     }
 
+    #[cfg(test)]
+    pub fn is(&self, action: &dyn Action) -> bool {
+        (self.action)().partial_eq(action)
+    }
+
+    /// The first keys, as GPUI has them.
+    #[cfg(test)]
+    pub fn strokes(&self) -> Vec<String> {
+        for_gpui(self.keys)
+    }
+
     /// The keys of now, and if it was the user to choose them.
     pub fn now(&self, chosen: &[(String, String)]) -> (String, bool) {
         let mine = chosen.iter().find(|(id, _)| id == self.id());

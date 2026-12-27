@@ -14,6 +14,10 @@ const ITALIAN: &str = include_str!("../../../src/locales/it.json");
 
 const ENGLISH_MONTHS: [&str; 12] =
     ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const ITALIAN_MONTHS_WHOLE: [&str; 12] =
+    ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
+const ENGLISH_MONTHS_WHOLE: [&str; 12] =
+    ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ITALIAN_MONTHS: [&str; 12] =
     ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"];
 
@@ -115,6 +119,14 @@ impl Texts {
             false => format!("{} {day}, {year}", ENGLISH_MONTHS[index]),
         }
         .into()
+    }
+
+    /// The same, with the whole name of the month.
+    pub fn day_of(&self, date: &str) -> SharedString {
+        let day = self.date_of(date);
+        let index = date.split('-').nth(1).and_then(|month| month.parse::<usize>().ok()).unwrap_or(1).saturating_sub(1).min(11);
+        let (short, whole) = if self.italian { (ITALIAN_MONTHS[index], ITALIAN_MONTHS_WHOLE[index]) } else { (ENGLISH_MONTHS[index], ENGLISH_MONTHS_WHOLE[index]) };
+        day.replacen(short, whole, 1).into()
     }
 
     /// A moment, for people.

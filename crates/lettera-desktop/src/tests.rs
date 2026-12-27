@@ -2660,6 +2660,56 @@ fn the_user_chooses_the_keys(cx: &mut TestAppContext) {
     assert_eq!(test.on_disk("uno.md"), "uno");
 }
 
+#[gpui::test]
+fn every_command_that_says_its_keys_has_them(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let test = start(&folder, settings(), cx);
+    let without = test.cx.update(|_, cx| {
+        let keymap = cx.key_bindings();
+        let keymap = keymap.borrow();
+        let has = |shortcut: &crate::keys::Shortcut| {
+            keymap.bindings().any(|binding| {
+                let strokes = binding.keystrokes();
+                shortcut.is(binding.action()) && strokes.len() == 1 && shortcut.strokes().into_iter().any(|keys| gpui::Keystroke::parse(String::leak(keys)).unwrap() == *strokes[0].inner())
+            })
+        };
+        crate::keys::ALL.iter().filter(|shortcut| !has(shortcut)).map(|shortcut| shortcut.key).collect::<Vec<_>>()
+    });
+    assert_eq!(without, Vec::<&str>::new());
+}
+
+#[gpui::test]
+fn all_the_keys_are_in_one_panel_and_are_changed_there(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md").keys("mod-/");
+    let spoken = test.spoken();
+    let first = if cfg!(target_os = "macos") { "Elimina riga corrente: Cmd+Shift+Backspace" } else { "Elimina riga corrente: Ctrl+Shift+Backspace" };
+    for words in ["Scorciatoie da tastiera", "TITOLI", "Modalità di scrittura", first, "Stampa il documento"] {
+        assert!(spoken.to_lowercase().contains(&words.to_lowercase()), "{words}: {spoken}");
+    }
+    let bold = "shortcut-keybindings.action.format.bold";
+    let waits = |test: &mut Test, name: &str| test.names(name).into_iter().find(|said| said.starts_with("Grassetto"));
+    test.click(bold);
+    assert_eq!(waits(&mut test, "Status").as_deref(), Some("Grassetto: Premi un tasto..."));
+    // Those of another command are not taken, and nothing that has them starts.
+    test.keys("mod-k");
+    assert!(waits(&mut test, "Alert").unwrap().contains("Conflitto: "));
+    assert!(test.window.read_with(test.cx, |this, _| this.palette.is_none() && this.shortcuts.is_some()));
+    // Escape is of who waits, and then of the panel.
+    test.keys("escape");
+    assert!(test.window.read_with(test.cx, |this, _| this.shortcuts.is_some()));
+    test.press("enter").keys("mod-j");
+    assert_eq!(test.on_disk("config/keybindings.json"), "{\n  \"format.bold\": \"Mod+J\"\n}");
+    test.keys("escape mod-a mod-j").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "**uno**");
+    test.keys("mod-/").click("shortcut-reset-keybindings.action.format.bold");
+    assert_eq!(test.on_disk("config/keybindings.json"), "{}");
+    test.click("sheet-close").keys("mod-a mod-b").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "uno");
+}
+
 /// Opens a folder `libro` with some files, and gives the keys to the tree.
 fn tree<'a>(folder: &'a TempDir, files: &[(&str, &str)], cx: &'a mut TestAppContext) -> Test<'a> {
     let test = start(folder, settings(), cx);
@@ -4579,6 +4629,23 @@ fn a_table_is_made_grows_and_goes(cx: &mut TestAppContext) {
     test.keys("left").in_menu("Elimina tabella").wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "");
     assert_eq!(test.names("Toolbar"), Vec::<String>::new());
+}
+
+#[gpui::test]
+fn the_keys_take_away_the_parts_of_a_table(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "");
+    test.open("uno.md").keys("mod-k").write("tabella 3x3");
+    test.keys("enter").keys("mod-shift-backspace");
+    assert_eq!((test.table().len(), test.table()[0].len()), (2, 3));
+    test.keys("mod-alt-backspace");
+    assert_eq!((test.table().len(), test.table()[0].len()), (2, 2));
+    test.keys("mod-alt-shift-backspace").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "");
+    // Out of a table they are of the text.
+    test.write("due parole").keys(if cfg!(target_os = "macos") { "mod-backspace" } else { "mod-a delete" }).write("tre").keys("mod-shift-backspace").wait(2.1);
+    assert!(["tre", ""].contains(&test.on_disk("uno.md").as_str()));
 }
 
 #[gpui::test]
