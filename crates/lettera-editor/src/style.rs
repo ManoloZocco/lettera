@@ -41,6 +41,8 @@ pub struct Style {
     pub top: Pixels,
     /// The space below the document.
     pub bottom: Pixels,
+    /// The same, as a share of the height of the window: the larger of the two counts.
+    pub bottom_share: f32,
     /// The colours.
     pub colors: Colors,
 }
@@ -123,6 +125,7 @@ impl Default for Style {
             first_indent: 0.,
             top: px(48.),
             bottom: px(240.),
+            bottom_share: 0.,
             side: px(40.),
             side_share: 1.,
             colors: Colors::default(),

@@ -166,6 +166,7 @@ fn style(settings: &Settings, own: &Overrides, size: f64, scale: f64, cx: &App) 
         first_indent: 0.,
         top: px(0.),
         bottom: px(0.),
+        bottom_share: 0.,
         side: px(0.),
         // A heading at the start of a card is as low as in today's app.
         airy: true,

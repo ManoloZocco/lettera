@@ -543,9 +543,10 @@ impl EditorView {
 
     /// The first and the last line can be at the height of a typewriter, too.
     fn make_space(&mut self, window: &Window) {
-        let mut around = (self.style.top, self.style.bottom);
+        let height = window.viewport_size().height;
+        let below = height * self.style.bottom_share;
+        let mut around = (self.style.top, self.style.bottom.max(below));
         if let Some(Typewriter { position, .. }) = self.typewriter {
-            let height = window.viewport_size().height;
             around.0 = around.0.max(height * position);
             around.1 = around.1.max(height * (1. - position));
         }
