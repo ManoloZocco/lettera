@@ -155,6 +155,12 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
   const cardEditorRef = useRef<Editor | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // What is changed while an update is being installed would be lost at the restart.
+  const isUpdating = useAppStore((s) => s.isUpdating);
+  useEffect(() => {
+    if (containerRef.current) containerRef.current.inert = isUpdating;
+  }, [isUpdating]);
+
   // ── Cleanup on unmount ─────────────────────────────────
 
   useEffect(() => {

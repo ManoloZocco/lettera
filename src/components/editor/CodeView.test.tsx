@@ -107,6 +107,14 @@ describe("CodeView", () => {
     }
   });
 
+  it("opens read-only while an update is being installed, and can be written in again", () => {
+    useAppStore.setState({ isUpdating: true });
+    const view = mount();
+    expect([view.state.readOnly, view.contentDOM.getAttribute("contenteditable")]).toEqual([true, "false"]);
+    act(() => getCodeView(0)!.handle.setReadOnly(false));
+    expect([view.state.readOnly, view.contentDOM.getAttribute("contenteditable")]).toEqual([false, "true"]);
+  });
+
   it("renders the text with line numbers and no spellcheck", () => {
     mount();
     expect(container.querySelector(".cm-lineNumbers")).not.toBeNull();

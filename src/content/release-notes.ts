@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Durante un aggiornamento non si perde testo",
+        description:
+          "Mentre Lettera si aggiorna nei documenti aperti non si può scrivere, perché il testo aggiunto in quel momento andrebbe perso al riavvio. Ora vale anche per quelli aperti dopo l'inizio dell'aggiornamento e per le card.",
+      },
+      {
+        tag: "fixed",
         title: "Un ripristino non riuscito dice perché",
         description:
           "Se il file da ripristinare da un backup era in sola lettura o protetto, compariva solo «Impossibile ripristinare il file». Ora Lettera spiega che è protetto, che non è stato toccato e cosa fare.",

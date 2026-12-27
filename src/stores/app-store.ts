@@ -533,6 +533,8 @@ interface AppState {
   activePaneIndex: 0 | 1;
   splitRatio: number;
   editorsByPane: [Editor | null, Editor | null];
+  /** An update is being installed, and nothing can be written until the restart: a view that opens meanwhile is read-only too. */
+  isUpdating: boolean;
   toggleSplit: () => void;
   closeSplit: () => void;
   toggleSplitOrientation: () => void;
@@ -1703,6 +1705,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   activePaneIndex: 0 as 0 | 1,
   splitRatio: 0.5,
   editorsByPane: [null, null] as [Editor | null, Editor | null],
+  isUpdating: false,
 
   toggleSplit: () => {
     flushEditorContent();
@@ -1798,6 +1801,7 @@ export const useAppStore = create<AppState>()(subscribeWithSelector((set, get) =
   setSplitRatio: (ratio) => set({ splitRatio: Math.max(0.2, Math.min(0.8, ratio)) }),
 
   setEditorForPane: (paneIndex, editor) => {
+    if (get().isUpdating) editor?.setEditable(false, false);
     set((state) => {
       const editorsByPane = [...state.editorsByPane] as [Editor | null, Editor | null];
       editorsByPane[paneIndex] = editor;

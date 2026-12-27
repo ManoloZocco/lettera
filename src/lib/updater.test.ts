@@ -345,6 +345,27 @@ describe("installUpdateSafely", () => {
     expect(readOnly[readOnly.length - 1]).toBe(false);
   });
 
+  it("anche un documento aperto durante l'installazione non accetta modifiche, poi torna modificabile", async () => {
+    setPanes([tab("b", "/b.md", false)]);
+    const late = new Editor({ extensions: [StarterKit], content: "<p>testo</p>" });
+    cleanups.push(() => late.destroy());
+    let editableWhileInstalling: boolean | null = null;
+    mockInvoke.mockImplementation(async (cmd) => {
+      if (cmd === "check_and_install_channel_update") {
+        useAppStore.getState().setEditorForPane(1, late as never);
+        editableWhileInstalling = late.isEditable;
+        return null;
+      }
+      return cmd === "get_config_dir" ? "/config" : null;
+    });
+
+    await installUpdateSafely("stable", () => {}, async () => true);
+
+    expect(editableWhileInstalling).toBe(false);
+    expect(late.isEditable).toBe(true);
+    expect(useAppStore.getState().isUpdating).toBe(false);
+  });
+
   it("la sessione viene salvata prima di installare", async () => {
     setPanes([tab("b", "/b.md", false)]);
     const writes: string[] = [];

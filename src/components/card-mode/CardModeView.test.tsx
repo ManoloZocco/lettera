@@ -86,6 +86,17 @@ describe("Card Mode writes in its own tab", () => {
     expect(tabOf("carte").isUnsaved).toBe(true);
   });
 
+  it("takes no changes while an update is being installed", async () => {
+    const card = cards("carte", "/doc/carte.md");
+    seed({ tabs: [card], activeTabId: "carte" });
+    useAppStore.setState({ isUpdating: true });
+    await mount(card);
+    const container = view.querySelector<HTMLElement>(".card-mode-view")!;
+    expect(container.inert).toBe(true);
+    await act(async () => useAppStore.setState({ isUpdating: false }));
+    expect(container.inert).toBe(false);
+  });
+
   it("marks its tab saved in the pane that is not the active one", async () => {
     const card = cards("carte", "/doc/carte.md");
     seed({ tabs: [sheet("a", "/doc/a.md", "<p>uno</p>")], activeTabId: "a" }, { tabs: [card], activeTabId: "carte" });

@@ -18783,3 +18783,12 @@ destinazione = "crates/lettera-desktop/src/window.rs (restore_file)"
 stato = "portata"
 motivo = "stesso testo nelle due app"
 classificato_da = "persona"
+
+[[voce]]
+id = "aggiornamento:niente-modifiche-fino-al-riavvio"
+gruppo = "C"
+origine = "durante l'installazione di un aggiornamento sono in sola lettura anche le viste aperte dopo il suo inizio e le card (isUpdating in app-store.ts)"
+destinazione = "crates/lettera-desktop/src/update.rs"
+stato = "portata"
+motivo = "l'app nuova non blocca: si scrive durante lo scaricamento, e i documenti si salvano prima di riaprirla"
+classificato_da = "persona"

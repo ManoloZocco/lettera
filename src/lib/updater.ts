@@ -181,15 +181,17 @@ export async function installUpdateSafely(
 
   // From the save to the restart, anything typed would be lost (on Windows the
   // installer closes the app by itself): the editors stay read-only until the
-  // app restarts, or until the flow stops short of it.
-  const { editor, editorsByPane } = useAppStore.getState();
-  const editors = [...new Set([...editorsByPane, editor])].filter(
-    (e): e is Editor => !!e && !e.isDestroyed,
-  );
+  // app restarts, or until the flow stops short of it. A view that opens
+  // meanwhile looks at isUpdating, and so does Card Mode.
   const { liveCodeViews } = await import("@/lib/code-view-registry");
-  const codeViews = liveCodeViews();
-  for (const e of editors) e.setEditable(false, false);
-  for (const view of codeViews) view.setReadOnly(true);
+  const setLocked = (isUpdating: boolean) => {
+    useAppStore.setState({ isUpdating });
+    const { editor, editorsByPane } = useAppStore.getState();
+    const editors = [...new Set([...editorsByPane, editor])].filter((e): e is Editor => !!e && !e.isDestroyed);
+    for (const e of editors) e.setEditable(!isUpdating, false);
+    for (const view of liveCodeViews()) view.setReadOnly(isUpdating);
+  };
+  setLocked(true);
   let result: SafeInstallResult | null = null;
   try {
     if (pending.named > 0) {
@@ -213,10 +215,7 @@ export async function installUpdateSafely(
     result = { status: version ? "installed" : "none" };
     return result;
   } finally {
-    if (result?.status !== "installed") {
-      for (const e of editors) if (!e.isDestroyed) e.setEditable(true, false);
-      for (const view of codeViews) view.setReadOnly(false);
-    }
+    if (result?.status !== "installed") setLocked(false);
   }
 }
 

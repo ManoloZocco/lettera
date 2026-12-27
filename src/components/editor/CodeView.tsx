@@ -75,6 +75,7 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
 
     const languageSlot = new Compartment();
     const editableSlot = new Compartment();
+    const access = (readOnly: boolean) => [EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)];
 
     // The file can be on screen in the other pane, with edits that the store does not have yet.
     const text = codeTwin(tabId)?.getText() ?? content;
@@ -98,7 +99,7 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
           // Markdown is prose: a paragraph is one long line, wrapped like the text it becomes.
           language === "markdown" || language === "mdx" ? EditorView.lineWrapping : [],
           languageSlot.of([]),
-          editableSlot.of([]),
+          editableSlot.of(access(useAppStore.getState().isUpdating)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) {
               if (!update.transactions.some((tr) => tr.annotation(fromOutside))) {
@@ -154,9 +155,7 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
           annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)],
         }),
       setReadOnly: (readOnly) =>
-        view.dispatch({
-          effects: editableSlot.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
-        }),
+        view.dispatch({ effects: editableSlot.reconfigure(access(readOnly)) }),
     });
 
     // Scrolling reports the first visible line, at most once per animation frame.
