@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
+mod attributes;
 pub mod pictures;
 pub mod search;
 pub mod text_codec;
@@ -237,7 +238,7 @@ pub fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
     // before anything is written: the rename would replace it all the same on
     // macOS and Linux, and on Windows it fails. So the temp file is never
     // read-only, and Windows always lets it be deleted.
-    let permissions = match fs::metadata(target) {
+    let found = match fs::metadata(target) {
         Ok(meta) => {
             // Opening the file for writing (nothing is written or truncated)
             // asks the system itself whether the user may write it: no rule
@@ -250,7 +251,7 @@ pub fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
                     }
                 }
             }
-            Some(meta.permissions())
+            Some(meta)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(format!("Failed to read permissions of {}: {}", target.display(), e)),
@@ -267,8 +268,12 @@ pub fn atomic_write(target: &Path, content: &[u8]) -> Result<(), String> {
     // is closed: SetFileAttributesW passes over attribute bits a new file
     // cannot take (compressed, cloud placeholders), where the handle-based
     // call gets the original's whole attribute mask.
+    let permissions = found.as_ref().map(fs::Metadata::permissions);
     #[cfg(unix)]
     let set = permissions.map_or(Ok(()), |p| file.set_permissions(p));
+    if let Some(found) = found.filter(fs::Metadata::is_file) {
+        attributes::carry_over(target, &found, &file);
+    }
     // Windows cannot rename a file that is still open.
     drop(file);
     #[cfg(not(unix))]

@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Mac: il salvataggio conserva i tag del Finder",
+        description:
+          "Salvando, un documento perdeva i tag e i permessi particolari che gli avevi dato nel Finder, e risultava creato in quel momento. Ora li conserva insieme alla data di creazione, che resta quella giusta anche su Windows.",
+      },
+      {
+        tag: "fixed",
         title: "I file MDX restano interi",
         description:
           "Nei file .mdx, aperti come documenti, il salvataggio poteva togliere o cambiare componenti e import. Ora si aprono come codice, con i colori del Markdown, e si salvano così come li scrivi. Restano nella ricerca, nei progetti e nella sincronizzazione.",

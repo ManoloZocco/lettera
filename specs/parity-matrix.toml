@@ -18765,3 +18765,12 @@ destinazione = "crates/lettera-workspace/src/files.rs (markdown_opens_in_the_edi
 stato = "portata"
 motivo = "scelta dell'utente, uguale nelle due app"
 classificato_da = "persona"
+
+[[voce]]
+id = "salvataggio:tag-permessi-e-data-di-creazione"
+gruppo = "C"
+origine = "salvando, su macOS restano i tag del Finder, gli altri attributi estesi e la lista dei permessi, e su macOS e Windows la data di creazione; non passa com.apple.TextEncoding, che descrive il testo di prima (atomic_write)"
+destinazione = "crates/lettera-disk/src/attributes.rs"
+stato = "portata"
+motivo = "lettera-disk scrive i file delle due app"
+classificato_da = "persona"
