@@ -28,6 +28,8 @@ pub(crate) enum Tone {
     Ghost,
     /// One that takes something away.
     Destructive,
+    /// The same, as the one thing to do.
+    Alarm,
 }
 
 /// How large it is.
@@ -42,7 +44,7 @@ pub(crate) enum Size {
 }
 
 /// The name of a button whose icon takes the color of its text.
-const ACTION: &str = "action";
+pub(crate) const ACTION: &str = "action";
 
 /// The colors of a button: its text, what is behind it, and the same under the pointer.
 fn inks(tone: Tone, colors: &Palette) -> [Hsla; 4] {
@@ -53,6 +55,7 @@ fn inks(tone: Tone, colors: &Palette) -> [Hsla; 4] {
         Tone::Outline => [quiet, none, strong, strong.opacity(0.05)],
         Tone::Secondary => [quiet, strong.opacity(0.1), strong, strong.opacity(0.2)],
         Tone::Ghost => [quiet, none, strong, strong.opacity(0.1)],
+        Tone::Alarm => [color(colors.destructive_foreground), red, color(colors.destructive_foreground), red.opacity(0.9)],
         Tone::Destructive => [red, none, red, red.opacity(0.1)],
     }
 }
@@ -89,6 +92,27 @@ pub(crate) fn action(id: impl Into<gpui::ElementId>, label: SharedString, tone: 
 pub(crate) fn action_icon(name: &'static str, size: f32, tone: Tone, colors: &Palette) -> gpui::Svg {
     let [ink, _, lit, _] = inks(tone, colors);
     sized(name, size, ink).group_hover(ACTION, move |s| s.text_color(lit))
+}
+
+/// A small button among some to choose from, each with its own background.
+pub(crate) fn chip((id, ix): (&'static str, usize), label: SharedString, picture: Option<&'static str>, selected: bool, colors: &Palette) -> Stateful<Div> {
+    let strong = color(colors.foreground);
+    let ink = color(if selected { colors.primary_foreground } else { colors.muted_foreground });
+    let chip = bare((id, ix), label, colors)
+        .debug_selector(|| format!("{id}-{ix}"))
+        .group(ACTION)
+        .tab_index(0)
+        .aria_toggled(if selected { Toggled::True } else { Toggled::False })
+        .flex_none()
+        .rounded_sm()
+        .text_size(px(11.))
+        .line_height(px(16.5))
+        .text_color(ink)
+        .children(picture.map(|picture| sized(picture, 14., ink).when(!selected, |icon| icon.group_hover(ACTION, move |s| s.text_color(strong)))));
+    if selected {
+        return chip.bg(color(colors.primary)).font_weight(FontWeight::MEDIUM);
+    }
+    chip.bg(strong.opacity(0.05)).hover(move |s| s.text_color(strong))
 }
 
 /// What holds the parts of a choice among a few things, side by side.

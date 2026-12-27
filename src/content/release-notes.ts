@@ -71,6 +71,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Card: esportazione e colori tutti visibili",
+        description:
+          "In modalità Card il riquadro «Esporta» finiva dietro la prima card e il pannello dei colori era tagliato dal bordo della colonna: ora si vedono interi. Nel riquadro c'è anche il PDF, i colori di sfondo hanno il nome nella tua lingua e, con i margini scritti a mano, non risulta più scelto «Normale».",
+      },
+      {
+        tag: "fixed",
         title: "Modelli nella tua lingua",
         description:
           "«Da template», nella schermata iniziale, apriva documenti con i testi in inglese anche con l'app in italiano. Ora saggio, articolo, racconto, note di riunione e di ricerca sono scritti nella lingua dell'app.",

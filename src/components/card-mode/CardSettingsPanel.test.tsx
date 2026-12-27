@@ -30,12 +30,12 @@ describe("CardSettingsPanel", () => {
     container = null;
   });
 
-  function render(onChange = vi.fn()) {
+  function render(onChange = vi.fn(), settings = DEFAULT_CARD_SETTINGS) {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => {
-      root?.render(<CardSettingsPanel settings={DEFAULT_CARD_SETTINGS} onChange={onChange} />);
+      root?.render(<CardSettingsPanel settings={settings} onChange={onChange} />);
     });
     return onChange;
   }
@@ -58,6 +58,21 @@ describe("CardSettingsPanel", () => {
       const pressed = Array.from(group.querySelectorAll("[aria-pressed='true']"));
       expect(pressed.length, "one chosen option").toBeLessThanOrEqual(1);
     }
+  });
+
+  it("marks no level of the margins when they were written by hand", () => {
+    const { safeMargins } = DEFAULT_CARD_SETTINGS;
+    const levels = () => container!.querySelector('[role="group"][aria-label="Padding"]')!.querySelectorAll("[aria-pressed='true']");
+    render();
+    expect(levels().length).toBe(1);
+    act(() => root?.unmount());
+    render(vi.fn(), { ...DEFAULT_CARD_SETTINGS, safeMargins: { ...safeMargins, top: safeMargins.top + 1 } });
+    expect(levels().length).toBe(0);
+  });
+
+  it("names the background colors in the language of the app", () => {
+    render();
+    expect(container!.querySelector('[title="cardSettings.color.cream"]')).not.toBeNull();
   });
 
   it("shows the chosen option with the primary color, not the neutral accent", () => {

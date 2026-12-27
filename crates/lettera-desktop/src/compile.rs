@@ -81,7 +81,7 @@ impl HasMenus<Does> for CompilePanel {
         &mut self.menus
     }
 
-    fn chosen(&mut self, what: Does, cx: &mut Context<Self>) {
+    fn chosen(&mut self, what: Does, _: &mut Window, cx: &mut Context<Self>) {
         match what {
             Does::Set(set) => self.change(|style| set(style), cx),
             Does::Export(format) => {

@@ -141,12 +141,16 @@ pub(crate) fn cards(
     };
     for card in cards {
         let start = format!(
-            "#card({}pt, {}, {}, {}, {})",
+            "#card({}pt, {}, {}, {}, {}, {})",
             card.size,
             quoted(&card.font),
             quoted(card.align.unwrap_or("left")),
             strip(&card.header),
             strip(&card.footer),
+            card.doc
+                .content
+                .first()
+                .is_some_and(|block| block.kind == NodeType::Heading),
         );
         writer.wrap(&start, &card.doc.content);
         writer.out.push('\n');

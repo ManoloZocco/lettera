@@ -83,7 +83,7 @@ impl HasMenus<Set> for SettingsPanel {
         &mut self.menus
     }
 
-    fn chosen(&mut self, set: Set, cx: &mut Context<Self>) {
+    fn chosen(&mut self, set: Set, _: &mut Window, cx: &mut Context<Self>) {
         change(cx, |settings| set(settings));
     }
 }

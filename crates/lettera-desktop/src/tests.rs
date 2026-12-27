@@ -16,6 +16,7 @@ use lettera_workspace::panes::{Kind, Split, TabId};
 use tempfile::TempDir;
 
 use crate::cards_panel::Section;
+use crate::side::Panel;
 use crate::export::Format;
 use crate::modes::Mode;
 use crate::settings_panel::SettingsPanel;
@@ -540,12 +541,88 @@ fn the_look_of_the_cards_is_chosen_in_the_panel(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.put("carte.md", CARDS);
     test.open("carte.md");
+    // Who comes to a deck finds its settings in the sidebar.
+    test.card_settings();
     test.click("cardSettings.aspectRatio-0").click("card-color-1").click("cardSettings.fontSize+").wait(3.);
     let text = test.on_disk("carte.md");
     assert!(text.contains("aspectRatio: 1:1") && text.contains("#000000") && text.contains("fontSize: 19"), "{text}");
-    // Without the panel there is more room for the cards.
+    // The button of the bar hides them, and shows them again.
     test.click("cards-panel");
-    assert!(test.cx.debug_bounds("card-reset").is_none());
+    assert!(test.cx.debug_bounds("card-settings").is_none());
+    test.click("cards-panel");
+    assert!(test.cx.debug_bounds("card-settings").is_some());
+    // Without cards there is no panel for them.
+    test.click("cards-leave").wait(1.);
+    assert!(test.cx.debug_bounds("card-settings").is_none() && test.cx.debug_bounds("sidebar.cardSettings").is_none());
+    assert_eq!(test.window.read_with(test.cx, |this, _| this.panel), Panel::Files);
+}
+
+#[gpui::test]
+fn a_color_of_the_cards_opens_the_others(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.card_settings();
+    test.click("card-pick-Color").click("card-swatch-12").wait(3.);
+    assert!(test.on_disk("carte.md").contains("#ef4444"));
+    // The code of a color can be written: half of one changes nothing, and does not stay there.
+    test.click("card-field-Color").keys("mod-a").write("#0ea").wait(3.);
+    assert!(test.on_disk("carte.md").contains("#0ea"), "{}", test.on_disk("carte.md"));
+    test.keys("mod-a").write("#12").keys("escape").wait(3.);
+    assert!(test.cx.debug_bounds("card-pop").is_none() && test.on_disk("carte.md").contains("#0ea"));
+    // A gradient starts from the color that there was, and has its own colors.
+    test.click("cardSettings.gradient").click("card-pick-To").click("card-swatch-20").click("card-swatch-21").click("card-pick-To").wait(3.);
+    assert!(test.cx.debug_bounds("card-pop").is_none());
+    let text = test.on_disk("carte.md");
+    assert!(text.contains("from: \"#0ea\"") && text.contains("to: \"#6366f1\""), "{text}");
+}
+
+#[gpui::test]
+fn the_margins_of_the_cards_can_be_written(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", CARDS);
+    test.open("carte.md");
+    test.card_settings();
+    let now = |test: &mut Test| {
+        let deck = test.window.read_with(test.cx, |this, _| this.panes.active().unwrap().content.deck.clone().unwrap());
+        (deck.settings.margins.top, deck.settings.margins_level(), deck.settings.font_size)
+    };
+    let (usual, level, size) = now(&mut test);
+    assert!(level.is_some());
+    test.click("card-advanced-Margins").click("card-field-Top").keys("mod-a").write("9999");
+    // There is always some room for the text, and none of the three levels is the one of now.
+    assert_eq!(now(&mut test), (228., None, size));
+    test.keys("down");
+    assert_eq!(now(&mut test).0, 227.);
+    test.click("cardSettings.fontSize+").click("card-reset");
+    // Only the margins come back.
+    assert_eq!(now(&mut test), (usual, level, size + 1.));
+    // A size that is still too small waits for the rest of it.
+    test.click("card-field-Size").keys("mod-a").write("2");
+    assert_eq!(now(&mut test).2, size + 1.);
+    test.write("4");
+    assert_eq!(now(&mut test).2, 24.);
+}
+
+#[gpui::test]
+fn the_keys_move_a_card_from_its_handle(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("carte.md", &format!("{CARDS}\n---\n\ntre\n"));
+    test.open("carte.md");
+    let all = test.cards();
+    assert_eq!(all.len(), 3);
+    test.click("card-handle-0").keys("space down down");
+    assert_eq!(test.cards(), [all[1].clone(), all[2].clone(), all[0].clone()]);
+    // Escape puts it back; Space leaves it where it is.
+    test.keys("escape");
+    assert_eq!(test.cards(), all);
+    test.keys("space down space down");
+    assert_eq!(test.cards(), [all[1].clone(), all[0].clone(), all[2].clone()]);
+    test.keys("mod-alt-z");
+    assert_eq!(test.cards(), all);
 }
 
 #[gpui::test]
@@ -581,37 +658,33 @@ fn the_cards_are_exported_as_the_panel_says(cx: &mut TestAppContext) {
     let mut test = start(&folder, settings(), cx);
     test.put("carte.md", CARDS);
     test.open("carte.md");
-    test.window.update_in(test.cx, |this, _, cx| {
-        for (cards, _) in this.decks.values() {
-            cards.update(cx, |cards, cx| {
-                cards.open = vec![Section::Export];
-                cx.notify();
-            });
-        }
-    });
-    test.wait(0.1);
     let size = |data: &[u8]| {
         let picture = image::load_from_memory(data).unwrap();
         (picture.width(), picture.height())
     };
-    test.click("card-export").save_panel("una.png");
+    test.click("cards-export").click("card-export").save_panel("una.png");
     assert_eq!(size(&std::fs::read(test.path("una.png")).unwrap()), (2160, 3840));
-    test.click("cardSettings.exportFormat-1").click("cardSettings.resolution-0").click("card-export").save_panel("una.jpg");
+    // It is closed, and comes back as it was.
+    assert!(test.cx.debug_bounds("card-pop").is_none());
+    test.click("cards-export").click("cardSettings.exportFormat-1").click("cardSettings.resolution-0").click("card-export").save_panel("una.jpg");
     assert_eq!(size(&std::fs::read(test.path("una.jpg")).unwrap()), (1080, 1920));
     // Each card in its file; the second time they do not take the place of the first.
-    test.click("cardSettings.scope-1");
+    test.click("cards-export").click("cardSettings.scope-1").click("cards-export");
     for _ in 0..2 {
-        test.click("card-export");
+        test.click("cards-export").click("card-export");
         test.cx.simulate_path_prompt_response(|_| Some(vec![folder.path().to_owned()]));
         test.cx.run_until_parked();
     }
     for name in ["slide-01.jpg", "slide-02.jpg", "cards/slide-01.jpg", "cards/slide-02.jpg"] {
         assert!(folder.path().join(name).exists(), "{name}");
     }
-    test.click("cardSettings.zip").click("card-export").save_panel("tutte.zip");
+    test.click("cards-export").click("cardSettings.zip").click("card-export").save_panel("tutte.zip");
     let zip = zip::ZipArchive::new(std::fs::File::open(test.path("tutte.zip")).unwrap()).unwrap();
     assert_eq!(zip.file_names().map(|name| name.unwrap().into_owned()).collect::<Vec<_>>(), ["slide-01.jpg", "slide-02.jpg"]);
-    test.click("cardSettings.exportFormat-2").click("card-export").save_panel("tutte.pdf");
+    test.click("cards-export").click("cardSettings.exportFormat-2");
+    // A PDF has neither pixels nor many files.
+    assert!(test.cx.debug_bounds("cardSettings.zip").is_none() && test.cx.debug_bounds("cardSettings.resolution-0").is_none());
+    test.click("card-export").save_panel("tutte.pdf");
     assert!(std::fs::read(test.path("tutte.pdf")).unwrap().starts_with(b"%PDF"));
     test.keys("mod-shift-c");
     let copied = test.cx.update(|_, cx| cx.read_from_clipboard()).unwrap();
@@ -630,14 +703,20 @@ fn a_look_of_the_cards_is_saved_for_the_next_decks(cx: &mut TestAppContext) {
             cards.update(cx, |cards, cx| {
                 cards.open = vec![Section::Presets];
                 cards.change(|settings| settings.font_size = 30., window, cx);
-                let (field, _) = cards.preset.as_ref().unwrap();
-                window.focus(&gpui::Focusable::focus_handle(field, cx), cx);
             });
         }
     });
-    test.wait(0.1);
-    test.write("Grande").keys("enter");
-    test.click("card-reset").wait(3.);
+    test.card_settings();
+    // Escape takes back the button, and saves nothing.
+    test.click("card-preset-new").write("Prova").keys("escape");
+    assert!(test.cx.debug_bounds("card-preset-0").is_none());
+    test.click("card-preset-new").write("Grande").keys("enter");
+    test.window.update_in(test.cx, |this, window, cx| {
+        for (cards, _) in this.decks.values() {
+            cards.update(cx, |cards, cx| cards.change(|settings| settings.font_size = 18., window, cx));
+        }
+    });
+    test.wait(3.);
     assert!(test.on_disk("carte.md").contains("fontSize: 18"));
     test.click("card-preset-0").wait(3.);
     assert!(test.on_disk("carte.md").contains("fontSize: 30") && test.on_disk("carte.md").contains("title: Diario"));
@@ -736,16 +815,23 @@ fn the_settings_of_the_cards_are_read_out_loud(cx: &mut TestAppContext) {
             });
         }
     });
-    test.wait(0.1);
+    test.card_settings();
     assert_eq!(test.names("Switch").len(), 3);
     assert!(test.names("Switch").iter().all(|name| !name.is_empty()));
-    assert!(test.names("Slider").contains(&"Dimensione font".to_owned()));
+    // A number is a field, between the buttons that make it smaller and bigger.
+    assert!(test.names("Button").contains(&"Diminuisci: Dimensione font".to_owned()) && test.names("Button").contains(&"Aumenta: Dimensione font".to_owned()));
     let tree: serde_json::Value = serde_json::from_str(&test.spoken()).unwrap();
     let nodes: Vec<_> = tree["nodes"].as_object().unwrap().values().map(|node| node["aria"].clone()).collect();
     let find = |label: &str| nodes.iter().find(|node| node["label"] == label).cloned().unwrap_or_else(|| panic!("{label}"));
+    assert_ne!(find("Dimensione font")["role"], "Button");
     assert_eq!(find("Allinea a sinistra")["toggled"], "True", "{}", find("Allinea a sinistra"));
     assert_eq!(find("Allinea a destra")["toggled"], "False");
     assert_eq!((find("Tipografia")["expanded"].as_bool(), find("Canvas")["expanded"].as_bool()), (Some(true), Some(false)));
+    // The colors have a name, in the language of the app.
+    test.click("card-section-Canvas");
+    let names = test.names("Button");
+    assert!(names.contains(&"Crema".to_owned()) && names.contains(&"Azzurro pastello".to_owned()), "{names:?}");
+    assert!(names.contains(&"Scegli il colore: Sfondo (colore attuale #ffffff)".to_owned()), "{names:?}");
 }
 
 #[gpui::test]
@@ -793,17 +879,8 @@ fn the_keys_of_the_cards_are_not_for_the_fields_beside_them(cx: &mut TestAppCont
     assert_eq!(test.cards(), ["due"]);
     test.keys("mod-alt-z");
     assert_eq!(test.cards(), ["due", "una"]);
-    test.window.update_in(test.cx, |this, window, cx| {
-        for (cards, _) in this.decks.values() {
-            cards.update(cx, |cards, cx| {
-                cards.open = vec![Section::Presets];
-                let (field, _) = cards.preset.as_ref().unwrap();
-                window.focus(&gpui::Focusable::focus_handle(field, cx), cx);
-                cx.notify();
-            });
-        }
-    });
-    test.wait(0.1);
+    test.card_settings();
+    test.click("card-section-Presets").click("card-preset-new");
     test.keys("mod-shift-up mod-shift-enter mod-shift-backspace");
     assert_eq!(test.cards(), ["due", "una"]);
 }
@@ -2084,6 +2161,15 @@ fn the_status_bar_counts_the_active_document(cx: &mut TestAppContext) {
 impl Test<'_> {
     fn settings_now(&mut self) -> Settings {
         self.cx.update(|_, cx| cx.global::<Environment>().settings.clone())
+    }
+
+    /// Opens the sidebar on the settings of the cards.
+    fn card_settings(&mut self) -> &mut Self {
+        self.window.update_in(self.cx, |this, _, cx| {
+            assert_eq!(this.panel, Panel::Cards);
+            this.open_panel(Panel::Cards, cx);
+        });
+        self.wait(0.1)
     }
 
     fn click(&mut self, name: &'static str) -> &mut Self {

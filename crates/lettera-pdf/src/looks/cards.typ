@@ -33,7 +33,7 @@
     block(fill: black.transparentize((1 - 0.25 * opacity) * 100%), inset: (x: 8pt, y: 4pt), radius: 4pt,
       text(size: 12pt, font: doc-font, weight: "medium", tracking: 0.02em, fill: white.transparentize((1 - 0.85 * opacity) * 100%), shown)))
 }
-#let card(size, font, alignment, header, footer, body) = page({
+#let card(size, font, alignment, header, footer, starts-with-title, body) = page({
   let rows = ()
   let cells = ()
   if header != none { rows.push(doc-strip.at(0)); cells.push(strip(header)) }
@@ -42,18 +42,29 @@
     set text(size: size, font: (font, ..doc-font))
     set par(justify: alignment == "justify", spacing: (doc-line-height - 1) * size + doc-gap)
     set align(if alignment == "center" { center } else if alignment == "right" { right } else { left })
-    let title(level, share, above, below, weight) = (it) => block(
-      above: share * above * size, below: share * below * size,
-      { set par(leading: 0.3em); text(size: share * size, weight: weight, it.body) },
-    )
-    show heading.where(level: 1): title(1, 2.667, 0.6, 0.6, "extrabold")
-    show heading.where(level: 2): title(2, 1.667, 1.4, 0.8, "bold")
-    show heading.where(level: 3): title(3, 1.333, 1.5, 0.6, "bold")
-    show heading.where(level: 4): title(4, 1, 1.6, 0.45, "bold")
-    show heading.where(level: 5): title(5, 1, 1.6, 0.45, "bold")
-    show heading.where(level: 6): title(6, 1, 1.6, 0.45, "bold")
     // As in the application, a line has half of its space above and half below.
-    block(width: 100%, inset: (y: (doc-line-height - 1) / 2 * size), body)
+    let half = (doc-line-height - 1) / 2 * size
+    // The shape of a heading as in the application (`heading` in `lettera-editor/src/style.rs`): its size and the space
+    // around it where the text is of 18, and the height of its lines.
+    let title(tall, above, below, line, weight) = (it) => {
+      let own = (line - 1) / 2 * tall / 18 * size
+      block(
+        above: above / 18 * size + own + half, below: below / 18 * size + own + half,
+        { set par(leading: (line - 1) * 1em); text(size: tall / 18 * size, weight: weight, it.body) },
+      )
+    }
+    show heading.where(level: 1): title(32, 40, 16, 1.3, "bold")
+    show heading.where(level: 2): title(24, 32, 12, 1.35, "semibold")
+    show heading.where(level: 3): title(20, 24, 8, 1.4, "semibold")
+    show heading.where(level: 4): title(18, 32, 8, 1.556, "semibold")
+    show heading.where(level: 5): title(18, 20, 8, 1.5, "semibold")
+    show heading.where(level: 6): title(16.2, 20, 8, 1.5, "semibold")
+    block(width: 100%, inset: (y: half), {
+      // The space above a heading is there also at the start of a card, where Typst takes it away. There is no line of
+      // text before it, that would have its own halves.
+      if starts-with-title { v(-2 * half); block(height: 0pt, above: 0pt, below: 0pt) }
+      body
+    })
   })))
   if footer != none { rows.push(doc-strip.at(0)); cells.push(strip(footer)) }
   block(width: 100%, height: 100%, inset: doc-inset, grid(columns: 100%, rows: rows, row-gutter: doc-strip.at(2), ..cells))

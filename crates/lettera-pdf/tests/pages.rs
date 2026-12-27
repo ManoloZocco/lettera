@@ -181,6 +181,39 @@ fn every_card_is_a_page_of_the_size_that_was_asked_for() {
     assert!(is_written(&long, 1500..1660) && !is_written(&long, 1680..1920));
 }
 
+/// The first and the last row that something is written in.
+fn written_rows(picture: &lettera_pdf::Picture) -> (u32, u32) {
+    let mut rows = (0..picture.height).filter(|y| is_written(picture, *y..*y + 1));
+    let first = rows.next().unwrap();
+    (first, rows.next_back().unwrap_or(first))
+}
+
+#[test]
+fn a_heading_on_a_card_is_as_large_and_as_low_as_on_the_screen() {
+    let rows = |text: &str| {
+        let pages = lay_out_cards(&[card(text)], &card_look(), &resources()).unwrap();
+        // A pixel is a tenth of one of the card.
+        written_rows(&pages.picture(0, 3200).unwrap())
+    };
+    let (top, bottom) = rows("I");
+    let text = bottom - top;
+    for (sign, size, above, line_height) in [
+        ("#", 32., 40., 1.3),
+        ("##", 24., 32., 1.35),
+        ("###", 20., 24., 1.4),
+    ] {
+        let (first, last) = rows(&format!("{sign} I"));
+        let share = f64::from(last - first) / f64::from(text);
+        assert!((share - size / 18.).abs() < 0.04, "{sign}: {share}");
+        // From the top of the first line of a text to that of a heading: half of the space of a line is above it.
+        let half = |size: f64, line: f64| size * (line - 1.) / 2.;
+        let letters = (size - 18.) * (f64::from(top) / 10. - 74. - half(18., 1.6)) / 18.;
+        let lower = above + half(size, line_height) - half(18., 1.6) + letters;
+        let now = (f64::from(first) - f64::from(top)) / 10.;
+        assert!((now - lower).abs() < 0.6, "{sign}: {now} and not {lower}");
+    }
+}
+
 #[test]
 fn a_card_has_its_strips_its_mark_and_its_colours() {
     let strip = |number: bool| {

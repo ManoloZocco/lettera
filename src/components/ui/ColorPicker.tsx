@@ -20,6 +20,11 @@ interface ColorPickerProps {
   label?: string;
 }
 
+/**
+ * A swatch that opens a panel of colors. The panel starts where the nearest
+ * positioned ancestor does: in a narrow column that is the whole row, so the
+ * panel is not cut by the edge of the column.
+ */
 export function ColorPicker({ value, onChange, className, label }: ColorPickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -66,7 +71,7 @@ export function ColorPicker({ value, onChange, className, label }: ColorPickerPr
   };
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="flex">
       <button
         ref={buttonRef}
         type="button"
@@ -90,7 +95,7 @@ export function ColorPicker({ value, onChange, className, label }: ColorPickerPr
             transition={{ duration: 0.15, ease: "easeOut" }}
             role="dialog"
             aria-label={label ?? t("colorPicker.label")}
-            className="absolute z-(--z-popover) left-0 mt-2 p-3 bg-background border border-border rounded-lg shadow-xl w-[220px]"
+            className="absolute z-(--z-popover) left-0 top-full mt-2 p-3 bg-background border border-border rounded-lg shadow-xl w-[220px]"
           >
             {/* Hex Input */}
             <div className="flex items-center gap-2 mb-3">

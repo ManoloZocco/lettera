@@ -403,8 +403,8 @@ export function CardSettingsPanel({ settings, onChange }: CardSettingsPanelProps
                   background: { ...settings.background, color: preset.color },
                 })
               }
-              title={preset.name}
-              aria-label={preset.name}
+              title={t(preset.nameKey)}
+              aria-label={t(preset.nameKey)}
               aria-pressed={
                 settings.background.type === "solid" &&
                 settings.background.color === preset.color
@@ -420,7 +420,7 @@ export function CardSettingsPanel({ settings, onChange }: CardSettingsPanelProps
             />
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="relative flex items-center gap-2">
           <span className="text-caption text-muted-foreground">
             {t("cardSettings.custom", "Custom")}
           </span>
@@ -469,7 +469,7 @@ export function CardSettingsPanel({ settings, onChange }: CardSettingsPanelProps
       {/* Gradient controls — Fix #9: tooltips on direction arrows */}
       {settings.background.type === "gradient" && settings.background.gradient && (
         <div className="space-y-2 pl-1">
-          <div className="flex items-center gap-2">
+          <div className="relative flex items-center gap-2">
             <span className="text-caption text-muted-foreground w-8">
               {t("cardSettings.from", "From")}
             </span>
@@ -547,7 +547,7 @@ export function CardSettingsPanel({ settings, onChange }: CardSettingsPanelProps
           value: level,
           label: spacingLabels[level],
         }))}
-        value={currentMarginPreset ?? "normal"}
+        value={currentMarginPreset}
         onChange={(v) =>
           patch({ safeMargins: marginsForPreset(v, settings.aspectRatio) })
         }

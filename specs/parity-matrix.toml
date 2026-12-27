@@ -77,6 +77,24 @@ motivo = "uguale al TS sull'oracolo (bun run oracolo:project), 20000 casi per se
 classificato_da = "persona"
 
 [[voce]]
+id = "card:colori-interi"
+gruppo = "C"
+origine = "src/components/ui/ColorPicker.tsx (il pannello dei colori comincia dalla riga e non esce dalla colonna)"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_color_of_the_cards_opens_the_others)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "card:esporta-davanti-alle-card"
+gruppo = "C"
+origine = "src/components/card-mode/CardModeView.tsx (il riquadro Esporta sta davanti alla prima card)"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_cards_are_exported_as_the_panel_says)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "compile:manoscritto-markdown-e-pagina"
 gruppo = "A"
 origine = "buildCompiledMarkdown, buildCompiledHtmlPage e il conteggio delle parole di un capitolo (src/lib/compile.ts)"
@@ -1040,6 +1058,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/card-mode/CardExportPopover.test.tsx#CardExportPopover > shows PDF as the chosen format, without the options a PDF does not have"
+gruppo = "C"
+origine = "src/components/card-mode/CardExportPopover.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_cards_are_exported_as_the_panel_says)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/card-mode/CardExportPopover.test.tsx#CardExportPopover > tells that the button opens a dialog, and whether it is open"
 gruppo = "D"
 origine = "src/components/card-mode/CardExportPopover.test.tsx"
@@ -1211,10 +1238,28 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/card-mode/CardSettingsPanel.test.tsx#CardSettingsPanel > marks no level of the margins when they were written by hand"
+gruppo = "C"
+origine = "src/components/card-mode/CardSettingsPanel.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_margins_of_the_cards_can_be_written)"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/card-mode/CardSettingsPanel.test.tsx#CardSettingsPanel > names every switch"
 gruppo = "C"
 origine = "src/components/card-mode/CardSettingsPanel.test.tsx"
 destinazione = "crates/lettera-desktop/src/tests.rs::the_settings_of_the_cards_are_read_out_loud"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/card-mode/CardSettingsPanel.test.tsx#CardSettingsPanel > names the background colors in the language of the app"
+gruppo = "C"
+origine = "src/components/card-mode/CardSettingsPanel.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs (the_settings_of_the_cards_are_read_out_loud)"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

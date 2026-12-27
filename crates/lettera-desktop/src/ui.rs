@@ -938,7 +938,11 @@ impl LetteraWindow {
             .capture_any_mouse_down(cx.listener(move |this, _, window, cx| this.focus_pane(pane, window, cx)))
             .children(bar)
             .children(view.map(|view| {
-                let deck = id.and_then(|id| self.decks.get(&id)).map(|(cards, _)| cards.clone().into_any_element());
+                let has_panel = self.sidebar_open && self.panel == Panel::Cards;
+                let deck = id.and_then(|id| self.decks.get(&id)).map(|(cards, _)| {
+                    cards.update(cx, |cards, _| cards.has_panel = has_panel);
+                    cards.clone().into_any_element()
+                });
                 let is_deck = deck.is_some();
                 let view = deck.unwrap_or_else(|| view.into_any_element());
                 let menu = cx.listener(|this, event: &MouseDownEvent, window, cx| this.open_context(Some(event.position), window, cx));

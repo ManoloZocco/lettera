@@ -178,14 +178,14 @@ export const DEFAULT_CARD_SETTINGS: CardSettings = {
 
 // Background color presets
 export const BACKGROUND_PRESETS = [
-  { name: "White", color: "#ffffff" },
-  { name: "Black", color: "#000000" },
-  { name: "Dark Gray", color: "#1a1a1a" },
-  { name: "Light Gray", color: "#f5f5f5" },
-  { name: "Cream", color: "#faf8f0" },
-  { name: "Pastel Blue", color: "#e8f0fe" },
-  { name: "Pastel Pink", color: "#fde8ef" },
-  { name: "Pastel Green", color: "#e6f4ea" },
-  { name: "Pastel Yellow", color: "#fef7e0" },
-  { name: "Pastel Purple", color: "#f3e8fd" },
+  { nameKey: "cardSettings.color.white", color: "#ffffff" },
+  { nameKey: "cardSettings.color.black", color: "#000000" },
+  { nameKey: "cardSettings.color.darkGray", color: "#1a1a1a" },
+  { nameKey: "cardSettings.color.lightGray", color: "#f5f5f5" },
+  { nameKey: "cardSettings.color.cream", color: "#faf8f0" },
+  { nameKey: "cardSettings.color.blue", color: "#e8f0fe" },
+  { nameKey: "cardSettings.color.pink", color: "#fde8ef" },
+  { nameKey: "cardSettings.color.green", color: "#e6f4ea" },
+  { nameKey: "cardSettings.color.yellow", color: "#fef7e0" },
+  { nameKey: "cardSettings.color.purple", color: "#f3e8fd" },
 ];

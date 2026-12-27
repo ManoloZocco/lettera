@@ -2,7 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CardExportPopover } from "./CardExportPopover";
-import { DEFAULT_CARD_SETTINGS } from "./types";
+import { DEFAULT_CARD_SETTINGS, type ExportOptions } from "./types";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string, fallback?: unknown) => (typeof fallback === "string" ? fallback : key) }),
@@ -20,14 +20,14 @@ describe("CardExportPopover", () => {
     container = null;
   });
 
-  function render() {
+  function render(options: Partial<ExportOptions> = {}) {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => {
       root?.render(
         <CardExportPopover
-          options={{ ...DEFAULT_CARD_SETTINGS.exportOptions, scope: "all" }}
+          options={{ ...DEFAULT_CARD_SETTINGS.exportOptions, scope: "all", ...options }}
           onChange={() => {}}
           onExport={() => {}}
           isExporting={false}
@@ -64,5 +64,13 @@ describe("CardExportPopover", () => {
     expect(pressed.length).toBeGreaterThan(0);
     const zip = container!.querySelector('[role="checkbox"]')!;
     expect(zip.getAttribute("aria-label")).toBe("ZIP archive");
+  });
+
+  it("shows PDF as the chosen format, without the options a PDF does not have", () => {
+    render({ format: "pdf" });
+    act(() => container!.querySelector<HTMLButtonElement>("button")!.click());
+    const pressed = Array.from(container!.querySelectorAll("[aria-pressed='true']"), (el) => el.textContent);
+    expect(pressed).toEqual(["pdf", "All"]);
+    expect(container!.querySelector('[role="checkbox"]')).toBeNull();
   });
 });

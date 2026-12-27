@@ -10,7 +10,8 @@ export function SegmentedControl<T extends string>({
   fill = false,
 }: {
   options: { value: T; label: string }[];
-  value: T;
+  /** `null` when none of them is the one in use. */
+  value: T | null;
   onChange: (v: T) => void;
   /** Accessible name when the control is not inside a setting row. */
   label?: string;

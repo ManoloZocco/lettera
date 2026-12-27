@@ -29,11 +29,13 @@ pub struct Item<T> {
     pub is_red: bool,
     /// Why it cannot be done now.
     pub why_not: Option<SharedString>,
+    /// The one that its name is written in.
+    pub font: Option<SharedString>,
 }
 
 impl<T> Item<T> {
     pub fn new(label: SharedString, does: T) -> Self {
-        Self { label, does, apart: false, on: None, icon: None, is_red: false, why_not: None }
+        Self { label, does, apart: false, on: None, icon: None, is_red: false, why_not: None, font: None }
     }
 
     pub fn apart(self, apart: bool) -> Self {
@@ -52,6 +54,10 @@ impl<T> Item<T> {
         Self { why_not, ..self }
     }
 
+    pub fn font(self, font: &'static str) -> Self {
+        Self { font: Some(font.into()), ..self }
+    }
+
     pub fn red(self) -> Self {
         Self { is_red: true, ..self }
     }
@@ -65,6 +71,8 @@ pub enum Place {
     Above(Bounds<Pixels>),
     /// Below the button of a choice from a list, and at least as wide.
     Below(Bounds<Pixels>),
+    /// The same, with nothing around its rows.
+    Flush(Bounds<Pixels>),
     /// Below the middle of a round button.
     Under(Bounds<Pixels>),
 }
@@ -78,7 +86,7 @@ impl From<Point<Pixels>> for Place {
 /// Who has some buttons that open a menu.
 pub(crate) trait HasMenus<T>: Sized {
     fn menus(&mut self) -> &mut Menus<T>;
-    fn chosen(&mut self, what: T, cx: &mut Context<Self>);
+    fn chosen(&mut self, what: T, window: &mut Window, cx: &mut Context<Self>);
 }
 
 /// The buttons that open a menu, and the one that is open.
@@ -129,7 +137,7 @@ impl<T: Clone + 'static> Menus<T> {
                     window.focus(&focus, cx);
                 }
                 if let Some(what) = what.clone() {
-                    this.chosen(what, cx);
+                    this.chosen(what, window, cx);
                 }
                 cx.notify();
             });
@@ -231,6 +239,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
         // The list of a choice has its own look.
         let list = match self.at {
             Place::Below(button) if !self.is_titled => Some(button.size.width.max(px(140.))),
+            Place::Flush(button) => Some(button.size.width),
             Place::Under(_) if !self.is_titled => Some(px(170.)),
             _ => None,
         };
@@ -260,9 +269,11 @@ impl<T: Clone + 'static> Render for Popup<T> {
                     .text_color(color(ink))
                     .when(is_on, |row| row.font_weight(FontWeight::MEDIUM))
                     .map(|row| match self.at {
+                        Place::Flush(_) => row.h(px(28.)).py_0().rounded_none().when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1)))),
                         Place::Under(_) => row.h(px(28.)).when(selected, |row| row.bg(color(colors.accent))),
                         _ => row.when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1)))),
                     })
+                    .when_some(item.font.clone(), |row, font| row.font_family(font))
                     .children(item.icon.map(|name| sized(name, 13., color(ink)).when(item.why_not.is_some(), |icon| icon.opacity(0.5))))
                     .child(div().flex_1().min_w_0().truncate().when(item.why_not.is_some(), |text| text.opacity(0.5)).child(item.label.clone()))
                     .when(is_on, |row| row.child(sized("check", 12., color(ink))))
@@ -309,7 +320,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
             .min_w(list.unwrap_or(px(if self.is_titled { 200. } else { 160. })))
-            .map(|menu| if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(if matches!(self.at, Place::Under(_)) { Pixels::MAX } else { px(288.) }).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
+            .map(|menu| if matches!(self.at, Place::Flush(_)) { menu.rounded_sm().overflow_hidden() } else if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(if matches!(self.at, Place::Under(_)) { Pixels::MAX } else { px(288.) }).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
             .shade(Shade::Large)
             .border_1()
             .border_color(color(colors.border))
@@ -323,7 +334,7 @@ impl<T: Clone + 'static> Render for Popup<T> {
         let place = match self.at {
             Place::At(at) => anchored().position(at),
             Place::Above(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(6.))),
-            Place::Below(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
+            Place::Below(button) | Place::Flush(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
             Place::Under(button) => {
                 let away = px(if self.is_titled { 4. } else { 6. });
                 anchored().anchor(Anchor::TopCenter).position(point(button.center().x, button.bottom() + away))

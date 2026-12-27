@@ -30,6 +30,8 @@ pub enum Panel {
     Statistics,
     /// The versions of the document: only for one that can have them.
     Versions,
+    /// The look of a deck of cards: only for one.
+    Cards,
     /// The look of a table: only for who is in one.
     Table,
     /// The texts and the width of a picture: only when it is selected.
@@ -191,6 +193,23 @@ fn figure(value: String, name: SharedString, size: f32, colors: &Palette) -> Sta
 }
 
 impl LetteraWindow {
+    /// If the active document is a deck of cards.
+    fn is_deck(&self) -> bool {
+        self.panes.active().is_some_and(|tab| tab.content.deck.is_some())
+    }
+
+    /// Who comes to a deck finds its settings, and who leaves it finds the files.
+    pub(crate) fn follow_the_deck(&mut self) {
+        let is_deck = self.is_deck();
+        if is_deck != std::mem::replace(&mut self.was_deck, is_deck) {
+            match self.panel {
+                Panel::Cards if !is_deck => self.panel = Panel::Files,
+                _ if is_deck => self.panel = Panel::Cards,
+                _ => {}
+            }
+        }
+    }
+
     /// Opens the sidebar with a panel.
     pub(crate) fn open_panel(&mut self, panel: Panel, cx: &mut Context<Self>) {
         if !self.sidebar_open {
@@ -262,6 +281,9 @@ impl LetteraWindow {
     /// The panels that there are now.
     fn panels(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Tab<Panel>> {
         let mut all = PANELS.to_vec();
+        if self.is_deck() {
+            all.insert(1, (Panel::Cards, "sidebar.cardSettings", Some("layout-template")));
+        }
         let view = self.active_view(window, cx);
         // One can be selected in a cell: it comes first.
         match view.as_ref().map(|view| view.read(cx)) {
@@ -309,6 +331,10 @@ impl LetteraWindow {
             Panel::Outline => self.outline_panel(colors, cx),
             Panel::Statistics => self.statistics_panel(colors, window, cx),
             Panel::Versions => self.versions_panel(colors, cx),
+            Panel::Cards => {
+                let deck = self.panes.active().map(lettera_workspace::panes::Tab::id).and_then(|id| self.cards(id, window, cx));
+                deck.map(|deck| deck.update(cx, |deck, cx| deck.settings_panel(colors, window, cx))).unwrap_or_else(|| gpui::Empty.into_any_element())
+            }
             Panel::Table => inset(self.table_panel(colors, window, cx)),
             Panel::Picture => inset(self.picture_panel(colors, window, cx)),
         };

@@ -807,8 +807,9 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
         outline: "none",
       }}
     >
-      {/* Top bar */}
-      <div className="flex items-center justify-between h-10 px-4 border-b border-border bg-background/85 backdrop-blur-md shrink-0 select-none">
+      {/* Top bar: its blur makes a layer of its own, which has to be above the
+          cards or what opens from it ends up behind them. */}
+      <div className="relative z-(--z-popover) flex items-center justify-between h-10 px-4 border-b border-border bg-background/85 backdrop-blur-md shrink-0 select-none">
         <div
           role="group"
           aria-label={t("cardMode.viewMode")}

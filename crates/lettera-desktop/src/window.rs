@@ -124,7 +124,9 @@ pub struct LetteraWindow {
     /// What the panel of the statistics shows.
     pub(crate) view: View,
     /// The panels and the views, for the arrows.
-    pub(crate) panel_focus: [FocusHandle; 6],
+    /// If the last active document was a deck of cards.
+    pub(crate) was_deck: bool,
+    pub(crate) panel_focus: [FocusHandle; 7],
     pub(crate) view_focus: [FocusHandle; 4],
     pub(crate) search: Option<(Entity<SearchPanel>, Subscription)>,
     pub(crate) outline: Vec<Heading>,
@@ -268,6 +270,7 @@ impl LetteraWindow {
             modes: Modes::default(),
             dragged: None,
             panel: Panel::Files,
+            was_deck: false,
             view: View::Today,
             panel_focus: std::array::from_fn(|_| cx.focus_handle()),
             view_focus: std::array::from_fn(|_| cx.focus_handle()),
@@ -747,6 +750,7 @@ impl LetteraWindow {
         self.waiting.retain(|id, _| self.panes.tab(*id).is_some());
         self.failed.retain(|id| self.panes.tab(*id).is_some());
         self.aside_changed(cx);
+        self.follow_the_deck();
         self.tab_focus.retain(|id, _| self.panes.tab(*id).is_some());
         for id in self.panes.tabs().map(Tab::id) {
             self.tab_focus.entry(id).or_insert_with(|| cx.focus_handle());

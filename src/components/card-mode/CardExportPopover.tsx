@@ -80,7 +80,7 @@ export function CardExportPopover({ options, onChange, onExport, isExporting }: 
             <div className="space-y-1.5">
               <span className="text-xs text-muted-foreground">{t("cardSettings.exportFormat", "Format")}</span>
               <div role="group" aria-label={t("cardSettings.exportFormat", "Format")} className="flex bg-foreground/5 rounded-sm p-0.5">
-                {(["png", "jpeg"] as ExportFormat[]).map((fmt) => (
+                {(["png", "jpeg", "pdf"] as ExportFormat[]).map((fmt) => (
                   <button
                     key={fmt}
                     onClick={() => onChange({ ...options, format: fmt })}
@@ -120,27 +120,29 @@ export function CardExportPopover({ options, onChange, onExport, isExporting }: 
               </div>
             )}
 
-            {/* Resolution */}
-            <div className="space-y-1.5">
-              <span className="text-xs text-muted-foreground">{t("cardSettings.resolution", "Resolution")}</span>
-              <div role="group" aria-label={t("cardSettings.resolution", "Resolution")} className="flex bg-foreground/5 rounded-sm p-0.5">
-                {(["1x", "2x"] as ExportResolution[]).map((res) => (
-                  <button
-                    key={res}
-                    onClick={() => onChange({ ...options, resolution: res })}
-                    aria-pressed={options.resolution === res}
-                    className={cn(
-                      "flex-1 px-2.5 py-1.5 text-xs rounded-sm transition-colors",
-                      options.resolution === res
-                        ? "bg-primary text-primary-foreground font-medium shadow-sm"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {res}
-                  </button>
-                ))}
+            {/* Resolution: a PDF has none */}
+            {options.format !== "pdf" && (
+              <div className="space-y-1.5">
+                <span className="text-xs text-muted-foreground">{t("cardSettings.resolution", "Resolution")}</span>
+                <div role="group" aria-label={t("cardSettings.resolution", "Resolution")} className="flex bg-foreground/5 rounded-sm p-0.5">
+                  {(["1x", "2x"] as ExportResolution[]).map((res) => (
+                    <button
+                      key={res}
+                      onClick={() => onChange({ ...options, resolution: res })}
+                      aria-pressed={options.resolution === res}
+                      className={cn(
+                        "flex-1 px-2.5 py-1.5 text-xs rounded-sm transition-colors",
+                        options.resolution === res
+                          ? "bg-primary text-primary-foreground font-medium shadow-sm"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {res}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Scope */}
             <div className="space-y-1.5">
@@ -168,7 +170,7 @@ export function CardExportPopover({ options, onChange, onExport, isExporting }: 
             </div>
 
             {/* ZIP option */}
-            {options.scope === "all" && (
+            {options.scope === "all" && options.format !== "pdf" && (
               <div className="flex items-center justify-between pt-1">
                 <span className="text-xs text-muted-foreground">{t("cardSettings.zip", "ZIP archive")}</span>
                 <button
