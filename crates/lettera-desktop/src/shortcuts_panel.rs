@@ -173,13 +173,15 @@ impl ShortcutsPanel {
                 .truncate()
                 .text_color(ink)
                 .child(said);
-            let cancel = small("shortcut-cancel", cancel.clone()).px_1p5().py_0p5().child(cancel).on_click(cx.listener(|this, _, window, cx| {
+            let cancel = small("shortcut-cancel", cancel.clone()).min_h(px(20.5)).px_1p5().py_0p5().child(cancel).on_click(cx.listener(|this, _, window, cx| {
                 this.waiting = None;
                 window.focus(&this.place, cx);
                 cx.notify();
             }));
             let place = div().flex().items_center().gap_2().text_size(px(11.)).line_height(px(16.5)).child(said).child(cancel);
-            return row.bg(primary.opacity(0.08)).shadow(vec![gpui::BoxShadow::new(px(0.), px(0.), primary.opacity(0.3)).spread_radius(px(1.))]).child(place);
+            // Not a shadow: it would be seen through the row.
+            let edge = div().absolute().inset(px(-1.)).rounded(px(9.)).border_1().border_color(primary.opacity(0.3));
+            return row.relative().bg(primary.opacity(0.08)).child(edge).child(place);
         }
         let change = texts.get("shortcuts.clickToRebind");
         let button = bare((shortcut.key, 2_usize), format!("{name}: {}. {change}", keys::written(keys)).into(), colors)
