@@ -59,6 +59,8 @@ pub enum Place {
     Above(Bounds<Pixels>),
     /// Below the button of a choice from a list, and at least as wide.
     Below(Bounds<Pixels>),
+    /// Below the middle of a round button.
+    Under(Bounds<Pixels>),
 }
 
 impl From<Point<Pixels>> for Place {
@@ -72,6 +74,8 @@ pub struct Done<T>(pub Option<T>);
 
 pub struct Popup<T> {
     label: SharedString,
+    /// If it shows its name, and the one that is on has its sign after it.
+    pub is_titled: bool,
     items: Vec<Item<T>>,
     at: Place,
     selected: usize,
@@ -93,7 +97,7 @@ impl<T: Clone + 'static> Popup<T> {
         window.focus(&focus, cx);
         cx.on_blur(&focus, window, |_, _, cx| cx.emit(Done(None))).detach();
         let selected = items.iter().position(|item| item.on == Some(true)).unwrap_or(0);
-        Self { label, items, at: at.into(), selected, focus, scroll: ScrollHandle::new() }
+        Self { label, is_titled: false, items, at: at.into(), selected, focus, scroll: ScrollHandle::new() }
     }
 
     #[cfg(test)]
@@ -126,7 +130,8 @@ impl<T: Clone + 'static> Render for Popup<T> {
         let colors = look::palette(window, cx);
         // The list of a choice has its own look.
         let list = match self.at {
-            Place::Below(button) => Some(button.size.width),
+            Place::Below(button) if !self.is_titled => Some(button.size.width.max(px(140.))),
+            Place::Under(_) if !self.is_titled => Some(px(170.)),
             _ => None,
         };
         let items = self.items.iter().enumerate().flat_map(|(ix, item)| {
@@ -154,10 +159,23 @@ impl<T: Clone + 'static> Render for Popup<T> {
                     .rounded_sm()
                     .text_color(color(ink))
                     .when(is_on, |row| row.font_weight(FontWeight::MEDIUM))
-                    .when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1))))
+                    .map(|row| match self.at {
+                        Place::Under(_) => row.h(px(28.)).when(selected, |row| row.bg(color(colors.accent))),
+                        _ => row.when(selected, |row| row.bg(color(colors.foreground.with_alpha(0.1)))),
+                    })
                     .children(item.icon.map(|name| sized(name, 13., color(ink)).when(item.why_not.is_some(), |icon| icon.opacity(0.5))))
                     .child(div().flex_1().min_w_0().truncate().when(item.why_not.is_some(), |text| text.opacity(0.5)).child(item.label.clone()))
                     .when(is_on, |row| row.child(sized("check", 12., color(ink))))
+            } else if self.is_titled {
+                let is_on = item.on == Some(true);
+                let ink = color(if selected || is_on { colors.foreground } else { colors.muted_foreground });
+                row.px_3()
+                    .h(px(28.))
+                    .text_color(ink)
+                    .when(selected, |row| row.bg(color(lit)))
+                    .children(item.icon.map(|name| sized(name, 14., ink)))
+                    .child(div().flex_1().child(item.label.clone()))
+                    .when(is_on, |row| row.child(sized("check", 12., color(colors.primary))))
             } else {
                 let on = item.on.map(|on| div().w(px(12.)).children(on.then(|| sized("check", 12., color(colors.primary)))));
                 row.px_3()
@@ -190,18 +208,26 @@ impl<T: Clone + 'static> Render for Popup<T> {
             .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(Done(None))))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .occlude()
-            .min_w(list.unwrap_or_default().max(px(if list.is_some() { 140. } else { 160. })))
-            .map(|menu| if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(px(288.)).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
+            .min_w(list.unwrap_or(px(if self.is_titled { 200. } else { 160. })))
+            .map(|menu| if list.is_some() { menu.p_1().rounded_lg().max_w(px(420.)).max_h(if matches!(self.at, Place::Under(_)) { Pixels::MAX } else { px(288.) }).overflow_y_scroll().track_scroll(&self.scroll) } else { menu.py_1().rounded_xl() })
             .shade(Shade::Large)
             .border_1()
             .border_color(color(colors.border))
             .bg(color(colors.popover))
             .text_size(px(12.))
+            .when(self.is_titled, |menu| {
+                let title = div().px_3().py_1().text_size(px(11.)).line_height(px(16.5)).font_weight(FontWeight::MEDIUM);
+                menu.child(title.text_color(color(colors.muted_foreground)).child(self.label.to_uppercase()))
+            })
             .children(items);
         let place = match self.at {
             Place::At(at) => anchored().position(at),
             Place::Above(button) => anchored().anchor(Anchor::BottomRight).position(point(button.right(), button.top() - px(6.))),
             Place::Below(button) => anchored().position(point(button.left(), button.bottom() + px(4.))),
+            Place::Under(button) => {
+                let away = px(if self.is_titled { 4. } else { 6. });
+                anchored().anchor(Anchor::TopCenter).position(point(button.center().x, button.bottom() + away))
+            }
         };
         deferred(place.snap_to_window_with_margin(px(8.)).child(menu)).with_priority(1)
     }

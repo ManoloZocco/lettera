@@ -101,7 +101,7 @@ pub(crate) fn segment((id, ix): (&'static str, usize), label: SharedString, sele
         .rounded_lg()
         .py_1()
         .child(div().truncate().child(label));
-    let segment = if fill { segment.flex_1().min_w_0().px_2().text_size(px(11.)) } else { segment.px_3().text_size(px(12.)) };
+    let segment = if fill { segment.flex_1().min_w_0().px_2().text_size(px(11.)).line_height(px(16.5)) } else { segment.px_3().text_size(px(12.)).line_height(px(16.)) };
     if selected {
         return segment.bg(color(colors.primary)).text_color(color(colors.primary_foreground)).font_weight(FontWeight::MEDIUM);
     }

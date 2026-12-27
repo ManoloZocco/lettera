@@ -10,7 +10,7 @@ use lettera_editor::{EditorEvent, EditorView, actions as editor};
 use lettera_theme::Palette as Colors;
 
 use crate::shade::{Shade, Shaded as _};
-use crate::ui::Spoken as _;
+use crate::ui::{Spoken as _, bare, hint, ring, small_icon_button};
 use crate::Environment;
 use crate::look::{self, color};
 use crate::palette::{Dismiss, field_style};
@@ -44,7 +44,7 @@ impl Focusable for FindPanel {
 
 impl FindPanel {
     pub fn new(replacing: bool, window: &mut Window, cx: &mut App) -> Option<Entity<Self>> {
-        let style = field_style(&look::palette(window, cx), px(13.), cx);
+        let style = field_style(&look::palette(window, cx), px(14.), cx);
         let doc = lettera_doc::plain::document("").ok()?;
         let mut field = |label: &str, placeholder: &str| {
             let texts = &cx.global::<Environment>().texts;
@@ -228,25 +228,9 @@ fn cursor(view: &Entity<EditorView>, cx: &App) -> usize {
 
 type Do = fn(&mut FindPanel, &mut Window, &mut Context<FindPanel>);
 
-fn button(id: &'static str, sign: &'static str, label: &SharedString, colors: &Colors, run: Do, cx: &Context<FindPanel>) -> Stateful<gpui::Div> {
-    let hover = color(colors.muted);
-    div()
-        .id(id)
-        .role(Role::Button)
-        .aria_label(label.clone())
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_w(px(24.))
-        .h(px(24.))
-        .px_1()
-        .rounded_sm()
-        .cursor_pointer()
-        .text_size(px(12.))
-        .text_color(color(colors.muted_foreground))
-        .hover(move |s| s.bg(hover))
-        .child(sign)
-        .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
+/// A button with an icon, that does something to the panel.
+fn button(id: &'static str, picture: &'static str, label: SharedString, colors: &Colors, run: Do, cx: &Context<FindPanel>) -> Stateful<gpui::Div> {
+    small_icon_button(id, (picture, 14.), label, colors).on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
 }
 
 impl Render for FindPanel {
@@ -265,24 +249,41 @@ impl Render for FindPanel {
                 text.replace("{{total}}", &count.to_string()).into()
             }
         };
-        let field = |view: &Entity<EditorView>| {
+        let field = |view: &Entity<EditorView>, window: &Window| {
+            let lit = view.focus_handle(cx).is_focused(window);
             div()
+                .relative()
                 .flex_1()
+                .min_w_0()
                 .h(px(28.))
                 .px_2()
-                .py(px(4.))
+                .flex()
+                .items_center()
                 .rounded_sm()
                 .border_1()
-                .border_color(color(colors.border))
+                .border_color(color(if lit { colors.primary } else { colors.control_border }))
                 .bg(color(colors.secondary))
-                .child(view.clone())
+                .child(div().h(px(21.)).w_full().child(view.clone()))
+                .when(lit, |field| field.child(div().absolute().inset(px(-3.)).rounded(px(6.)).shadow(ring(&colors))))
         };
-        let option = |id, sign, label: &str, on: bool, run: Do| {
-            button(id, sign, &t(label), &colors, run, cx)
+        let option = |id, sign: &'static str, label: &str, on: bool, run: Do| {
+            let hover = color(colors.foreground).opacity(0.1);
+            let (back, ink) = if on { (color(colors.primary).opacity(0.15), colors.primary) } else { (gpui::transparent_black(), colors.muted_foreground) };
+            bare(id, t(label), &colors)
+                .tab_index(0)
                 .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
-                .when(on, |button| {
-                    button.bg(color(colors.primary.with_alpha(0.15))).text_color(color(colors.primary))
-                })
+                .px_1p5()
+                .py(px(2.))
+                .rounded_sm()
+                .font_family("JetBrains Mono")
+                .text_size(px(12.))
+                .line_height(px(16.))
+                .text_color(color(ink))
+                .bg(back)
+                .when(!on, |button| button.hover(move |s| s.bg(hover)))
+                .tooltip(hint(t(label)))
+                .child(sign)
+                .on_click(cx.listener(move |this, _, window, cx| run(this, window, cx)))
         };
         let row = || div().flex().items_center().gap_1p5();
         div()
@@ -299,11 +300,10 @@ impl Render for FindPanel {
             .absolute()
             .top(px(8.))
             .right(px(16.))
-            .w(px(360.))
+            .w(px(356.))
             .p_3()
             .flex()
             .flex_col()
-            .gap_1p5()
             .occlude()
             .rounded_xl()
             .shade(Shade::Large)
@@ -312,25 +312,29 @@ impl Render for FindPanel {
             .border_color(color(colors.border))
             .child(
                 row()
-                    .child(field(&self.wanted))
+                    .mb_1p5()
+                    .child(field(&self.wanted, window))
                     .child(
                         div()
                             .id("place")
                             .role(Role::Status).spoken()
                             .aria_label(spoken)
-                            .min_w(px(44.))
+                            .min_w(px(50.))
                             .flex()
                             .justify_center()
                             .text_size(px(12.))
+                            .line_height(px(16.))
                             .text_color(color(colors.muted_foreground))
                             .child(place),
                     )
-                    .child(button("previous", "↑", &t("findReplace.previousMatch"), &colors, |p, w, cx| p.step(false, w, cx), cx))
-                    .child(button("next", "↓", &t("findReplace.nextMatch"), &colors, |p, w, cx| p.step(true, w, cx), cx))
-                    .child(button("close", "×", &t("findReplace.close"), &colors, Self::close, cx)),
+                    .child(button("previous", "chevron-up", t("findReplace.previousMatch"), &colors, |p, w, cx| p.step(false, w, cx), cx))
+                    .child(button("next", "chevron-down", t("findReplace.nextMatch"), &colors, |p, w, cx| p.step(true, w, cx), cx))
+                    .child(button("close", "x", t("findReplace.close"), &colors, Self::close, cx)),
             )
             .child(
                 row()
+                    .gap_2()
+                    .mb_1p5()
                     .child(option("case", "Aa", "findReplace.matchCase", self.query.case_sensitive, |p, w, cx| {
                         p.query.case_sensitive ^= true;
                         p.search(w, cx);
@@ -345,19 +349,26 @@ impl Render for FindPanel {
                     }))
                     .child(div().flex_1())
                     .child({
-                        let label = t(if self.replacing { "find.hideReplace" } else { "find.replace" });
-                        button("more", "", &label, &colors, |p, _, cx| p.set_replacing(!p.replacing, cx), cx)
+                        let (label, ink) = (t(if self.replacing { "find.hideReplace" } else { "find.replace" }), color(colors.foreground));
+                        bare("more", label.clone(), &colors)
+                            .tab_index(0)
                             .aria_expanded(self.replacing)
+                            .py_1()
+                            .text_size(px(12.))
+                            .line_height(px(16.))
+                            .text_color(color(colors.muted_foreground))
+                            .hover(move |s| s.text_color(ink))
                             .child(label)
+                            .on_click(cx.listener(|this, _, _, cx| this.set_replacing(!this.replacing, cx)))
                     }),
             )
             .when(self.replacing, |panel| {
-                let (one, all) = (t("find.replace"), t("find.replaceAll"));
-                panel.child(row().child(field(&self.with))).child(
+                panel.child(
                     row()
-                        .justify_end()
-                        .child(button("one", "", &one, &colors, Self::replace_one, cx).child(one.clone()))
-                        .child(button("all", "", &all, &colors, Self::replace_all, cx).child(all.clone())),
+                        .mt_1()
+                        .child(field(&self.with, window))
+                        .child(button("one", "replace", t("findReplace.replaceOne"), &colors, Self::replace_one, cx))
+                        .child(button("all", "replace-all", t("findReplace.replaceAll"), &colors, Self::replace_all, cx)),
                 )
             })
     }

@@ -63,6 +63,7 @@ actions!(
         Quote,
         CodeBlock,
         Callout,
+        HorizontalRule,
         AlignLeft,
         AlignCenter,
         AlignRight,

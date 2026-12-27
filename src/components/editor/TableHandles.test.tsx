@@ -89,6 +89,38 @@ describe("TableHandles table settings entry point", () => {
     });
   }
 
+  it("acts on the table under the pointer when the cursor is elsewhere", () => {
+    mountWithTable();
+    const rows = () => editor!.view.dom.querySelectorAll("tr").length;
+    act(() => {
+      editor!.commands.setContent(
+        "<p>prima</p><table><tr><th>a</th></tr><tr><td>b</td></tr></table><p>dopo</p>",
+      );
+      editor!.commands.setTextSelection(2);
+    });
+    const cell = editor!.view.dom.querySelector("td")!;
+    act(() => {
+      cell.dispatchEvent(new MouseEvent("mousemove", { bubbles: true }));
+    });
+    const addRow = Array.from(container!.querySelectorAll("button")).find(
+      (b) => b.getAttribute("aria-label") === "table.addRow",
+    )!;
+    act(() => addRow.click());
+    expect(rows()).toBe(3);
+
+    act(() => {
+      editor!.commands.setTextSelection(2);
+    });
+    openActionsMenu();
+    const remove = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(
+      (item) => item.textContent === "table.deleteRow",
+    )!;
+    expect(remove.hasAttribute("data-disabled")).toBe(false);
+    act(() => remove.click());
+    expect(rows()).toBe(2);
+    expect(editor!.getText()).not.toContain("b");
+  });
+
   it("replaces the density/borders appearance submenu with a single settings entry", () => {
     mountWithTable();
     openActionsMenu();

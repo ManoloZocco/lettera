@@ -347,12 +347,13 @@ impl LetteraWindow {
             }
             let mut view = EditorView::new(doc, style, window, cx);
             view.set_typing(typing);
+            view.set_slash(!is_preview);
             view.set_abbreviations(cx.global::<Environment>().abbreviations.clone());
             view.set_split_diagrams(split, cx);
             view.set_snippets(snippets);
             view.set_spelling(spelling, cx);
             view.set_exit_hints(hints.0, hints.1);
-            view.set_grips(!is_page, cx);
+            view.set_grips((!is_page).then_some(crate::format_bar::paint_sign as lettera_editor::PaintSign), cx);
             show_pictures(&mut view, folder, cx);
             if let Some(label) = preview {
                 view.set_read_only(label);
@@ -384,6 +385,10 @@ impl LetteraWindow {
             }
             EditorEvent::OpenLink(link) => self.open_link(id, link, window, cx),
             EditorEvent::Pictures(pictures, place) => self.add_pictures(id, pictures.clone(), *place, window, cx),
+            EditorEvent::Slash(at) => {
+                self.palette = None;
+                self.open_palette("", Some(*at), window, cx);
+            }
             // Who sees it does not need to be told.
             EditorEvent::BlockMoved(_) if !window.is_a11y_active() => {}
             EditorEvent::BlockMoved(place) => {
@@ -398,7 +403,7 @@ impl LetteraWindow {
                 let (at, view) = (*at, Some(view.clone()));
                 self.format.update(cx, |bar, cx| {
                     bar.look_at(view, cx);
-                    bar.turn_into(at, window, cx);
+                    bar.turn_into(crate::popup::Place::Below(at), window, cx);
                 });
             }
             EditorEvent::Changed | EditorEvent::Measured | EditorEvent::Submitted => {}
@@ -482,7 +487,7 @@ impl LetteraWindow {
         for shown in self.shown.values() {
             shown.view.update(cx, |view, cx| {
                 view.set_style(styles[usize::from(view.editor().is_plain())].clone(), cx);
-                view.set_grips(!is_page, cx);
+                view.set_grips((!is_page).then_some(crate::format_bar::paint_sign as lettera_editor::PaintSign), cx);
             });
         }
         for (cards, _) in self.decks.values() {
@@ -582,6 +587,11 @@ impl LetteraWindow {
     /// Opens the settings on the keys of the commands.
     pub fn show_shortcuts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.show_settings(Section::Shortcuts, window, cx);
+    }
+
+    /// Opens the settings where the snippets are.
+    pub fn show_snippets(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_settings(Section::Snippets, window, cx);
     }
 
     /// Opens the documents that one can start from.
@@ -871,9 +881,14 @@ impl LetteraWindow {
 
     /// Opens the palette with a text in it, or closes it.
     pub fn toggle_palette(&mut self, query: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_palette(query, None, window, cx);
+    }
+
+    /// The same, beside the cursor if a slash in the text asked for it.
+    fn open_palette(&mut self, query: &str, slash: Option<gpui::Bounds<gpui::Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
         if self.palette.take().is_none() {
             let entries = self.entries(window, cx);
-            if let Some(palette) = CommandPalette::new(entries, query, window, cx) {
+            if let Some(palette) = CommandPalette::new(entries, query, slash, window, cx) {
                 let events = cx.subscribe_in(&palette, window, |this, _, choice, window, cx| this.chosen(choice, window, cx));
                 self.palette = Some((palette, events));
             }
@@ -889,9 +904,10 @@ impl LetteraWindow {
         let shown = active.and_then(|tab| self.shown_view(tab.id(), cx));
         let in_table = rich && shown.is_some_and(|shown| crate::tables::table_of(shown.read(cx)).is_some());
         let there = (active.is_some(), self.panes.split().is_some(), in_table);
-        let mut entries = palette::commands(rich, there, self.panes.preview_status(), texts, window, cx);
+        let mut entries = palette::commands(rich, there, self.panes.preview_status(), texts, window);
         let category = texts.get("start.recent");
         let file = |label: String, keywords: Vec<String>, choice| Entry {
+            icon: "file-text",
             label: label.into(),
             category: category.clone(),
             keywords,
@@ -1675,7 +1691,7 @@ impl LetteraWindow {
                         versions::write(&history, &lettera_disk::text_codec::decode_text(&bytes)?.text)
                     });
                     if let Err(error) = kept.await {
-                        eprintln!("no version was kept: {error}");
+                        crate::report::complain!("no version was kept: {error}");
                     }
                 }
                 let is_wanted = overwrite(&this, &path, cx).await;
@@ -2124,7 +2140,7 @@ impl LetteraWindow {
         }
         let written = std::fs::create_dir_all(folder).map_err(|e| e.to_string());
         if let Err(error) = written.and_then(|()| lettera_disk::atomic_write(&path, session.as_bytes())) {
-            eprintln!("the session was not saved: {error}");
+            crate::report::complain!("the session was not saved: {error}");
         }
     }
 

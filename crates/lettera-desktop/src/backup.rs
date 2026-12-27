@@ -40,7 +40,7 @@ pub fn schedule(cx: &mut App) {
             let job = cx.update(|cx| Job::new(PathBuf::from(&folder), cx));
             if let Err(error) = cx.background_spawn(async move { job.run(&Zoned::now()) }).await {
                 // Every few minutes it would be the same.
-                eprintln!("the backups stopped: {error}");
+                crate::report::complain!("the backups stopped: {error}");
                 return cx.update(stopped);
             }
             cx.background_executor().timer(every).await;
@@ -163,7 +163,7 @@ impl Job {
             let size = match if linked { Ok(file.size) } else { copy(Path::new(&source), &to) } {
                 Ok(size) => size,
                 Err(error) => {
-                    eprintln!("{} is not in the backup: {error}", step.key);
+                    crate::report::complain!("{} is not in the backup: {error}", step.key);
                     continue;
                 }
             };
@@ -199,7 +199,7 @@ impl Job {
                     source: Some("guest".into()),
                     ..ManifestFile::default()
                 }),
-                Err(error) => eprintln!("{path} is not in the backup: {error}"),
+                Err(error) => crate::report::complain!("{path} is not in the backup: {error}"),
             }
         }
         for (title, document) in &self.loose {
@@ -217,7 +217,7 @@ impl Job {
                     source: Some("scratch".into()),
                     ..ManifestFile::default()
                 }),
-                Err(error) => eprintln!("{title} is not in the backup: {error}"),
+                Err(error) => crate::report::complain!("{title} is not in the backup: {error}"),
             }
         }
         copied

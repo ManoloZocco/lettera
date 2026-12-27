@@ -330,6 +330,34 @@ pub fn insert_blocks(
     Ok(true)
 }
 
+/// Puts a line across the page where the cursor is, in place of what is selected. The cursor goes
+/// after it, in a new paragraph if there is nothing.
+pub fn insert_rule(tr: &mut Transaction) -> Done {
+    let rule = node_def(&NodeType::HorizontalRule)?;
+    let (_, to) = tr.selection().range(tr.doc());
+    let since = tr.steps().len();
+    tr.replace_selection_with(Node::plain(rule, Fragment::empty()), false)?;
+    if tr.steps().len() == since {
+        return Ok(false);
+    }
+    let mut after = tr.mapped(since, to);
+    let at = tr.doc().resolve(after)?;
+    if at.parent().is_textblock() {
+        if at.parent_offset() == 0 {
+            // The second half of the paragraph that the line divided.
+            tr.set_selection(Selection::cursor(after))?;
+            return Ok(true);
+        }
+        after = at.after(at.depth()) + 1;
+    }
+    if tr.doc().resolve(after)?.node_after().is_none() {
+        let paragraph = node_def(&NodeType::Paragraph)?;
+        tr.insert(after, Node::plain(paragraph, Fragment::empty()))?;
+    }
+    tr.set_selection(Selection::near(&tr.doc().resolve(after)?, Bias::After))?;
+    Ok(true)
+}
+
 /// The attributes of a picture, by its address.
 pub fn picture(src: impl Into<String>) -> Attrs {
     let mut attrs = Attrs::new();

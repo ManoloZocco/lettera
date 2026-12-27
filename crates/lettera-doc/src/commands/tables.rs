@@ -267,6 +267,30 @@ pub fn delete_row(tr: &mut Transaction) -> Done {
     delete_lines(tr, table, rect.top..rect.bottom, remove_row)
 }
 
+/// Takes away the last rows of the table, or the last columns, up to `count` of them: it stops at the first
+/// that has something in it, and one always stays.
+pub fn trim_table(tr: &mut Transaction, axis: Axis, count: usize) -> Done {
+    let Some(Selected { table, .. }) = selected(tr)? else {
+        return Ok(false);
+    };
+    let map = &table.map;
+    let rows = axis == Axis::Horizontal;
+    let (all, across) = if rows { (map.height, map.width) } else { (map.width, map.height) };
+    let is_empty = |line: usize| {
+        (0..across).all(|other| {
+            let (row, col) = if rows { (line, other) } else { (other, line) };
+            let cell = map.at(row, col).and_then(|at| tr.doc().node_at(table.start + at));
+            cell.is_none_or(|cell| cell.text_content().trim().is_empty())
+        })
+    };
+    let least = all.saturating_sub(count).max(1);
+    let first = (least..all).rev().take_while(|line| is_empty(*line)).last();
+    match first {
+        Some(first) => delete_lines(tr, table, first..all, if rows { remove_row } else { remove_column }),
+        None => Ok(false),
+    }
+}
+
 /// Deletes the table around the selection.
 pub fn delete_table(tr: &mut Transaction) -> Done {
     let (anchor, _) = tr.selection().anchor_head(tr.doc());

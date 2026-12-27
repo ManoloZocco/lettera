@@ -71,7 +71,7 @@ fn read(path: &Path) -> Option<Language> {
         _ => None,
     });
     let Some((words, object)) = parsed else {
-        eprintln!("{} is not a translation", path.display());
+        crate::report::complain!("{} is not a translation", path.display());
         return None;
     };
     let name = object.get("language.name").and_then(Json::as_str).map(|name| name.into_owned()).filter(|name| !name.is_empty());

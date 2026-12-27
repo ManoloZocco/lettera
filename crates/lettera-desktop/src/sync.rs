@@ -221,7 +221,7 @@ impl Sync {
 #[cfg_attr(test, allow(dead_code))] // The tests have no network.
 pub fn start(cx: &mut App) {
     if let Err(error) = sync_core::set_data_dir(cx.global::<Environment>().config_dir.clone()) {
-        return eprintln!("no synchronization: {error}");
+        return crate::report::complain!("no synchronization: {error}");
     }
     follow(Arc::new(Core), cx);
 }
@@ -278,7 +278,7 @@ fn send(cx: &App, job: impl FnOnce(&dyn Backend) -> Done + Send + 'static) {
     let job: Job = Box::new(move |backend| {
         // An editor that cannot reach the others is still an editor: who writes is not stopped.
         if let Err(error) = job(backend) {
-            eprintln!("not synchronized: {error}");
+            crate::report::complain!("not synchronized: {error}");
         }
     });
     let _ = cx.global::<Sync>().jobs.unbounded_send(job);
@@ -407,7 +407,7 @@ pub async fn may_change_vault(folder: String, cx: &mut AsyncApp) -> bool {
     }
     let forgotten = cx.update(|cx| ask(cx, |backend| backend.forget())).await;
     if let Ok(Err(error)) = &forgotten {
-        eprintln!("the vault of before was not forgotten: {error}");
+        crate::report::complain!("the vault of before was not forgotten: {error}");
     }
     matches!(forgotten, Ok(Ok(())))
 }
@@ -428,7 +428,7 @@ fn compare(backend: &dyn Backend, folder: &str) -> Result<Vec<String>, String> {
         match mirrored {
             Ok(true) => behind.push(file.key),
             Ok(false) => {}
-            Err(error) => eprintln!("{} was not synchronized: {error}", file.key),
+            Err(error) => crate::report::complain!("{} was not synchronized: {error}", file.key),
         }
     }
     for key in backend.keys()? {
@@ -597,13 +597,13 @@ fn receive(backend: &dyn Backend, folder: &str, key: &str, history: Option<&Path
         Some(Ok(_)) => {}
         // Nobody knows what is in it: it stays.
         Some(Err(error)) => {
-            eprintln!("{} cannot be read: {error}", path.display());
+            crate::report::complain!("{} cannot be read: {error}", path.display());
             return aside();
         }
         None => {}
     }
     if let Err(error) = write(&path, &file.content) {
-        eprintln!("{} was not written: {error}", path.display());
+        crate::report::complain!("{} was not written: {error}", path.display());
         if let Some(copy) = apart {
             // The file still has that text: a copy for each time that this is tried is of no use.
             std::fs::remove_file(copy).ok();
@@ -716,7 +716,7 @@ async fn updated(folder: String, key: String, cx: &mut AsyncApp) {
                 tell("sync.apart", "sync.apartDesc", file_name(&copy.to_string_lossy()), cx);
             }
             Ok(Ok(Came::Aside(true))) => tell("sync.parked", "sync.parkedDesc", file_name(&key), cx),
-            Ok(Err(error)) => eprintln!("{key} was not synchronized: {error}"),
+            Ok(Err(error)) => crate::report::complain!("{key} was not synchronized: {error}"),
             Ok(Ok(Came::Aside(false) | Came::Nothing)) | Err(_) => {}
         }
     });
@@ -757,7 +757,7 @@ async fn moved(folder: &str, from: &str, to: &str, cx: &mut AsyncApp) {
             thrown_away(folder, from, cx).await;
             gone(from, cx);
         }
-        Err(error) => eprintln!("{} was not moved: {error}", old.display()),
+        Err(error) => crate::report::complain!("{} was not moved: {error}", old.display()),
     }
 }
 
@@ -781,7 +781,7 @@ fn match_folders(vault: &Path, file: &Path) {
         }
         let other = names.iter().find(|other| other.to_lowercase() == name.to_lowercase());
         if let Some(Err(error)) = other.map(|other| std::fs::rename(parent.join(other), wanted)) {
-            eprintln!("{} has other capitals: {error}", wanted.display());
+            crate::report::complain!("{} has other capitals: {error}", wanted.display());
         }
     }
 }
@@ -943,7 +943,7 @@ async fn look(cx: &mut AsyncApp) {
             }
         }
         Ok(Err(error)) => {
-            eprintln!("the vault was not compared: {error}");
+            crate::report::complain!("the vault was not compared: {error}");
             // Until it can be.
             cx.update(|cx| cx.global_mut::<Sync>().compared = None);
         }

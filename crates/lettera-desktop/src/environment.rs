@@ -156,7 +156,7 @@ impl Environment {
             match write(&self.config_dir, name, object) {
                 Ok(()) => self.share(name, text),
                 Err(error) => {
-                    eprintln!("{name} was not saved: {error}");
+                    crate::report::complain!("{name} was not saved: {error}");
                     saved = false;
                 }
             }
@@ -236,6 +236,6 @@ impl Environment {
             lettera_disk::atomic_write(&path, text.as_bytes())
         };
         let saved = save().inspect(|()| self.share(name, text.to_owned()));
-        saved.inspect_err(|error| eprintln!("{name} was not saved: {error}")).is_ok()
+        saved.inspect_err(|error| crate::report::complain!("{name} was not saved: {error}")).is_ok()
     }
 }

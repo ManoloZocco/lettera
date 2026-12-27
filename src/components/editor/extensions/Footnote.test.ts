@@ -1,3 +1,4 @@
+import i18n from "@/i18n";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import Superscript from "@tiptap/extension-superscript";
@@ -81,6 +82,14 @@ describe("FootnoteRenumber", () => {
     editor.commands.addFootnote();
     expect(numbers(editor, "footnoteRef")).toEqual([1, 1, 2]);
     expect(numbers(editor, "footnoteContent")).toEqual([1, 2]);
+    editor.destroy();
+  });
+
+  it("writes the text of a new footnote in the language of the app", async () => {
+    await i18n.changeLanguage("it");
+    const editor = load("Prima.");
+    editor.commands.addFootnote();
+    expect(htmlToMarkdown(editor.getHTML())).toContain("[^1]: Testo della nota");
     editor.destroy();
   });
 });

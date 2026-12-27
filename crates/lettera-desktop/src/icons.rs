@@ -51,7 +51,12 @@ pub fn icon(name: &'static str, color: Hsla) -> Svg {
 }
 
 pub fn sized(name: &'static str, size: f32, color: Hsla) -> Svg {
-    svg().path(format!("{PREFIX}{name}")).size(px(size)).flex_none().text_color(color)
+    svg().path(path(name)).size(px(size)).flex_none().text_color(color)
+}
+
+/// Where an icon is.
+pub fn path(name: &str) -> String {
+    format!("{PREFIX}{name}")
 }
 
 /// Where it is with thinner lines, for the large ones.

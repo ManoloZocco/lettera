@@ -590,6 +590,35 @@ fn a_copy_goes_right_after_the_selection() {
 }
 
 #[test]
+fn a_line_across_the_page_leaves_the_cursor_after_it() {
+    let after = |blocks: &[String], text: &str, at: usize| {
+        let before = select(state(blocks, text), at, at);
+        let after = run(&before, commands::insert_rule).unwrap();
+        let mut tr = after.transaction();
+        tr.insert_text("X").unwrap();
+        shape(after.apply(&tr).doc())
+    };
+    let two = [paragraph("ab"), paragraph("cd")];
+    assert_eq!(
+        after(&two, "ab", 3),
+        r#"doc(paragraph("ab") horizontalRule() paragraph("Xcd"))"#
+    );
+    assert_eq!(
+        after(&two, "ab", 2),
+        r#"doc(paragraph("a") horizontalRule() paragraph("Xb") paragraph("cd"))"#
+    );
+    assert_eq!(
+        after(&two, "ab", 7),
+        r#"doc(paragraph("ab") paragraph("cd") horizontalRule() paragraph("X"))"#
+    );
+    let empty = [paragraph("ab"), r#"{"type":"paragraph"}"#.to_owned()];
+    assert_eq!(
+        after(&empty, "ab", 5),
+        r#"doc(paragraph("ab") horizontalRule() paragraph("X"))"#
+    );
+}
+
+#[test]
 fn blocks_put_in_a_line_join_it_with_their_paragraphs() {
     let heading = block("heading", &[r#"{"type":"text","text":"T"}"#.to_owned()]);
     let line = select(state(&[paragraph("ciao ;f dopo")], "ciao"), 8, 8);

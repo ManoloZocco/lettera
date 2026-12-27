@@ -970,6 +970,101 @@ fn a_callout_takes_another_type_from_the_palette(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_slash_in_an_empty_line_opens_a_menu_beside_it(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "e/o");
+    test.open("uno.md").keys("end").write("/").wait(2.1);
+    assert_eq!((test.found(), test.on_disk("uno.md")), (None, "e/o/".into()), "in a sentence it is a letter");
+    test.keys("enter").write("/");
+    let (menu, page) = (test.cx.debug_bounds("palette").unwrap(), test.cx.update(|window, _| window.viewport_size()));
+    assert!(menu.left() > gpui::px(0.) && menu.size.width == gpui::px(380.) && menu.bottom() <= page.height, "{menu:?}");
+    test.write("tmr");
+    assert_eq!(test.found(), Some(vec![]), "the letters have to be together");
+    test.keys("mod-a").write("orizz");
+    assert_eq!(test.found(), Some(vec!["Riga orizzontale".to_owned()]));
+    test.keys("enter").write("dopo").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "e/o/\n\n---\n\ndopo", "the slash is not in the text");
+    // Outside of the menu, and with escape, nothing is written.
+    test.keys("enter").write("/").keys("escape").write("x").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "e/o/\n\n---\n\ndopo\n\nx");
+}
+
+#[gpui::test]
+fn the_squares_choose_how_large_a_table_is(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let size = |text: String| (text.lines().filter(|line| !line.contains("---")).count(), text.lines().next().unwrap().matches('|').count() - 1);
+    for name in ["uno.md", "due.md", "tre.md"] {
+        test.put(name, "");
+    }
+    // After a slash the size comes before the table.
+    test.open("uno.md").write("/").write("tabella").keys("enter");
+    assert!(test.found().is_some());
+    test.keys("enter").wait(2.1);
+    assert_eq!(size(test.on_disk("uno.md")), (2, 2));
+    // The mouse pulls the edge, and there are more squares.
+    test.open("due.md").keys("mod-k").write("tabella");
+    let at = |test: &mut Test, name: &'static str| test.cx.debug_bounds(name).unwrap().center();
+    let from = at(&mut test, "square-3-3");
+    test.cx.simulate_mouse_down(from, gpui::MouseButton::Left, gpui::Modifiers::default());
+    let to = at(&mut test, "square-3-4");
+    test.cx.simulate_mouse_move(to, Some(gpui::MouseButton::Left), gpui::Modifiers::default());
+    let to = at(&mut test, "square-3-5");
+    test.cx.simulate_mouse_move(to, Some(gpui::MouseButton::Left), gpui::Modifiers::default());
+    test.cx.simulate_mouse_up(to, gpui::MouseButton::Left, gpui::Modifiers::default());
+    test.wait(2.1);
+    assert_eq!(size(test.on_disk("due.md")), (3, 5));
+    // The same with the keys.
+    test.open("tre.md").keys("mod-k").write("tabella").keys("tab 4 tab up up down enter").wait(2.1);
+    assert_eq!(size(test.on_disk("tre.md")), (4, 3));
+}
+
+#[gpui::test]
+fn a_note_goes_at_the_end_with_its_number_in_the_text(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno\n\ndue");
+    test.put("due.rs", "due");
+    test.open("uno.md").keys("end mod-shift-f").wait(2.1);
+    assert_eq!(test.on_disk("uno.md"), "uno[^1]\n\ndue\n\n[^1]: Testo della nota");
+    // Its text is selected, to write over it.
+    test.write("Una nota").wait(2.1);
+    assert!(test.on_disk("uno.md").ends_with("[^1]: Una nota"));
+    // Where there are no notes the same keys look in the folder.
+    let searches = |test: &mut Test| test.window.read_with(test.cx, |this, _| this.search.is_some());
+    assert!(!searches(&mut test));
+    test.open("due.rs").keys("mod-shift-f");
+    assert!(searches(&mut test));
+}
+
+#[gpui::test]
+fn the_menus_that_only_open_something_else(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "uno");
+    test.open("uno.md");
+    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::Export), cx));
+    test.cx.run_until_parked();
+    let found = test.found().unwrap();
+    assert_eq!(found.iter().take(6).filter(|name| name.starts_with("Esporta") || name.starts_with("Stampa")).count(), 6, "{found:?}");
+    test.keys("escape");
+    test.window.update_in(test.cx, |_, window, cx| window.dispatch_action(Box::new(crate::menus::ShowSnippets), cx));
+    test.cx.run_until_parked();
+    let text = test.cx.update(|_, cx| cx.global::<Environment>().texts.get("settings.snippets.addSnippet"));
+    assert!(test.names("Button").contains(&text.to_string()), "{:?}", test.names("Button"));
+}
+
+#[gpui::test]
+fn the_report_of_the_errors_goes_to_the_clipboard(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.keys("mod-k").write("report errori").keys("enter");
+    let text = test.cx.read_from_clipboard().and_then(|item| item.text()).unwrap();
+    assert!(text.starts_with("# Lettera Crash Report") && text.contains(env!("CARGO_PKG_VERSION")), "{text}");
+}
+
+#[gpui::test]
 fn the_palette_goes_to_a_tab_and_shows_only_what_can_be_done(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
@@ -4246,10 +4341,11 @@ fn the_selected_text_has_a_bar(cx: &mut TestAppContext) {
     assert_eq!(test.bar(), None);
     test.keys("mod-a");
     assert!(test.bar().is_some());
-    assert_eq!(test.on(), ["Allinea a sinistra"]);
+    // As in the app of today, no button is on until someone chooses how the lines are placed.
+    assert_eq!(test.on(), Vec::<String>::new());
     // It follows the text at once, also when the keys change it, and the keys stay there.
     test.click("format-bold");
-    assert_eq!(test.on(), ["Allinea a sinistra", "Grassetto"]);
+    assert_eq!(test.on(), ["Grassetto"]);
     test.keys("mod-i").click("format-align-center").click("format-highlighter").wait(2.1);
     assert_eq!(test.on(), ["Allinea al centro", "Corsivo", "Evidenzia", "Grassetto"]);
     // Without how it looks, the link is still a link.
@@ -4298,7 +4394,7 @@ fn a_link_is_made_changed_followed_and_removed(cx: &mut TestAppContext) {
     // With only the cursor in it, the whole link changes, and the cursor stays there.
     test.keys("home right right mod-enter");
     assert_eq!(test.cx.opened_url().as_deref(), Some("https://a.it"));
-    assert_eq!(test.on(), ["Allinea a sinistra", "Collegamento"]);
+    assert_eq!(test.on(), ["Collegamento"]);
     test.click("format-link").keys("mod-a").write("https://b.it").click("format-link-set").write("X").wait(2.1);
     assert_eq!(test.on_disk("uno.md"), "[unXo due](https://b.it)");
     // What runs is not an address, and who changes their mind keeps the one of before.
@@ -4397,7 +4493,7 @@ impl Test<'_> {
 
     /// Opens the menu of the table and chooses in it.
     fn in_menu(&mut self, wanted: &str) -> &mut Self {
-        self.click("format-ellipsis");
+        self.click("table-menu");
         let label: gpui::SharedString = wanted.into();
         let at = self.names("MenuItem").len();
         let labels = crate::tables::EDITS.map(|(_, name, _)| self.cx.update(|_, cx| cx.global::<Environment>().texts.get(name)));
@@ -4422,7 +4518,7 @@ fn a_table_is_made_grows_and_goes(cx: &mut TestAppContext) {
     assert_eq!(test.table(), [row("a", "b"), row("c", ""), row("", "")]);
     test.in_menu("Duplica riga");
     assert_eq!(test.table(), [row("a", "b"), row("c", ""), row("c", ""), row("", "")]);
-    test.in_menu("Inserisci riga sopra").click("format-between-horizontal-end").click("format-between-vertical-end");
+    test.in_menu("Inserisci riga sopra").click("table-row").click("table-column");
     assert_eq!((test.table().len(), test.table()[0].len()), (6, 3));
     test.in_menu("Elimina riga").in_menu("Duplica colonna");
     assert_eq!((test.table().len(), test.table()[0].clone()), (5, vec!["a".to_owned(), "a".into(), String::new(), "b".into()]));
@@ -4438,6 +4534,55 @@ fn a_table_is_made_grows_and_goes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_buttons_of_a_table_come_with_the_pointer_and_are_dragged(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, point, px};
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    test.put("uno.md", "fuori\n\n| a | b |\n| --- | --- |\n| c | d |");
+    test.open("uno.md");
+    let place = |test: &mut Test, name: &'static str| test.cx.debug_bounds(name).map(|bounds| bounds.center());
+    assert_eq!(place(&mut test, "table-row"), None, "the cursor is elsewhere");
+    let view = test.window.update_in(test.cx, |this, window, cx| this.active_view(window, cx)).unwrap();
+    let cell = |test: &mut Test, text: &str| {
+        view.read_with(test.cx, |view, _| {
+            let doc = view.editor().state().doc();
+            let at = (0..doc.content().size()).find(|at| doc.node_at(*at).is_some_and(|node| node.kind() == &lettera_model::NodeType::TableCell && node.text_content() == text));
+            view.cell_place(at.unwrap()).unwrap()
+        })
+    };
+    let at = cell(&mut test, "c");
+    test.cx.simulate_mouse_move(at.cell.center(), None, Modifiers::default());
+    test.cx.run_until_parked();
+    let row = place(&mut test, "table-row").unwrap();
+    assert!((row.y - at.table.bottom()).abs() < px(1.) && (row.x - at.table.center().x).abs() < px(1.));
+    let menu = place(&mut test, "table-menu").unwrap();
+    assert!((menu.y - at.cell.top()).abs() < px(1.) && (menu.x - at.cell.center().x).abs() < px(1.));
+
+    let pull = |test: &mut Test, name: &'static str, to: gpui::Point<gpui::Pixels>| {
+        let from = place(test, name).unwrap();
+        test.cx.simulate_mouse_move(from, None, Modifiers::default());
+        test.cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        test.cx.simulate_mouse_move(from + to, MouseButton::Left, Modifiers::default());
+        test.cx.run_until_parked();
+        test.cx.simulate_mouse_up(from + to, MouseButton::Left, Modifiers::default());
+        test.cx.run_until_parked();
+    };
+    let high = at.table.size.height / 2.;
+    pull(&mut test, "table-row", point(px(0.), high * 3.));
+    assert_eq!(test.table().len(), 5);
+    // Back: only what is empty goes.
+    pull(&mut test, "table-row", point(px(0.), -high * 9.));
+    assert_eq!(test.table(), [["a", "b"], ["c", "d"]]);
+    test.keys("mod-z");
+    assert_eq!(test.table().len(), 5, "one thing to undo");
+    test.keys("mod-z").click("table-both");
+    assert_eq!((test.table().len(), test.table()[0].len()), (3, 3));
+    test.cx.simulate_mouse_move(at.table.origin - point(px(0.), px(40.)), None, Modifiers::default());
+    test.keys("mod-up");
+    assert_eq!(place(&mut test, "table-row"), None);
+}
+
+#[gpui::test]
 fn a_table_has_its_look(cx: &mut TestAppContext) {
     use lettera_model::Value;
     let folder = tempfile::tempdir().unwrap();
@@ -4450,7 +4595,7 @@ fn a_table_has_its_look(cx: &mut TestAppContext) {
     // The panel does not come by itself: it is there for who wants it.
     assert!(test.names("Tab").contains(&"Tabella".to_owned()), "{:?}", test.names("Tab"));
     assert!(test.cx.debug_bounds("table.settings.padding+").is_none());
-    test.click("format-settings-2").click("table.settings.padding+").click("table.settings.lineHeight+");
+    test.in_menu("Impostazioni tabella...").click("table.settings.padding+").click("table.settings.lineHeight+");
     assert_eq!((test.look("padding"), test.look("lineHeight")), (Value::Number(9.), Value::Number(1.5)));
     test.click("table.settings.align-1").click("table.settings.valign-2").click("table.settings.borderColor-3").click("table.settings.borderWidth+");
     let text = |text: &str| Value::String(text.into());
@@ -6177,7 +6322,7 @@ fn the_grip_of_a_block_opens_what_it_can_become(cx: &mut TestAppContext) {
         let second = view.update_in(test.cx, |view, window, _| view.atom_bounds(6, window)).unwrap().center();
         test.cx.simulate_mouse_move(second, None, gpui::Modifiers::default());
         test.cx.run_until_parked();
-        view.read_with(test.cx, |view, _| view.grip_center())
+        view.read_with(test.cx, |view, _| view.sign_center())
     };
     let at = grip(&mut test).unwrap();
     test.cx.simulate_click(at, gpui::Modifiers::default());

@@ -45,7 +45,7 @@ impl Writing {
         }
         let written = serde_json::to_vec_pretty(&self.stats).map_err(|error| error.to_string());
         if let Err(error) = written.and_then(|text| lettera_disk::atomic_write(&folder.join(FILE), &text)) {
-            eprintln!("{FILE} was not saved: {error}");
+            crate::report::complain!("{FILE} was not saved: {error}");
         }
     }
 }
@@ -76,7 +76,7 @@ pub fn start(cx: &mut App) {
         Err(error) => Err(error.to_string()),
     };
     if let Err(error) = &read {
-        eprintln!("{FILE} was not read: {error}");
+        crate::report::complain!("{FILE} was not read: {error}");
     }
     let device = std::fs::read_to_string(folder.join(DEVICE)).unwrap_or_default().trim().to_owned();
     let (unreadable, stats) = (read.is_err(), apply_retention(&read.unwrap_or_default(), time::today()));

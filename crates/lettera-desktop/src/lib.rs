@@ -52,6 +52,7 @@ mod preview;
 mod print;
 mod recent;
 mod recovery;
+mod report;
 mod restore;
 mod search;
 mod settings_panel;
@@ -64,6 +65,7 @@ mod sync_panel;
 mod start_screen;
 mod status_bar;
 mod synonyms;
+mod table_handles;
 mod tables;
 #[cfg(test)]
 mod tests;
@@ -102,7 +104,7 @@ fn config_dir() -> PathBuf {
     }
     let folder = folder_of(IDENTITY);
     if let Err(error) = environment::take_over(&folder_of(TODAY), &folder) {
-        eprintln!("the settings of today's app were not taken: {error}");
+        crate::report::complain!("the settings of today's app were not taken: {error}");
     }
     folder
 }
@@ -242,7 +244,7 @@ fn open_window_with(start: Start, files: Vec<String>, cx: &mut App) {
     });
     cx.spawn(async move |_| {
         if let Err(error) = opened.await {
-            eprintln!("the window did not open: {error}");
+            crate::report::complain!("the window did not open: {error}");
         }
     })
     .detach();
@@ -290,11 +292,12 @@ pub fn run() {
         Some(Ok(instance::Turn::Given)) => return,
         Some(Ok(instance::Turn::First(first))) => Some(first),
         Some(Err(error)) => {
-            eprintln!("the other app does not answer: {error}");
+            crate::report::complain!("the other app does not answer: {error}");
             None
         }
         None => None,
     };
+    report::start(&config);
     // On macOS the files that are opened from the Finder come like this, also those that start the app.
     let (sender, mut from_the_system) = futures::channel::mpsc::unbounded::<Vec<String>>();
     #[cfg(target_os = "macos")]

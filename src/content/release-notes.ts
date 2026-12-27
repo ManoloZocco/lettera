@@ -112,6 +112,18 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         tag: "fixed",
+        title: "Pulsanti delle tabelle",
+        description:
+          "Con il cursore fuori dalla tabella, «Elimina riga», «Elimina colonna» ed «Elimina tabella» restavano spenti, e trascinare il «+» non aggiungeva niente. A volte anche gli altri comandi non facevano nulla. Ora agiscono sempre sulla cella sotto il puntatore.",
+      },
+      {
+        tag: "fixed",
+        title: "Note a piè di pagina nella tua lingua",
+        description:
+          "Il testo di una nota appena inserita era in inglese anche con l'app in italiano. Tolta dalla palette una voce, «Cambia documento…», che non faceva niente.",
+      },
+      {
+        tag: "fixed",
         title: "Aggiornamenti su Fedora",
         description:
           "Sulle versioni recenti di Fedora l'aggiornamento da dentro l'app non si installava, perché il sistema rifiuta i pacchetti senza una firma propria. Da questa versione in poi funziona. Per arrivarci, se l'aggiornamento non parte, scarica il file .rpm dalla pagina di download e installalo da lì.",

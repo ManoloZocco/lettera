@@ -80,7 +80,7 @@ pub fn record(file: &str, document: &Document, cx: &mut App) {
                 Ok(()) => cx.update(|cx| {
                     cx.default_global::<Kept>().last.insert(folder, text);
                 }),
-                Err(error) => eprintln!("a version was not kept: {error}"),
+                Err(error) => crate::report::complain!("a version was not kept: {error}"),
             }
         }
     });

@@ -28,7 +28,7 @@ pub fn keep(documents: &[(String, Document)], cx: &App) -> Option<Vec<PathBuf>> 
         return Some(Vec::new());
     }
     if let Err(error) = std::fs::create_dir_all(&folder) {
-        eprintln!("the documents without a file are lost: {error}");
+        crate::report::complain!("the documents without a file are lost: {error}");
         return None;
     }
     let mut files = Vec::new();
@@ -41,7 +41,7 @@ pub fn keep(documents: &[(String, Document)], cx: &App) -> Option<Vec<PathBuf>> 
         let home = document.home.as_deref().map_or(Ok(()), |home| std::fs::write(home_file(&path), home));
         match home.map_err(|e| e.to_string()).and_then(|()| document.to_utf8().write(&path.to_string_lossy())) {
             Ok(_) => files.push(path),
-            Err(error) => eprintln!("a document without a file is lost: {error}"),
+            Err(error) => crate::report::complain!("a document without a file is lost: {error}"),
         }
     }
     (files.len() == documents.len()).then_some(files)
@@ -79,12 +79,12 @@ pub fn take_from_today(cx: &App) {
     let Ok(text) = std::fs::read_to_string(&file) else { return };
     let drafts = match drafts(&text) {
         Ok(drafts) => drafts,
-        Err(error) => return eprintln!("{OF_TODAY} cannot be read: {error}"),
+        Err(error) => return crate::report::complain!("{OF_TODAY} cannot be read: {error}"),
     };
     if keep(&drafts, cx).is_some()
         && let Err(error) = std::fs::rename(&file, file.with_added_extension("old"))
     {
-        eprintln!("the documents of {OF_TODAY} will come back again: {error}");
+        crate::report::complain!("the documents of {OF_TODAY} will come back again: {error}");
     }
 }
 
@@ -109,7 +109,7 @@ fn drafts(text: &str) -> Result<Vec<(String, Document)>, String> {
         Ok((text("title").unwrap_or_default().to_owned(), document))
     };
     // One that cannot be read does not keep the others away: it stays in the file.
-    let left_out = |error: &String| eprintln!("a document of {OF_TODAY} is left out: {error}");
+    let left_out = |error: &String| crate::report::complain!("a document of {OF_TODAY} is left out: {error}");
     Ok(documents.iter().filter_map(|draft| read(draft).inspect_err(left_out).ok()).collect())
 }
 
@@ -119,7 +119,7 @@ pub fn forget(files: Vec<PathBuf>) {
         // Most have none.
         std::fs::remove_file(home_file(&file)).ok();
         if let Err(error) = std::fs::remove_file(&file) {
-            eprintln!("{} is still there: {error}", file.display());
+            crate::report::complain!("{} is still there: {error}", file.display());
         }
     }
 }

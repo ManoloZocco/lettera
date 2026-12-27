@@ -16,7 +16,8 @@ use crate::ui::Spoken as _;
 use crate::look::{self, color};
 use crate::menus::{FocusNext, FocusPrevious};
 use crate::palette::Dismiss;
-use crate::ui::{option, plain, step_inside};
+use crate::controls::{segment, segments};
+use crate::ui::{plain, step_inside};
 use crate::{Environment, LetteraWindow, Texts, resources};
 
 const WIDTH: Pixels = px(340.);
@@ -154,7 +155,7 @@ impl SynonymsPanel {
                 Found::Ready(found)
             }
             Err(error) => {
-                eprintln!("the thesaurus did not answer: {error}");
+                crate::report::complain!("the thesaurus did not answer: {error}");
                 Found::Failed
             }
         };
@@ -267,11 +268,16 @@ impl SynonymsPanel {
                 if !name.is_empty() {
                     said = format!("{}: {said}", name.join(" "));
                 }
+                // The kind of word, and then where it is used.
+                let (kind, labels) = about.split_once(" · ").map_or((about.as_ref(), None), |(kind, labels)| (kind, Some(labels)));
+                let kind = div().font_weight(FontWeight::MEDIUM).child(SharedString::from(kind.to_owned()));
+                let labels = labels.map(|labels| div().italic().child(format!("· {labels}")));
+                let about = [Some(kind), labels].into_iter().flatten().collect::<Vec<_>>();
                 let lemma = lemma.map(|lemma| div().font_weight(FontWeight::SEMIBOLD).text_color(color(colors.foreground)).child(lemma));
-                children.push(div().flex().gap_1p5().px_3().pt_2().pb_0p5().text_size(px(11.)).text_color(quiet).children(lemma).child(about).into_any_element());
+                children.push(div().flex().gap_1p5().px_3().pt(px(if ix == 0 { 8. } else { 12. })).pb_0p5().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).children(lemma).children(about).into_any_element());
             }
             let selected = ix == self.selected;
-            let badge = |text: SharedString| div().px_1().rounded_sm().border_1().border_color(color(colors.border)).child(text);
+            let badge = |text: SharedString| div().px_1().rounded_sm().border_1().line_height(px(13.75)).border_color(color(colors.border)).child(text);
             children.push(
                 div()
                     .id(ix)
@@ -286,9 +292,11 @@ impl SynonymsPanel {
                     .items_center()
                     .gap_2()
                     .mx_1()
-                    .px_2()
-                    .py_1()
+                    .px(px(7.))
+                    .py(px(3.))
                     .rounded_lg()
+                    .text_size(px(14.))
+                    .line_height(px(20.))
                     .border_1()
                     .border_color(gpui::transparent_black())
                     .cursor_pointer()
@@ -350,9 +358,7 @@ impl Render for SynonymsPanel {
         let language = texts.get("thesaurus.language");
         let names = LANGUAGES.map(|language| texts.get(&format!("statusBar.spellcheck.{}", language.code())));
         let languages: Vec<_> = LANGUAGES.into_iter().zip(names).enumerate().map(|(ix, (language, name))| {
-            option(("synonyms-language", ix), name.clone(), self.language == Some(language), &colors)
-                .text_size(px(11.))
-                .child(name)
+            segment(("synonyms-language", ix), name, self.language == Some(language), false, &colors)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     if this.language != Some(language) {
                         this.language = Some(language);
@@ -402,19 +408,21 @@ impl Render for SynonymsPanel {
                 div()
                     .flex()
                     .flex_none()
-                    .gap_2()
+                    .items_start()
+                    .gap_3()
                     .px_3()
-                    .py_2()
+                    .pt_3()
+                    .pb_2()
                     .border_b_1()
                     .border_color(border)
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .child(div().font_weight(FontWeight::MEDIUM).child(title))
-                            .children(lemma.map(|lemma| div().text_size(px(11.)).text_color(quiet).child(lemma))),
+                            .child(div().text_size(px(14.)).line_height(px(20.)).font_weight(FontWeight::MEDIUM).child(title))
+                            .children(lemma.map(|lemma| div().text_size(px(11.)).line_height(px(16.5)).text_color(quiet).child(lemma))),
                     )
-                    .child(div().id("synonyms-languages").role(Role::Group).aria_label(language).flex().flex_none().gap_1().children(languages)),
+                    .child(segments("synonyms-languages", language, &colors).flex_none().children(languages)),
             )
             .child(div().id("synonyms-state").role(Role::Status).spoken().aria_label(state).absolute().size_0())
             .child(body)
@@ -426,6 +434,7 @@ impl Render for SynonymsPanel {
                     .border_t_1()
                     .border_color(border)
                     .text_size(px(11.))
+                    .line_height(px(16.5))
                     .text_color(quiet)
                     .children(notes.into_iter().flatten().map(plain)),
             );

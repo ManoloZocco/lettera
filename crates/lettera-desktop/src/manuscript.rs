@@ -238,7 +238,7 @@ impl Project {
             if (repaired || added)
                 && let Err(error) = write_manifest(&folder, &manifest)
             {
-                eprintln!("the new chapters are not in the project: {error}");
+                crate::report::complain!("the new chapters are not in the project: {error}");
             }
             manifest
         } else {

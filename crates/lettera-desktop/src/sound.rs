@@ -244,7 +244,7 @@ fn load_keyboard(keyboard: TypingSound, then_tap: bool, cx: &mut App) {
     cx.spawn(async move |cx| {
         let pack = pack.await;
         if pack.is_none() {
-            eprintln!("the sounds of {name} could not be read");
+            crate::report::complain!("the sounds of {name} could not be read");
         }
         cx.update(|cx| {
             let sounds = cx.global::<Sounds>();
@@ -332,7 +332,7 @@ fn download(recording: &'static Recording, cx: &mut App) -> Shared<Task<bool>> {
         }
         let done = work.await;
         if let Err(error) = &done {
-            eprintln!("{} was not downloaded: {error}", recording.file);
+            crate::report::complain!("{} was not downloaded: {error}", recording.file);
         }
         cx.update_global(|sounds: &mut Sounds, _| {
             sounds.coming.remove(id);
@@ -619,7 +619,7 @@ fn wake(cx: &mut App) {
                     watch(cx);
                 }
                 Err(error) => {
-                    eprintln!("no sound: {error}");
+                    crate::report::complain!("no sound: {error}");
                     sounds.no_card_at = time::now_ms();
                 }
             }
@@ -640,7 +640,7 @@ fn wake(cx: &mut App) {
 
 fn play(card: &Mutex<cpal::Stream>) {
     if let Err(error) = card.lock().unwrap_or_else(PoisonError::into_inner).play() {
-        eprintln!("no sound: {error}");
+        crate::report::complain!("no sound: {error}");
     }
 }
 

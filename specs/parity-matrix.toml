@@ -302,6 +302,60 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "interfaccia:menu-barra-nel-testo"
+gruppo = "B"
+origine = "src/components/editor/extensions/SlashCommands (una «/» in una riga vuota apre i comandi accanto al cursore)"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_slash_in_an_empty_line_opens_a_menu_beside_it"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:quadretti-tabella"
+gruppo = "C"
+origine = "src/components/editor/CommandPalette.tsx (la grandezza della tabella si sceglie con i quadretti, i numeri o i tasti)"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_squares_choose_how_large_a_table_is"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:menu-che-aprono-altro"
+gruppo = "C"
+origine = "src-tauri/src/lib.rs (menu: Importa, Esporta, Cerca, Snippet)"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_menus_that_only_open_something_else"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:report-errori"
+gruppo = "C"
+origine = "menu Aiuto: «Copia report errori»"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_report_of_the_errors_goes_to_the_clipboard"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:tabella-pulsanti-sui-bordi"
+gruppo = "C"
+origine = "src/components/editor/TableHandles.tsx (i pulsanti compaiono col mouse; trascinati aggiungono righe e colonne o tolgono quelle vuote)"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_buttons_of_a_table_come_with_the_pointer_and_are_dragged"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "interfaccia:riga-orizzontale"
+gruppo = "B"
+origine = "palette e menu «/»: riga orizzontale, col cursore dopo"
+destinazione = "crates/lettera-doc/tests/commands.rs::a_line_across_the_page_leaves_the_cursor_after_it"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "interfaccia:maniglia-trasforma-in"
 gruppo = "C"
 origine = "src/components/editor/BlockHandle.tsx (la maniglia accanto al blocco apre «Trasforma in», e non c'è nella scrittura senza distrazioni)"
@@ -2273,6 +2327,15 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
+id = "test:src/components/editor/TableHandles.test.tsx#TableHandles table settings entry point > acts on the table under the pointer when the cursor is elsewhere"
+gruppo = "C"
+origine = "src/components/editor/TableHandles.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::the_buttons_of_a_table_come_with_the_pointer_and_are_dragged"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
 id = "test:src/components/editor/TableHandles.test.tsx#TableHandles table settings entry point > opens the sidebar on the tableSettings tab when the entry is selected"
 gruppo = "C"
 origine = "src/components/editor/TableHandles.test.tsx"
@@ -3231,6 +3294,15 @@ id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > 
 gruppo = "B"
 origine = "src/components/editor/extensions/Footnote.test.ts"
 destinazione = "crates/lettera-doc/tests/typing.rs::notes_are_numbered_in_the_order_of_their_references"
+stato = "portata"
+motivo = ""
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/components/editor/extensions/Footnote.test.ts#FootnoteRenumber > writes the text of a new footnote in the language of the app"
+gruppo = "B"
+origine = "src/components/editor/extensions/Footnote.test.ts"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_note_goes_at_the_end_with_its_number_in_the_text"
 stato = "portata"
 motivo = ""
 classificato_da = "persona"

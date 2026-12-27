@@ -241,7 +241,6 @@ const COMMANDS_DEF = [
       void writeClipboardText(text);
     });
   }},
-  { id: "quick-switcher", labelKey: "command.quickSwitcher", icon: <FileText size={14} aria-hidden="true" />, categoryKey: "command.category.file", action: () => { /* handled via keyboard event */ } },
   { id: "go-to-line", labelKey: "command.goToLine", shortcut: "Ctrl+G", icon: <Hash size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: () => useAppStore.getState().requestGoToLine() },
   { id: "thesaurus", labelKey: "command.thesaurus", shortcut: "Ctrl+Shift+T", icon: <BookA size={14} aria-hidden="true" />, categoryKey: "command.category.edit", keywords: ["sinonimi", "synonyms", "thesaurus", "dizionario", "parola", "word"], requiresEditor: true, action: () => useAppStore.getState().requestThesaurus() },
   { id: "paste-plain-text", labelKey: "command.pastePlainText", shortcut: "Ctrl+Shift+V", icon: <Clipboard size={14} aria-hidden="true" />, categoryKey: "command.category.edit", requiresEditor: true, action: (e: Editor) => {

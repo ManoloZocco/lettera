@@ -149,6 +149,11 @@ pub fn pressed(keystroke: &Keystroke, now: Modifiers) -> Option<String> {
     Some(keys + &key)
 }
 
+/// The same, as they are shown.
+pub fn of_stroke(keystroke: &Keystroke) -> SharedString {
+    shown(&pressed(keystroke, Modifiers::default()).unwrap_or_default())
+}
+
 /// The modifiers and the key.
 fn split(keys: &str) -> (Vec<&str>, &str) {
     // The key can be a plus.
@@ -228,7 +233,7 @@ pub fn bind(cx: &mut App) {
                 for context in [None, editor.clone()] {
                     match KeyBinding::load(&keys, action.boxed_clone(), context, false, None, cx) {
                         Ok(binding) => cx.bind_keys([binding]),
-                        Err(error) => eprintln!("{keys}: {error}"),
+                        Err(error) => crate::report::complain!("{keys}: {error}"),
                     }
                 }
             }

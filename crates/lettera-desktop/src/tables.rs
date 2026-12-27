@@ -30,6 +30,8 @@ pub enum Edit {
     DeleteRow,
     DeleteColumn,
     DeleteTable,
+    /// Adds a row and a column.
+    Both,
 }
 
 /// Those of the menu, with their names, and if there is a line above.
@@ -45,10 +47,10 @@ pub const EDITS: [(Edit, &str, bool); 15] = [
     (Edit::Paint(Axis::Horizontal), "table.rowBackground", true),
     (Edit::Paint(Axis::Vertical), "table.columnBackground", false),
     (Edit::ClearStyle, "table.clearStyle", false),
-    (Edit::Look, "table.tableSettings", false),
+    (Edit::Look, "table.tableSettings", true),
     (Edit::DeleteRow, "table.deleteRow", true),
     (Edit::DeleteColumn, "table.deleteColumn", false),
-    (Edit::DeleteTable, "table.deleteTable", false),
+    (Edit::DeleteTable, "table.deleteTable", true),
 ];
 
 /// Changes the table that the cursor is in.
@@ -89,6 +91,18 @@ fn paint(tr: &mut Transaction, axis: Axis, value: Value) -> Done {
     Ok(true)
 }
 
+/// Adds that many rows after the one of the cursor, or columns; or takes away the last ones, if they are empty.
+pub(crate) fn grow(tr: &mut Transaction, axis: Axis, by: i32) -> Done {
+    if by < 0 {
+        return commands::trim_table(tr, axis, by.unsigned_abs() as usize);
+    }
+    let mut done = false;
+    for _ in 0..by.min(50) {
+        done |= if axis == Axis::Horizontal { commands::add_row(tr, Bias::After)? } else { commands::add_column(tr, Bias::After)? };
+    }
+    Ok(done)
+}
+
 fn edit(tr: &mut Transaction, edit: Edit) -> Done {
     if !commands::in_table(tr) {
         return Ok(false);
@@ -109,6 +123,7 @@ fn edit(tr: &mut Transaction, edit: Edit) -> Done {
         Edit::DeleteRow => commands::delete_row(tr),
         Edit::DeleteColumn => commands::delete_column(tr),
         Edit::DeleteTable => commands::delete_table(tr),
+        Edit::Both => Ok(commands::add_column(tr, Bias::After)? | commands::add_row(tr, Bias::After)?),
     }
 }
 

@@ -137,6 +137,20 @@ fn deleting_all_the_rows_is_not_deleting_a_row() {
 }
 
 #[test]
+fn only_the_last_lines_that_are_empty_are_trimmed() {
+    let state = cursor(table(&["a b _", "c _ _", "_ _ _", "_ _ _"]), 3, 2);
+    let after = run(&state, |tr| commands::trim_table(tr, Axis::Horizontal, 1));
+    assert_eq!(rows(&after), ["a b _", "c _ _", "_ _ _"]);
+    let after = run(&after, |tr| commands::trim_table(tr, Axis::Horizontal, 9));
+    assert_eq!(rows(&after), ["a b _", "c _ _"]);
+    let after = run(&after, |tr| commands::trim_table(tr, Axis::Vertical, 9));
+    assert_eq!(rows(&after), ["a b", "c _"]);
+    assert!(!commands::trim_table(&mut after.transaction(), Axis::Vertical, 9).unwrap());
+    let empty = cursor(table(&["_", "_"]), 1, 0);
+    assert_eq!(rows(&run(&empty, |tr| commands::trim_table(tr, Axis::Horizontal, 9))), ["_"]);
+}
+
+#[test]
 fn cells_merge_and_split_again() {
     let state = select(table(&["a b c", "d _ f"]), (0, 0), (1, 1));
     let merged = run(&state, commands::merge_cells);

@@ -35,4 +35,6 @@ pub use pictures::{FindPicture, is_picture};
 pub use spelling::Spelling;
 pub use style::{CodeColors, Colors, Style};
 pub use syntax::Token;
-pub use view::{EditorEvent, EditorView, NewPicture, PICTURE_SHARES, Place, Snippet};
+pub use view::{
+    EditorEvent, EditorView, NewPicture, PICTURE_SHARES, PaintSign, Place, Snippet, TablePlace,
+};

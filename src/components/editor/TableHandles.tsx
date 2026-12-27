@@ -1,3 +1,4 @@
+import { Selection } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -188,16 +189,24 @@ export function TableHandles({ editor, tableController }: TableHandlesProps) {
     }
   };
 
+  /**
+   * Puts the cursor in a cell, unless it is already there. The keys stay where they are.
+   * From the DOM and not from coordinates: in WebKit the edge of a cell can resolve to a
+   * place between two cells, where no table command does anything.
+   */
+  const selectCell = (cell: HTMLTableCellElement | null) => {
+    if (!cell) return;
+    const { state, view } = editor;
+    const inside = state.doc.resolve(view.posAtDOM(cell, 0));
+    const { from } = state.selection;
+    if (from > inside.start() && from < inside.end()) return;
+    view.dispatch(state.tr.setSelection(Selection.near(inside, 1)));
+  };
+
   const focusCell = (cell: HTMLTableCellElement | null) => {
     if (!cell) return;
-    const r = cell.getBoundingClientRect();
-    const pos = editor.view.posAtCoords({
-      left: r.left + 8,
-      top: r.top + Math.max(8, r.height / 2),
-    });
-    if (pos) {
-      editor.chain().focus().setTextSelection(pos.pos).run();
-    }
+    selectCell(cell);
+    editor.commands.focus();
   };
 
   const withFocusedRow = (fn: (rowIndex: number, table: HTMLTableElement) => void) => {
@@ -326,6 +335,8 @@ export function TableHandles({ editor, tableController }: TableHandlesProps) {
   };
 
   const handleMenuOpenChange = (open: boolean) => {
+    // The menu is about the cell under the pointer: without the cursor there, "delete" stays disabled.
+    if (open) selectCell(hoveredCellRef.current);
     setMenuOpen(open);
   };
 
@@ -333,6 +344,8 @@ export function TableHandles({ editor, tableController }: TableHandlesProps) {
     event.preventDefault();
     const table = hoveredTableRef.current ?? focusedTableRef.current;
     if (!table) return;
+    // Kept from here: the drag leaves the table, and the hover forgets it.
+    const cell = hoveredCellRef.current;
     const startX = event.clientX;
     const startY = event.clientY;
     const cells = getTableCells(table);
@@ -349,6 +362,7 @@ export function TableHandles({ editor, tableController }: TableHandlesProps) {
     };
     const onUp = () => {
       const count = currentCount;
+      if (count !== 0) selectCell(cell);
       if (count > 0) {
         for (let i = 0; i < count; i++) {
           if (axis === "row") editor.chain().focus().addRowAfter().run();
@@ -357,8 +371,8 @@ export function TableHandles({ editor, tableController }: TableHandlesProps) {
       } else if (count < 0) {
         const abs = Math.abs(count);
         for (let i = 0; i < abs; i++) {
-          const target = hoveredTableRef.current ?? focusedTableRef.current;
-          if (!target) break;
+          const target = hoveredTableRef.current ?? focusedTableRef.current ?? table;
+          if (!target.isConnected) break;
           const grid = getTableCells(target);
           if (axis === "row") {
             const lastRow = grid[grid.length - 1] ?? [];

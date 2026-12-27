@@ -113,7 +113,7 @@ pub fn is_here(name: &str, cx: &App) -> bool {
 pub fn load(cx: &mut App) {
     cx.set_global(Names::default());
     if let Err(error) = cx.text_system().add_fonts(decoded()) {
-        eprintln!("the fonts of the app are not there: {error}");
+        crate::report::complain!("the fonts of the app are not there: {error}");
     }
 }
 

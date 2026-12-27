@@ -21,7 +21,7 @@ use crate::divider::{self, Edge};
 use crate::look::{self, color, palette};
 use crate::modes::{Mode, STATUS_HEIGHT, TITLE_HEIGHT};
 use crate::menus::{
-    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, OpenSettings, ShowAbout, ShowShortcuts, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
+    CloseTab, CommandPalette, CompileProject, CreateProject, CopyAsHtml, CopyReport, ShowSnippets, Import, Export, InsertFootnote, OpenSettings, ShowAbout, ShowShortcuts, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ShowBackups, ShowNews, ShowWelcome, ShowVersions, ZoomIn, ZoomOut, ZoomReset, ExportHtml, ExportMarkdown, ExportOdt, ExportPdf, ExportWord, Find, FocusNext, FocusPrevious, GoToLine, InsertPictures, Minimize, New, NextTab, Print, Open, OpenFolder, PreviousTab, RenameTab, Replace, Save, SaveAs, SwapPanes, Synonyms, ContextMenu, InsertFormula, FormulaBlock, Diagram, EditLink, FocusFormatBar, ToggleCards, TogglePreview, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower,
     ToggleOrientation, ToggleSidebar, ToggleSplit, Zoom,
 };
 use crate::export::Format;
@@ -1036,6 +1036,13 @@ impl Render for LetteraWindow {
             .on_action(cx.listener(|this, _: &ShowAbout, window, cx| this.show_about(window, cx)))
             .on_action(cx.listener(|this, _: &ShowShortcuts, window, cx| this.show_shortcuts(window, cx)))
             .on_action(cx.listener(|this, _: &ShowTemplates, window, cx| this.show_templates(window, cx)))
+            .on_action(cx.listener(|_, _: &CopyReport, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(crate::report::text()))))
+            .on_action(cx.listener(|this, _: &ShowSnippets, window, cx| this.show_snippets(window, cx)))
+            .on_action(|_: &Import, window, cx| window.dispatch_action(Box::new(Open), cx))
+            .when(whole, |page| page.on_action(cx.listener(|this, _: &Export, window, cx| {
+                let kind = this.texts(cx).get("command.category.export");
+                this.toggle_palette(&kind, window, cx);
+            })))
             .on_action(cx.listener(|this, _: &ShowNews, window, cx| this.show_news(window, cx)))
             .on_action(cx.listener(|this, _: &ShowWelcome, window, cx| this.show_welcome(window, cx)))
             .on_action(cx.listener(|this, _: &ShowBackups, window, cx| this.show_backups(window, cx)))
@@ -1073,6 +1080,7 @@ impl Render for LetteraWindow {
             .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportWord, window, cx| this.export(Format::Word, window, cx))))
             .when(whole, |page| page.on_action(cx.listener(|this, _: &ExportOdt, window, cx| this.export(Format::Odt, window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertFormula, window, cx| this.insert_formula(window, cx))))
+            .when(rich, |page| page.on_action(cx.listener(|this, _: &InsertFootnote, window, cx| this.insert_footnote(window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &FormulaBlock, window, cx| this.turn_into_source(NodeType::MathBlock, window, cx))))
             .when(rich, |page| page.on_action(cx.listener(|this, _: &Diagram, window, cx| this.turn_into_source(NodeType::MermaidDiagram, window, cx))))
             .on_action(cx.listener(|this, EditPicture(what), window, cx| this.edit_picture(*what, window, cx)))

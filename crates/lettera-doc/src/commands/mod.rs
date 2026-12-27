@@ -29,7 +29,7 @@ pub use blocks::{
     update_attributes, wrap_in,
 };
 pub use format::{
-    change_picture, current_block, duplicate_selection, insert_blocks, insert_pictures, insert_plain_text, picture,
+    change_picture, current_block, duplicate_selection, insert_blocks, insert_pictures, insert_plain_text, insert_rule, picture,
     set_callout_type,
     set_text_align, toggle_block, toggle_callout, trigger_before_cursor, turn_into, BlockType,
     CurrentBlock,
@@ -45,7 +45,7 @@ pub use tables::{
     add_column, add_row, delete_cell_selection, delete_column, delete_row, delete_selected_table,
     delete_table, duplicate_line, extend_cells, go_to_cell, go_to_next_cell_or_row, in_table,
     insert_table, merge_cells, merge_or_split, paste_cells, select_line, selected_texts, set_cell_attribute, set_selected_texts,
-    split_cell, toggle_header, Header,
+    split_cell, toggle_header, Header, trim_table,
 };
 
 pub use crate::paste::paste;

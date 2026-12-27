@@ -1,6 +1,7 @@
 import { Node, mergeAttributes } from "@tiptap/core";
 import type { Node as ProsemirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
+import i18n from "@/i18n";
 
 export interface FootnoteOptions {
   HTMLAttributes: Record<string, unknown>;
@@ -205,7 +206,7 @@ export const FootnoteContent = Node.create<FootnoteOptions>({
             .insertContentAt(endPos, {
               type: "footnoteContent",
               attrs: { id },
-              content: [{ type: "text", text: "Footnote text" }],
+              content: [{ type: "text", text: i18n.t("footnote.newText") }],
             })
             .focus(endPos + 2)
             .run();

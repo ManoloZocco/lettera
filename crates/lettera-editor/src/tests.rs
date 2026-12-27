@@ -1545,7 +1545,7 @@ fn a_block_is_moved_by_its_grip(cx: &mut TestAppContext) {
         t.view.read_with(t.cx, |v, _| v.grip_center())
     };
     assert_eq!(grip(&mut t, "due"), None, "only for who wants them");
-    t.input(|v, _, cx| v.set_grips(true, cx));
+    t.input(|v, _, cx| v.set_grips(Some(|_, _, _, _, _| {}), cx));
     let from = grip(&mut t, "due").unwrap();
     let place = t.position("due");
     let text = t.place(place);

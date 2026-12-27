@@ -11,7 +11,7 @@ use crate::{Environment, Start, open_window};
 actions!(
     lettera,
     [
-        New, NewWindow, CheckForUpdates, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowAbout, ShowShortcuts, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
+        New, NewWindow, CheckForUpdates, CommandPalette, CompileProject, CreateProject, OpenSettings, ShowAbout, ShowShortcuts, ShowTemplates, ShowMixer, ShowPomodoro, ToggleSounds, ShowVersions, CopyReport, ShowSnippets, Import, Export, InsertFootnote, ShowNews, ShowWelcome, ShowBackups, ShowFiles, ShowOutline, ShowSearch, ShowStatistics, ZoomIn, ZoomOut, ZoomReset, GoToLine, Find, Replace, Synonyms, EditLink, FocusFormatBar, ContextMenu, InsertFormula, FormulaBlock, Diagram, Open, OpenFolder, Save, SaveAs, CloseTab, RenameTab, FocusNext, FocusPrevious, ExportMarkdown, ExportHtml, CopyAsHtml, ExportPdf, ExportWord, ExportOdt, InsertPictures, Print, NextTab, PreviousTab, ToggleSidebar,
         ToggleSplit, ToggleOrientation, SwapPanes, TogglePreview, ToggleCards, AddCard, MoveCardUp, MoveCardDown, DeleteCard, CopyCard, UndoCards, FollowSource, ToggleTypewriter, ToggleFocus, ToggleDialogue, TogglePage, LeavePage, PageLarger, PageSmaller, PageWider, PageNarrower, Hide, HideOthers, ShowAll, Minimize, Zoom, Quit
     ]
 );
@@ -38,6 +38,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new(key!("0"), ZoomReset, None),
         KeyBinding::new(key!("f"), Find, None),
         KeyBinding::new(key!("shift-f"), ShowSearch, None),
+        KeyBinding::new(key!("shift-f"), InsertFootnote, Some("LetteraEditor")),
         KeyBinding::new(key!("shift-t"), Synonyms, None),
         KeyBinding::new(key!("shift-k"), EditLink, None),
         KeyBinding::new(key!("shift-m"), FormulaBlock, None),
@@ -169,11 +170,12 @@ fn menus(cx: &App) -> Vec<Menu> {
         help.push(MenuItem::action(t("about.checkForUpdates"), CheckForUpdates));
     }
     let mut menus = Vec::new();
-    if cfg!(target_os = "macos") {
+    let is_mac = cfg!(target_os = "macos");
+    if is_mac {
         menus.push(Menu::new("Lettera").items([
             MenuItem::action(t("menu.help.about"), ShowAbout),
             separator(),
-            MenuItem::action(t("titlebar.settings"), OpenSettings),
+            MenuItem::action(t("menu.window.settings"), OpenSettings),
             separator(),
             MenuItem::os_submenu(t("menu.app.services"), SystemMenuType::Services),
             separator(),
@@ -183,34 +185,36 @@ fn menus(cx: &App) -> Vec<Menu> {
             separator(),
             MenuItem::action(t("menu.file.quit"), Quit),
         ]));
+    } else {
+        help.extend([separator(), MenuItem::action(t("menu.help.about"), ShowAbout)]);
     }
     let mut file = vec![
         MenuItem::action(t("menu.file.new"), New),
         MenuItem::action(t("menu.file.open"), Open),
         MenuItem::action(t("menu.file.openFolder"), OpenFolder),
+        MenuItem::action(t("menu.file.close"), CloseTab),
         separator(),
         MenuItem::action(t("menu.file.save"), Save),
         MenuItem::action(t("menu.file.saveAs"), SaveAs),
         MenuItem::action(t("versions.title"), ShowVersions),
         separator(),
-        MenuItem::action(t("command.exportPDF"), ExportPdf),
-        MenuItem::action(t("command.exportWord"), ExportWord),
-        MenuItem::action(t("command.exportODT"), ExportOdt),
-        MenuItem::action(t("command.exportHTML"), ExportHtml),
-        MenuItem::action(t("command.exportMarkdown"), ExportMarkdown),
+        MenuItem::action(t("menu.file.import"), Import),
+        MenuItem::action(t("menu.file.export"), Export),
         MenuItem::action(t("command.compileProject"), CompileProject),
         separator(),
         MenuItem::action(t("menu.file.print"), Print),
-        separator(),
-        MenuItem::action(t("menu.file.close"), CloseTab),
     ];
-    if !cfg!(target_os = "macos") {
-        file.extend([
-            separator(),
-            MenuItem::action(t("titlebar.settings"), OpenSettings),
-            MenuItem::action(t("menu.file.quit"), Quit),
-        ]);
+    let mut window = vec![
+        MenuItem::action(t("menu.window.shortcuts"), ShowShortcuts),
+        separator(),
+        MenuItem::action(t("menu.window.minimize"), Minimize),
+        MenuItem::action(t("menu.window.maximize"), Zoom),
+    ];
+    if !is_mac {
+        file.extend([separator(), MenuItem::action(t("menu.file.quit"), Quit)]);
+        window.insert(0, MenuItem::action(t("menu.window.settings"), OpenSettings));
     }
+    // In the order of today's app; what it has only elsewhere is at the end of each group.
     menus.extend([
         Menu::new(t("menu.file.title")).items(file),
         Menu::new(t("menu.edit.title")).items([
@@ -220,11 +224,13 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::os_action(t("menu.edit.cut"), editor::Cut, OsAction::Cut),
             MenuItem::os_action(t("menu.edit.copy"), editor::Copy, OsAction::Copy),
             MenuItem::os_action(t("menu.edit.paste"), editor::Paste, OsAction::Paste),
+            MenuItem::action(t("command.pastePlainText"), editor::PasteText),
             MenuItem::os_action(t("menu.edit.selectAll"), editor::SelectAll, OsAction::SelectAll),
             separator(),
-            MenuItem::action(t("command.find"), Find),
-            MenuItem::action(t("command.findReplace"), Replace),
-            MenuItem::action(t("command.goToLine"), GoToLine),
+            MenuItem::action(t("menu.edit.find"), Find),
+            MenuItem::action(t("menu.edit.replace"), Replace),
+            MenuItem::action(t("menu.edit.gotoLine"), GoToLine),
+            MenuItem::action(t("keybindings.action.edit.duplicateSelection"), editor::Duplicate),
             separator(),
             MenuItem::action(t("menu.edit.thesaurus"), Synonyms),
         ]),
@@ -249,42 +255,54 @@ fn menus(cx: &App) -> Vec<Menu> {
             MenuItem::action(t("toolbar.orderedList"), editor::OrderedList),
             MenuItem::action(t("toolbar.taskList"), editor::TaskList),
             MenuItem::action(t("toolbar.blockquote"), editor::Quote),
+            MenuItem::action(t("toolbar.codeBlock"), editor::CodeBlock),
+            separator(),
+            MenuItem::action(t("toolbar.alignLeft"), editor::AlignLeft),
+            MenuItem::action(t("toolbar.alignCenter"), editor::AlignCenter),
+            MenuItem::action(t("toolbar.alignRight"), editor::AlignRight),
+            MenuItem::action(t("toolbar.alignJustify"), editor::Justify),
+        ]),
+        Menu::new(t("menu.insert.title")).items([
+            MenuItem::action(t("toolbar.table"), InsertTable::default()),
+            MenuItem::action(t("toolbar.horizontalRule"), editor::HorizontalRule),
+            separator(),
             MenuItem::action(t("toolbar.callout"), editor::Callout),
+            MenuItem::action(t("menu.insert.footnote"), InsertFootnote),
+            MenuItem::action(t("command.mathInline"), InsertFormula),
+            MenuItem::action(t("command.mathBlock"), FormulaBlock),
+            MenuItem::action(t("command.mermaidDiagram"), Diagram),
             separator(),
             MenuItem::action(t("command.insertImageFile"), InsertPictures),
             MenuItem::action(t("command.insertImageUrl"), InsertFromWeb),
             MenuItem::action(t("command.insertImagePlaceholder"), InsertPlaceholder),
-            MenuItem::action(t("toolbar.table"), InsertTable::default()),
-            MenuItem::action(t("command.mathInline"), InsertFormula),
-            MenuItem::action(t("command.mathBlock"), FormulaBlock),
-            MenuItem::action(t("command.mermaidDiagram"), Diagram),
         ]),
         Menu::new(t("menu.view.title")).items([
             MenuItem::action(t("keybindings.action.view.commandPalette"), CommandPalette),
             MenuItem::action(t("menu.view.toggleSidebar"), ToggleSidebar),
-            MenuItem::action(t("sidebar.files"), ShowFiles),
-            MenuItem::action(t("sidebar.tab.search"), ShowSearch),
-            MenuItem::action(t("sidebar.outline"), ShowOutline),
-            MenuItem::action(t("sidebar.stats"), ShowStatistics),
-            separator(),
             MenuItem::action(t("menu.view.toggleSplit"), ToggleSplit),
+            MenuItem::action(t("keybindings.action.view.splitOrientation"), ToggleOrientation),
             MenuItem::action(t("menu.view.swapPanes"), SwapPanes),
             MenuItem::action(t("menu.view.markdownPreview"), TogglePreview),
-            MenuItem::action(t("cardMode.toggle"), ToggleCards),
             separator(),
             MenuItem::action(t("menu.view.typewriter"), ToggleTypewriter),
             MenuItem::action(t("menu.view.focus"), ToggleFocus),
-            MenuItem::action(t("menu.view.dialogueFocus"), ToggleDialogue),
             MenuItem::action(t("menu.view.distractionFree"), TogglePage),
+            MenuItem::action(t("menu.view.dialogueFocus"), ToggleDialogue),
+            MenuItem::action(t("cardMode.toggle"), ToggleCards),
             separator(),
             MenuItem::action(t("statusBar.zoomIn"), ZoomIn),
             MenuItem::action(t("statusBar.zoomOut"), ZoomOut),
             MenuItem::action(t("statusBar.zoomReset"), ZoomReset),
         ]),
-        Menu::new(t("menu.window.title")).items([
-            MenuItem::action(t("menu.window.minimize"), Minimize),
-            MenuItem::action(t("menu.window.maximize"), Zoom),
+        Menu::new(t("menu.tools.title")).items([
+            MenuItem::action(t("menu.tools.search"), ShowSearch),
+            MenuItem::action(t("sidebar.stats"), ShowStatistics),
+            separator(),
+            MenuItem::action(t("menu.tools.snippets"), ShowSnippets),
+            MenuItem::action(t("help.welcome"), ShowWelcome),
+            MenuItem::action(t("command.copyCrashReport"), CopyReport),
         ]),
+        Menu::new(t("menu.window.title")).items(window),
         Menu::new(t("menu.help.title")).items(help),
     ]);
     menus
