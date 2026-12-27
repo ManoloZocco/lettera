@@ -3,10 +3,11 @@ import i18n from "@/i18n";
 import { getExtension } from "@/lib/path-utils";
 import { MARKDOWN_EXTENSIONS } from "@/lib/document-formats";
 
+/** "markdown" is a document that can go back to the rich-text editor; "mdx", with the same colors, never does. */
 export type CodeLanguageId =
   | "javascript" | "typescript" | "jsx" | "tsx"
   | "python" | "rust" | "cpp" | "json" | "html" | "css" | "xml" | "yaml"
-  | "sql" | "java" | "go" | "shell" | "toml" | "ini" | "powershell" | "markdown" | "plain";
+  | "sql" | "java" | "go" | "shell" | "toml" | "ini" | "powershell" | "markdown" | "mdx" | "plain";
 
 /** The Markdown extensions, each highlighted as Markdown. */
 const MARKDOWN_LANGUAGE: Record<string, CodeLanguageId> = Object.fromEntries(
@@ -14,7 +15,7 @@ const MARKDOWN_LANGUAGE: Record<string, CodeLanguageId> = Object.fromEntries(
 );
 
 const EXTENSION_LANGUAGE: Record<string, CodeLanguageId> = {
-  ...MARKDOWN_LANGUAGE,
+  ...MARKDOWN_LANGUAGE, mdx: "mdx",
   js: "javascript", mjs: "javascript", cjs: "javascript",
   ts: "typescript", jsx: "jsx", tsx: "tsx",
   py: "python", rs: "rust",
@@ -57,6 +58,7 @@ const LANGUAGE_LABELS: Record<Exclude<CodeLanguageId, "plain">, string> = {
   ini: "INI",
   powershell: "PowerShell",
   markdown: "Markdown",
+  mdx: "MDX",
 };
 
 export function codeLanguageLabel(id: CodeLanguageId): string {
@@ -97,7 +99,8 @@ export async function loadCodeLanguage(id: CodeLanguageId): Promise<Extension | 
     case "toml": return legacy(() => import("@codemirror/legacy-modes/mode/toml"), "toml");
     case "ini": return legacy(() => import("@codemirror/legacy-modes/mode/properties"), "properties");
     case "powershell": return legacy(() => import("@codemirror/legacy-modes/mode/powershell"), "powerShell");
-    case "markdown": return (await import("@codemirror/lang-markdown")).markdown();
+    case "markdown":
+    case "mdx": return (await import("@codemirror/lang-markdown")).markdown();
     case "plain": return null;
   }
 }

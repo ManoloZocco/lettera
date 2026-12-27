@@ -15,10 +15,16 @@ pub const MANIFEST_NAME: &str = "lettera.json";
 pub const BINDER_VERSION: &str = "1";
 
 /// `MARKDOWN_EXTENSIONS` of `document-formats.ts`.
-pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "mdown", "mkd"];
+pub const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd"];
 
 /// `PROSE_TEXT_EXTENSIONS` of `document-formats.ts`.
 pub const PROSE_EXTENSIONS: &[&str] = &["txt", "text"];
+
+/// What is read as a written document, however it opens: MDX too, that opens as code because the
+/// editor would drop its components. `TEXT_DOCUMENT_EXTENSIONS` of `document-formats.ts`.
+pub fn is_text_document(extension: &str) -> bool {
+    MARKDOWN_EXTENSIONS.contains(&extension) || PROSE_EXTENSIONS.contains(&extension) || extension == "mdx"
+}
 
 /// A manifest, kept whole as it was read, so that writing it again keeps the order of its keys and
 /// the fields this version does not know.
@@ -222,7 +228,7 @@ fn build_level(
         } else {
             // Without a dot the whole name counts as the extension, as in the app.
             let extension = name.rsplit('.').next().unwrap_or(name).to_lowercase();
-            if ![MARKDOWN_EXTENSIONS, PROSE_EXTENSIONS].concat().contains(&extension.as_str()) {
+            if !is_text_document(&extension) {
                 continue;
             }
             let title = match name.rfind('.') {

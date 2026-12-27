@@ -75,7 +75,6 @@
         "ext": [
           "md",
           "markdown",
-          "mdx",
           "mdown",
           "mkd"
         ],
@@ -87,6 +86,7 @@
         "ext": [
           "txt",
           "text",
+          "mdx",
           "log",
           "csv",
           "tsv",

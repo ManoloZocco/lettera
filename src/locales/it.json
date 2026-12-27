@@ -618,7 +618,6 @@
   "dialog.markdown": "Markdown",
   "dialog.filter.md": "Markdown (*.md)",
   "dialog.filter.markdown": "Markdown alternativo (*.markdown)",
-  "dialog.filter.mdx": "MDX (*.mdx)",
   "dialog.filter.txt": "Documento di testo (*.txt)",
   "dialog.html": "HTML",
   "dialog.wordDocument": "Documento Word",

@@ -16,7 +16,6 @@ import {
 describe("classifyByExtension", () => {
   it("classifies markdown as rich", () => {
     expect(classifyByExtension("/a/b.md")).toBe("rich");
-    expect(classifyByExtension("/a/b.MDX")).toBe("rich");
     expect(classifyByExtension("/a/b.markdown")).toBe("rich");
   });
 
@@ -28,6 +27,8 @@ describe("classifyByExtension", () => {
   it("leaves R Markdown and Org in the code view, whose syntax TipTap would rewrite", () => {
     expect(classifyByExtension("/a/analisi.rmd")).toBe("code");
     expect(classifyByExtension("/a/note.org")).toBe("code");
+    // The editor would drop its components and imports.
+    expect(classifyByExtension("/a/b.MDX")).toBe("code");
   });
 
   it("classifies docx/odt/rtf as import", () => {

@@ -1,9 +1,11 @@
 //! The kinds of files, from their names alone.
 
+use lettera_project::binder::is_text_document;
+
 use crate::paths::{extension, file_name, renamed, title_of};
 
-/// Markdown documents, for the rich-text editor. R Markdown and Org stay out: the editor would
-/// rewrite the syntax that it does not know.
+/// Markdown documents, for the rich-text editor. MDX, R Markdown and Org stay out: the editor
+/// would drop the components, or rewrite the syntax that it does not know.
 pub use lettera_project::binder::MARKDOWN_EXTENSIONS as MARKDOWN;
 
 /// Plain text that may be prose: the chapters of a project, notes.
@@ -14,10 +16,10 @@ pub const IMPORTED: &[&str] = &["docx", "odt", "rtf"];
 
 /// What the dialogs and the system offer as code. Any other file opens as code too.
 pub const CODE: &[&str] = &[
-    "txt", "text", "log", "csv", "tsv", "ini", "conf", "cfg", "env", "properties", "bat", "cmd", "ps1", "sh", "bash",
-    "zsh", "fish", "py", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "rs", "go", "java", "kt", "js", "mjs", "cjs", "jsx",
-    "ts", "tsx", "json", "jsonc", "yaml", "yml", "toml", "xml", "svg", "plist", "css", "scss", "less", "sql", "html",
-    "htm", "php", "rb", "lua", "swift", "r", "pl",
+    "txt", "text", "mdx", "log", "csv", "tsv", "ini", "conf", "cfg", "env", "properties", "bat", "cmd", "ps1", "sh",
+    "bash", "zsh", "fish", "py", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "rs", "go", "java", "kt", "js", "mjs",
+    "cjs", "jsx", "ts", "tsx", "json", "jsonc", "yaml", "yml", "toml", "xml", "svg", "plist", "css", "scss", "less",
+    "sql", "html", "htm", "php", "rb", "lua", "swift", "r", "pl",
 ];
 
 const IMAGES: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "bmp", "ico"];
@@ -86,7 +88,7 @@ pub fn is_prose(path: &str) -> bool {
 
 /// What the search of the folder reads.
 pub fn is_searched(path: &str) -> bool {
-    is_markdown(path) || is_prose(path)
+    is_text_document(&extension(path))
 }
 
 pub fn is_image(path: &str) -> bool {
@@ -166,6 +168,7 @@ impl Language {
             "toml" => Language::Toml,
             "ini" | "conf" | "cfg" | "env" | "properties" => Language::Ini,
             "ps1" => Language::PowerShell,
+            "mdx" => Language::Markdown,
             _ if is_markdown(path) => Language::Markdown,
             _ => return None,
         })
@@ -206,7 +209,7 @@ mod tests {
 
     #[test]
     fn markdown_opens_in_the_editor_whatever_its_spelling() {
-        for name in ["b.md", "b.MDX", "b.markdown", "b.mdown", "b.MKD"] {
+        for name in ["b.md", "b.markdown", "b.mdown", "b.MKD"] {
             assert_eq!(open_kind(name), OpenKind::Rich, "{name}");
         }
         for name in ["b.docx", "b.rtf", "b.odt"] {
@@ -215,13 +218,15 @@ mod tests {
         for name in ["b.html", "b.txt", "b.ini", "Makefile", ".gitignore", "b.weird", "analisi.rmd", "note.org"] {
             assert_eq!(open_kind(name), OpenKind::Code, "{name}");
         }
+        // The editor would drop its components and imports.
+        assert_eq!(open_kind("b.MDX"), OpenKind::Code);
     }
 
     #[test]
     fn only_plain_text_may_be_a_chapter_and_the_search_reads_documents_only() {
         assert!(is_prose("/p/cap1.txt") && is_prose("/p/cap1.text"));
         assert!(!is_prose("/p/x.py") && !is_prose("/p/x.md"));
-        assert!(["a.md", "b.mdown", "c.MKD", "d.text"].into_iter().all(is_searched));
+        assert!(["a.md", "b.mdown", "c.MKD", "d.text", "e.mdx"].into_iter().all(is_searched));
         assert!(!["e.py", "note.org", "Makefile"].into_iter().any(is_searched));
     }
 

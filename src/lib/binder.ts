@@ -1,12 +1,12 @@
 import { readFile, fileExists, readDirectory, saveJsonFile, registerTrustedScope } from "@/lib/tauri";
 import { joinPath } from "@/lib/path-utils";
-import { MARKDOWN_EXTENSIONS, PROSE_TEXT_EXTENSIONS } from "@/lib/document-formats";
+import { TEXT_DOCUMENT_EXTENSIONS } from "@/lib/document-formats";
 
 const MANIFEST_FILENAME = "lettera.json";
 const BINDER_VERSION = "1";
 
 /** Text formats included when building a project tree from a folder. */
-const PROJECT_TEXT_EXTENSIONS = new Set<string>([...MARKDOWN_EXTENSIONS, ...PROSE_TEXT_EXTENSIONS]);
+const PROJECT_TEXT_EXTENSIONS = new Set(TEXT_DOCUMENT_EXTENSIONS);
 
 export interface BinderItem {
   id: string;

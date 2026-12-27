@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "I file MDX restano interi",
+        description:
+          "Nei file .mdx, aperti come documenti, il salvataggio poteva togliere o cambiare componenti e import. Ora si aprono come codice, con i colori del Markdown, e si salvano così come li scrivi. Restano nella ricerca, nei progetti e nella sincronizzazione.",
+      },
+      {
+        tag: "fixed",
         title: "Windows: ogni file con il suo programma",
         description:
           "Installando Lettera su Windows, il doppio clic apriva in Lettera anche i documenti Word, i file di testo e gli script .bat, che così non partivano più. Ora Lettera è il programma predefinito solo per i file Markdown; gli altri la trovano in «Apri con». Con questo aggiornamento tornano al programma che li apriva prima, o a quello previsto da Windows, tranne quelli per cui avevi scelto tu Lettera. Per aprirne altri sempre in Lettera, sceglila da «Apri con».",

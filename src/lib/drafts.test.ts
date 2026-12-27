@@ -45,6 +45,16 @@ describe("drafts", () => {
     ]);
   });
 
+  it("keeps the extension of an MDX file, or it would be saved as Markdown", async () => {
+    const { codeLanguageForPath } = await import("@/lib/code-languages");
+    const drafts = await start();
+    const path = "/x/pagina.mdx";
+    const content = "<Grafico />\n";
+    open([draft("pagina", { path, saveFailed: true, kind: "code", codeLanguage: codeLanguageForPath(path), content })]);
+    await drafts.keepDrafts(drafts.draftsOf(panes()));
+    expect(JSON.parse(file.text!).documents).toMatchObject([{ title: "pagina.mdx", codeLanguage: "mdx", content }]);
+  });
+
   it("leaves out what has a file, what is empty, and the second view of a document", async () => {
     const { draftsOf } = await start();
     open(

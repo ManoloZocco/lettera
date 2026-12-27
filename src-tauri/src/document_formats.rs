@@ -6,13 +6,17 @@ use std::path::Path;
 /// `MARKDOWN_EXTENSIONS` in src/lib/document-formats.ts and the "Markdown
 /// Document" file association in tauri.conf.json; tests on both sides check
 /// that they agree.
-pub(crate) const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdx", "mdown", "mkd"];
+pub(crate) const MARKDOWN_EXTENSIONS: &[&str] = &["md", "markdown", "mdown", "mkd"];
 
 /// Plain-text files that may hold prose: chapters of a project, notes.
 pub(crate) const PROSE_TEXT_EXTENSIONS: &[&str] = &["txt", "text"];
 
+/// MDX: read as the documents, but opened as code, since the editor would drop
+/// its components.
+const MDX_EXTENSION: &str = "mdx";
+
 /// True for the documents the workspace search and the sidebar previews read:
-/// Markdown and plain-text prose, whatever the case of the extension.
+/// Markdown, MDX and plain-text prose, whatever the case of the extension.
 pub(crate) fn is_text_document(path: &Path) -> bool {
     let Some(extension) = path.extension().and_then(|e| e.to_str()) else {
         return false;
@@ -20,6 +24,7 @@ pub(crate) fn is_text_document(path: &Path) -> bool {
     let extension = extension.to_ascii_lowercase();
     MARKDOWN_EXTENSIONS.contains(&extension.as_str())
         || PROSE_TEXT_EXTENSIONS.contains(&extension.as_str())
+        || extension == MDX_EXTENSION
 }
 
 #[cfg(test)]

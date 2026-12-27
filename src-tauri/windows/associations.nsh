@@ -12,7 +12,6 @@
 !macro LETTERA_MARKDOWN DO
   !insertmacro ${DO} "md" "Markdown Document"
   !insertmacro ${DO} "markdown" "Markdown Document"
-  !insertmacro ${DO} "mdx" "Markdown Document"
   !insertmacro ${DO} "mdown" "Markdown Document"
   !insertmacro ${DO} "mkd" "Markdown Document"
 !macroend
@@ -20,6 +19,7 @@
 !macro LETTERA_OTHERS DO
   !insertmacro ${DO} "txt" "Plain Text and Source Code"
   !insertmacro ${DO} "text" "Plain Text and Source Code"
+  !insertmacro ${DO} "mdx" "Plain Text and Source Code"
   !insertmacro ${DO} "log" "Plain Text and Source Code"
   !insertmacro ${DO} "csv" "Plain Text and Source Code"
   !insertmacro ${DO} "tsv" "Plain Text and Source Code"
@@ -140,6 +140,8 @@
   !insertmacro LETTERA_CLASS "Plain Text and Source Code"
   !insertmacro LETTERA_CLASS "Rich Text Document"
   !insertmacro LETTERA_MARKDOWN LETTERA_TAKE
+  ; It was with Markdown until 0.2.93.
+  !insertmacro LETTERA_GIVE_BACK "mdx" "Markdown Document"
   !insertmacro LETTERA_OTHERS LETTERA_OFFER
   !insertmacro UPDATEFILEASSOC
 !macroend

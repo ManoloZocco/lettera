@@ -108,11 +108,11 @@ Uno script Python o Rust, un `.txt`, un log, un `.csv`, un `.json`, un `.env`: L
 <details>
 <summary>Le estensioni che Lettera riconosce</summary>
 
-- Markdown: `.md` `.markdown` `.mdx` `.mdown` `.mkd`
+- Markdown: `.md` `.markdown` `.mdown` `.mkd`
 - Testo e dati: `.txt` `.text` `.log` `.csv` `.tsv` `.json` `.jsonc` `.yaml` `.yml` `.toml` `.xml` `.svg` `.plist`
 - Configurazione: `.ini` `.conf` `.cfg` `.env` `.properties`
 - Script: `.sh` `.bash` `.zsh` `.fish` `.bat` `.cmd` `.ps1`
-- Codice: `.py` `.rs` `.go` `.c` `.h` `.cpp` `.cc` `.cxx` `.hpp` `.hh` `.java` `.kt` `.swift` `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.php` `.rb` `.lua` `.r` `.pl` `.sql`
+- Codice: `.mdx` `.py` `.rs` `.go` `.c` `.h` `.cpp` `.cc` `.cxx` `.hpp` `.hh` `.java` `.kt` `.swift` `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.php` `.rb` `.lua` `.r` `.pl` `.sql`
 - Web: `.html` `.htm` `.css` `.scss` `.less`
 - Documenti da convertire: `.rtf` `.docx` `.odt`
 

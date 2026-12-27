@@ -1007,12 +1007,15 @@ function closeOneTab(
   set(pi === state.activePaneIndex ? mirrorActivePane(newPanes, pi) : { panes: newPanes });
 }
 
+/** The title of `tab` without its file. A script keeps its whole name: what it is called says what it is. */
+export function titleWithoutFile(tab: Tab): string {
+  const isScript = tab.kind === "code" && tab.codeLanguage !== "markdown" && tab.path !== NEW_FILE;
+  return isScript ? getFileName(tab.path) : tab.title;
+}
+
 /** `tab` as an untitled document: no file has what is in it any more. */
 function withoutFile(tab: Tab, twinKey: string): Tab {
-  // A script keeps its whole name: what it is called says what it is.
-  const isScript = tab.kind === "code" && tab.codeLanguage !== "markdown" && tab.path !== NEW_FILE;
-  const title = isScript ? getFileName(tab.path) : tab.title;
-  return { ...tab, path: NEW_FILE, title, twinKey, lastKnownMtime: undefined };
+  return { ...tab, path: NEW_FILE, title: titleWithoutFile(tab), twinKey, lastKnownMtime: undefined };
 }
 
 function getMovedTabPath(path: string, oldPath: string, newPath: string): string {

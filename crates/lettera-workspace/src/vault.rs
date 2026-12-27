@@ -2,7 +2,7 @@
 //!
 //! `ignore_case` is true where the file system does not tell cases apart: macOS and Windows.
 
-use crate::files::{MARKDOWN, PROSE};
+use lettera_project::binder::is_text_document;
 use crate::paths::{extension, file_name};
 
 /// The folder of Lettera inside the vault: never a document.
@@ -49,7 +49,7 @@ pub fn is_guest(vault: &str, file: &str, ignore_case: bool) -> bool {
 pub fn is_synced_name(name: &str) -> bool {
     let extension = extension(name);
     let extension = extension.as_str();
-    MARKDOWN.contains(&extension) || PROSE.contains(&extension) || matches!(extension, "org" | "rmd")
+    is_text_document(extension) || matches!(extension, "org" | "rmd")
 }
 
 /// If a key can become a path of this vault. Another device sent it: it must not lead outside.

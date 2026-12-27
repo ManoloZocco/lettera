@@ -9509,7 +9509,7 @@ motivo = ""
 classificato_da = "persona"
 
 [[voce]]
-id = "test:src/lib/code-languages.test.ts#codeLanguageForPath > /a/x.mdx -> markdown"
+id = "test:src/lib/code-languages.test.ts#codeLanguageForPath > /a/x.mdx -> mdx"
 gruppo = "A"
 origine = "src/lib/code-languages.test.ts"
 destinazione = "crates/lettera-workspace/src/files.rs"
@@ -18755,4 +18755,13 @@ origine = "l'installatore di Windows fa di Lettera il programma predefinito solo
 destinazione = "scripts/app-nuova/pacchetto-altri.ts (stesse istruzioni), scripts/passaggio/windows.ps1"
 stato = "portata"
 motivo = "difetto dell'installatore di oggi, corretto; quello dell'app nuova al posto di questa usa lo stesso file"
+classificato_da = "persona"
+
+[[voce]]
+id = "mdx:si-apre-come-codice"
+gruppo = "C"
+origine = "un .mdx si apre come codice, senza anteprima, perché l'editor ne perderebbe componenti e import; ricerca, sincronizzazione, progetti e icona restano quelli dei documenti (document-formats.ts)"
+destinazione = "crates/lettera-workspace/src/files.rs (markdown_opens_in_the_editor_whatever_its_spelling)"
+stato = "portata"
+motivo = "scelta dell'utente, uguale nelle due app"
 classificato_da = "persona"

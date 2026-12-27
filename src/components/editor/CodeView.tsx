@@ -96,7 +96,7 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
           codeViewTheme,
           EditorView.contentAttributes.of({ spellcheck: "false", autocorrect: "off", autocapitalize: "off" }),
           // Markdown is prose: a paragraph is one long line, wrapped like the text it becomes.
-          language === "markdown" ? EditorView.lineWrapping : [],
+          language === "markdown" || language === "mdx" ? EditorView.lineWrapping : [],
           languageSlot.of([]),
           editableSlot.of([]),
           EditorView.updateListener.of((update) => {

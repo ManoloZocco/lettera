@@ -20,7 +20,7 @@ describe("codeLanguageForPath", () => {
     ["/a/x.ps1", "powershell"],
     ["/a/x.toml", "toml"],
     ["/a/x.md", "markdown"],
-    ["/a/x.mdx", "markdown"],
+    ["/a/x.mdx", "mdx"],
     ["/a/x.mkd", "markdown"],
   ])("%s -> %s", (path, id) => {
     expect(codeLanguageForPath(path)).toBe(id);

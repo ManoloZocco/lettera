@@ -5,16 +5,24 @@ import { getExtension, getFolderPath, joinPath, nameInFolder, renamedPath } from
  * every module asks; the "Markdown Document" file association in
  * tauri.conf.json and MARKDOWN_EXTENSIONS in src-tauri/src/document_formats.rs
  * must say the same, and tests check it (document-formats.test.ts, and the
- * Rust module's own). R Markdown and Org stay out: TipTap would rewrite the
- * syntax it does not know.
+ * Rust module's own). MDX, R Markdown and Org stay out: TipTap would drop the
+ * components, or rewrite the syntax it does not know.
  */
-export const MARKDOWN_EXTENSIONS = ["md", "markdown", "mdx", "mdown", "mkd"] as const;
+export const MARKDOWN_EXTENSIONS = ["md", "markdown", "mdown", "mkd"] as const;
 
 /**
  * Plain-text files that may hold prose: chapters of a project, notes. The
  * same as PROSE_TEXT_EXTENSIONS in src-tauri/src/document_formats.rs.
  */
 export const PROSE_TEXT_EXTENSIONS = ["txt", "text"] as const;
+
+/**
+ * What is read as a written document, however it opens: the search, the sync,
+ * the previews in the sidebar and the projects take these. MDX is one of them,
+ * though it opens as code. `is_text_document` in
+ * src-tauri/src/document_formats.rs says the same.
+ */
+export const TEXT_DOCUMENT_EXTENSIONS: readonly string[] = [...MARKDOWN_EXTENSIONS, ...PROSE_TEXT_EXTENSIONS, "mdx"];
 
 /** Documents converted to Markdown on open (import pipeline). */
 export const IMPORT_EXTENSIONS = ["docx", "odt", "rtf"] as const;
@@ -25,7 +33,7 @@ export type ImportExtension = (typeof IMPORT_EXTENSIONS)[number];
  * file associations; any unknown or missing extension is also treated as code.
  */
 export const CODE_EXTENSIONS: readonly string[] = [
-  "txt", "text", "log", "csv", "tsv", "ini", "conf", "cfg", "env", "properties",
+  "txt", "text", "mdx", "log", "csv", "tsv", "ini", "conf", "cfg", "env", "properties",
   "bat", "cmd", "ps1", "sh", "bash", "zsh", "fish",
   "py", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "rs", "go", "java", "kt",
   "js", "mjs", "cjs", "jsx", "ts", "tsx",
@@ -99,7 +107,6 @@ export function getSaveDialogFilters(
   return [
     { name: t("dialog.filter.md", { defaultValue: "Markdown (*.md)" }), extensions: ["md"] },
     { name: t("dialog.filter.markdown", { defaultValue: "Markdown (*.markdown)" }), extensions: ["markdown"] },
-    { name: t("dialog.filter.mdx", { defaultValue: "MDX (*.mdx)" }), extensions: ["mdx"] },
     { name: t("dialog.filter.txt", { defaultValue: "Text Document (*.txt)" }), extensions: ["txt"] },
   ];
 }

@@ -7,13 +7,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getExtension } from "@/lib/path-utils";
-import { MARKDOWN_EXTENSIONS, PROSE_TEXT_EXTENSIONS } from "@/lib/document-formats";
+import { TEXT_DOCUMENT_EXTENSIONS } from "@/lib/document-formats";
 
 const IMAGE_EXTENSIONS = new Set([
   "jpg", "jpeg", "png", "gif", "webp", "avif", "svg", "bmp", "ico",
 ]);
-
-const TEXT_DOCUMENT_EXTENSIONS = new Set<string>([...MARKDOWN_EXTENSIONS, ...PROSE_TEXT_EXTENSIONS]);
 
 const CODE_EXTENSIONS = new Set([
   "html", "htm", "xml", "json", "css", "js", "ts", "tsx", "jsx",
@@ -25,7 +23,7 @@ const DOC_EXTENSIONS = new Set(["docx", "doc", "odt", "rtf", "pdf"]);
 
 export function getFileIcon(filename: string): LucideIcon {
   const ext = getExtension(filename);
-  if (TEXT_DOCUMENT_EXTENSIONS.has(ext)) return FileText;
+  if (TEXT_DOCUMENT_EXTENSIONS.includes(ext)) return FileText;
   if (IMAGE_EXTENSIONS.has(ext)) return FileImage;
   if (DOC_EXTENSIONS.has(ext)) return FileText;
   if (CODE_EXTENSIONS.has(ext)) return FileCode;

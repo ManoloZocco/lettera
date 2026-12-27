@@ -135,11 +135,11 @@ A Python or Rust script, a `.txt`, a log, a `.csv`, a `.json`, an `.env`: Letter
 <details>
 <summary><strong>Every extension Lettera recognizes</strong></summary>
 
-- **Markdown:** `.md` `.markdown` `.mdx` `.mdown` `.mkd`
+- **Markdown:** `.md` `.markdown` `.mdown` `.mkd`
 - **Text and data:** `.txt` `.text` `.log` `.csv` `.tsv` `.json` `.jsonc` `.yaml` `.yml` `.toml` `.xml` `.svg` `.plist`
 - **Configuration:** `.ini` `.conf` `.cfg` `.env` `.properties`
 - **Scripts:** `.sh` `.bash` `.zsh` `.fish` `.bat` `.cmd` `.ps1`
-- **Code:** `.py` `.rs` `.go` `.c` `.h` `.cpp` `.cc` `.cxx` `.hpp` `.hh` `.java` `.kt` `.swift` `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.php` `.rb` `.lua` `.r` `.pl` `.sql`
+- **Code:** `.mdx` `.py` `.rs` `.go` `.c` `.h` `.cpp` `.cc` `.cxx` `.hpp` `.hh` `.java` `.kt` `.swift` `.js` `.mjs` `.cjs` `.jsx` `.ts` `.tsx` `.php` `.rb` `.lua` `.r` `.pl` `.sql`
 - **Web:** `.html` `.htm` `.css` `.scss` `.less`
 - **Documents to convert:** `.rtf` `.docx` `.odt`
 

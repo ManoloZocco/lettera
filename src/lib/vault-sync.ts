@@ -7,7 +7,7 @@
  * `hooks/useVaultSync.ts`.
  */
 
-import { MARKDOWN_EXTENSIONS, PROSE_TEXT_EXTENSIONS } from "./document-formats";
+import { TEXT_DOCUMENT_EXTENSIONS } from "./document-formats";
 import { getExtension, getFileName } from "./path-utils";
 import { normalizeVaultPath, toVaultRelativePath } from "./vault";
 
@@ -19,8 +19,7 @@ import { normalizeVaultPath, toVaultRelativePath } from "./vault";
  * than letting it look like a defect.
  */
 const SYNCABLE_EXTENSIONS: readonly string[] = [
-  ...MARKDOWN_EXTENSIONS,
-  ...PROSE_TEXT_EXTENSIONS,
+  ...TEXT_DOCUMENT_EXTENSIONS,
   "org",
   "rmd",
 ];

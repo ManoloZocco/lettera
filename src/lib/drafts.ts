@@ -4,7 +4,7 @@
  * while they are open: if the app ends without asking, with a crash or a power
  * cut, they come back at the next start.
  */
-import { isCodeTab, isDiscardableDraft, isPreviewTab, isSameDocument, useAppStore, type PaneState, type Tab } from "@/stores/app-store";
+import { isCodeTab, isDiscardableDraft, isPreviewTab, isSameDocument, titleWithoutFile, useAppStore, type PaneState, type Tab } from "@/stores/app-store";
 import { NEW_FILE, joinPath } from "@/lib/path-utils";
 import { getConfigDir, loadJsonFile, saveJsonFile } from "@/lib/tauri";
 import { liveTabText } from "@/lib/tab-text";
@@ -23,7 +23,7 @@ export function draftsOf(panes: readonly PaneState[]): Draft[] {
   return tabs
     .filter((tab, i) => !tabs.slice(0, i).some((other) => isSameDocument(tab, other)))
     .map((tab) => ({
-      title: tab.title,
+      title: titleWithoutFile(tab),
       // A code view writes its text in the store only when it goes.
       content: isCodeTab(tab) ? liveTabText(tab) : tab.content,
       frontmatter: tab.frontmatter,
