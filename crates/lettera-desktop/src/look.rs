@@ -140,6 +140,8 @@ fn editor_style(palette: &Palette, cx: &App) -> Style {
             selection: color(palette.primary.with_alpha(0.25)),
             cursor: color(palette.primary),
             wrong: color(palette.destructive),
+            filled: color(palette.warning),
+            empty: color(palette.destructive),
             code: CodeColors {
                 keyword: color(palette.syn_keyword),
                 string: color(palette.syn_string),

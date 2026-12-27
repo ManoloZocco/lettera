@@ -76,6 +76,7 @@ mod tests;
 mod texts;
 mod time;
 mod ui;
+mod variables;
 mod versions;
 mod window;
 mod writing;

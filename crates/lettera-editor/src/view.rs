@@ -1,6 +1,6 @@
 //! The editor as a GPUI view.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -22,7 +22,8 @@ use crate::a11y::{Reading, RunIds, Spoken};
 use crate::actions::*;
 use crate::clipboard::Rich;
 use crate::flow::{
-    AROUND_CHECK, Flow, Formulas, PICTURE_RADIUS, Part, PlacedPicture, PlacedText, lay_out,
+    AROUND_CHECK, Flow, Formulas, Icon, PICTURE_RADIUS, Part, Placed, PlacedPicture, PlacedText,
+    lay_out,
 };
 use crate::focus::{self, Fade, Lit, Typewriter};
 use crate::formula::{Drawer, FormulaKind};
@@ -50,6 +51,10 @@ pub enum EditorEvent {
     Formula(usize),
     /// Someone wants to open a link.
     OpenLink(String),
+    /// Someone wants to change the value of the variable at this position.
+    Variable(usize),
+    /// The code of a block was copied.
+    CodeCopied,
     /// Enter, in a field.
     Submitted,
     /// The size of a picture is known, so that of the document is another.
@@ -288,8 +293,12 @@ pub struct EditorView {
     blink: Option<Task<()>>,
     /// The end of a note that someone has just gone to.
     flash: Option<Flash>,
-    /// The mouse is on the number of a note.
+    /// The mouse is on the number of a note, or on a variable.
     on_link: bool,
+    /// The block of code that has the mouse, and if it is on the button that copies it.
+    on_code: Option<(usize, bool)>,
+    /// The one that was just copied.
+    copied: Option<(usize, Task<()>)>,
     find_picture: Option<FindPicture>,
     /// The places that wait for something: their ends.
     places: Vec<(Place, usize, usize)>,
@@ -337,6 +346,16 @@ fn height_of(
     }
     height
 }
+
+/// Where the button that copies a block of code is.
+fn copy_button(code: Bounds<Pixels>) -> Bounds<Pixels> {
+    let side = px(28.);
+    let place = point(code.right() - px(8.) - side, code.top() + px(8.));
+    Bounds::new(place, size(side, side))
+}
+
+/// How long the button says that it copied.
+const COPIED: Duration = Duration::from_secs(2);
 
 /// The end of a note that is lit.
 struct Flash {
@@ -430,6 +449,16 @@ impl EditorView {
         lettera_doc::plain::text(self.doc().content())
     }
 
+    /// The text of the blocks that are drawn, as it is read: with the values of the variables.
+    pub fn shown_text(&self) -> String {
+        let mut blocks: Vec<_> = self.placed.iter().collect();
+        blocks.sort_by_key(|(ix, _)| **ix);
+        let texts = blocks.iter().flat_map(|(_, (_, flow))| &flow.texts);
+        let texts = texts.filter(|text| !text.label);
+        let lines: Vec<&str> = texts.map(|text| text.text.inline.text.as_ref()).collect();
+        lines.join("\n")
+    }
+
     fn with(editor: Editor, style: Style, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
         cx.on_focus(&focus, window, |this, _window, cx| {
@@ -480,6 +509,8 @@ impl EditorView {
             blink: None,
             flash: None,
             on_link: false,
+            on_code: None,
+            copied: None,
             find_picture: None,
             places: Vec::new(),
             last_place: 0,
@@ -520,7 +551,28 @@ impl EditorView {
     }
 
     /// Changes the look.
-    pub fn set_style(&mut self, style: Style, cx: &mut Context<Self>) {
+    pub fn set_style(&mut self, mut style: Style, cx: &mut Context<Self>) {
+        // They are of the document, and not of how it looks.
+        style.variables = self.style.variables.clone();
+        self.restyle(style, cx);
+    }
+
+    /// Gives the values of the variables, by their name.
+    pub fn set_variables(
+        &mut self,
+        variables: Option<Rc<BTreeMap<String, String>>>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.style.variables != variables {
+            let style = Style {
+                variables,
+                ..(*self.style).clone()
+            };
+            self.restyle(style, cx);
+        }
+    }
+
+    fn restyle(&mut self, style: Style, cx: &mut Context<Self>) {
         if *self.style != style {
             self.style = Rc::new(style);
             for block in &mut self.blocks {
@@ -2121,6 +2173,86 @@ impl EditorView {
         Some((self.starts.get(ix)? + part.pos, part.part.clone()))
     }
 
+    /// The block of code at a point, and if its button is there.
+    fn copy_at(&self, at: Point<Pixels>) -> Option<(usize, bool)> {
+        let (ix, origin, flow) = self.block_at(at.y)?;
+        let is_here =
+            |part: &&Placed| part.part == Part::Code && (part.bounds + origin).contains(&at);
+        let code = flow.parts.iter().find(is_here)?;
+        let pos = self.starts.get(ix)? + code.pos;
+        Some((pos, copy_button(code.bounds + origin).contains(&at)))
+    }
+
+    /// Where the blocks of code that are drawn are.
+    #[cfg(test)]
+    pub(crate) fn code_places(&self) -> Vec<Bounds<Pixels>> {
+        let all = self.placed.values().flat_map(|(origin, flow)| {
+            let code = flow.parts.iter().filter(|part| part.part == Part::Code);
+            code.map(|part| part.bounds + *origin)
+        });
+        all.collect()
+    }
+
+    fn copy_code(&mut self, pos: usize, cx: &mut Context<Self>) {
+        let Some(code) = self.doc().node_at(pos) else {
+            return;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_string(code.text_content()));
+        let task = cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPIED).await;
+            this.update(cx, |this, cx| {
+                this.copied = None;
+                cx.notify();
+            })
+            .ok();
+        });
+        self.copied = Some((pos, task));
+        cx.emit(EditorEvent::CodeCopied);
+        cx.notify();
+    }
+
+    /// The button that copies the code of a block, if the mouse is there.
+    fn paint_copy(
+        &self,
+        flow: &Flow,
+        base: usize,
+        origin: Point<Pixels>,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        let Some((pos, on_it)) = self.on_code else {
+            return;
+        };
+        let is_it = |part: &&Placed| part.part == Part::Code && base + part.pos == pos;
+        let Some(code) = flow.parts.iter().find(is_it) else {
+            return;
+        };
+        let colors = &self.style.colors;
+        let button = copy_button(code.bounds + origin);
+        let (back, ink) = if on_it {
+            (colors.surface, colors.text)
+        } else {
+            (colors.background, colors.muted)
+        };
+        window.paint_quad(quad(
+            button,
+            px(6.),
+            back,
+            px(1.),
+            colors.border,
+            gpui::BorderStyle::Solid,
+        ));
+        let is_done = self
+            .copied
+            .as_ref()
+            .is_some_and(|(copied, _)| *copied == pos);
+        let icon = if is_done { Icon::Done } else { Icon::Copy };
+        let (name, source) = icon.source();
+        let place = Bounds::centered_at(button.center(), size(px(14.), px(14.)));
+        let still = gpui::TransformationMatrix::unit();
+        let _ = window.paint_svg(place, name.into(), Some(source), still, ink, cx);
+    }
+
     /// The formula of a line of text that is drawn at a point.
     fn formula_at(&self, at: Point<Pixels>) -> Option<usize> {
         let (ix, origin, flow) = self.block_at(at.y)?;
@@ -2192,6 +2324,10 @@ impl EditorView {
             self.sizing = Some(sizing);
             return;
         }
+        if let Some((pos, _)) = self.copy_at(ev.position).filter(|(_, on_it)| *on_it) {
+            self.copy_code(pos, cx);
+            return;
+        }
         match self.part_at(ev.position) {
             Some((pos, Part::Check(done))) => {
                 self.run(window, cx, |tr| {
@@ -2200,6 +2336,14 @@ impl EditorView {
                 });
                 // The cursor stays where it is, maybe far from here.
                 self.reveal = false;
+                return;
+            }
+            Some((pos, Part::Variable)) => {
+                if ev.click_count == 2 && self.can_write() {
+                    cx.emit(EditorEvent::Variable(pos));
+                } else {
+                    self.select(Selection::Node(pos), window, cx);
+                }
                 return;
             }
             Some((pos, part)) if part.is_link() && ev.click_count == 1 => {
@@ -2357,6 +2501,11 @@ impl EditorView {
                 self.on_handle = on_handle;
                 cx.notify();
             }
+        }
+        let code = self.copy_at(ev.position).filter(|_| !pressed);
+        if code != self.on_code {
+            self.on_code = code;
+            cx.notify();
         }
         let part = self.part_at(ev.position).filter(|_| !pressed);
         let on_link = part.is_some_and(|(_, part)| part.is_link());
@@ -3053,7 +3202,12 @@ impl EditorView {
                     matches!(selection, Selection::Cells { .. })
                         && ranges.iter().any(|(a, _)| *a == range.0 + 1)
                 }
-                Part::Check(_) | Part::Citation | Part::Number | Part::Note => false,
+                Part::Check(_)
+                | Part::Citation
+                | Part::Number
+                | Part::Note
+                | Part::Code
+                | Part::Variable => false,
             };
             if let Some(flash) = &self.flash
                 && flash.pos == base + part.pos
@@ -3271,6 +3425,7 @@ impl EditorView {
             );
             window.paint_quad(fill(caret, colors.cursor));
         }
+        self.paint_copy(&flow, base, origin, window, cx);
     }
 }
 
@@ -3529,6 +3684,9 @@ impl Render for EditorView {
                 },
             )
             .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                if !*over && this.on_code.take().is_some() {
+                    cx.notify();
+                }
                 if this.is_over != *over {
                     (this.is_over, this.on_handle) = (*over, None);
                     cx.notify();
@@ -3543,7 +3701,7 @@ impl Render for EditorView {
                 }
             } else if self.on_edge || self.sizing.is_some() {
                 CursorStyle::ResizeLeftRight
-            } else if self.on_link {
+            } else if self.on_link || self.on_code.is_some_and(|(_, on_it)| on_it) {
                 CursorStyle::PointingHand
             } else {
                 CursorStyle::IBeam

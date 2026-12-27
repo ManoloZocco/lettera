@@ -72,7 +72,7 @@ const AGAIN: Duration = Duration::from_secs(10);
 
 /// The editor of a tab. The document is in the tab: an editor is made when the tab is shown.
 pub(crate) struct Shown {
-    view: Entity<EditorView>,
+    pub(crate) view: Entity<EditorView>,
     _events: Subscription,
 }
 
@@ -154,6 +154,7 @@ pub struct LetteraWindow {
     /// The tabs that the keyboard can reach.
     pub(crate) tab_focus: HashMap<TabId, FocusHandle>,
     /// The tab that is getting another name, and the field for it.
+    pub(crate) variable: Option<crate::variables::Field>,
     pub(crate) renaming: Option<(TabId, Entity<EditorView>, [Subscription; 2])>,
     start_screen: Option<(Entity<StartScreen>, Subscription)>,
     pub(crate) find: Option<(Entity<FindPanel>, Subscription)>,
@@ -292,6 +293,7 @@ impl LetteraWindow {
             aside: Vec::new(),
             putting_aside: None,
             tab_focus: HashMap::new(),
+            variable: None,
             renaming: None,
             start_screen: None,
             find: None,
@@ -385,6 +387,11 @@ impl LetteraWindow {
                     bar.look_at(view, cx);
                     bar.edit_formula(pos, window, cx);
                 });
+            }
+            EditorEvent::Variable(pos) => self.edit_variable(id, *pos, window, cx),
+            EditorEvent::CodeCopied => {
+                self.said = self.texts(cx).get("code.copied");
+                cx.notify();
             }
             EditorEvent::OpenLink(link) => self.open_link(id, link, window, cx),
             EditorEvent::Pictures(pictures, place) => self.add_pictures(id, pictures.clone(), *place, window, cx),
@@ -1160,6 +1167,7 @@ impl LetteraWindow {
                 view.set_name(tab.map_or(String::new(), |tab| tab.title.clone()));
             });
         }
+        self.variables_changed(cx);
         let title = self.panes.active().map_or("Lettera".into(), |tab| format!("{} — Lettera", tab.title));
         window.set_window_title(&title);
         window.set_document_path(self.panes.active().and_then(|tab| tab.path.as_deref()).map(Path::new));
@@ -1923,6 +1931,7 @@ impl LetteraWindow {
     /// Looks if other apps changed the open files.
     fn look_at_the_disk(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.read_files(cx);
+        self.variables_changed(cx);
         let mut seen = HashSet::new();
         let open: Vec<(String, Document)> = self.panes.tabs()
             .filter(|tab| !matches!(tab.kind, Kind::Preview(_)))

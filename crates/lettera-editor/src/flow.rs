@@ -129,6 +129,10 @@ pub(crate) enum Icon {
     Picture,
     /// For one that cannot be shown.
     Missing,
+    /// To copy the code of a block.
+    Copy,
+    /// It was copied.
+    Done,
 }
 
 impl Icon {
@@ -137,6 +141,8 @@ impl Icon {
         match self {
             Self::Picture => ("editor/image", include_bytes!("icons/image.svg")),
             Self::Missing => ("editor/image-off", include_bytes!("icons/image-off.svg")),
+            Self::Copy => ("editor/copy", include_bytes!("icons/copy.svg")),
+            Self::Done => ("editor/check", include_bytes!("icons/check.svg")),
         }
     }
 }
@@ -150,6 +156,10 @@ pub(crate) enum Part {
     Cell,
     /// The box of a task.
     Check(bool),
+    /// A block of code, that has a button to copy it.
+    Code,
+    /// A variable, in the text.
+    Variable,
     /// The number of a note, in the text.
     Citation,
     /// The number at the start of a note: its position is the one of the note.
@@ -161,12 +171,12 @@ pub(crate) enum Part {
 impl Part {
     /// If a click is for it, and not for the text that it has inside.
     pub fn takes_clicks(&self) -> bool {
-        !matches!(self, Self::Cell | Self::Note)
+        !matches!(self, Self::Cell | Self::Note | Self::Code)
     }
 
-    /// If a click goes to the other end of a note.
+    /// If the mouse becomes a hand over it.
     pub fn is_link(&self) -> bool {
-        matches!(self, Self::Citation | Self::Number)
+        matches!(self, Self::Citation | Self::Number | Self::Variable)
     }
 }
 
@@ -497,7 +507,12 @@ impl Builder<'_> {
         };
         let mut inner = 0;
         for child in node.content().iter() {
-            if child.kind() == &NodeType::FootnoteRef {
+            let part = match child.kind() {
+                NodeType::FootnoteRef => Some(Part::Citation),
+                NodeType::Variable => Some(Part::Variable),
+                _ => None,
+            };
+            if let Some(part) = part {
                 let caret = |unit, upstream| {
                     let byte = text.inline.byte(unit);
                     text.paragraph.caret(Caret { byte, upstream })
@@ -507,7 +522,7 @@ impl Builder<'_> {
                     bounds: Bounds::from_corners(from.origin, to.bottom_right()) + at,
                     pos: start + inner,
                     size: child.size(),
-                    part: Part::Citation,
+                    part,
                 });
             }
             inner += child.size();
@@ -773,6 +788,14 @@ impl Builder<'_> {
                 quad.border_width = Edges::all(px(1.));
                 quad.radius = Corners::all(px(8.));
                 let bounds = quad.bounds;
+                if node.kind() == &NodeType::CodeBlock {
+                    self.flow.parts.push(Placed {
+                        bounds,
+                        pos,
+                        size: node.size(),
+                        part: Part::Code,
+                    });
+                }
                 let Some(formula) = formula else {
                     return bottom;
                 };

@@ -1135,6 +1135,7 @@ impl Render for LetteraWindow {
             .children(self.notices(look::is_dark(window, cx), &colors, window, cx))
             .when(!self.said.is_empty(), |page| page.child(div().id("said").role(Role::Status).spoken().aria_label(self.said.clone()).absolute().size_0()))
             .child(self.format.clone())
+            .children(self.variable_field(&colors, window, cx))
             .children(self.mixer.as_ref().map(|(mixer, _)| mixer.clone()))
             .children(self.pomodoro.as_ref().map(|(panel, _)| panel.clone()))
             .children(self.synonyms.as_ref().map(|(synonyms, _)| synonyms.clone()))

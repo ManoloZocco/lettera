@@ -7076,3 +7076,40 @@ fn the_notices_are_a_pile_that_the_mouse_opens(cx: &mut TestAppContext) {
     test.cx.run_until_parked();
     assert_eq!(test.notices(), [""; 0]);
 }
+
+#[gpui::test]
+fn a_variable_shows_its_value_and_a_double_click_changes_it(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    std::fs::create_dir(folder.path().join("libro")).unwrap();
+    test.put("libro/lettera.json", r#"{"binderVersion": "1", "title": "Il lago", "tree": [], "compileConfig": {"fontFamily": "Inter", "variables": {"nome": "Ada", "anno": 2026}}}"#);
+    test.put("libro/uno.md", "{{nome}} e {{luogo}}");
+    test.open("libro/uno.md");
+    let shown = |test: &mut Test| {
+        let view = test.window.update_in(test.cx, |this, window, cx| this.active_view(window, cx)).unwrap();
+        view.read_with(test.cx, |view, _| view.shown_text())
+    };
+    assert_eq!(shown(&mut test), "Ada e {luogo}");
+    let double = |test: &mut Test, pos: usize| {
+        let view = test.window.update_in(test.cx, |this, window, cx| this.active_view(window, cx)).unwrap();
+        let at = view.update_in(test.cx, |view, window, _| view.atom_bounds(pos, window)).unwrap().center();
+        test.cx.simulate_event(gpui::MouseDownEvent { position: at, modifiers: gpui::Modifiers::default(), button: gpui::MouseButton::Left, click_count: 2, first_mouse: false });
+        test.cx.simulate_event(gpui::MouseUpEvent { position: at, modifiers: gpui::Modifiers::default(), button: gpui::MouseButton::Left, click_count: 2 });
+        test.cx.run_until_parked();
+    };
+    double(&mut test, 1);
+    test.write("Bianca").keys("enter");
+    assert_eq!(shown(&mut test), "Bianca e {luogo}");
+    let project = test.on_disk("libro/lettera.json");
+    assert!(project.contains(r#""nome": "Bianca""#) && project.contains("2026") && project.contains("Inter"), "{project}");
+    // Escape gives up.
+    double(&mut test, 1);
+    test.write("Carla").keys("escape");
+    assert_eq!(shown(&mut test), "Bianca e {luogo}");
+    assert_eq!(test.on_disk("libro/lettera.json"), project);
+    // One without a value takes one. The text itself does not change.
+    double(&mut test, 5);
+    test.write("Como").keys("enter").wait(2.1);
+    assert_eq!(shown(&mut test), "Bianca e Como");
+    assert_eq!(test.on_disk("libro/uno.md"), "{{nome}} e {{luogo}}");
+}

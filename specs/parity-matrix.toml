@@ -18614,3 +18614,19 @@ destinazione = "crates/lettera-editor/src/tests.rs (a_picture_that_cannot_be_sho
 stato = "portata"
 motivo = "confrontato a vista con l'app di oggi il 27/12/2026"
 classificato_da = "persona"
+
+[[voce]]
+id = "editor:copia-il-codice"
+gruppo = "B"
+origine = "col mouse su un blocco di codice compare il pulsante che ne copia il testo, e per due secondi mostra una spunta (CodeBlockWithCopy.ts)"
+destinazione = "crates/lettera-editor/src/tests.rs (a_block_of_code_has_a_button_that_copies_it)"
+stato = "portata"
+classificato_da = "persona"
+
+[[voce]]
+id = "editor:variabili-del-progetto"
+gruppo = "B"
+origine = "una variabile mostra il suo valore, o il nome se non ne ha; un doppio clic lo cambia nel file del progetto (Variable.tsx)"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_variable_shows_its_value_and_a_double_click_changes_it)"
+stato = "portata"
+classificato_da = "persona"

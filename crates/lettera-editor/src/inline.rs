@@ -1,6 +1,7 @@
 //! The text of a block, ready to be laid out: what is shown, how it looks, and which position of
 //! the document each byte comes from.
 
+use std::fmt::Write as _;
 use std::ops::Range;
 
 use gpui::{Font, FontStyle, FontWeight, Hsla, Pixels, SharedString, font};
@@ -12,6 +13,10 @@ use crate::pictures::Extent;
 use crate::style::Style;
 use crate::syntax::Token;
 
+/// In the box of a variable, from the text to the outside of its line, and around the box.
+pub(crate) const BOX_SPACE: Pixels = gpui::px(7.);
+pub(crate) const BOX_AROUND: Pixels = gpui::px(2.);
+
 /// How a piece of text looks.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Look {
@@ -21,6 +26,8 @@ pub(crate) struct Look {
     pub background: Option<Hsla>,
     /// The line around it, with a little space inside: that of the code.
     pub edge: Option<Hsla>,
+    /// It is in a box of its own, with some space around it: a variable.
+    pub is_boxed: bool,
     /// It is highlighted: its background goes a little beyond the text.
     pub is_lit: bool,
     pub underline: bool,
@@ -39,6 +46,7 @@ impl Look {
             color: style.colors.text,
             background: None,
             edge: None,
+            is_boxed: false,
             is_lit: false,
             underline: false,
             strike: false,
@@ -57,6 +65,7 @@ impl Look {
     /// The space between the text and the end of what is around it.
     pub fn inset(&self) -> Pixels {
         match self.edge {
+            Some(_) if self.is_boxed => BOX_SPACE + BOX_AROUND,
             Some(_) => self.size * 0.35 + gpui::px(1.),
             None if self.is_lit => self.size * 0.1,
             None => Pixels::ZERO,
@@ -241,9 +250,35 @@ impl Inline {
                     own.font.weight = FontWeight::SEMIBOLD;
                 }
                 NodeType::Variable => {
-                    text.push_str(&leaf_text(node));
-                    own.color = style.colors.accent;
-                    own.background = Some(style.colors.surface);
+                    let key = match node.attrs().get("key") {
+                        Some(Value::String(key)) => key.as_str(),
+                        _ => "",
+                    };
+                    if let Some(values) = &style.variables {
+                        let value = values.get(key).filter(|value| !value.is_empty());
+                        own.color = match value {
+                            Some(_) => style.colors.filled,
+                            None => style.colors.empty,
+                        };
+                        match value {
+                            // On one line, as everything in a line.
+                            Some(value) => text.push_str(&value.replace(['\n', '\t'], " ")),
+                            None => {
+                                let _ = write!(text, "{{{key}}}");
+                            }
+                        }
+                        // Its middle is that of the small letters around it.
+                        own.raise -= own.size * 0.11;
+                        own.size *= 0.667;
+                        own.font.weight = FontWeight::SEMIBOLD;
+                        own.background = Some(own.color.opacity(0.1));
+                        own.edge = Some(own.color.opacity(0.3));
+                        own.is_boxed = true;
+                    } else {
+                        text.push_str(&leaf_text(node));
+                        own.color = style.colors.accent;
+                        own.background = Some(style.colors.surface);
+                    }
                 }
                 NodeType::MathInline => {
                     // A line break in the source is a space, or the line would be cut in two.

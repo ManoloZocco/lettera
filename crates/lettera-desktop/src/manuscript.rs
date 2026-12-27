@@ -224,6 +224,26 @@ fn write_manifest(folder: &Path, manifest: &Manifest) -> Result<(), String> {
     atomic_write(&folder.join(MANIFEST_NAME), manifest.to_json().as_bytes())
 }
 
+/// The values of the variables of a project, if it can be read.
+pub fn variables(folder: &Path) -> Option<BTreeMap<String, String>> {
+    Some(Style::of(&read_manifest(folder).ok()?).variables)
+}
+
+/// Changes the value of a variable in the file of a project. The rest stays as it is.
+pub fn set_variable(folder: &Path, key: &str, value: &str) -> Result<(), String> {
+    let mut manifest = read_manifest(folder)?;
+    let object = |json: Option<&Json>| match json {
+        Some(Json::Object(object)) => object.clone(),
+        _ => Object::new(),
+    };
+    let mut config = object(manifest.json().get("compileConfig"));
+    let mut variables = object(config.get("variables"));
+    variables.set(key, Json::string(value));
+    config.set("variables", Json::Object(variables));
+    manifest.set_compile_config(Json::Object(config));
+    write_manifest(folder, &manifest)
+}
+
 impl Project {
     /// Opens the project of a folder, or makes it. The texts that are not on the disk yet are in `unsaved`.
     pub fn open(folder: PathBuf, unsaved: &HashMap<PathBuf, String>) -> Result<Self, Trouble> {

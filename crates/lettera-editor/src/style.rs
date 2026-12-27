@@ -1,5 +1,8 @@
 //! How a document looks: fonts, sizes, colours.
 
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use crate::layout::Align;
 use crate::syntax::Token;
 use gpui::{FontFeatures, FontWeight, Hsla, Pixels, SharedString, hsla, px, rgba};
@@ -45,6 +48,8 @@ pub struct Style {
     pub bottom_share: f32,
     /// The colours.
     pub colors: Colors,
+    /// The values of the variables, by their name. Without them a variable shows how it is written.
+    pub variables: Option<Rc<BTreeMap<String, String>>>,
     /// What is said in the place of a picture that cannot be shown.
     pub missing: SharedString,
 }
@@ -76,6 +81,10 @@ pub struct Colors {
     pub selection: Hsla,
     /// The cursor.
     pub cursor: Hsla,
+    /// A variable that has a value.
+    pub filled: Hsla,
+    /// A variable that has none.
+    pub empty: Hsla,
     /// The words of the code.
     pub code: CodeColors,
 }
@@ -131,6 +140,7 @@ impl Default for Style {
             side: px(40.),
             side_share: 1.,
             colors: Colors::default(),
+            variables: None,
             missing: "This picture cannot be shown".into(),
         }
     }
@@ -146,6 +156,8 @@ impl Default for Colors {
             surface: rgba(0xf6f5f4ff).into(),
             border: rgba(0x0000001a).into(),
             highlight: rgba(0xffd54f66).into(),
+            filled: rgba(0x92400eff).into(),
+            empty: rgba(0xd4183dff).into(),
             wrong: rgba(0xd4183dff).into(),
             found: rgba(0xffd54f66).into(),
             current: rgba(0xff980099).into(),

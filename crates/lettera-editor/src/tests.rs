@@ -1692,3 +1692,24 @@ fn a_picture_that_cannot_be_shown_takes_little_room(cx: &mut TestAppContext) {
     let room = t.place(after).top() - t.place(before).top();
     assert!(room > px(120.) && room < px(220.), "{room:?}");
 }
+
+#[gpui::test]
+fn a_block_of_code_has_a_button_that_copies_it(cx: &mut TestAppContext) {
+    let mut t = open("prima\n\n```\nlet uno = 1;\nlet due = 2;\n```", cx);
+    let inside = t.position("let uno");
+    let line = t.place(inside);
+    let code = t.view.read_with(t.cx, |v, _| v.code_places());
+    let button = point(code[0].right() - px(20.), code[0].top() + px(20.));
+    assert!(code[0].contains(&line.origin));
+    let before = t
+        .view
+        .read_with(t.cx, |v, _| v.editor().state().selection());
+    t.cx.simulate_mouse_move(button, None, Modifiers::default());
+    t.click(button, Modifiers::default());
+    let copied = t.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(copied.as_deref(), Some("let uno = 1;\nlet due = 2;"));
+    let after = t
+        .view
+        .read_with(t.cx, |v, _| v.editor().state().selection());
+    assert_eq!(before, after, "the cursor stays where it was");
+}

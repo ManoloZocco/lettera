@@ -99,7 +99,7 @@ fn grammar(language: &str) -> Option<(&'static SyntaxSet, &'static SyntaxReferen
 /// What each kind of scope is. The first that is the start of a scope decides.
 fn kinds() -> &'static [(Scope, Option<Token>)] {
     static KINDS: OnceLock<Vec<(Scope, Option<Token>)>> = OnceLock::new();
-    const NAMES: [(&str, Option<Token>); 33] = [
+    const NAMES: [(&str, Option<Token>); 35] = [
         ("comment", Some(Token::Comment)),
         ("string", Some(Token::String)),
         ("constant.character", Some(Token::String)),
@@ -115,6 +115,8 @@ fn kinds() -> &'static [(Scope, Option<Token>)] {
         ("keyword", Some(Token::Keyword)),
         ("storage", Some(Token::Keyword)),
         ("support.type.property-name", Some(Token::Variable)),
+        ("support.type.object.console", Some(Token::Variable)),
+        ("support.type.object.dom", Some(Token::Variable)),
         ("support.function", Some(Token::Function)),
         ("entity.name.function", Some(Token::Function)),
         ("variable.function", Some(Token::Function)),

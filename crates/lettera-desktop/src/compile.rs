@@ -820,6 +820,7 @@ impl LetteraWindow {
             let events = cx.subscribe_in(&panel, window, |this, panel, _: &Closed, window, cx| {
                 panel.update(cx, |panel, cx| panel.save(cx));
                 this.compile = None;
+                this.variables_changed(cx);
                 this.give_keys(window, cx);
                 cx.notify();
             });

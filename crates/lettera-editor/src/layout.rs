@@ -9,6 +9,8 @@ use gpui::{
     Bounds, FontId, GlyphId, Hsla, Pixels, Point, StrikethroughStyle, TextRun, UnderlineStyle,
     Window, fill, point, px, size,
 };
+
+use crate::inline::BOX_AROUND;
 use unicode_linebreak::{BreakOpportunity, linebreaks};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -566,6 +568,21 @@ impl Paragraph {
                         .checked_sub(1)
                         .is_none_or(|before| inline.items[before].look.inset() == Pixels::ZERO);
                 let left = if begins { look.inset() } else { Pixels::ZERO };
+                if let Some(edge) = look.edge.filter(|_| look.is_boxed) {
+                    let middle = baseline - look.size * 0.41;
+                    let high = look.size * 1.333 / 2. + px(3.);
+                    let corners = Bounds::from_corners(
+                        point(*from - left + BOX_AROUND, middle - high),
+                        point(*to - BOX_AROUND, middle + high),
+                    );
+                    window.paint_quad(
+                        fill(corners + origin, color)
+                            .corner_radii(px(8.))
+                            .border_widths(px(1.))
+                            .border_color(edge),
+                    );
+                    continue;
+                }
                 if let Some(edge) = look.edge {
                     let corners = Bounds::from_corners(
                         point(*from - left, baseline - look.size * 1.17 - px(1.)),
