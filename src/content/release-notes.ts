@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Cerca nei file di codice si legge anche con il tema scuro",
+        description:
+          "Nei file di codice il testo scritto in «Cerca», «Sostituisci» e «Vai alla riga» era bianco su bianco con i temi scuri, e i pulsanti erano in inglese. Ora seguono il tema e la lingua di Lettera. Aprendo un altro file, la barra in basso mostra subito la riga e la colonna giuste, e con le card in due riquadri stretti la barra resta su una riga sola.",
+      },
+      {
+        tag: "fixed",
         title: "Cercare nei file di codice dalla palette",
         description:
           "Con un file di codice aperto, la palette dei comandi offre anche Vai alla riga, Cerca e Cerca e sostituisci. Inoltre la ricerca non si riapre più da sola quando si passa a un altro file.",

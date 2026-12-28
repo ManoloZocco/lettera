@@ -980,7 +980,7 @@ impl SettingsPanel {
             action(id, name.clone(), tone, Size::Medium, colors).debug_selector(|| id.to_owned()).child(action_icon(picture, 12., tone, colors)).child(name)
         };
         let message = self.message.clone().unwrap_or_default();
-        let said = div().id("settings-message").role(Role::Status).spoken().aria_label(message.clone()).flex_1().min_w_0().truncate().sized_as(SMALL);
+        let said = div().id("settings-message").role(Role::Status).spoken().aria_label(message.clone()).debug_selector(|| "settings-message".into()).flex_1().min_w_0().sized_as(SMALL);
         div()
             .flex()
             .flex_none()

@@ -37,5 +37,24 @@ export const codeViewTheme = EditorView.theme({
     backgroundColor: "color-mix(in srgb, var(--primary) 25%, transparent)",
   },
   ".cm-panels": { backgroundColor: "var(--popover)", color: "var(--foreground)" },
+  // Without `&` those of CodeMirror win, that are for a light page whatever the theme.
+  "& .cm-panels-top": { borderBottom: "1px solid var(--border)" },
+  "& .cm-panels-bottom": { borderTop: "1px solid var(--border)" },
+  "& .cm-textfield": {
+    backgroundColor: "var(--background)",
+    color: "var(--foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "4px",
+  },
+  "& .cm-textfield::placeholder": { color: "var(--muted-foreground)" },
+  "& .cm-button": {
+    backgroundImage: "none",
+    backgroundColor: "color-mix(in srgb, var(--foreground) 10%, transparent)",
+    color: "var(--foreground)",
+    border: "1px solid var(--border)",
+    borderRadius: "4px",
+    "&:active": { backgroundImage: "none", backgroundColor: "color-mix(in srgb, var(--foreground) 20%, transparent)" },
+  },
+  "& .cm-panel.cm-search [name=close], & .cm-dialog-close": { color: "var(--muted-foreground)" },
   ".cm-searchMatch": { backgroundColor: "color-mix(in srgb, var(--primary) 20%, transparent)" },
 });

@@ -18801,3 +18801,12 @@ destinazione = "crates/lettera-desktop/src/palette.rs (commands, con text)"
 stato = "portata"
 motivo = "l'app nuova li mostra già con qualunque testo, e i comandi vanno alla vista che ha il fuoco"
 classificato_da = "persona"
+
+[[voce]]
+id = "impostazioni:avviso-intero"
+gruppo = "C"
+origine = "l'avviso in fondo alle impostazioni si legge tutto, anche quando è lungo (BackupRestorePanel.tsx)"
+destinazione = "crates/lettera-desktop/src/tests.rs (a_backup_says_when_the_file_is_protected)"
+stato = "portata"
+motivo = "trovato il 28/12/2026 provando il ripristino di un file protetto sul Mac: stava su una riga sola e la fine era tagliata"
+classificato_da = "persona"

@@ -63,7 +63,7 @@ const CARD_PRESENTATION_ENABLED = false;
 
 function topBarBtn(active?: boolean): string {
   return cn(
-    "flex items-center gap-1.5 px-2.5 py-1.5 text-xs text-foreground rounded-md border cursor-pointer transition-colors",
+    "flex shrink-0 items-center gap-1.5 whitespace-nowrap px-2.5 py-1.5 text-xs text-foreground rounded-md border cursor-pointer transition-colors",
     active
       ? "bg-primary/15 border-primary/40"
       : "bg-foreground/10 border-border hover:bg-foreground/15"
@@ -823,7 +823,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
     >
       {/* Top bar: its blur makes a layer of its own, which has to be above the
           cards or what opens from it ends up behind them. */}
-      <div className="relative z-(--z-popover) flex items-center justify-between h-10 px-4 border-b border-border bg-background/85 backdrop-blur-md shrink-0 select-none">
+      <div className="@container relative z-(--z-popover) flex items-center justify-between h-10 px-4 border-b border-border bg-background/85 backdrop-blur-md shrink-0 select-none">
         <div
           role="group"
           aria-label={t("cardMode.viewMode")}
@@ -842,7 +842,7 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
             )}
           >
             <List size={14} aria-hidden="true" />
-            {t("cardMode.editing", "Editing")}
+            <span className="@max-lg:sr-only">{t("cardMode.editing", "Editing")}</span>
           </button>
           <button
             type="button"
@@ -857,12 +857,12 @@ export function CardModeView({ tabId, content }: CardModeViewProps) {
             )}
           >
             <LayoutGrid size={14} aria-hidden="true" />
-            {t("cardMode.panorama", "Panorama")}
+            <span className="@max-lg:sr-only">{t("cardMode.panorama", "Panorama")}</span>
           </button>
         </div>
 
         <div className="flex items-center gap-2">
-          <span role="status" className="text-xs text-muted-foreground tabular-nums">
+          <span role="status" className="whitespace-nowrap text-xs text-muted-foreground tabular-nums">
             {t("cardMode.slideCount", "{{current}} / {{total}}", {
               current: focusedSlideId
                 ? slides.findIndex((s) => s.id === focusedSlideId) + 1 || "–"

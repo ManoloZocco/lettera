@@ -23,6 +23,8 @@ import { isTauriDesktop, saveOrSaveAs } from "@/lib/tauri";
 import { registerContentFlusher } from "@/lib/editor-content-flush";
 import { detectLineSeparator } from "@/lib/line-separator";
 import { codeViewHighlightStyle, codeViewTheme } from "./code-view-theme";
+import { codeViewPhrases } from "./code-view-phrases";
+import i18n from "@/i18n";
 import { markWriteReadyAfterPaint } from "@/lib/write-ready";
 import { codeMirrorKeySink, deliverEarlyKeys, mayTakeCaret } from "@/lib/early-keys";
 
@@ -49,6 +51,12 @@ function revealLine(view: EditorView, line: number): void {
   const target = view.state.doc.line(Math.min(Math.max(1, line), view.state.doc.lines));
   view.dispatch({ selection: { anchor: target.from }, scrollIntoView: true });
   view.focus();
+}
+
+function publishCursor(paneIndex: 0 | 1, state: EditorState): void {
+  const { head } = state.selection.main;
+  const line = state.doc.lineAt(head);
+  useCursorStore.getState().setPaneCursorPosition(paneIndex, { line: line.number, col: head - line.from + 1 });
 }
 
 /** A plain-text or source file, shown and edited exactly as it is on disk. */
@@ -93,6 +101,7 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
           history(),
           indentOnInput(),
           search({ top: true }),
+          EditorState.phrases.of(codeViewPhrases(i18n.t)),
           keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
           syntaxHighlighting(codeViewHighlightStyle),
           codeViewTheme,
@@ -109,16 +118,14 @@ export function CodeView({ tabId, paneIndex, path, content, language }: CodeView
               }
               notifyCodeTextChange(tabId);
             }
-            if (update.docChanged || update.selectionSet) {
-              const head = update.state.selection.main.head;
-              const line = update.state.doc.lineAt(head);
-              useCursorStore.getState().setPaneCursorPosition(paneIndex, { line: line.number, col: head - line.from + 1 });
-            }
+            if (update.docChanged || update.selectionSet) publishCursor(paneIndex, update.state);
           }),
         ],
       }),
     });
     viewRef.current = view;
+    // The status bar still has the position in the file that was here before.
+    publishCursor(paneIndex, view.state);
     // Like the Markdown editor, the view takes the caret when it opens, so a
     // file opened from the Finder can be typed in straight away. Not in the
     // other pane, and not away from a field the user is typing in.

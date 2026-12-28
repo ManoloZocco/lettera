@@ -2546,6 +2546,9 @@ fn a_backup_says_when_the_file_is_protected(cx: &mut TestAppContext) {
     test.keys("tab").press("enter").click("backup-file-0").answer("Ripristina");
     let said = test.names("Status");
     lock(false);
+    // All of it can be read: on one line the end was cut, that says what to do.
+    let height = test.cx.debug_bounds("settings-message").unwrap().size.height;
+    assert!(height > gpui::px(30.), "{height}");
     assert_eq!(test.on_disk("vault/uno.md"), "adesso");
     assert!(said.iter().any(|text| text.contains("«uno.md» è in sola lettura")), "{said:?}");
 }

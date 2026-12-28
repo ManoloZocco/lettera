@@ -9,6 +9,8 @@ import { detectLineSeparator } from "@/lib/line-separator";
 import { applyRestoredVersion } from "@/lib/history-store";
 import { documentFileText } from "@/lib/tab-text";
 import { saveOrSaveAs } from "@/lib/tauri";
+import { useCursorStore } from "@/stores/cursor-store";
+import i18n from "@/i18n";
 import { CodeView } from "./CodeView";
 
 vi.mock("@/lib/tauri", async (importOriginal) => ({
@@ -70,6 +72,28 @@ describe("CodeView", () => {
     act(() => root.render(<CodeView tabId={tab.id} paneIndex={0} path={tab.path} content={tab.content} language="ini" />));
     return EditorView.findFromDOM(container.querySelector(".cm-editor") as HTMLElement)!;
   }
+
+  it("tells the status bar where the caret is as soon as it opens", () => {
+    // Left there by the file that was in this pane before.
+    useCursorStore.getState().setPaneCursorPosition(0, { line: 40, col: 7 });
+    mount();
+    expect(useCursorStore.getState().positions[0]).toEqual({ line: 1, col: 1 });
+  });
+
+  it("has the search in the language of the app", async () => {
+    await i18n.changeLanguage("it");
+    mount();
+    act(() => getCodeView(0)!.handle.openSearch(false));
+    const panel = container.querySelector(".cm-search")!;
+    const words = [...panel.querySelectorAll("button, label")].map((element) => element.textContent);
+    expect(words).toEqual([
+      "Successivo", "Precedente", "Tutti", "Maiuscole/minuscole", "Espressione regolare", "Parola intera",
+      "Sostituisci", "Sostituisci tutto", "×",
+    ]);
+    expect(panel.querySelector("[name=close]")!.getAttribute("aria-label")).toBe("Chiudi");
+    act(() => getCodeView(0)!.handle.gotoLine());
+    expect(container.querySelector(".cm-dialog")!.textContent).toContain("Vai alla riga");
+  });
 
   it("⌘S in the code view saves through saveOrSaveAs", () => {
     mount();
