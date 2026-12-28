@@ -107,8 +107,10 @@ impl Job {
         } else {
             // A disk that is not connected comes back.
             let Ok(files) = readable_files(Path::new(&self.vault)) else { return Ok(()) };
+            // Of any kind, also those that the devices do not exchange. The manifest of this copy goes where one in
+            // the vault would, as when a copy is put back by hand.
             let wanted = |key: &str| {
-                vault::is_synced_name(vault_name(key)) && vault::path_of(&self.vault, key).is_some_and(|path| outside(&path))
+                !key.eq_ignore_ascii_case(MANIFEST_NAME) && vault::path_of(&self.vault, key).is_some_and(|path| outside(&path))
             };
             files.into_iter().filter(|file| wanted(&file.key)).collect()
         };
@@ -224,10 +226,6 @@ impl Job {
     }
 }
 
-fn vault_name(key: &str) -> &str {
-    lettera_workspace::paths::file_name(key)
-}
-
 pub fn folders(backups: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(backups).into_iter().flatten().flatten();
     let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
@@ -258,7 +256,8 @@ mod tests {
         let path = |name: &str| folder.path().join(name);
         std::fs::create_dir_all(path("vault/a")).unwrap();
         std::fs::write(path("vault/a/uno.md"), "uno").unwrap();
-        std::fs::write(path("vault/foto.png"), "no").unwrap();
+        std::fs::write(path("vault/foto.png"), [0x89, 0xff, 0]).unwrap();
+        std::fs::write(path("vault").join(MANIFEST_NAME), "{}").unwrap();
         // The copies are in the vault itself.
         let job = Job { folder: path("vault"), vault: path("vault").to_string_lossy().into(), open: Vec::new(), loose: Vec::new() };
         let at = |text: &str| format!("{text}[Europe/Rome]").parse::<Zoned>().unwrap();
@@ -267,7 +266,9 @@ mod tests {
         }
         let last = path("vault/backup/2025-01-01_1051");
         let manifest = std::fs::read_to_string(last.join(MANIFEST_NAME)).unwrap();
-        assert_eq!(manifest.matches("\"key\"").count(), 1, "{manifest}");
+        assert_eq!(manifest.matches("\"key\"").count(), 2, "{manifest}");
+        // All of the vault, byte for byte.
+        assert_eq!(std::fs::read(last.join("foto.png")).unwrap(), [0x89, 0xff, 0]);
         // Emptied by an older version: the next one takes the file of the vault again.
         std::fs::write(last.join("a/uno.md"), "").unwrap();
         job.run(&at("2025-03-01T11:00:00+01:00")).unwrap();

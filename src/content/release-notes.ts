@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Il backup copia davvero tutto il vault",
+        description:
+          "I backup contenevano solo i testi: immagini, documenti Word, PDF e file di codice restavano fuori, anche se le impostazioni dicevano «tutto il vault». Ora ci sono tutti, tranne i file nascosti. Il primo backup può occupare molto di più; i successivi copiano solo ciò che è cambiato. Se il disco dei backup è in formato FAT o exFAT, invece, ogni backup occupa lo spazio di tutto il vault.",
+      },
+      {
+        tag: "fixed",
         title: "Cerca nei file di codice si legge anche con il tema scuro",
         description:
           "Nei file di codice il testo scritto in «Cerca», «Sostituisci» e «Vai alla riga» era bianco su bianco con i temi scuri, e i pulsanti erano in inglese. Ora seguono il tema e la lingua di Lettera. Aprendo un altro file, la barra in basso mostra subito la riga e la colonna giuste, e con le card in due riquadri stretti la barra resta su una riga sola.",

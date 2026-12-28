@@ -26,7 +26,7 @@ import {
   type SnapshotManifest,
   type SnapshotManifestFile,
 } from "@/lib/backup";
-import { isSyncableFileName, vaultPathForKey } from "@/lib/vault-sync";
+import { vaultPathForKey } from "@/lib/vault-sync";
 import { isInsideVault } from "@/lib/vault";
 import { isGuestFile } from "@/lib/vault-selectors";
 import { htmlToMarkdown } from "@/lib/markdown";
@@ -122,8 +122,10 @@ export function useBackup() {
           // The backups can be inside the vault: each one would hold all those before.
           const isBackup = (key: string) =>
             isInsideVault(backupDir, vaultPathForKey(vault, key) ?? "", caseInsensitive);
+          // Of any kind, also those that the devices do not exchange. The manifest of this
+          // snapshot goes where one in the vault would, as when a snapshot is put back by hand.
           const entries = (await listVaultFiles(vault, true)).filter(
-            (entry) => isSyncableFileName(entry.key) && !isBackup(entry.key),
+            (entry) => entry.key.toLowerCase() !== SNAPSHOT_MANIFEST_NAME && !isBackup(entry.key),
           );
           const plan = incrementalSnapshotPlan(entries, previous?.manifest ?? null);
           const byKey = new Map(entries.map((entry) => [entry.key, entry]));

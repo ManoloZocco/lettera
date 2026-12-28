@@ -18810,3 +18810,12 @@ destinazione = "crates/lettera-desktop/src/tests.rs (a_backup_says_when_the_file
 stato = "portata"
 motivo = "trovato il 28/12/2026 provando il ripristino di un file protetto sul Mac: stava su una riga sola e la fine era tagliata"
 classificato_da = "persona"
+
+[[voce]]
+id = "backup:tutto-il-vault"
+gruppo = "C"
+origine = "il backup copia i file del vault di ogni tipo, non solo i testi; restano fuori i nascosti, node_modules e target (useBackup.ts)"
+destinazione = "crates/lettera-desktop/src/backup.rs (old_copies_go_and_the_empty_ones_heal)"
+stato = "portata"
+motivo = "deciso dall'utente il 28/12/2026: le impostazioni promettevano tutto il vault e si copiavano solo i testi"
+classificato_da = "persona"

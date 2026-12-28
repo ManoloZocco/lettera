@@ -101,6 +101,17 @@ describe("useBackup", () => {
     ]);
   });
 
+  it("copies the files of the vault of any kind", async () => {
+    const keys = ["foto.png", "script.ts", "tesi.docx", "senza-estensione"];
+    // One in the vault would take the place of that of the snapshot.
+    disk.vault = [...keys, "lettera-manifest.json", "vecchio/lettera-manifest.json"].map(file);
+    await backUp("/copie");
+    expect((disk.saved as { files: { key: string }[] }).files.map((held) => held.key)).toEqual([
+      ...keys,
+      "vecchio/lettera-manifest.json",
+    ]);
+  });
+
   it("copies again a file whose last copy has not the size it had", async () => {
     disk.snapshots = ["2026-12-24_0700"];
     disk.manifest = { createdAt: "", files: [{ name: "uno.md", originalPath: "", ...file("uno.md") }] };

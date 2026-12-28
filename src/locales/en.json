@@ -448,7 +448,7 @@
   "settings.saving.autoSave": "Auto-save",
   "settings.saving.autoSaveDesc": "Automatically save your work after a period of inactivity. Files are always saved when switching windows, regardless of this setting.",
   "settings.saving.backup": "Backup",
-  "settings.saving.backupDesc": "Periodically back up to a folder. With a vault the snapshot holds the whole vault, and files open from outside land in ospiti/; without one it holds the open files, as before. Each snapshot is dated and copies only what changed since the last one. Old backups are deleted automatically (last 50 or 30 days).",
+  "settings.saving.backupDesc": "Periodically back up to a folder. With a vault the snapshot holds the whole vault, images and documents included, except hidden files; files open from outside land in ospiti/; without one it holds the open files, as before. Each snapshot is dated and copies only what changed since the last one. If the backup disk is formatted as FAT or exFAT, each snapshot takes as much space as the whole vault. Old backups are deleted automatically (last 50 or 30 days).",
   "settings.saving.versionHistory": "Version history in the vault",
   "settings.saving.versionHistoryDesc": "Keeps earlier versions of every vault document in .lettera/history: all of them for the last 24 hours, then one an hour for a week and one a day for a month. They stay on this device and are not synced.",
   "settings.saving.versionHistoryNeedsVault": "Needs a vault: the history lives inside it.",

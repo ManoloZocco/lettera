@@ -448,7 +448,7 @@
   "settings.saving.autoSave": "Salvataggio automatico",
   "settings.saving.autoSaveDesc": "Salva automaticamente il lavoro dopo un periodo di inattività. I file vengono sempre salvati quando si passa a un'altra finestra, indipendentemente da questa impostazione.",
   "settings.saving.backup": "Backup",
-  "settings.saving.backupDesc": "Esegui periodicamente il backup in una cartella. Con un vault lo snapshot contiene tutto il vault, e i file aperti da fuori finiscono in ospiti/; senza vault contiene i file aperti, come prima. Ogni snapshot ha data e ora e copia solo ciò che è cambiato dal precedente. I backup vecchi vengono eliminati automaticamente (ultimi 50 o 30 giorni).",
+  "settings.saving.backupDesc": "Esegui periodicamente il backup in una cartella. Con un vault lo snapshot contiene tutto il vault, immagini e documenti compresi, tranne i file nascosti; i file aperti da fuori finiscono in ospiti/; senza vault contiene i file aperti, come prima. Ogni snapshot ha data e ora e copia solo ciò che è cambiato dal precedente. Se il disco dei backup è in formato FAT o exFAT, ogni snapshot occupa lo spazio di tutto il vault. I backup vecchi vengono eliminati automaticamente (ultimi 50 o 30 giorni).",
   "settings.saving.versionHistory": "Cronologia versioni nel vault",
   "settings.saving.versionHistoryDesc": "Tiene le versioni precedenti di ogni documento del vault in .lettera/history: tutte quelle delle ultime 24 ore, poi una all'ora per una settimana e una al giorno per un mese. Restano su questo dispositivo e non vengono sincronizzate.",
   "settings.saving.versionHistoryNeedsVault": "Serve un vault: la cronologia vive dentro di esso.",
