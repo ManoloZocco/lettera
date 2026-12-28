@@ -64,6 +64,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     date: "2026-12-27",
     highlights: [
       {
+        tag: "improved",
+        title: "«Salva e chiudi» salva anche i fogli senza titolo",
+        description:
+          "Se uscivi con un foglio senza titolo ancora da salvare, Lettera si fermava con un messaggio rosso. Ora ti mostra il foglio e apre la finestra per dargli un nome e un posto. Con Annulla resta tutto aperto.",
+      },
+      {
         tag: "fixed",
         title: "Il backup copia davvero tutto il vault",
         description:

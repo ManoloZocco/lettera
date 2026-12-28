@@ -26,7 +26,6 @@
   "closeGuard.message": "You have unsaved changes. Do you want to save before closing?",
   "closeGuard.saveAndClose": "Save and Close",
   "closeGuard.discard": "Discard",
-  "closeGuard.untitledBlocks": "Save or close the untitled sheets: closing Lettera would lose them.",
   "closeGuard.cardModeBlocks": "Save or close {{documents, list}}: closing Lettera doesn't save Card Mode documents.",
   "start.newDocument": "New Document",
   "start.newDocumentDesc": "Create an empty file",

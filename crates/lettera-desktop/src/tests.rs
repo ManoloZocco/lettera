@@ -1867,18 +1867,45 @@ fn changes_can_be_thrown_away_with_the_window(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_document_without_a_file_keeps_the_window_open(cx: &mut TestAppContext) {
+fn saving_and_closing_asks_where_to_put_what_has_no_file(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let mut test = start(&folder, settings(), cx);
     test.put("uno.md", "uno");
-    test.open("uno.md").write("1 ").keys("mod-n").write("due");
-    for _ in 0..2 {
-        test.close_window();
-        test.answer("Salva e chiudi");
-        assert!(test.is_open());
-        assert_eq!(test.notices(), ["Salva o chiudi i fogli senza titolo: chiudendo Lettera andrebbero persi."]);
-    }
-    assert_eq!(test.on_disk("uno.md"), "1 uno", "the other files are saved anyway");
+    test.keys("mod-n").write("due").keys("mod-n").write("tre").open("uno.md").write("1 ");
+    test.close_window();
+    test.answer("Salva e chiudi");
+    assert_eq!(test.on_disk("uno.md"), "1 uno", "the other files are saved first");
+    test.save_panel("due.md");
+    assert!(test.is_open());
+    // The user leaves the second question: all stays, and nothing is said.
+    test.cx.simulate_new_path_selection(|_| None);
+    test.cx.run_until_parked();
+    assert!(test.is_open());
+    assert!(test.notices().is_empty());
+    assert_eq!(test.on_disk("due.md"), "due");
+    assert!(test.window.update_in(test.cx, |this, _, _| this.panes.active().unwrap().path.is_none()), "it is shown");
+
+    test.keys("mod-q").answer("Salva e chiudi");
+    test.save_panel("tre.md");
+    assert_eq!(test.on_disk("tre.md"), "tre");
+    assert!(!test.cx.did_prompt_for_new_path());
+}
+
+#[gpui::test]
+fn a_file_that_is_not_saved_is_said_before_asking_about_the_others(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut test = start(&folder, settings(), cx);
+    let path = test.put("uno.md", "uno");
+    test.open("uno.md");
+    let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(&path, permissions).unwrap();
+    test.write("1 ").keys("mod-n").write("due");
+    test.close_window();
+    test.answer("Salva e chiudi");
+    assert!(test.is_open());
+    assert!(!test.cx.did_prompt_for_new_path());
+    assert_eq!(test.notices().len(), 1);
 }
 
 #[gpui::test]
@@ -5779,8 +5806,11 @@ fn a_sheet_without_a_file_stops_the_restart(cx: &mut TestAppContext) {
     test.serve("1.1.0");
     test.wait(3.1);
     test.keys("mod-n").write("solo qui").click("update-go").answer("Salva e chiudi");
+    // It asks where to put it, and without an answer the app stays.
     assert_eq!(test.restarts(), 0);
-    assert_eq!(test.notices().len(), 1);
+    test.cx.simulate_new_path_selection(|_| None);
+    test.cx.run_until_parked();
+    assert_eq!(test.restarts(), 0);
     assert_eq!(test.tabs(0).len(), 1);
 }
 

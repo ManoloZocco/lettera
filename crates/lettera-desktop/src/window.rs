@@ -2348,24 +2348,37 @@ async fn overwrite(this: &WeakEntity<LetteraWindow>, path: &str, cx: &mut AsyncW
     false
 }
 
-/// Saves all that has a file. False if something is not on the disk: then a message says what.
+/// Saves all, and asks where to put what has no file, one at a time. False if something is not on the disk: a file that
+/// was not written, and a message says why, or a question that the user left.
 async fn save_all(this: &WeakEntity<LetteraWindow>, cx: &mut AsyncWindowContext) -> bool {
-    let Ok(unsaved) = this.read_with(cx, |this, _| this.unsaved()) else { return true };
-    for id in unsaved {
-        let save = this.update_in(cx, |this, window, cx| this.save(id, window, cx));
-        if let Ok(save) = save {
-            save.await;
+    loop {
+        let has_file = |this: &LetteraWindow, id: &TabId| this.panes.tab(*id).is_some_and(|tab| tab.path.is_some());
+        let Ok(unsaved) = this.read_with(cx, |this, _| this.unsaved()) else { return true };
+        for id in unsaved {
+            let save = this.update_in(cx, |this, window, cx| has_file(this, &id).then(|| this.save(id, window, cx)));
+            if let Ok(Some(save)) = save {
+                save.await;
+            }
+        }
+        let Ok(left) = this.read_with(cx, |this, _| this.unsaved()) else { return true };
+        let Some(&id) = left.first() else { return true };
+        // The window stays open for the others: no need to ask now.
+        if this.read_with(cx, |this, _| left.iter().any(|id| has_file(this, id))).unwrap_or(false) {
+            return false;
+        }
+        let save = this.update_in(cx, |this, window, cx| {
+            // The user sees what is being saved.
+            if let Some(pane) = this.panes.pane_of(id) {
+                this.activate(pane, id, window, cx);
+            }
+            this.save_or_ask(id, window, cx)
+        });
+        let Ok(save) = save else { return true };
+        // What was written while the file was being made goes there on the next round.
+        if !save.await && this.read_with(cx, |this, _| this.unsaved().contains(&id) && !has_file(this, &id)).unwrap_or(false) {
+            return false;
         }
     }
-    let left = this.update(cx, |this, cx| {
-        let left = this.unsaved();
-        if left.iter().any(|id| this.panes.tab(*id).is_some_and(|tab| tab.path.is_none())) {
-            let text = this.texts(cx).get("closeGuard.untitledBlocks");
-            this.notify(Mood::Bad, "close:untitled", text, None, None, cx);
-        }
-        left.len()
-    });
-    left.unwrap_or(0) == 0
 }
 
 /// What is said where there is no text yet.

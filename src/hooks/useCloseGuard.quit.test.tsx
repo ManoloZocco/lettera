@@ -19,7 +19,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 vi.mock("@tauri-apps/plugin-process", () => ({ exit: tauri.exit }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ message: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ message: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: vi.fn() }));
 vi.mock("@/lib/document-saved", () => ({ noteDocumentSaved: vi.fn() }));
 vi.mock("@/lib/platform", async (importOriginal) => ({
@@ -29,7 +29,7 @@ vi.mock("@/lib/platform", async (importOriginal) => ({
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
 
 import { invoke } from "@tauri-apps/api/core";
-import { message } from "@tauri-apps/plugin-dialog";
+import { message, save } from "@tauri-apps/plugin-dialog";
 import "@/i18n";
 import { NEW_FILE } from "@/lib/path-utils";
 import { useAppStore, type Tab } from "@/stores/app-store";
@@ -124,9 +124,14 @@ describe("Esci dal menu", () => {
   it("«Salva e chiudi» non esce se resta un foglio senza titolo", async () => {
     await start({ ...doc, path: NEW_FILE });
     answer("yes");
+    vi.mocked(save).mockResolvedValueOnce(null).mockResolvedValueOnce("/x/nuovo.md");
     choose("app.quit");
     await settle();
+    expect(save).toHaveBeenCalledOnce();
     expect(tauri.exit).not.toHaveBeenCalled();
+    // The second time the user says where it goes.
+    choose("app.quit");
+    await vi.waitFor(() => expect(tauri.exit).toHaveBeenCalledOnce());
   });
 
   it("quando la pagina se ne va, Esci torna a chiudere l'app da solo", async () => {

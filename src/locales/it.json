@@ -26,7 +26,6 @@
   "closeGuard.message": "Ci sono modifiche non salvate. Vuoi salvare prima di chiudere?",
   "closeGuard.saveAndClose": "Salva e chiudi",
   "closeGuard.discard": "Scarta",
-  "closeGuard.untitledBlocks": "Salva o chiudi i fogli senza titolo: chiudendo Lettera andrebbero persi.",
   "closeGuard.cardModeBlocks": "Salva o chiudi {{documents, list}}: chiudendo Lettera i documenti in Card Mode non vengono salvati.",
   "start.newDocument": "Nuovo documento",
   "start.newDocumentDesc": "Crea un file vuoto",

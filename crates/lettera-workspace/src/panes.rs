@@ -190,7 +190,7 @@ impl<T: Content> Panes<T> {
         self.panes.iter_mut().flat_map(|pane| &mut pane.tabs)
     }
 
-    fn pane_of(&self, id: TabId) -> Option<usize> {
+    pub fn pane_of(&self, id: TabId) -> Option<usize> {
         self.panes.iter().position(|pane| pane.position(id).is_some())
     }
 

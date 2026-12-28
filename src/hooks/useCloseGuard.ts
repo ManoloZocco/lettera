@@ -2,13 +2,26 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
-import { useAppStore } from "@/stores/app-store";
-import { reportSaveError, saveAllDocuments } from "@/lib/tauri";
+import { findTabInPanes, isCodeTab, isDiscardableDraft, isPreviewTab, useAppStore, type Tab } from "@/stores/app-store";
+import { NEW_FILE } from "@/lib/path-utils";
+import { liveTabText } from "@/lib/tab-text";
+import { reportSaveError, saveAllDocuments, saveDocumentAs } from "@/lib/tauri";
 import { unsavedWorkBeforeRestart } from "@/lib/updater";
 import { dropDrafts } from "@/lib/drafts";
 import { persistSessionNow } from "@/lib/session";
 import { getDesktopPlatform } from "@/lib/platform";
 import { reloadPage } from "@/lib/reload-page";
+
+/** An unsaved sheet with no file and something in it, if any: a preview is of its source. */
+function nextUntitledSheet(): { id: string; pane: 0 | 1 } | null {
+  const isWaiting = (tab: Tab) => {
+    if (!tab.isUnsaved || tab.path !== NEW_FILE || isPreviewTab(tab)) return false;
+    const content = liveTabText(tab);
+    return isCodeTab(tab) ? content.trim() !== "" : !isDiscardableDraft({ ...tab, content }, null, false);
+  };
+  const found = findTabInPanes(useAppStore.getState(), isWaiting);
+  return found && { id: found.tab.id, pane: found.pane };
+}
 
 /**
  * Intercepts the window close event and Quit in the menu. If there are unsaved changes in any
@@ -70,25 +83,33 @@ export function useCloseGuard() {
           if (!save && !discard) return false;
 
           if (save) {
-            // Counted before saving: a save marks every tab of the same file
+            // Listed before saving: a save marks every tab of the same file
             // saved, a Card Mode one included, whose cards it did not write.
-            const { untitled, cardMode } = unsavedWorkBeforeRestart(useAppStore.getState().panes);
-            const failures = await saveAllDocuments();
-            if (failures.length > 0 || untitled > 0 || cardMode.length > 0) {
-              // What is not on disk exists nowhere else: closing now would
-              // lose it. The window stays open and says what is left: files
-              // that could not be written, untitled sheets, which have no
-              // file to go to, and Card Mode documents, which save themselves.
-              for (const failure of failures) {
-                await reportSaveError(failure.error, failure.path, failure.encoding);
+            const { cardMode } = unsavedWorkBeforeRestart(useAppStore.getState().panes);
+            for (;;) {
+              const failures = await saveAllDocuments();
+              if (failures.length > 0 || cardMode.length > 0) {
+                // What is not on disk exists nowhere else: closing now would
+                // lose it. The window stays open and says what is left: files
+                // that could not be written, and Card Mode documents, which
+                // save themselves.
+                for (const failure of failures) {
+                  await reportSaveError(failure.error, failure.path, failure.encoding);
+                }
+                if (cardMode.length > 0) {
+                  const documents = cardMode.map((name) => t("common.quotedName", { name }));
+                  // Keyed, so that another attempt replaces the message.
+                  toast.error(t("closeGuard.cardModeBlocks", { documents }), { id: "close-guard:card-mode" });
+                }
+                return false;
               }
-              // Keyed, so that another attempt replaces the message.
-              if (untitled > 0) toast.error(t("closeGuard.untitledBlocks"), { id: "close-guard:untitled" });
-              if (cardMode.length > 0) {
-                const documents = cardMode.map((name) => t("common.quotedName", { name }));
-                toast.error(t("closeGuard.cardModeBlocks", { documents }), { id: "close-guard:card-mode" });
-              }
-              return false;
+              // A sheet without a file asks for one, and the user sees which. What
+              // is written meanwhile, there or elsewhere, is saved on the next round.
+              const sheet = nextUntitledSheet();
+              if (!sheet) break;
+              useAppStore.getState().setActivePaneIndex(sheet.pane);
+              useAppStore.getState().switchTab(sheet.id);
+              if (!(await saveDocumentAs(sheet.id))) return false;
             }
           }
 

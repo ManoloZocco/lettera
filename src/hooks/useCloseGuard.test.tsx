@@ -37,7 +37,7 @@ vi.mock("@/lib/platform", async (importOriginal) => ({
   getDesktopPlatform: async () => platform.value,
 }));
 vi.mock("@/lib/reload-page", () => ({ reloadPage: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({ message: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ message: vi.fn(), save: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ Channel: class {}, invoke: vi.fn() }));
 vi.mock("@/lib/document-saved", () => ({ noteDocumentSaved: vi.fn() }));
 vi.mock("sonner", () => ({
@@ -47,7 +47,7 @@ vi.mock("sonner", () => ({
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { invoke } from "@tauri-apps/api/core";
-import { message } from "@tauri-apps/plugin-dialog";
+import { message, save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { reloadPage } from "@/lib/reload-page";
 import "@/i18n";
@@ -181,20 +181,70 @@ describe("useCloseGuard", () => {
     ]);
   });
 
-  it("un foglio senza titolo non salvato tiene aperta la finestra e lo dice, una volta sola", async () => {
-    showTabs([{ ...doc, id: "nuovo", path: NEW_FILE }], "nuovo", true);
+  const written = () =>
+    vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "atomic_write_file").map(([, args]) => (args as { path: string }).path);
+
+  it("«Salva e chiudi» chiede dove salvare ogni foglio senza titolo, mostrandolo, e poi chiude", async () => {
+    const sheet = (id: string): Tab => ({ ...doc, id, title: id, path: NEW_FILE, content: `<p>${id}</p>` });
+    showTabs([sheet("primo"), doc, sheet("secondo"), { ...sheet("vuoto"), content: "<p></p>" }], doc.id, true);
     answer("yes");
+    const shown: (string | null)[] = [];
+    vi.mocked(save).mockImplementation(async (options) => {
+      shown.push(useAppStore.getState().activeTabId);
+      return `/x/${options!.defaultPath}`;
+    });
     await mountGuard();
 
     await requestClose();
+
+    // An empty sheet has nothing to lose: no question about it.
+    expect(shown).toEqual(["primo", "secondo"]);
+    expect(written()).toEqual(expect.arrayContaining(["/x/b.md", "/x/primo.md", "/x/secondo.md"]));
+    expect(toastTexts()).toEqual([]);
+    expect(appWindow.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("«Annulla» nella finestra per salvare lascia tutto aperto, senza messaggi d'errore", async () => {
+    showTabs([doc, { ...doc, id: "nuovo", path: NEW_FILE }, { ...doc, id: "altro", path: NEW_FILE }], doc.id, true);
+    answer("yes");
+    vi.mocked(save).mockResolvedValue(null);
+    await mountGuard();
+
     await requestClose();
 
+    expect(save).toHaveBeenCalledOnce();
+    expect(written()).toContain("/x/b.md");
     expect(appWindow.destroy).not.toHaveBeenCalled();
-    expect(toastTexts()[0]).toContain("senza titolo");
-    // The second attempt replaces the message instead of stacking another.
-    const [first, second] = vi.mocked(toast.error).mock.calls;
-    expect(first![1]).toMatchObject({ id: expect.any(String) });
-    expect(second![1]).toEqual(first![1]);
+    expect(toastTexts()).toEqual([]);
+    expect(useAppStore.getState().tabs.map((tab) => tab.isUnsaved)).toEqual([false, true, true]);
+  });
+
+  it("un foglio di codice senza titolo si salva col suo nome", async () => {
+    showTabs([{ ...code, path: NEW_FILE }], code.id, false);
+    answer("yes");
+    vi.mocked(save).mockResolvedValue("/x/nuovo.py");
+    await mountGuard();
+
+    await requestClose();
+
+    expect(invoke).toHaveBeenCalledWith("write_text_file", expect.objectContaining({ path: "/x/nuovo.py" }));
+    expect(appWindow.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("se un file non si salva non chiede dei fogli senza titolo", async () => {
+    showTabs([doc, { ...doc, id: "nuovo", path: NEW_FILE }], doc.id, true);
+    answer("yes");
+    vi.mocked(invoke).mockImplementation(async (cmd, args) => {
+      if (cmd === "atomic_write_file" && (args as { path: string }).path === "/x/b.md") throw "READ_ONLY_FILE";
+      return cmd === "get_config_dir" ? "/config" : undefined;
+    });
+    await mountGuard();
+
+    await requestClose();
+
+    expect(save).not.toHaveBeenCalled();
+    expect(appWindow.destroy).not.toHaveBeenCalled();
+    expect(toastTexts()).toEqual([expect.stringMatching(/«b\.md».*sola lettura/)]);
   });
 
   it("un documento in Card Mode resta da salvare anche se lo stesso file è aperto nell'editor", async () => {

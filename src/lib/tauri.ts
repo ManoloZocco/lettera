@@ -404,11 +404,11 @@ export async function saveCurrentDocument(): Promise<boolean> {
 }
 
 /**
- * Asks where to save the active document and writes it there; the tab then
- * points at the new file. Returns true if it was saved.
+ * Asks where to save the active document, or the one of tab `tabId`, and writes
+ * it there; the tab then points at the new file. Returns true if it was saved.
  */
-export async function saveDocumentAs(): Promise<boolean> {
-  const [{ useAppStore }, { save: saveDialog }, { getSaveDialogFilters }, i18nMod, paths, { liveTabDocument, liveTabText }] = await Promise.all([
+export async function saveDocumentAs(tabId?: string): Promise<boolean> {
+  const [{ useAppStore }, { save: saveDialog }, { getSaveDialogFilters }, i18nMod, paths, { findTab, liveTabDocument, liveTabText }] = await Promise.all([
     import("@/stores/app-store"),
     import("@tauri-apps/plugin-dialog"),
     import("@/lib/document-formats"),
@@ -417,25 +417,24 @@ export async function saveDocumentAs(): Promise<boolean> {
     import("@/lib/tab-text"),
   ]);
   const state = useAppStore.getState();
-  const activeTab = state.tabs.find((t) => t.id === state.activeTabId);
-  if (activeTab?.kind === "code") {
-    return saveCodeTabAs(activeTab);
-  }
-  if (!state.editor || !activeTab) return false;
+  const tab = tabId ? findTab(tabId) : state.tabs.find((t) => t.id === state.activeTabId);
+  if (tab?.kind === "code") return saveCodeTabAs(tab);
+  // The text of a given tab is in the store, also when its view is not there yet.
+  if (!tab || (!tabId && !state.editor)) return false;
 
   const path = await saveDialog({
     filters: getSaveDialogFilters(i18nMod.default.t.bind(i18nMod.default)),
-    defaultPath: `${state.documentTitle || "Untitled"}.md`,
+    defaultPath: `${(tabId ? tab.title : state.documentTitle) || "Untitled"}.md`,
   });
   if (!path) return false;
 
   try {
-    const source = liveTabDocument(activeTab);
+    const source = liveTabDocument(tab);
     await registerTrustedScope(paths.getFolderPath(path));
-    await saveDocument(path, source, activeTab.frontmatter);
-    const content = liveTabText(activeTab);
+    await saveDocument(path, source, tab.frontmatter);
+    const content = liveTabText(tab);
     const title = paths.stripExtension(paths.getFileName(path));
-    useAppStore.getState().savedAs(activeTab.id, { path, title, content, isUnsaved: content !== source.html, twinKey: undefined });
+    useAppStore.getState().savedAs(tab.id, { path, title, content, isUnsaved: content !== source.html, twinKey: undefined });
     void useAppStore.getState().refreshTabMtime(path);
     return true;
   } catch (err) {

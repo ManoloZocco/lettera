@@ -6341,12 +6341,39 @@ motivo = "Nella nativa lo stesso file nei due riquadri è un documento solo, car
 classificato_da = "persona"
 
 [[voce]]
-id = "test:src/hooks/useCloseGuard.test.tsx#useCloseGuard > un foglio senza titolo non salvato tiene aperta la finestra e lo dice, una volta sola"
+id = "test:src/hooks/useCloseGuard.test.tsx#useCloseGuard > «Salva e chiudi» chiede dove salvare ogni foglio senza titolo, mostrandolo, e poi chiude"
 gruppo = "C"
 origine = "src/hooks/useCloseGuard.test.tsx"
-destinazione = "crates/lettera-desktop/src/tests.rs"
+destinazione = "crates/lettera-desktop/src/tests.rs::saving_and_closing_asks_where_to_put_what_has_no_file"
 stato = "portata"
-motivo = ""
+motivo = "deciso dall'utente il 28/12/2026: prima un messaggio diceva di salvarli a mano"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useCloseGuard.test.tsx#useCloseGuard > «Annulla» nella finestra per salvare lascia tutto aperto, senza messaggi d'errore"
+gruppo = "C"
+origine = "src/hooks/useCloseGuard.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::saving_and_closing_asks_where_to_put_what_has_no_file"
+stato = "portata"
+motivo = "deciso dall'utente il 28/12/2026: prima un messaggio diceva di salvarli a mano"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useCloseGuard.test.tsx#useCloseGuard > un foglio di codice senza titolo si salva col suo nome"
+gruppo = "C"
+origine = "src/hooks/useCloseGuard.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::saving_and_closing_asks_where_to_put_what_has_no_file"
+stato = "portata"
+motivo = "deciso dall'utente il 28/12/2026: prima un messaggio diceva di salvarli a mano"
+classificato_da = "persona"
+
+[[voce]]
+id = "test:src/hooks/useCloseGuard.test.tsx#useCloseGuard > se un file non si salva non chiede dei fogli senza titolo"
+gruppo = "C"
+origine = "src/hooks/useCloseGuard.test.tsx"
+destinazione = "crates/lettera-desktop/src/tests.rs::a_file_that_is_not_saved_is_said_before_asking_about_the_others"
+stato = "portata"
+motivo = "deciso dall'utente il 28/12/2026: prima un messaggio diceva di salvarli a mano"
 classificato_da = "persona"
 
 [[voce]]
