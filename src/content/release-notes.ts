@@ -65,6 +65,12 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     highlights: [
       {
         tag: "fixed",
+        title: "Sincronizzazione: un file eliminato non torna più",
+        description:
+          "Un file eliminato in Lettera mentre l'altro dispositivo era spento tornava al collegamento successivo. Ora finisce nel Cestino anche lì. Se però sull'altro dispositivo era stato modificato nel frattempo, il file torna, così quel testo non si perde. I file tolti dal Finder con Lettera chiusa continuano a tornare.",
+      },
+      {
+        tag: "fixed",
         title: "Sincronizzazione: i testi scritti insieme non si mescolano",
         description:
           "Se due dispositivi modificavano lo stesso documento prima di sentirsi, una correzione poteva finire nel punto sbagliato e due versioni dello stesso paragrafo si univano lettera per lettera. Ora ogni modifica resta dov'è stata fatta. Quando lo stesso paragrafo è stato riscritto su tutti e due, nel documento ne resta uno e l'altra versione è accanto, in un file «(copia)». Conviene aggiornare Lettera su tutti i dispositivi.",

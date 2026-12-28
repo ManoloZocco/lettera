@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -14,7 +14,9 @@ use super::document::{is_valid_document_id, is_valid_vault_key, CrdtDocument, Do
 /// <data_dir>/sync/
 ///   └── documents/
 ///       ├── <doc-id>.automerge   # CRDT binary (source of truth)
-///       └── <doc-id>.md          # materialized markdown (for compatibility)
+///       ├── <doc-id>.md          # materialized markdown (for compatibility)
+///       ├── <doc-id>.file        # what the vault file has of it, if not all
+///       └── <doc-id>.deleted     # what was known of it when it was deleted
 /// ```
 pub struct DocumentStore {
     /// Base directory for sync data
@@ -58,6 +60,10 @@ impl DocumentStore {
     /// Path to the materialized .md file for a document.
     fn markdown_path(&self, doc_id: &str) -> Result<PathBuf, String> {
         Self::checked_path(self.docs_dir(), doc_id, "md")
+    }
+
+    fn deleted_path(&self, doc_id: &str) -> Result<PathBuf, String> {
+        Self::checked_path(self.docs_dir(), doc_id, "deleted")
     }
 
     fn checked_path(dir: PathBuf, doc_id: &str, extension: &str) -> Result<PathBuf, String> {
@@ -181,8 +187,74 @@ impl DocumentStore {
         Ok(metas)
     }
 
-    /// Delete a document.
+    /// Delete a document. What was known of it is written down, for the devices that are off now and still have it: see
+    /// `still_deleted`.
     pub fn delete_document(&self, doc_id: &str) -> Result<bool, String> {
+        let known = {
+            let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
+            docs.get_mut(doc_id).and_then(|doc| Some([doc.doc.get_heads(), doc.changes_after(&[])?]))
+        };
+        if let Some(known) = known {
+            // The heads in the first line, then all the changes.
+            let text = known.map(|hashes| hashes.iter().map(ToString::to_string).collect::<Vec<_>>().join(" ")).join("\n");
+            fs::write(self.deleted_path(doc_id)?, text).map_err(|e| format!("Failed to write what was deleted: {}", e))?;
+        }
+        self.remove_document(doc_id)
+    }
+
+    /// If a snapshot is of a document that was deleted here, with nothing in it that was not known then: its heads, to
+    /// answer the peer that still has it. One that was changed since comes back, or its text would be lost.
+    pub fn still_deleted(&self, doc_id: &str, bytes: &[u8]) -> Result<Option<Vec<String>>, String> {
+        // Asked for each document that a peer sends: most were never deleted, and are not to be read again.
+        if !self.deleted_path(doc_id)?.exists() {
+            return Ok(None);
+        }
+        self.heads_if_deleted(&mut CrdtDocument::load(bytes)?)
+    }
+
+    fn heads_if_deleted(&self, doc: &mut CrdtDocument) -> Result<Option<Vec<String>>, String> {
+        let Ok(text) = fs::read_to_string(self.deleted_path(doc.id())?) else { return Ok(None) };
+        let known: HashSet<&str> = text.split_whitespace().collect();
+        let heads: Vec<String> = doc.doc.get_heads().iter().map(ToString::to_string).collect();
+        // Who knew a change knew all that came before it.
+        Ok(heads.iter().all(|head| known.contains(head.as_str())).then_some(heads))
+    }
+
+    /// The heads that a document had when it was deleted here.
+    pub fn deleted_heads(&self, doc_id: &str) -> Result<Vec<String>, String> {
+        let text = fs::read_to_string(self.deleted_path(doc_id)?).unwrap_or_default();
+        Ok(text.lines().next().unwrap_or_default().split_whitespace().map(str::to_owned).collect())
+    }
+
+    /// A peer deleted a document, that it knew up to `heads`: an older version does not say them.
+    pub fn delete_for_peer(&self, doc_id: &str, heads: &[String]) -> Result<PeerDeletion, String> {
+        let heads = parse_heads(heads)?;
+        let vault = fs::read_to_string(self.base_dir.join("sync").join("vault")).ok();
+        let meta = {
+            let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
+            let Some(doc) = docs.get_mut(doc_id) else { return Ok(PeerDeletion::Done(None)) };
+            if !heads.is_empty() && doc.has_more_than(&heads) {
+                return Ok(PeerDeletion::Unseen(doc.save()));
+            }
+            // Written while the app was closed, or just now: the change goes out when the file is compared.
+            let key = doc.file_key.clone().or(doc.path());
+            let on_disk = vault.zip(key).and_then(|(folder, key)| fs::read_to_string(Path::new(&folder).join(key)).ok());
+            let had = match &doc.file {
+                FileState::Behind(heads) => doc.content_at(heads),
+                _ => None,
+            };
+            if on_disk.is_some_and(|text| text != doc.content() && Some(text) != had) {
+                return Ok(PeerDeletion::FileHasMore);
+            }
+            doc.meta()
+        };
+        self.delete_document(doc_id)?;
+        // The file can be of another document too.
+        let is_taken = meta.path.as_ref().map_or(Ok(false), |key| self.find_id_by_path(key).map(|id| id.is_some()))?;
+        Ok(PeerDeletion::Done((!is_taken).then_some(meta)))
+    }
+
+    fn remove_document(&self, doc_id: &str) -> Result<bool, String> {
         // Remove from memory
         let mut docs = self.documents.write()
             .map_err(|e| format!("Lock poisoned: {}", e))?;
@@ -440,7 +512,7 @@ impl DocumentStore {
     }
 
     /// Forgets the documents of the vault, here only: the files stay, and so do the documents of the other devices. The
-    /// settings of the app are of the device, and stay too.
+    /// settings of the app are of the device, and stay too. What was deleted is forgotten with them.
     pub fn forget_vault(&self) -> Result<(), String> {
         let ids: Vec<String> = {
             let docs = self.documents.read().map_err(|e| format!("Lock poisoned: {}", e))?;
@@ -448,7 +520,12 @@ impl DocumentStore {
             docs.values().filter(is_of_the_vault).map(|doc| doc.id.clone()).collect()
         };
         for id in ids {
-            self.delete_document(&id)?;
+            self.remove_document(&id)?;
+        }
+        for entry in fs::read_dir(self.docs_dir()).map_err(|e| format!("Failed to read sync directory: {}", e))?.flatten() {
+            if entry.path().extension().is_some_and(|extension| extension == "deleted") {
+                fs::remove_file(entry.path()).map_err(|e| format!("Failed to forget what was deleted: {}", e))?;
+            }
         }
         match fs::remove_file(self.base_dir.join("sync").join("vault")) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("Failed to forget the folder of the files: {}", e)),
@@ -477,10 +554,7 @@ impl DocumentStore {
 
     /// The file of a document has what `mirror_by_path` gave with these heads.
     pub fn file_written(&self, doc_id: &str, heads: &[String]) -> Result<(), String> {
-        let heads: Vec<ChangeHash> = heads
-            .iter()
-            .map(|head| head.parse().map_err(|_| format!("Malformed head: {head}")))
-            .collect::<Result<_, _>>()?;
+        let heads = parse_heads(heads)?;
         let mut docs = self.documents.write().map_err(|e| format!("Lock poisoned: {}", e))?;
         // Deleted meanwhile.
         let Some(doc) = docs.get_mut(doc_id) else { return Ok(()) };
@@ -627,11 +701,15 @@ impl DocumentStore {
                 (meta, old_path)
             }
             None => {
-                // First time we see this document.
+                if self.heads_if_deleted(&mut incoming)?.is_some() {
+                    return Ok(None);
+                }
+                // First time we see this document, or it was changed elsewhere after it was deleted here.
                 let meta = incoming.meta();
                 incoming.file = FileState::Never;
                 self.save_file(&incoming)?;
                 self.save_document_internal(&mut incoming)?;
+                let _ = fs::remove_file(self.deleted_path(&doc_id)?);
                 docs.insert(doc_id, incoming);
                 (meta, None)
             }
@@ -745,6 +823,21 @@ fn mended_json(text: &str) -> Option<String> {
         }
     }
     is_json(&mended).then_some(mended)
+}
+
+fn parse_heads(heads: &[String]) -> Result<Vec<ChangeHash>, String> {
+    heads.iter().map(|head| head.parse().map_err(|_| format!("Malformed head: {head}"))).collect()
+}
+
+/// What came of a deletion of a peer.
+#[derive(Debug)]
+pub enum PeerDeletion {
+    /// The document is not here any more. Its file has to go too, if there is one and it is not of another document.
+    Done(Option<DocumentMeta>),
+    /// It has something that the peer had not seen, and stays: this is the snapshot to send.
+    Unseen(Vec<u8>),
+    /// Its file has something that is not in the document yet, and both stay.
+    FileHasMore,
 }
 
 /// What is written down of a file: see `FileState`, and the fields of `CrdtDocument`.
@@ -1446,5 +1539,107 @@ mod tests {
         assert!(file.displaced && file.change.is_none());
         assert!(!a.mirror_by_path("due.md", Some("due"), true).unwrap().unwrap().displaced);
         assert_eq!(a.delete_by_path("due.md").unwrap().len(), 1);
+    }
+
+    /// Two devices with the same file, and the folder of the files of the second.
+    fn two_with_a_file(dirs: &[tempfile::TempDir; 3]) -> [DocumentStore; 2] {
+        let [a, b] = [0, 1].map(|n| DocumentStore::new(dirs[n].path()).unwrap());
+        b.use_vault(dirs[2].path().to_str().unwrap()).unwrap();
+        let (_, bytes) = a.upsert_by_path("uno.md", "uno\n").unwrap().unwrap();
+        b.merge_remote(&bytes).unwrap();
+        write_file(&b, dirs);
+        [a, b]
+    }
+
+    fn write_file(b: &DocumentStore, dirs: &[tempfile::TempDir; 3]) {
+        let file = b.receive_by_path("uno.md", None).unwrap().unwrap();
+        fs::write(dirs[2].path().join("uno.md"), &file.content).unwrap();
+        b.file_written(&file.id, &file.heads).unwrap();
+    }
+
+    fn all_of(store: &DocumentStore) -> Vec<u8> {
+        store.export_all().unwrap().pop().unwrap().1
+    }
+
+    #[test]
+    fn a_file_deleted_while_a_device_was_off_is_deleted_there_too() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_with_a_file(&dirs);
+        // The second one is also behind: it does not have the last change of the first.
+        a.upsert_by_path("uno.md", "uno e due\n").unwrap();
+        let id = a.delete_by_path("uno.md").unwrap().remove(0).id;
+        // Also after a restart.
+        let a = DocumentStore::new(dirs[0].path()).unwrap();
+
+        assert!(a.merge_remote(&all_of(&b)).unwrap().is_none());
+        assert!(a.list_files().unwrap().is_empty());
+        // It cannot tell what the first one knew, and sends what it has: the answer has heads that it knows.
+        assert!(matches!(b.delete_for_peer(&id, &a.deleted_heads(&id).unwrap()).unwrap(), PeerDeletion::Unseen(_)));
+        let heads = a.still_deleted(&id, &all_of(&b)).unwrap().unwrap();
+        let PeerDeletion::Done(Some(meta)) = b.delete_for_peer(&id, &heads).unwrap() else { panic!("it stayed") };
+        assert_eq!(meta.path.as_deref(), Some("uno.md"));
+        assert!(b.list_files().unwrap().is_empty());
+        // Now a third one can hear it from either.
+        assert!(!b.deleted_heads(&id).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_file_changed_where_the_deletion_was_not_known_comes_back() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_with_a_file(&dirs);
+        let id = a.delete_by_path("uno.md").unwrap().remove(0).id;
+        b.mirror_by_path("uno.md", Some("uno, ancora\n"), false).unwrap();
+        assert!(a.still_deleted(&id, &all_of(&b)).unwrap().is_none());
+
+        // The deletion comes first, or the document: it is the same.
+        let heads = a.deleted_heads(&id).unwrap();
+        let PeerDeletion::Unseen(bytes) = b.delete_for_peer(&id, &heads).unwrap() else { panic!("it was deleted") };
+        assert!(a.merge_remote(&bytes).unwrap().is_some());
+        assert_eq!(a.get_by_path("uno.md").unwrap().unwrap().content, "uno, ancora\n");
+
+        // Deleted again, now with that change: this time it goes.
+        a.receive_by_path("uno.md", None).unwrap();
+        let file = a.mirror_by_path("uno.md", Some("uno, ancora\n"), false).unwrap().unwrap();
+        a.file_written(&file.id, &file.heads).unwrap();
+        fs::write(dirs[2].path().join("uno.md"), "uno, ancora\n").unwrap();
+        a.delete_by_path("uno.md").unwrap();
+        assert!(matches!(b.delete_for_peer(&id, &a.deleted_heads(&id).unwrap()).unwrap(), PeerDeletion::Done(Some(_))));
+    }
+
+    #[test]
+    fn a_file_changed_out_of_the_app_is_not_deleted_for_a_peer() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_with_a_file(&dirs);
+        let id = a.delete_by_path("uno.md").unwrap().remove(0).id;
+        fs::write(dirs[2].path().join("uno.md"), "uno, da un altro programma\n").unwrap();
+        // Also for a version that does not say what it knew.
+        for heads in [a.deleted_heads(&id).unwrap(), Vec::new()] {
+            assert!(matches!(b.delete_for_peer(&id, &heads).unwrap(), PeerDeletion::FileHasMore));
+        }
+        // Once compared, the change goes to the other one, and the file with it.
+        let file = b.mirror_by_path("uno.md", Some("uno, da un altro programma\n"), true).unwrap().unwrap();
+        assert!(a.merge_remote(&file.change.unwrap()).unwrap().is_some());
+    }
+
+    #[test]
+    fn a_file_that_has_yet_to_get_a_change_is_deleted() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_with_a_file(&dirs);
+        let (_, bytes) = a.upsert_by_path("uno.md", "uno e due\n").unwrap().unwrap();
+        b.merge_remote(&bytes).unwrap();
+        let id = a.delete_by_path("uno.md").unwrap().remove(0).id;
+        assert!(matches!(b.delete_for_peer(&id, &a.deleted_heads(&id).unwrap()).unwrap(), PeerDeletion::Done(Some(_))));
+    }
+
+    #[test]
+    fn who_forgets_the_vault_gets_its_files_again() {
+        let dirs = [tempdir().unwrap(), tempdir().unwrap(), tempdir().unwrap()];
+        let [a, b] = two_with_a_file(&dirs);
+        a.delete_by_path("uno.md").unwrap();
+        a.forget_vault().unwrap();
+        assert!(a.merge_remote(&all_of(&b)).unwrap().is_some());
+
+        b.forget_vault().unwrap();
+        assert!(b.merge_remote(&all_of(&a)).unwrap().is_some());
     }
 }

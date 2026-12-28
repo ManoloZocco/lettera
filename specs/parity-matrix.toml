@@ -18720,3 +18720,12 @@ destinazione = "crates/lettera-desktop/src/tests.rs (files_are_made_and_named_in
 stato = "portata"
 motivo = "confrontata dal vivo con l'app di oggi il 27/12/2026"
 classificato_da = "persona"
+
+[[voce]]
+id = "sincronizzazione:eliminati-a-dispositivo-spento"
+gruppo = "A"
+origine = "un file eliminato in Lettera mentre l'altro dispositivo è spento va nel Cestino anche lì al collegamento successivo; se là è cambiato, torna (crates/sync-core, comune alle due app)"
+destinazione = "crates/sync-core/src/storage.rs (a_file_deleted_while_a_device_was_off_is_deleted_there_too, a_file_changed_where_the_deletion_was_not_known_comes_back)"
+stato = "portata"
+motivo = "difetto trovato il 27/12/2026: l'eliminazione si mandava una volta sola e nessuno la ricordava"
+classificato_da = "persona"

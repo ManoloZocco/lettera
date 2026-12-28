@@ -50,6 +50,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::RwLock;
 
 use crate::document::DocumentMeta;
+use crate::storage::PeerDeletion;
 use crate::store;
 
 /// Maximum gossip frame size. The iroh-gossip default is 4 KiB, far too small
@@ -361,8 +362,13 @@ enum SyncMessage {
         total: u32,
         data: String,
     },
-    /// A document was deleted by a peer.
-    Delete { doc_id: String },
+    /// A document was deleted by a peer, that knew it up to `heads`. Who has more keeps it, and sends it back.
+    Delete {
+        doc_id: String,
+        /// Not in the messages of the older versions, that ignore it.
+        #[serde(default)]
+        heads: Vec<String>,
+    },
     /// Ask peers to send everything they have.
     RequestAll,
 }
@@ -888,19 +894,27 @@ async fn handle_message(
                     }
                     observer.on_event(SyncEvent::DocumentUpdated(meta));
                 }
-                Ok(None) => {
-                    log::debug!("[P2P] Document {} already up to date", doc_id);
-                }
+                Ok(None) => match store::still_deleted(&doc_id, &snapshot) {
+                    // The peer was off when it was deleted here.
+                    Ok(Some(heads)) => send_delete(sender, space_key, doc_id, heads).await,
+                    Ok(None) => log::debug!("[P2P] Document {} already up to date", doc_id),
+                    Err(e) => log::warn!("[P2P] Could not tell if document {} was deleted: {}", doc_id, e),
+                },
                 Err(e) => log::warn!("[P2P] Failed to merge document {}: {}", doc_id, e),
             }
         }
-        SyncMessage::Delete { doc_id } => {
+        SyncMessage::Delete { doc_id, heads } => {
             log::info!("[P2P] Peer deleted document {}", doc_id);
-            match store::delete_document_local(&doc_id) {
-                Ok(Some(meta)) => {
+            match store::delete_for_peer(&doc_id, &heads) {
+                Ok(PeerDeletion::Done(Some(meta))) => {
                     observer.on_event(SyncEvent::DocumentDeleted(meta));
                 }
-                Ok(None) => {}
+                Ok(PeerDeletion::Done(None)) => {}
+                Ok(PeerDeletion::Unseen(snapshot)) => {
+                    log::info!("[P2P] Document {} was changed here, and stays", doc_id);
+                    broadcast_snapshot(sender, space_key, &doc_id, snapshot).await;
+                }
+                Ok(PeerDeletion::FileHasMore) => log::info!("[P2P] The file of document {} was changed, and stays", doc_id),
                 Err(e) => log::warn!("[P2P] Failed to delete document {}: {}", doc_id, e),
             }
         }
@@ -1019,7 +1033,7 @@ pub fn broadcast_document(doc_id: String, bytes: Vec<u8>) {
 }
 
 /// Broadcast a local document deletion, if sync is running.
-pub fn broadcast_delete(doc_id: String) {
+pub fn broadcast_delete(doc_id: String, heads: Vec<String>) {
     tokio::spawn(async move {
         let network = NETWORK.read().await;
         let Some(state) = network.as_ref() else {
@@ -1029,19 +1043,19 @@ pub fn broadcast_delete(doc_id: String) {
         let space_key = state.space_key;
         drop(network);
 
-        match (SyncMessage::Delete {
-            doc_id: doc_id.clone(),
-        })
-        .encrypted(&space_key)
-        {
-            Ok(payload) => {
-                if let Err(e) = sender.broadcast(payload).await {
-                    log::warn!("[P2P] Failed to broadcast deletion of {}: {}", doc_id, e);
-                }
-            }
-            Err(e) => log::warn!("[P2P] Failed to encode deletion of {}: {}", doc_id, e),
-        }
+        send_delete(&sender, &space_key, doc_id, heads).await;
     });
+}
+
+async fn send_delete(sender: &GossipSender, space_key: &SpaceKey, doc_id: String, heads: Vec<String>) {
+    match (SyncMessage::Delete { doc_id: doc_id.clone(), heads }).encrypted(space_key) {
+        Ok(payload) => {
+            if let Err(e) = sender.broadcast(payload).await {
+                log::warn!("[P2P] Failed to broadcast deletion of {}: {}", doc_id, e);
+            }
+        }
+        Err(e) => log::warn!("[P2P] Failed to encode deletion of {}: {}", doc_id, e),
+    }
 }
 
 #[cfg(test)]
@@ -1165,6 +1179,14 @@ mod tests {
             }
             _ => panic!("wrong variant"),
         }
+    }
+
+    #[test]
+    fn a_deletion_is_understood_by_the_versions_that_do_not_say_the_heads() {
+        let old = serde_json::from_str(r#"{"type":"Delete","doc_id":"abc"}"#).unwrap();
+        assert!(matches!(old, SyncMessage::Delete { heads, .. } if heads.is_empty()));
+        let new = serde_json::to_value(SyncMessage::Delete { doc_id: "abc".into(), heads: vec!["h".into()] }).unwrap();
+        assert_eq!(new, serde_json::json!({ "type": "Delete", "doc_id": "abc", "heads": ["h"] }));
     }
 
     #[test]

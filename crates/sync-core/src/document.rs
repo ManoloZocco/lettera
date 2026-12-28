@@ -362,7 +362,18 @@ impl CrdtDocument {
         }
     }
 
-    fn content_at(&self, heads: &[ChangeHash]) -> Option<String> {
+    /// If the document has something that who had these heads has not seen. Also when they are not known here: it is
+    /// told what there is, and answers with those of this device.
+    pub fn has_more_than(&mut self, heads: &[ChangeHash]) -> bool {
+        heads.iter().any(|head| self.doc.get_change_by_hash(head).is_none()) || self.changes_after(heads).map_or(true, |after| !after.is_empty())
+    }
+
+    /// What was changed after some heads, or `None` if it cannot be read.
+    pub fn changes_after(&mut self, heads: &[ChangeHash]) -> Option<Vec<ChangeHash>> {
+        Some(self.doc.get_changes(heads).ok()?.iter().map(|change| change.hash()).collect())
+    }
+
+    pub fn content_at(&self, heads: &[ChangeHash]) -> Option<String> {
         match self.doc.get_at(ROOT, "content", heads) {
             Ok(Some((automerge::Value::Object(ObjType::Text), obj_id))) => self.doc.text_at(&obj_id, heads).ok(),
             _ => None,
