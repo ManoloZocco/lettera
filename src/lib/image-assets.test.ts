@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NEW_FILE } from "./path-utils";
 import { saveCropToAssets } from "./image-assets";
 
@@ -6,6 +6,10 @@ const writeBinaryFile = vi.hoisted(() => vi.fn<(path: string, data: Uint8Array) 
 vi.mock("@/lib/tauri", () => ({ createDirectory: vi.fn(), writeBinaryFile }));
 
 describe("saveCropToAssets", () => {
+  beforeEach(() => {
+    writeBinaryFile.mockClear();
+  });
+
   const blob = new Blob(["abc"], { type: "image/png" });
 
   it("puts the picture into the text of a document that was never saved", async () => {

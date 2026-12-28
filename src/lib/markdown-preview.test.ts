@@ -125,6 +125,8 @@ function state() {
 
 describe("markdown preview mode", () => {
   beforeEach(() => {
+    // The editor too: the text of a rich tab is read from it before the store.
+    useAppStore.setState(useAppStore.getInitialState());
     for (const mock of [loadCodeTabFields, saveCodeFile, saveCurrentDocument, getFileMtime, liveCodeText, toastError]) {
       mock.mockReset();
     }

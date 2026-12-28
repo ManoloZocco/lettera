@@ -46,7 +46,10 @@ async function startApp(): Promise<void> {
 }
 
 describe("useAppConfiguration at startup", () => {
+  let startedAt = Date.now();
   beforeEach(() => {
+    // Each test is a start of its own: newFile() ignores a second call within 200 ms, as a key pressed twice.
+    vi.setSystemTime((startedAt += 1000));
     // jsdom has no matchMedia; the theme hook asks it for the system scheme.
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: false,
@@ -56,11 +59,12 @@ describe("useAppConfiguration at startup", () => {
       addListener: () => {},
       removeListener: () => {},
     }));
-    useAppStore.setState({ tabs: [], activeTabId: null });
+    useAppStore.setState(useAppStore.getInitialState());
   });
   afterEach(() => {
     act(() => root?.unmount());
     root = null;
+    vi.useRealTimers();
   });
 
   it("opens a blank sheet when the saved settings say to skip the start screen", async () => {

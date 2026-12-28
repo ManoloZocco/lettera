@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Schema } from "@tiptap/pm/model";
@@ -30,6 +30,9 @@ async function languageAfterOpening(from: SpellcheckLanguage) {
 }
 
 describe("useAutoLanguageDetect", () => {
+  // The language tables load on first use: on a busy machine that can take longer than the wait above.
+  beforeAll(() => import("franc-min"));
+
   let before: SpellcheckLanguage;
   beforeEach(() => {
     before = useAppStore.getState().settings.spellcheckLanguage;
