@@ -7,6 +7,12 @@ import { getFileName } from "@/lib/path-utils";
 /** Name of the per-snapshot manifest file mapping copies to original paths. */
 export const SNAPSHOT_MANIFEST_NAME = "lettera-manifest.json";
 
+/**
+ * In a snapshot that has not all it should: it is there from the start, and goes when all is copied. So also one
+ * that the app was closed in the middle of has it. It lists what is missing, when that is known.
+ */
+export const SNAPSHOT_INCOMPLETE_NAME = "lettera-incompleto.txt";
+
 /** Where guest files sit inside a snapshot, kept apart from the vault's own. */
 export const SNAPSHOT_GUEST_DIR = "ospiti";
 
@@ -146,6 +152,31 @@ export function disambiguateFileNames(
 
 const MAX_SNAPSHOTS = 50;
 const RETENTION_DAYS = 30;
+
+/**
+ * What can go of `toPurge`: a complete snapshot only if {@link MAX_SNAPSHOTS} complete ones are newer, or a file that
+ * cannot be copied would in time leave only snapshots without it.
+ */
+export async function withoutLastComplete(
+  toPurge: string[],
+  snapshotNames: string[],
+  isComplete: (name: string) => Promise<boolean>,
+): Promise<string[]> {
+  if (toPurge.length === 0) return [];
+  const wanted = new Set(toPurge);
+  const newestFirst = snapshotNames
+    .filter((name) => parseBackupTimestamp(name) !== null)
+    .sort((a, b) => b.localeCompare(a));
+  const purge: string[] = [];
+  let complete = 0;
+  for (const name of newestFirst) {
+    // From here on there is nothing to ask: there can be thousands of them.
+    const goes = complete >= MAX_SNAPSHOTS || !(await isComplete(name));
+    if (!goes) complete++;
+    else if (wanted.has(name)) purge.push(name);
+  }
+  return purge;
+}
 
 /**
  * Returns the list of snapshot directory names that should be purged.

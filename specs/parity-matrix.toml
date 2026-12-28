@@ -18819,3 +18819,12 @@ destinazione = "crates/lettera-desktop/src/backup.rs (old_copies_go_and_the_empt
 stato = "portata"
 motivo = "deciso dall'utente il 28/12/2026: le impostazioni promettevano tutto il vault e si copiavano solo i testi"
 classificato_da = "persona"
+
+[[voce]]
+id = "backup:incompleto"
+gruppo = "C"
+origine = "se un file non si copia nel backup un avviso lo dice una volta, un elenco resta nella copia, e le copie complete non si eliminano per fare posto a quelle incomplete (useBackup.ts)"
+destinazione = "crates/lettera-desktop/src/backup.rs (copies_without_something_say_it_and_do_not_push_out_the_complete_ones) e crates/lettera-desktop/src/tests.rs (what_is_not_in_the_backup_is_said_once)"
+stato = "portata"
+motivo = "deciso dall'utente il 28/12/2026: prima un file non copiato non si diceva"
+classificato_da = "persona"

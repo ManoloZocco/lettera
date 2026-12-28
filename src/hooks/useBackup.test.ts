@@ -14,9 +14,16 @@ const disk = vi.hoisted(() => ({
   written: [] as string[],
   saved: null as unknown,
   linkFails: false,
+  /** What cannot be copied, and what of that is not there any more. */
+  broken: [] as string[],
+  gone: [] as string[],
+  deleted: [] as string[],
+  texts: new Map<string, string>(),
+  warnings: vi.fn(),
   trusted: [] as string[],
 }));
 
+vi.mock("sonner", () => ({ toast: { warning: disk.warnings, error: vi.fn() } }));
 vi.mock("@/lib/platform", () => ({ getDesktopPlatform: async () => "macos" }));
 vi.mock("@/lib/tauri", async (original) => ({
   ...(await original<typeof import("@/lib/tauri")>()),
@@ -30,7 +37,14 @@ vi.mock("@/lib/tauri", async (original) => ({
       throw new Error("Security Error");
     }
   },
-  deletePathPermanently: async () => {},
+  deletePathPermanently: async (path: string) => {
+    disk.deleted.push(path);
+    disk.texts.delete(path);
+  },
+  atomicWriteFile: async (path: string, text: string) => {
+    disk.texts.set(path, text);
+  },
+  fileExists: async (path: string) => !disk.gone.includes(path),
   listVaultFiles: async () => disk.vault,
   readDirectory: async () => disk.snapshots.map((name) => ({ name, path: name, isDirectory: true })),
   loadJsonFile: async () => disk.manifest,
@@ -38,7 +52,8 @@ vi.mock("@/lib/tauri", async (original) => ({
     disk.written.push(path);
     disk.saved = content;
   },
-  copyFile: async (_: string, to: string) => {
+  copyFile: async (from: string, to: string) => {
+    if (disk.broken.includes(from)) throw new Error("not copied");
     disk.copied.push(to);
     return 3;
   },
@@ -70,7 +85,8 @@ async function backUp(backupFolder: string) {
 describe("useBackup", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(2026, 11, 24, 7, 30, 10) });
-    Object.assign(disk, { vault: [file("uno.md")], snapshots: [], manifest: null, copied: [], linked: [], written: [], linkFails: false, trusted: [] });
+    Object.assign(disk, { vault: [file("uno.md")], snapshots: [], manifest: null, copied: [], linked: [], written: [], linkFails: false, broken: [], gone: [], deleted: [], texts: new Map(), trusted: [] });
+    disk.warnings.mockClear();
   });
   afterEach(() => vi.useRealTimers());
 
@@ -110,6 +126,23 @@ describe("useBackup", () => {
       ...keys,
       "vecchio/lettera-manifest.json",
     ]);
+  });
+
+  it("says what could not be copied, and leaves a list of it", async () => {
+    disk.vault = [file("uno.md"), file("due.png"), file("tolto.md")];
+    disk.broken = ["/casa/vault/due.png", "/casa/vault/tolto.md"];
+    disk.gone = ["/casa/vault/tolto.md"];
+    await backUp("/copie");
+    expect([...disk.texts]).toEqual([["/copie/backup/2026-12-24_0730/lettera-incompleto.txt", "due.png\n"]]);
+    expect(disk.warnings).toHaveBeenCalledOnce();
+    expect(JSON.stringify(disk.warnings.mock.calls[0])).toContain("due.png");
+  });
+
+  it("leaves no list when all is copied", async () => {
+    await backUp("/copie");
+    expect(disk.deleted).toEqual(["/copie/backup/2026-12-24_0730/lettera-incompleto.txt"]);
+    expect(disk.texts.size).toBe(0);
+    expect(disk.warnings).not.toHaveBeenCalled();
   });
 
   it("copies again a file whose last copy has not the size it had", async () => {

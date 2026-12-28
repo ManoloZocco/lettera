@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use gpui::{App, AppContext, AsyncApp, Global, Task};
+use gpui::{App, AppContext, AsyncApp, Global, SharedString, Task};
 use jiff::Zoned;
 use lettera_disk::{readable_files, atomic_write, copy, link_or_copy};
 use lettera_project::backup::{
-    Action, Candidate, Manifest, ManifestFile, Names, GUEST_DIR, MANIFEST_NAME, incremental_plan,
-    parse_manifest, parse_snapshot_name, snapshot_name, snapshots_to_purge, unique_names,
+    Action, Candidate, Manifest, ManifestFile, Names, GUEST_DIR, INCOMPLETE_NAME, MANIFEST_NAME, incremental_plan,
+    parse_manifest, parse_snapshot_name, snapshot_name, snapshots_to_purge, unique_names, without_last_complete,
 };
 use lettera_workspace::vault;
 
@@ -37,12 +37,22 @@ pub fn schedule(cx: &mut App) {
     let every = Duration::from_secs_f64((every / 1000.).clamp(1., 1e9));
     let work = async move |cx: &mut AsyncApp| {
         cx.background_executor().timer(Duration::from_secs(5)).await;
+        // If the user was told that something is not copied.
+        let mut is_told = false;
         loop {
             let job = cx.update(|cx| Job::new(PathBuf::from(&folder), cx));
-            if let Err(error) = cx.background_spawn(async move { job.run(&Zoned::now()) }).await {
-                // Every few minutes it would be the same.
-                crate::report::complain!("the backups stopped: {error}");
-                return cx.update(stopped);
+            match cx.background_spawn(async move { job.run(&Zoned::now()) }).await {
+                Ok(missing) if missing.is_empty() => is_told = false,
+                Ok(missing) if !is_told => {
+                    is_told = true;
+                    cx.update(|cx| incomplete(&missing, cx));
+                }
+                Ok(_) => {}
+                Err(error) => {
+                    // Every few minutes it would be the same.
+                    crate::report::complain!("the backups stopped: {error}");
+                    return cx.update(stopped);
+                }
             }
             cx.background_executor().timer(every).await;
         }
@@ -53,14 +63,22 @@ pub fn schedule(cx: &mut App) {
 
 /// Tells the user, in the window in front.
 fn stopped(cx: &mut App) {
+    let detail = cx.global::<Environment>().texts.get("backup.stoppedDesc");
+    tell(Mood::Bad, "backup.stopped", detail, cx);
+}
+
+/// The same for what could not be copied.
+fn incomplete(missing: &[String], cx: &mut App) {
+    let texts = &cx.global::<Environment>().texts;
+    let detail = texts.with("backup.incompleteDesc", "count", &missing.len().to_string());
+    let detail = detail.replace("{{name}}", missing.first().map_or("", String::as_str));
+    tell(Mood::Careful, "backup.incomplete", detail.into(), cx);
+}
+
+fn tell(mood: Mood, text: &str, detail: SharedString, cx: &mut App) {
+    let text = cx.global::<Environment>().texts.get(text);
     let Some(window) = crate::front(cx) else { return };
-    window
-        .update(cx, |this, _, cx| {
-            let texts = &cx.global::<Environment>().texts;
-            let (text, detail) = (texts.get("backup.stopped"), texts.get("backup.stoppedDesc"));
-            this.notify(Mood::Bad, "backup", text, Some(detail), None, cx);
-        })
-        .ok();
+    window.update(cx, |this, _, cx| this.notify(mood, "backup", text, Some(detail), None, cx)).ok();
 }
 
 /// What a copy is made of.
@@ -89,8 +107,8 @@ impl Job {
         job
     }
 
-    /// Makes the copy. An error if there can be none in that folder.
-    fn run(&self, now: &Zoned) -> Result<(), String> {
+    /// Makes the copy. Gives what is there and could not be copied. An error if there can be no copy in that folder.
+    fn run(&self, now: &Zoned) -> Result<Vec<String>, String> {
         // Not made here: it would be in the place where a disk will be connected.
         if !self.folder.is_dir() {
             return Err(format!("{} is not there", self.folder.display()));
@@ -99,27 +117,34 @@ impl Job {
         let name = snapshot_name(&time::local(now));
         let previous = previous(&backups);
         if previous.as_ref().is_some_and(|(last, manifest)| *last == name && manifest.is_some()) {
-            return Ok(());
+            return Ok(Vec::new());
         }
         let outside = |file: &str| vault::is_guest(&backups.to_string_lossy(), file, IGNORE_CASE);
         let files = if self.vault.is_empty() {
             Vec::new()
         } else {
             // A disk that is not connected comes back.
-            let Ok(files) = readable_files(Path::new(&self.vault)) else { return Ok(()) };
-            // Of any kind, also those that the devices do not exchange. The manifest of this copy goes where one in
+            let Ok(files) = readable_files(Path::new(&self.vault)) else { return Ok(Vec::new()) };
+            // Of any kind, also those that the devices do not exchange. The files of this copy itself go where those in
             // the vault would, as when a copy is put back by hand.
             let wanted = |key: &str| {
-                !key.eq_ignore_ascii_case(MANIFEST_NAME) && vault::path_of(&self.vault, key).is_some_and(|path| outside(&path))
+                ![MANIFEST_NAME, INCOMPLETE_NAME].iter().any(|own| key.eq_ignore_ascii_case(own))
+                    && vault::path_of(&self.vault, key).is_some_and(|path| outside(&path))
             };
             files.into_iter().filter(|file| wanted(&file.key)).collect()
         };
         let here = backups.join(&name);
         std::fs::create_dir_all(&here).map_err(|error| error.to_string())?;
-        let mut copied = self.copy_vault(&files, previous.as_ref(), &backups, &here);
-        copied.extend(self.copy_others(&files, &here));
+        let sign = here.join(INCOMPLETE_NAME);
+        if let Err(error) = atomic_write(&sign, b"") {
+            std::fs::remove_dir_all(&here).ok();
+            return Err(error);
+        }
+        let mut missing = Vec::new();
+        let mut copied = self.copy_vault(&files, previous.as_ref(), &backups, &here, &mut missing);
+        copied.extend(self.copy_others(&files, &here, &mut missing));
         if copied.is_empty() {
-            return std::fs::remove_dir_all(&here).map_err(|error| error.to_string());
+            return std::fs::remove_dir_all(&here).map(|()| missing).map_err(|error| error.to_string());
         }
         let manifest = Manifest {
             created_at: Some(now.timestamp().to_string()),
@@ -127,12 +152,22 @@ impl Job {
             based_on: previous.map(|(name, _)| name),
             ..Manifest::default()
         };
-        // Without it the copies are there all the same.
-        atomic_write(&here.join(MANIFEST_NAME), manifest.to_json().as_bytes()).ok();
-        for old in snapshots_to_purge(&folders(&backups), now.timestamp().as_millisecond(), time::epoch) {
+        if atomic_write(&here.join(MANIFEST_NAME), manifest.to_json().as_bytes()).is_err() {
+            // The copies are there all the same, but it cannot be told where they go back.
+            missing.push(MANIFEST_NAME.to_owned());
+        }
+        if missing.is_empty() {
+            std::fs::remove_file(sign).ok();
+        } else {
+            // If there is no room for the list, the empty one says enough.
+            atomic_write(&sign, format!("{}\n", missing.join("\n")).as_bytes()).ok();
+        }
+        let names = folders(&backups);
+        let old = snapshots_to_purge(&names, now.timestamp().as_millisecond(), time::epoch);
+        for old in without_last_complete(old, &names, |name| !backups.join(name).join(INCOMPLETE_NAME).exists()) {
             std::fs::remove_dir_all(backups.join(old)).ok();
         }
-        Ok(())
+        Ok(missing)
     }
 
     fn copy_vault(
@@ -141,6 +176,7 @@ impl Job {
         previous: Option<&(String, Option<Manifest>)>,
         backups: &Path,
         here: &Path,
+        missing: &mut Vec<String>,
     ) -> Vec<ManifestFile> {
         let manifest = previous.and_then(|(_, manifest)| manifest.as_ref());
         let candidates: Vec<_> = files
@@ -166,6 +202,10 @@ impl Job {
                 Ok(size) => size,
                 Err(error) => {
                     crate::report::complain!("{} is not in the backup: {error}", step.key);
+                    // One that was deleted meanwhile is not missing, unless all the vault is gone.
+                    if is_there(&source) || !is_there(&self.vault) {
+                        missing.push(step.key);
+                    }
                     continue;
                 }
             };
@@ -183,9 +223,10 @@ impl Job {
     }
 
     /// The open files from out of the vault, and the documents without a file.
-    fn copy_others(&self, files: &[lettera_disk::VaultFile], here: &Path) -> Vec<ManifestFile> {
+    fn copy_others(&self, files: &[lettera_disk::VaultFile], here: &Path, missing: &mut Vec<String>) -> Vec<ManifestFile> {
         let mut names = Names::default();
         names.take(MANIFEST_NAME);
+        names.take(INCOMPLETE_NAME);
         for file in files {
             names.take(&file.key);
         }
@@ -201,7 +242,12 @@ impl Job {
                     source: Some("guest".into()),
                     ..ManifestFile::default()
                 }),
-                Err(error) => crate::report::complain!("{path} is not in the backup: {error}"),
+                Err(error) => {
+                    crate::report::complain!("{path} is not in the backup: {error}");
+                    if is_there(path) {
+                        missing.push(lettera_workspace::paths::file_name(path).to_owned());
+                    }
+                }
             }
         }
         for (title, document) in &self.loose {
@@ -219,11 +265,19 @@ impl Job {
                     source: Some("scratch".into()),
                     ..ManifestFile::default()
                 }),
-                Err(error) => crate::report::complain!("{title} is not in the backup: {error}"),
+                Err(error) => {
+                    crate::report::complain!("{title} is not in the backup: {error}");
+                    missing.push(title);
+                }
             }
         }
         copied
     }
+}
+
+/// One that cannot be asked about is there: better a word too many than a copy that is not.
+fn is_there(path: &str) -> bool {
+    Path::new(path).try_exists().unwrap_or(true)
 }
 
 pub fn folders(backups: &Path) -> Vec<String> {
@@ -277,5 +331,40 @@ mod tests {
         let copies = folders(&path("vault/backup"));
         assert_eq!(copies.len(), 50);
         assert!(!copies.contains(&"2025-01-01_1002".to_owned()));
+    }
+
+    #[test]
+    fn copies_without_something_say_it_and_do_not_push_out_the_complete_ones() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name);
+        for name in ["vault", "copie", "fuori/cartella.md"] {
+            std::fs::create_dir_all(path(name)).unwrap();
+        }
+        std::fs::write(path("vault/uno.md"), "uno").unwrap();
+        let text = |name: &str| path(name).to_string_lossy().into_owned();
+        let job = |open: &[&str]| Job {
+            folder: path("copie"),
+            vault: text("vault"),
+            open: open.iter().map(|name| text(name)).collect(),
+            loose: Vec::new(),
+        };
+        let at = |text: &str| format!("{text}:00+01:00[Europe/Rome]").parse::<Zoned>().unwrap();
+        // One that is gone is not missing.
+        assert!(job(&["fuori/tolto.md"]).run(&at("2025-01-01T09:00")).unwrap().is_empty());
+        assert!(!path("copie/backup/2025-01-01_0900").join(INCOMPLETE_NAME).exists());
+        // A folder cannot be copied as a file: there it is, and it is not in the copy.
+        for n in 0..52 {
+            let missing = job(&["fuori/cartella.md"]).run(&at(&format!("2025-01-01T10:{n:02}"))).unwrap();
+            assert_eq!(missing, ["cartella.md"]);
+        }
+        let last = path("copie/backup/2025-01-01_1051");
+        assert_eq!(std::fs::read_to_string(last.join(INCOMPLETE_NAME)).unwrap(), "cartella.md\n");
+        assert_eq!(std::fs::read_to_string(last.join("uno.md")).unwrap(), "uno");
+        // Two months later the old ones without something go, and the complete one stays.
+        assert!(job(&[]).run(&at("2025-03-01T11:00")).unwrap().is_empty());
+        let copies = folders(&path("copie/backup"));
+        assert!(copies.contains(&"2025-01-01_0900".to_owned()), "{copies:?}");
+        assert!(!copies.contains(&"2025-01-01_1000".to_owned()), "{copies:?}");
+        assert_eq!(copies.len(), 51);
     }
 }

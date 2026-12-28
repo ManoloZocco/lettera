@@ -5,6 +5,7 @@ import {
   copyFile,
   createDirectory,
   deletePathPermanently,
+  fileExists,
   hardLinkFile,
   listVaultFiles,
   loadJsonFile,
@@ -12,7 +13,7 @@ import {
   registerTrustedScope,
   saveJsonFile,
 } from "@/lib/tauri";
-import { joinPath, NEW_FILE } from "@/lib/path-utils";
+import { getFileName, joinPath, NEW_FILE } from "@/lib/path-utils";
 import {
   formatBackupTimestamp,
   getSnapshotsToPurge,
@@ -21,7 +22,9 @@ import {
   incrementalSnapshotPlan,
   parseBackupTimestamp,
   readableManifest,
+  withoutLastComplete,
   SNAPSHOT_GUEST_DIR,
+  SNAPSHOT_INCOMPLETE_NAME,
   SNAPSHOT_MANIFEST_NAME,
   type SnapshotManifest,
   type SnapshotManifestFile,
@@ -31,6 +34,15 @@ import { isInsideVault } from "@/lib/vault";
 import { isGuestFile } from "@/lib/vault-selectors";
 import { htmlToMarkdown } from "@/lib/markdown";
 import { getDesktopPlatform } from "@/lib/platform";
+
+/** One that cannot be asked about is there: better a word too many than a copy that is not. */
+const isThere = (path: string) => fileExists(path).catch(() => true);
+
+/** A toast, once per trouble: loaded when needed, as this runs from the start. */
+async function warn(kind: "error" | "warning", title: string, description: string, values?: Record<string, unknown>) {
+  const [{ toast }, { default: i18n }] = await Promise.all([import("sonner"), import("@/i18n")]);
+  toast[kind](i18n.t(title), { description: i18n.t(description, values), duration: 12000 });
+}
 
 /** The most recent snapshot and its manifest, when there is one to build on. */
 async function findPreviousSnapshot(
@@ -79,9 +91,12 @@ export function useBackup() {
   const runningRef = useRef(false);
   /** Set when the backup folder turned out to be unusable; cleared on change. */
   const disabledRef = useRef(false);
+  /** Set when the user was told that something is not copied; cleared by a complete snapshot. */
+  const warnedRef = useRef(false);
 
   useEffect(() => {
     disabledRef.current = false;
+    warnedRef.current = false;
   }, [backupFolder]);
 
   useEffect(() => {
@@ -111,10 +126,19 @@ export function useBackup() {
         if (previous?.name === timestamp && previous.manifest) return;
 
         await createDirectory(snapshotDir);
+        const incomplete = joinPath(snapshotDir, SNAPSHOT_INCOMPLETE_NAME);
+        try {
+          await atomicWriteFile(incomplete, "");
+        } catch (err) {
+          await deletePathPermanently(snapshotDir).catch(() => {});
+          throw err;
+        }
+        /** What is there and could not be copied. */
+        const missing: string[] = [];
 
         const manifestFiles: SnapshotManifestFile[] = [];
         // Every name of this snapshot, so that no copy lands on another.
-        const taken = new Set([SNAPSHOT_MANIFEST_NAME.toLowerCase()]);
+        const taken = new Set([SNAPSHOT_MANIFEST_NAME, SNAPSHOT_INCOMPLETE_NAME]);
 
         // ── The vault ────────────────────────────────────
         if (vault) {
@@ -122,10 +146,11 @@ export function useBackup() {
           // The backups can be inside the vault: each one would hold all those before.
           const isBackup = (key: string) =>
             isInsideVault(backupDir, vaultPathForKey(vault, key) ?? "", caseInsensitive);
-          // Of any kind, also those that the devices do not exchange. The manifest of this
-          // snapshot goes where one in the vault would, as when a snapshot is put back by hand.
+          // Of any kind, also those that the devices do not exchange. The files of this snapshot
+          // itself go where those in the vault would, as when a snapshot is put back by hand.
+          const own = new Set(taken);
           const entries = (await listVaultFiles(vault, true)).filter(
-            (entry) => entry.key.toLowerCase() !== SNAPSHOT_MANIFEST_NAME && !isBackup(entry.key),
+            (entry) => !own.has(entry.key.toLowerCase()) && !isBackup(entry.key),
           );
           const plan = incrementalSnapshotPlan(entries, previous?.manifest ?? null);
           const byKey = new Map(entries.map((entry) => [entry.key, entry]));
@@ -139,7 +164,11 @@ export function useBackup() {
           for (const step of plan) {
             const entry = byKey.get(step.key);
             const source = vaultPathForKey(vault, step.key);
-            if (!entry || !source) continue;
+            if (!entry) continue;
+            if (!source) {
+              missing.push(step.key);
+              continue;
+            }
 
             const destination = joinPath(snapshotDir, step.key);
             try {
@@ -169,6 +198,8 @@ export function useBackup() {
               });
             } catch (err) {
               console.error("Backup failed for", step.key, err);
+              // One that was deleted meanwhile is not missing, unless all the vault is gone.
+              if ((await isThere(source)) || !(await isThere(vault))) missing.push(step.key);
             }
           }
         }
@@ -198,6 +229,7 @@ export function useBackup() {
             manifestFiles.push({ name, originalPath: path, source: "guest" });
           } catch (err) {
             console.error("Backup failed for", path, err);
+            if (await isThere(path)) missing.push(getFileName(path));
           }
         }
 
@@ -218,10 +250,18 @@ export function useBackup() {
             manifestFiles.push({ name, originalPath: "", isScratch: true, source: "scratch" });
           } catch (err) {
             console.error("Backup failed for the scratch tab", tab.title, err);
+            missing.push(tab.title || name);
           }
         }
 
+        const warnOfMissing = async () => {
+          if (warnedRef.current) return;
+          warnedRef.current = true;
+          await warn("warning", "backup.incomplete", "backup.incompleteDesc", { count: missing.length, name: missing[0] });
+        };
+
         if (manifestFiles.length === 0) {
+          if (missing.length > 0) await warnOfMissing();
           try {
             await deletePathPermanently(snapshotDir);
           } catch {
@@ -238,15 +278,29 @@ export function useBackup() {
         try {
           await saveJsonFile(joinPath(snapshotDir, SNAPSHOT_MANIFEST_NAME), manifest);
         } catch {
-          // The manifest is best-effort; the snapshot itself is already safe.
+          // The copies are there all the same, but Lettera cannot tell where they go back.
+          missing.push(SNAPSHOT_MANIFEST_NAME);
+        }
+        if (missing.length === 0) {
+          await deletePathPermanently(incomplete).catch(() => {});
+          warnedRef.current = false;
+        } else {
+          // If there is no room for the list, the empty one says enough.
+          await atomicWriteFile(incomplete, `${missing.join("\n")}\n`).catch(() => {});
+          await warnOfMissing();
         }
 
         // ── Retention ────────────────────────────────────
         try {
           const entries = await readDirectory(backupDir);
           const names = entries.filter((entry) => entry.isDirectory).map((entry) => entry.name);
+          const purge = await withoutLastComplete(
+            getSnapshotsToPurge(names),
+            names,
+            async (name) => !(await fileExists(joinPath(backupDir, name, SNAPSHOT_INCOMPLETE_NAME))),
+          );
           await Promise.allSettled(
-            getSnapshotsToPurge(names).map((name) =>
+            purge.map((name) =>
               deletePathPermanently(joinPath(backupDir, name)),
             ),
           );
@@ -259,14 +313,7 @@ export function useBackup() {
         // minutes for the rest of the session.
         console.error("Backup failed:", err);
         disabledRef.current = true;
-        const [{ toast }, { default: i18n }] = await Promise.all([
-          import("sonner"),
-          import("@/i18n"),
-        ]);
-        toast.error(i18n.t("backup.stopped"), {
-          description: i18n.t("backup.stoppedDesc"),
-          duration: 12000,
-        });
+        await warn("error", "backup.stopped", "backup.stoppedDesc");
       } finally {
         runningRef.current = false;
       }

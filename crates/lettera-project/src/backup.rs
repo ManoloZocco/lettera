@@ -9,6 +9,9 @@ use crate::Error;
 
 /// Name of the file of a snapshot that maps the copies to their original paths.
 pub const MANIFEST_NAME: &str = "lettera-manifest.json";
+/// In a snapshot that has not all it should: it is there from the start, and goes when all is copied. So also one
+/// that the app was closed in the middle of has it. It lists what is missing, when that is known.
+pub const INCOMPLETE_NAME: &str = "lettera-incompleto.txt";
 
 /// Where guest files sit inside a snapshot, apart from those of the vault.
 pub const GUEST_DIR: &str = "ospiti";
@@ -270,6 +273,32 @@ pub fn parse_snapshot_name(name: &str) -> Option<DateTime> {
     let groups = [(4, Some(b'-')), (2, Some(b'-')), (2, Some(b'_')), (2, None), (2, None)];
     let ([year, month, day, hour, minute], rest) = digit_groups(name, groups)?;
     rest.is_empty().then(|| overflowing(year, month, day, hour, minute, 0))
+}
+
+/// What can go of `to_purge`: a complete snapshot only if [`MAX_SNAPSHOTS`] complete ones are newer, or a file that
+/// cannot be copied would in time leave only snapshots without it.
+pub fn without_last_complete<S: AsRef<str>>(
+    to_purge: Vec<String>,
+    names: &[S],
+    is_complete: impl Fn(&str) -> bool,
+) -> Vec<String> {
+    if to_purge.is_empty() {
+        return to_purge;
+    }
+    let wanted: HashSet<&str> = to_purge.iter().map(String::as_str).collect();
+    let mut newest_first: Vec<&str> = names.iter().map(AsRef::as_ref).filter(|n| parse_snapshot_name(n).is_some()).collect();
+    newest_first.sort_unstable_by(|a, b| b.cmp(a));
+    let mut complete = 0;
+    let mut purge = Vec::new();
+    for name in newest_first {
+        // From here on there is nothing to ask: there can be thousands of them.
+        if complete < MAX_SNAPSHOTS && is_complete(name) {
+            complete += 1;
+        } else if wanted.contains(name) {
+            purge.push(name.to_owned());
+        }
+    }
+    purge
 }
 
 /// The snapshots to delete: those that are neither among the newest 50 nor less than 30 days old.

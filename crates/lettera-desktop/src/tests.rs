@@ -2567,6 +2567,24 @@ fn a_folder_for_the_backups_that_goes_away_is_said_once(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn what_is_not_in_the_backup_is_said_once(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = with_vault(&folder);
+    let mut test = start(&folder, settings, cx);
+    test.cx.executor().allow_parking();
+    test.put("vault/uno.md", "uno");
+    let path = test.put("fuori.md", "fuori");
+    test.open("fuori.md");
+    // In its place there is a folder now, that cannot be copied as a file.
+    std::fs::remove_file(&path).unwrap();
+    std::fs::create_dir(&path).unwrap();
+    test.wait(5.1);
+    assert!(test.notices().contains(&"Backup incompleto".to_owned()));
+    test.wait(900.);
+    assert!(!test.notices().contains(&"Backup incompleto".to_owned()));
+}
+
+#[gpui::test]
 fn a_version_is_kept_and_taken_back(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let settings = Settings { backup_folder: String::new(), ..with_vault(&folder) };

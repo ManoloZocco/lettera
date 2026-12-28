@@ -6,7 +6,7 @@ import { ChevronRight, History, FolderOpen, RotateCcw, Loader2 } from "lucide-re
 import { useAppStore } from "@/stores/app-store";
 import { readDirectory, readFile, restoreFile, isReadOnlyError, DAMAGED_COPY, loadJsonFile, revealPath, registerTrustedScope } from "@/lib/tauri";
 import { joinPath, getFileName, getFolderPath } from "@/lib/path-utils";
-import { parseBackupTimestamp, readableManifest, SNAPSHOT_MANIFEST_NAME, type SnapshotManifest } from "@/lib/backup";
+import { parseBackupTimestamp, readableManifest, SNAPSHOT_INCOMPLETE_NAME, SNAPSHOT_MANIFEST_NAME, type SnapshotManifest } from "@/lib/backup";
 import { cn } from "@/lib/utils";
 import { usePlatform } from "@/hooks/usePlatform";
 import { revealLabelKey } from "@/lib/platform";
@@ -60,7 +60,7 @@ export function BackupRestorePanel() {
           const fileNames =
             manifest?.files.map((file) => file.name) ??
             (dir.children ?? [])
-              .filter((child) => !child.isDirectory && child.name !== SNAPSHOT_MANIFEST_NAME)
+              .filter((child) => !child.isDirectory && child.name !== SNAPSHOT_MANIFEST_NAME && child.name !== SNAPSHOT_INCOMPLETE_NAME)
               .map((child) => child.name);
           return {
             name: dir.name,

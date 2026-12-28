@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   disambiguateFileNames,
   uniqueSnapshotName,
   getSnapshotsToPurge,
+  withoutLastComplete,
   incrementalSnapshotPlan,
   parseBackupTimestamp,
   readableManifest,
@@ -136,6 +137,25 @@ describe("disambiguateFileNames", () => {
     expect(disambiguateFileNames(["/x/nota.md"], "ospiti/", taken)).toEqual(["ospiti/nota_1.md"]);
     expect(uniqueSnapshotName("scratch_Untitled.md", taken)).toBe("scratch_Untitled_1.md");
     expect(uniqueSnapshotName("scratch_Untitled.md", taken)).toBe("scratch_Untitled_2.md");
+  });
+});
+
+describe("withoutLastComplete", () => {
+  const names = Array.from({ length: 60 }, (_, n) => `2020-01-01_10${String(n).padStart(2, "0")}`);
+
+  it("keeps the newest fifty complete ones, however many without something come after", async () => {
+    // Complete are the oldest, and the first seven of the newest.
+    const complete = new Set([names[0], ...names.slice(3, 10)]);
+    const purge = await withoutLastComplete(names.slice(0, 10), names, async (name) => complete.has(name));
+    expect(purge).toEqual([names[2], names[1]]);
+  });
+
+  it("asks no more than it needs", async () => {
+    const isComplete = vi.fn(async () => true);
+    expect(await withoutLastComplete([], names, isComplete)).toEqual([]);
+    expect(isComplete).not.toHaveBeenCalled();
+    expect(await withoutLastComplete(names.slice(0, 10), names, isComplete)).toHaveLength(10);
+    expect(isComplete).toHaveBeenCalledTimes(50);
   });
 });
 

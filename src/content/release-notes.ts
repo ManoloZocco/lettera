@@ -67,7 +67,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Il backup copia davvero tutto il vault",
         description:
-          "I backup contenevano solo i testi: immagini, documenti Word, PDF e file di codice restavano fuori, anche se le impostazioni dicevano «tutto il vault». Ora ci sono tutti, tranne i file nascosti. Il primo backup può occupare molto di più; i successivi copiano solo ciò che è cambiato. Se il disco dei backup è in formato FAT o exFAT, invece, ogni backup occupa lo spazio di tutto il vault.",
+          "I backup contenevano solo i testi: immagini, documenti Word, PDF e file di codice restavano fuori, anche se le impostazioni dicevano «tutto il vault». Ora ci sono tutti, tranne i file nascosti. Il primo backup può occupare molto di più; i successivi copiano solo ciò che è cambiato. Se il disco dei backup è in formato FAT o exFAT, invece, ogni backup occupa lo spazio di tutto il vault. Se qualche file non si riesce a copiare, Lettera ora ti avvisa, e i backup completi non vengono più eliminati per fare posto a quelli incompleti.",
       },
       {
         tag: "fixed",
