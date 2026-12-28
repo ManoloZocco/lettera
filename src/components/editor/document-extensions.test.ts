@@ -12,6 +12,7 @@ const EDITING_ONLY = [
   "autoCloseBrackets",
   "linkStoredMarksCleaner",
   "characterCount",
+  "readOnlyLock",
   "imageDrop",
   "snippetExpander",
   "tabKey",

@@ -45,6 +45,7 @@ import { Extension } from "@tiptap/core";
 import type { Extensions } from "@tiptap/core";
 import { Plugin } from "@tiptap/pm/state";
 import { SmartTypography } from "@/components/editor/extensions/EditorPreferences";
+import { ReadOnlyLock } from "@/components/editor/extensions/ReadOnlyLock";
 
 /**
  * Returns the TipTap extension list for a card editor.
@@ -113,6 +114,7 @@ export function getCardExtensions(placeholderText: string): Extensions {
     TextStyle,
     Color,
     PasteColorCleaner,
+    ReadOnlyLock,
     Placeholder.configure({
       placeholder: placeholderText,
       emptyEditorClass: "is-editor-empty",

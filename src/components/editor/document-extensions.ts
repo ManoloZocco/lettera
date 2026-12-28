@@ -30,6 +30,7 @@ import { FootnoteRef, FootnoteContent, FootnoteRenumber } from "./extensions/Foo
 import { ImageDrop } from "./extensions/ImageDrop";
 import { SnippetExpander } from "./extensions/SnippetExpander";
 import { TabKey } from "./extensions/TabKey";
+import { ReadOnlyLock } from "./extensions/ReadOnlyLock";
 import { Variable } from "./extensions/Variable";
 import { LayoutRow } from "./extensions/LayoutRow";
 import { LayoutColumn } from "./extensions/LayoutColumn";
@@ -165,7 +166,7 @@ export function createDocumentExtensions(options: {
   FootnoteContent,
   FootnoteRenumber,
   ...(editing
-    ? [ImageDrop, SnippetExpander, TabKey, BlockExit.configure({ hints: options.exitHints ?? DEFAULT_EXIT_HINTS })]
+    ? [ReadOnlyLock, ImageDrop, SnippetExpander, TabKey, BlockExit.configure({ hints: options.exitHints ?? DEFAULT_EXIT_HINTS })]
     : []),
   Variable,
   LayoutRow,

@@ -73,7 +73,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         tag: "fixed",
         title: "Durante un aggiornamento non si perde testo",
         description:
-          "Mentre Lettera si aggiorna nei documenti aperti non si può scrivere, perché il testo aggiunto in quel momento andrebbe perso al riavvio. Ora vale anche per quelli aperti dopo l'inizio dell'aggiornamento e per le card.",
+          "Mentre Lettera si aggiorna nei documenti aperti non si può scrivere, perché il testo aggiunto in quel momento andrebbe perso al riavvio. Ora vale anche per quelli aperti dopo l'inizio dell'aggiornamento, per le card e per i comandi di menu e palette.",
       },
       {
         tag: "fixed",
