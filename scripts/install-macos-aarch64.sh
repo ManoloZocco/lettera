@@ -123,12 +123,13 @@ github_api() {
 # Reads GitHub's releases JSON (a list, or a single release) on stdin and prints
 # "tag<TAB>dmg_url<TAB>asset_api_url" for the first non-draft release with a
 # DMG for this Mac (DMG_ARCH): a release whose Intel build failed is skipped on
-# an Intel Mac. Splitting on commas puts one field per line whether the JSON
+# an Intel Mac. "latest" skips the prereleases too: who tries a beta or dev
+# build asks for its tag. Splitting on commas puts one field per line whether the JSON
 # arrives pretty-printed or not. awk reads to the end instead of exiting
 # at the match: an early exit would kill tr with SIGPIPE, and under pipefail
 # and set -e that would end the whole script.
 find_dmg() {
-  tr ',' '\n' | awk -v arch="$DMG_ARCH" '
+  tr ',' '\n' | awk -v arch="$DMG_ARCH" -v wanted="$TAG" '
     function value(line) {
       sub(/^[^:]*:[ \t]*"/, "", line)
       sub(/".*$/, "", line)
@@ -136,6 +137,7 @@ find_dmg() {
     }
     /"tag_name"[ \t]*:/ { tag = value($0); draft = 0; asset = "" }
     /"draft"[ \t]*:[ \t]*true/ { draft = 1 }
+    /"prerelease"[ \t]*:[ \t]*true/ { if (wanted == "latest") draft = 1 }
     /"url"[ \t]*:[ \t]*"[^"]*\/releases\/assets\/[0-9]+"/ { asset = value($0) }
     /"browser_download_url"[ \t]*:/ {
       url = value($0)
