@@ -10,7 +10,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use futures::channel::oneshot;
 use futures::lock::OwnedMutexGuard;
 use futures::{FutureExt, StreamExt};
-use gpui::{App, AppContext as _, AsyncApp, Context, Global, PromptButton, PromptLevel, SharedString, Task, Window};
+use gpui::{App, AppContext as _, AsyncApp, Context, Global, SharedString, Task, Window};
 use lettera_config::location::{self, ConfigFile, ConfigLocation};
 use lettera_config::{Names, file, presets, snippets};
 use lettera_disk::text_codec::{TextEncoding, decode_text, encode_text};
@@ -21,7 +21,7 @@ use tokio::runtime::Runtime;
 
 use crate::backup::IGNORE_CASE;
 use crate::notices::Mood;
-use crate::{Environment, LetteraWindow, files, menus, settings_panel, versions, writing};
+use crate::{Environment, LetteraWindow, files, menus, question, settings_panel, versions, writing};
 
 /// The space that this device is in, to go back to it at the next start. Who has it can read and write all: only the
 /// user can open the file.
@@ -387,13 +387,9 @@ pub async fn may_change_vault(folder: String, cx: &mut AsyncApp) -> bool {
         let answer = cx.update(|cx| {
             let texts = &cx.global::<Environment>().texts;
             let message = texts.get("sync.otherVault.message");
-            let buttons = [
-                PromptButton::ok(texts.get("sync.otherVault.merge")),
-                PromptButton::new(texts.get("sync.otherVault.leave")),
-                PromptButton::cancel(texts.get("common.cancel")),
-            ];
+            let answers = ["sync.otherVault.merge", "sync.otherVault.leave", "common.cancel"].map(|answer| texts.get(answer));
             let window = cx.active_window().or_else(|| cx.windows().first().copied())?;
-            window.update(cx, |_, window, cx| window.prompt(PromptLevel::Warning, &message, None, &buttons, cx)).ok()
+            window.update(cx, |_, window, cx| question::ask(answers, &message, window, cx)).ok()
         });
         let Some(answer) = answer else { return false };
         match answer.await {

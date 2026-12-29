@@ -56,7 +56,7 @@ use crate::pomodoro::PomodoroPanel;
 use crate::format_bar::FormatBar;
 use crate::synonyms::SynonymsPanel;
 use crate::texts::Texts;
-use crate::{Environment, Start, print, snippets, sound, spelling, sync, web, writing};
+use crate::{Environment, Start, print, question, snippets, sound, spelling, sync, web, writing};
 
 /// The words before and after some edits.
 fn counted((before, after): &(Node, Node)) -> (usize, usize) {
@@ -1495,9 +1495,8 @@ impl LetteraWindow {
 
     fn ask(&self, message: &str, save: &str, discard: &str, window: &mut Window, cx: &mut Context<Self>) -> Task<Answer> {
         let texts = self.texts(cx);
-        let (message, save, discard) = (texts.get(message), texts.get(save), texts.get(discard));
-        let buttons = [PromptButton::ok(save), PromptButton::new(discard), PromptButton::cancel(texts.get("common.cancel"))];
-        let answer = window.prompt(PromptLevel::Warning, &message, None, &buttons, cx);
+        let answers = [save, discard, "common.cancel"].map(|answer| texts.get(answer));
+        let answer = question::ask(answers, &texts.get(message), window, cx);
         cx.background_spawn(async move {
             match answer.await {
                 Ok(0) => Answer::Save,

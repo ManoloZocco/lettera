@@ -18855,3 +18855,12 @@ destinazione = "crates/lettera-desktop/src/backup.rs (copies_without_something_s
 stato = "portata"
 motivo = "deciso dall'utente il 28/12/2026: prima un file non copiato non si diceva"
 classificato_da = "persona"
+
+[[voce]]
+id = "domanda:fuoco-su-annulla"
+gruppo = "C"
+origine = "la domanda prima di chiudere ha il fuoco su Annulla: Spazio non scarta (app di oggi, dialogo di sistema)"
+destinazione = "crates/lettera-desktop/src/question.rs"
+stato = "portata"
+motivo = "GPUI lo mette sul secondo pulsante, «Scarta». Solo macOS, da guardare su un Mac: nessuna prova automatica apre il dialogo vero"
+classificato_da = "persona"

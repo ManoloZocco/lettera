@@ -2,6 +2,9 @@
 
 use gpui::AsyncWindowContext;
 
+#[cfg(all(target_os = "macos", not(test)))]
+pub(crate) use macos::window;
+
 /// How wide and high the paper of the user is, in points, if the system says it.
 pub fn paper() -> Option<(f64, f64)> {
     #[cfg(all(target_os = "macos", not(test)))]

@@ -36,6 +36,7 @@ mod motion;
 mod keys;
 mod news;
 mod prose;
+mod question;
 mod shade;
 mod templates;
 mod title;
